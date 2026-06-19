@@ -159,14 +159,13 @@ grant execute on function public.create_hotel_with_owner(text, text, text, text,
 alter table public.hotels enable row level security;
 alter table public.hotel_members enable row level security;
 
--- HOTELS RLS
--- Hotel creation is intentionally performed by create_hotel_with_owner(...),
--- which atomically inserts the hotel and owner membership with auth.uid().
+-- Direct tenant bootstrap inserts are intentionally denied by omission: there are
+-- no INSERT policies for authenticated clients on hotels or hotel_members.
+-- Hotel creation must go through public.create_hotel_with_owner(...), which is a
+-- SECURITY DEFINER function with an explicit search_path, uses auth.uid(), and
+-- atomically inserts the hotel plus the owner membership before returning the
+-- created hotel UUID.
 drop policy if exists "authenticated users can create hotels" on public.hotels;
-
--- HOTEL_MEMBERS RLS
--- Owner membership creation is intentionally performed by create_hotel_with_owner(...),
--- preventing non-atomic direct client creation flows.
 drop policy if exists "users can create first owner membership" on public.hotel_members;
 
 -- HOTELS RLS

@@ -36,7 +36,7 @@ export async function createHotelAction(formData: FormData) {
     settingsError(parsed.error.issues[0]?.message ?? "Invalid hotel data.");
   }
 
-  const { error } = await supabase.rpc("create_hotel_with_owner", {
+  const { data: hotelId, error } = await supabase.rpc("create_hotel_with_owner", {
     hotel_name: parsed.data.name,
     hotel_country: parsed.data.country ?? null,
     hotel_timezone: parsed.data.timezone,
@@ -51,6 +51,10 @@ export async function createHotelAction(formData: FormData) {
 
   if (error) {
     settingsError(error.message);
+  }
+
+  if (!hotelId) {
+    settingsError("Hotel creation did not return an id.");
   }
 
   revalidatePath("/", "layout");
