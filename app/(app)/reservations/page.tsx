@@ -1,27 +1,15 @@
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { addReservationGuest, changeReservationStatus, createReservation, deleteReservation, removeReservationGuest, updateReservation } from "@/server/actions/reservations";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { reservationStatuses, type ReservationStatus } from "@/types/domain";
-import type { Database } from "@/types/database";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ReservationCenter } from "@/components/front-office/reservations-table";
+import { filterReservations, hotelToday, searchReservations, sortReservations, type FrontOfficeGuest, type FrontOfficeReservation, type ReservationFilter, type ReservationSort } from "@/lib/front-office/metrics";
 
-type Room = Pick<Database["public"]["Tables"]["rooms"]["Row"], "id" | "number" | "housekeeping_status">;
-type Guest = Pick<Database["public"]["Tables"]["guests"]["Row"], "id" | "first_name" | "last_name" | "email">;
-type Reservation = Database["public"]["Tables"]["reservations"]["Row"] & { rooms: { number: string } | null; guests: Guest | null; reservation_guests: { guest_id: string; guests: Guest | null }[] };
+type Params = { error?: string; q?: string; filter?: string; sort?: string; page?: string; selected?: string };
+const PAGE_SIZE = 15;
+const filters = new Set(["all", "arrivals", "departures", "in_house", "future", "checked_out", "cancelled", "no_show"]);
+const sorts = new Set(["arrival", "departure", "guest", "room", "status", "created"]);
 
-const transitions: Record<ReservationStatus, ReservationStatus[]> = {
-  inquiry: ["confirmed", "cancelled"],
-  confirmed: ["checked_in", "cancelled", "no_show"],
-  checked_in: ["checked_out"],
-  checked_out: [],
-  cancelled: [],
-  no_show: [],
-};
-
-export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function ReservationsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   const params = await searchParams;
@@ -30,35 +18,22 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const supabase = await createClient();
   const [roomsResult, guestsResult, reservationsResult] = await Promise.all([
     supabase.from("rooms").select("id, number, housekeeping_status").eq("hotel_id", hotel.id).order("number"),
-    supabase.from("guests").select("id, first_name, last_name, email").eq("hotel_id", hotel.id).order("last_name"),
-    supabase.from("reservations").select("*, rooms(number), guests(id, first_name, last_name, email), reservation_guests(guest_id, guests(id, first_name, last_name, email))").eq("hotel_id", hotel.id).order("check_in", { ascending: true }),
+    supabase.from("guests").select("id, first_name, last_name, email, phone").eq("hotel_id", hotel.id).order("last_name"),
+    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone))").eq("hotel_id", hotel.id).order("check_in", { ascending: true }),
   ]);
   const queryError = roomsResult.error ?? guestsResult.error ?? reservationsResult.error;
   const rooms = roomsResult.data ?? [];
-  const guests = guestsResult.data ?? [];
-  const reservations = (reservationsResult.data ?? []) as Reservation[];
+  const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
+  const allReservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
+  const today = hotelToday(hotel.timezone);
+  const filter = (filters.has(params.filter ?? "") ? params.filter : "all") as ReservationFilter;
+  const sort = (sorts.has(params.sort ?? "") ? params.sort : "arrival") as ReservationSort;
+  const q = (params.q ?? "").trim();
+  const filtered = sortReservations(searchReservations(filterReservations(allReservations, filter, today), q), sort);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const page = Math.min(pageCount, Math.max(1, Number(params.page ?? 1) || 1));
+  const reservations = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const selected = allReservations.find((reservation) => reservation.id === params.selected);
 
-  return <div className="space-y-6"><div><h1 className="text-3xl font-bold">Reservations</h1><p className="text-muted-foreground">Create and manage core room reservations without calendar logic.</p></div>{params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}{queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">Could not load reservations data: {queryError.message}</p> : null}
-    <Card><CardHeader><CardTitle>New reservation</CardTitle>{!rooms.length || !guests.length ? <CardDescription>Create at least one room and one guest before adding reservations.</CardDescription> : null}</CardHeader><CardContent><ReservationForm action={createReservation} rooms={rooms} guests={guests} submit="Create reservation" disabled={!rooms.length || !guests.length || Boolean(queryError)}/></CardContent></Card>
-    <div className="grid gap-4">{reservations.map((reservation) => <Card key={reservation.id}><CardHeader><CardTitle>{guestName(reservation.guests)} · Room {reservation.rooms?.number ?? "Unknown"}</CardTitle><CardDescription>{reservation.check_in} → {reservation.check_out} · {reservation.adults} adult(s), {reservation.children} child(ren) · {label(reservation.status)}</CardDescription></CardHeader><CardContent className="space-y-4"><ReservationForm id={`reservation-${reservation.id}`} action={updateReservation} rooms={rooms} guests={guests} reservation={reservation} submit="Save"/><div className="flex flex-wrap gap-2"><Button type="submit" form={`reservation-${reservation.id}`}>Save</Button><StatusForm reservation={reservation}/><form action={deleteReservation}><input type="hidden" name="id" value={reservation.id}/><Button type="submit" variant="secondary">Delete</Button></form></div><ReservationGuests reservation={reservation} guests={guests}/></CardContent></Card>)}{!reservations.length ? <p className="text-sm text-muted-foreground">No reservations yet.</p> : null}</div></div>;
+  return <div className="space-y-5"><header><p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">Front Office</p><h1 className="text-3xl font-bold">Reservation Center</h1><p className="text-muted-foreground">Search, filter, action, and edit reservations without leaving reception workflow.</p></header>{params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}{queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">Could not load reservations data: {queryError.message}</p> : null}<ReservationCenter reservations={reservations} allReservations={allReservations} rooms={rooms} guests={guests} filter={filter} sort={sort} q={q} page={page} pageCount={pageCount} total={filtered.length} selected={selected} /></div>;
 }
-
-function ReservationForm({ action, rooms, guests, reservation, id, submit, disabled }: { action: (formData: FormData) => Promise<void>; rooms: Room[]; guests: Guest[]; reservation?: Reservation; id?: string; submit: string; disabled?: boolean }) {
-  return <form id={id} action={action} className="grid gap-4 md:grid-cols-4">{reservation?.id ? <input type="hidden" name="id" value={reservation.id}/> : null}<Select name="room_id" label="Room" defaultValue={reservation?.room_id} required><option value="">Select room</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? " (out of order)" : ""}</option>)}</Select><Select name="primary_guest_id" label="Primary guest" defaultValue={reservation?.primary_guest_id} required><option value="">Select guest</option>{guests.map((guest) => <option key={guest.id} value={guest.id}>{guestName(guest)}</option>)}</Select><Field name="check_in" label="Check-in" type="date" required defaultValue={reservation?.check_in}/><Field name="check_out" label="Check-out" type="date" required defaultValue={reservation?.check_out}/><Field name="adults" label="Adults" type="number" required defaultValue={reservation?.adults ?? 1}/><Field name="children" label="Children" type="number" required defaultValue={reservation?.children ?? 0}/><Select name="status" label="Status" defaultValue={reservation?.status ?? "confirmed"} disabled={Boolean(reservation)}>{reservationStatuses.map((status) => <option key={status} value={status}>{label(status)}</option>)}</Select><div><Label>Notes</Label><Input name="notes" defaultValue={reservation?.notes ?? ""}/></div>{!id ? <Button type="submit" className="md:w-fit" disabled={disabled}>{submit}</Button> : null}</form>;
-}
-
-function StatusForm({ reservation }: { reservation: Reservation }) {
-  const allowed = transitions[reservation.status as ReservationStatus];
-  if (!allowed.length) return <span className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">Final status</span>;
-  return <form action={changeReservationStatus} className="flex gap-2"><input type="hidden" name="id" value={reservation.id}/><select name="status" className="flex h-10 rounded-xl border bg-white px-3 py-2 text-sm">{allowed.map((status) => <option key={status} value={status}>{label(status)}</option>)}</select><Button type="submit" variant="secondary">Change status</Button></form>;
-}
-
-function ReservationGuests({ reservation, guests }: { reservation: Reservation; guests: Guest[] }) {
-  const assigned = new Set([reservation.primary_guest_id, ...reservation.reservation_guests.map((guest) => guest.guest_id)]);
-  return <div className="rounded-xl border p-4"><h3 className="font-semibold">Additional guests</h3><div className="mt-2 flex flex-wrap gap-2">{reservation.reservation_guests.length ? reservation.reservation_guests.map((entry) => <form key={entry.guest_id} action={removeReservationGuest} className="flex items-center gap-2 rounded-full bg-muted px-3 py-1 text-sm"><input type="hidden" name="reservation_id" value={reservation.id}/><input type="hidden" name="guest_id" value={entry.guest_id}/><span>{guestName(entry.guests)}</span><button className="font-semibold" type="submit">×</button></form>) : <p className="text-sm text-muted-foreground">No additional guests assigned.</p>}</div><form action={addReservationGuest} className="mt-3 flex flex-col gap-2 sm:flex-row"><input type="hidden" name="reservation_id" value={reservation.id}/><select name="guest_id" required className="flex h-10 rounded-xl border bg-white px-3 py-2 text-sm"><option value="">Add guest</option>{guests.filter((guest) => !assigned.has(guest.id)).map((guest) => <option key={guest.id} value={guest.id}>{guestName(guest)}</option>)}</select><Button type="submit" variant="secondary">Add guest</Button></form></div>;
-}
-
-function Field(props: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number }) { return <div><Label htmlFor={props.name}>{props.label}</Label><Input id={props.name} {...props}/></div>; }
-function Select(props: { name: string; label: string; required?: boolean; defaultValue?: string; disabled?: boolean; children: React.ReactNode }) { return <div><Label>{props.label}</Label><select name={props.name} defaultValue={props.defaultValue} required={props.required} disabled={props.disabled} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">{props.children}</select></div>; }
-function guestName(guest: Guest | null) { return guest ? `${guest.first_name ? `${guest.first_name} ` : ""}${guest.last_name}${guest.email ? ` (${guest.email})` : ""}` : "Unknown guest"; }
-function label(value: string) { return value.replaceAll("_", " "); }

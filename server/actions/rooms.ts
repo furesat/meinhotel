@@ -55,3 +55,26 @@ export async function deleteRoomAction(formData: FormData) {
   if (error) actionError(path, error.message);
   revalidatePath(path);
 }
+
+export async function updateRoomHousekeepingStatusAction(formData: FormData) {
+  await requireUser();
+  const id = formString(formData, "id");
+  const hotelId = formString(formData, "hotel_id");
+  const housekeepingStatus = formString(formData, "housekeeping_status");
+  const parsed = updateRoomSchema.pick({ id: true, hotel_id: true, housekeeping_status: true }).safeParse({
+    id,
+    hotel_id: hotelId,
+    housekeeping_status: housekeepingStatus,
+  });
+  if (!parsed.success) actionError("/room-rack", parsed.error.issues[0]?.message ?? "Invalid housekeeping status.");
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("rooms")
+    .update({ housekeeping_status: parsed.data.housekeeping_status })
+    .eq("id", parsed.data.id)
+    .eq("hotel_id", parsed.data.hotel_id);
+  if (error) actionError("/room-rack", error.message);
+  revalidatePath("/room-rack");
+  revalidatePath("/rooms");
+  revalidatePath("/calendar");
+}

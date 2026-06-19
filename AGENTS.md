@@ -149,3 +149,43 @@ Run before committing:
 - `global.d.ts` declares `*.css` modules so TypeScript side-effect import checks accept the global stylesheet.
 - `next-env.d.ts` is intentionally committed for Next.js type references.
 - `.gitignore` excludes generated artifacts such as `.next/`, `node_modules/`, and `*.tsbuildinfo`.
+
+## Phase 4.5 front-office professionalization notes (2026-06-19)
+- Phase 4.5 shifts the protected PMS from basic CRUD screens toward daily front-office workflows while preserving the existing multi-tenant Supabase/RLS architecture and Server Actions write layer.
+- `/reservations` is now a Reservation Center with a sticky enterprise table, bulk-selection checkboxes, status/housekeeping badges, filters for arrivals/departures/in-house/future/checked-out/cancelled/no-show, search across guest/room/reservation/contact data, sorting, pagination, and quick action buttons. Existing create/edit/additional-guest forms remain on the same protected page and continue using `server/actions/reservations.ts`.
+- `/calendar` remains protected and now supports 7-day week, 14-day, and 30-day views with empty-cell links to the reservation creation anchor, stronger today highlighting, sticky room/date headers, status colors, hover tooltips, visual room housekeeping indicators, and continuation markers. It is still not public and must not be added to `app/sitemap.ts`.
+- `/room-rack` is a new protected operational Room Rack route. It reads tenant-scoped rooms/reservations, shows card-level room number/category/housekeeping/current guest/occupancy/arrival/departure/out-of-order indicators, and links actions back to existing reservation and room workflows. No new database write layer was introduced.
+- `/guests` has a Guest Registry table view plus profile edit sections. Future invoice/payment/document areas are represented only as UI hooks/placeholders; do not implement invoices, payments, channel manager, booking engine, or night audit unless explicitly requested.
+- `/dashboard` now provides front-office widgets for arrivals, departures, in-house, available rooms, dirty rooms, out-of-order rooms, status breakdown, occupancy, upcoming arrivals, and housekeeping summary using current tenant-scoped data.
+- `components/front-office-utils.tsx` contains shared front-office formatting and badge helpers. Prefer extending it for badge/status display consistency instead of duplicating classes across pages.
+- `components/app-shell.tsx` includes the protected `/room-rack` navigation item. Protected operational routes remain excluded from the sitemap.
+- Sitemap review for this phase: no public/crawlable routes were added; `app/sitemap.ts` intentionally remains unchanged.
+
+## Phase 4.5 second-pass notes (2026-06-19)
+- The second pass replaces the shallow one-file Phase 4.5 approach with reusable front-office modules while preserving protected routes, RLS-aware Supabase reads, and existing Server Actions as the only write layer.
+- Calendar is split into `components/front-office/calendar.tsx` plus the small route loader at `app/(app)/calendar/page.tsx`. It now has a toolbar, sticky date header, category groups, room rows, reservation bars, a reservation drawer, and a create-from-cell drawer that pre-fills room and arrival/departure dates and submits through `createReservation`.
+- Reservations are split into `components/front-office/reservations-table.tsx` and `components/front-office/reservation-form.tsx`, with route-level loading/filtering in `app/(app)/reservations/page.tsx`. The page now has meaningful query-driven filters, search, sort, pagination, a selected-reservation workspace, proper status workflow actions, deletion, edits, and additional guest management.
+- `lib/front-office/metrics.ts` centralizes operational date/status calculations for reservation filtering, dashboard metrics, occupancy, arrivals/departures, guest names, and stay nights. Prefer extending this helper for future front-office calculations rather than duplicating date logic in pages.
+- Room Rack now supports floor/category/status/occupancy filters, current-stay state, arrival/departure indicators, max occupancy display, real housekeeping status updates through `updateRoomHousekeepingStatusAction`, and links to concrete reservation/calendar workflows instead of placeholder labels.
+- Guest Registry now derives last stay, upcoming stay, total stays, current guest, returning guest, and VIP-from-notes filters from tenant reservations; passport/reference search is supported through guest notes without adding new schema.
+- Dashboard now uses `calculateDashboard(...)` for arrivals, departures, in-house, available rooms, dirty/out-of-order/clean/inspected room counts, occupancy tonight, future arrivals, and reservation status breakdown.
+- Sitemap review for this second pass: no public/crawlable route was added; all new/changed routes are protected PMS routes, so `app/sitemap.ts` remains unchanged.
+
+## Phase 4.5 functionality-fix notes (2026-06-19)
+- Front-office calculations now use the active hotel's timezone via `hotelToday(...)`; do not reintroduce `new Date().toISOString()` for hotel-day operational metrics.
+- Dashboard semantics are fixed to the Phase 4.5 definitions: arrivals today are confirmed reservations with `check_in === today`; departures today are `confirmed`/`checked_in` reservations with `check_out === today`; in-house is only `checked_in` reservations occupying `[check_in, check_out)`; available rooms subtract unique blocking occupied rooms plus `out_of_order` rooms; upcoming arrivals are future confirmed reservations only.
+- Reservation Center defaults to `filter=all` and should not hide confirmed reservations by default. Keep pagination/search/filter links query-driven and preserve sort/search parameters when practical.
+- Date inputs must receive normalized `YYYY-MM-DD` values. Use `normalizeDateInput(...)` for any date that may originate from query strings or localized UI text.
+- Room Rack check-in/check-out controls must submit `changeReservationStatus` forms when a current reservation exists; if no current reservation exists, check-in/check-out controls stay disabled and the user can create a stay from the calendar create flow.
+- Reservation status changes now revalidate `/reservations`, `/calendar`, `/dashboard`, `/room-rack`, and `/guests` so front-office screens do not show stale operational state after check-in/check-out/cancel/delete/add-guest changes.
+- Sitemap review for this functionality pass: no public/crawlable route was added; `app/sitemap.ts` remains unchanged.
+
+## Phase 4.6 calendar/front-office fix pass notes (2026-06-19)
+- Phase 4.6 focuses on making the existing Phase 4.5 UI operational rather than redesigning it. No new database tables, invoices, payments, booking engine, channel manager, or night audit were added.
+- Hotel-local date logic now lives in `lib/dates/hotel-day.ts`; keep operational dashboards, filters, calendar defaults, and date inputs on hotel-local `YYYY-MM-DD` values.
+- Calendar rows no longer rely on hardcoded 14-day spans. The date area uses `daysInView` for `gridColumn` and `gridTemplateColumns`, so 7/14/30-day views render correctly.
+- Calendar empty-cell interactions are handled by `components/front-office/calendar-interactions.tsx`: click/drag across cells opens the create drawer with `room_id`, `check_in`, and `check_out` query values; right-click opens functional context actions.
+- Reservation bars now open the existing drawer on `/calendar` and expose right-click actions for details/edit/status/delete through existing Server Actions. Room rows and Room Rack cards also expose context menus for housekeeping status changes and reservation creation.
+- Reservation Center filter and pagination links preserve `q`, `sort`, and `filter` via `URLSearchParams`; filter changes reset `page=1`. The main table column order is now Status, Arrival, Departure, Room, Guest, Nights, Adults, Children, Housekeeping, Actions; secondary ID/source/balance details remain in the detail panel.
+- A minimal app language system was added with cookie persistence in `lib/i18n.ts`, `server/actions/i18n.ts`, `components/language-switcher.tsx`, and App Shell/Settings selectors. German is default; Turkish and English are available. Internal database enum values remain English.
+- Sitemap review for Phase 4.6: only protected PMS routes/components were changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

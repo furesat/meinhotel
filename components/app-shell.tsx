@@ -1,26 +1,23 @@
 import Link from "next/link";
 import { logoutAction } from "@/server/actions/auth";
 import { Button } from "@/components/ui/button";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import type { AppLanguage, getDictionary } from "@/lib/i18n";
 
-const navItems = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/reservations", label: "Reservations" },
-  { href: "/calendar", label: "Calendar" },
-  { href: "/rooms", label: "Rooms" },
-  { href: "/guests", label: "Guests" },
-  { href: "/housekeeping", label: "Housekeeping" },
-  { href: "/settings", label: "Settings" },
+type Dictionary = ReturnType<typeof getDictionary>;
+
+const navItems: { href: string; key: keyof Dictionary }[] = [
+  { href: "/dashboard", key: "dashboard" },
+  { href: "/reservations", key: "reservations" },
+  { href: "/calendar", key: "calendar" },
+  { href: "/room-rack", key: "roomRack" },
+  { href: "/rooms", key: "rooms" },
+  { href: "/guests", key: "guests" },
+  { href: "/housekeeping", key: "housekeeping" },
+  { href: "/settings", key: "settings" },
 ];
 
-export function AppShell({
-  children,
-  userEmail,
-  hotelName,
-}: {
-  children: React.ReactNode;
-  userEmail: string;
-  hotelName: string | null;
-}) {
+export function AppShell({ children, userEmail, hotelName, language, dictionary }: { children: React.ReactNode; userEmail: string; hotelName: string | null; language: AppLanguage; dictionary: Dictionary }) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
       <aside className="border-b bg-card/90 backdrop-blur lg:min-h-screen lg:border-b-0 lg:border-r">
@@ -30,21 +27,19 @@ export function AppShell({
             <h1 className="mt-1 line-clamp-1 text-lg font-semibold">{hotelName ?? "No hotel yet"}</h1>
           </div>
           <form action={logoutAction}>
-            <Button type="submit" variant="ghost" size="sm">Logout</Button>
+            <Button type="submit" variant="ghost" size="sm">{dictionary.logout}</Button>
           </form>
         </div>
 
         <nav className="flex gap-2 overflow-x-auto px-5 pb-4 lg:block lg:space-y-1 lg:overflow-visible">
           {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground lg:block"
-            >
-              {item.label}
+            <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground lg:block">
+              {dictionary[item.key]}
             </Link>
           ))}
         </nav>
+
+        <LanguageSwitcher language={language} label={dictionary.language} />
 
         <div className="hidden px-5 py-4 text-xs text-muted-foreground lg:block">
           Logged in as<br />
