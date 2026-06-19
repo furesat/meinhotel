@@ -33,7 +33,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
   // Default: open on desktop, closed on small screens; remember the desktop choice.
   useEffect(() => {
     const stored = window.localStorage.getItem(SIDEBAR_KEY);
-    setOpen(stored ? stored === "1" : window.innerWidth >= 1024);
+    setOpen(stored === "1");
     setReady(true);
   }, []);
 
@@ -95,7 +95,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
           </form>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="flex-1 px-2 py-3 sm:px-3 lg:px-4">{children}</main>
       </div>
     </div>
   );
