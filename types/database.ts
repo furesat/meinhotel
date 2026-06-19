@@ -86,6 +86,21 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      create_hotel_with_owner: {
+        Args: {
+          hotel_name: string;
+          hotel_country?: string | null;
+          hotel_timezone?: string | null;
+          hotel_currency?: string | null;
+          hotel_legal_name?: string | null;
+          hotel_legal_address?: string | null;
+          hotel_tax_id?: string | null;
+          hotel_iban?: string | null;
+          hotel_bic?: string | null;
+          hotel_invoice_footer?: string | null;
+        };
+        Returns: string;
+      };
       is_hotel_member: {
         Args: { target_hotel_id: string };
         Returns: boolean;

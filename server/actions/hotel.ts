@@ -16,7 +16,7 @@ function settingsError(message: string): never {
 }
 
 export async function createHotelAction(formData: FormData) {
-  const user = await requireUser();
+  await requireUser();
   const supabase = await createClient();
 
   const parsed = createHotelSchema.safeParse({
@@ -36,24 +36,21 @@ export async function createHotelAction(formData: FormData) {
     settingsError(parsed.error.issues[0]?.message ?? "Invalid hotel data.");
   }
 
-  const { data: hotel, error: hotelError } = await supabase
-    .from("hotels")
-    .insert(parsed.data)
-    .select("id")
-    .single();
-
-  if (hotelError || !hotel) {
-    settingsError(hotelError?.message ?? "Hotel could not be created.");
-  }
-
-  const { error: memberError } = await supabase.from("hotel_members").insert({
-    hotel_id: hotel.id,
-    user_id: user.id,
-    role: "owner",
+  const { error } = await supabase.rpc("create_hotel_with_owner", {
+    hotel_name: parsed.data.name,
+    hotel_country: parsed.data.country ?? null,
+    hotel_timezone: parsed.data.timezone,
+    hotel_currency: parsed.data.currency,
+    hotel_legal_name: parsed.data.legal_name ?? null,
+    hotel_legal_address: parsed.data.legal_address ?? null,
+    hotel_tax_id: parsed.data.tax_id ?? null,
+    hotel_iban: parsed.data.iban ?? null,
+    hotel_bic: parsed.data.bic ?? null,
+    hotel_invoice_footer: parsed.data.invoice_footer ?? null,
   });
 
-  if (memberError) {
-    settingsError(memberError.message);
+  if (error) {
+    settingsError(error.message);
   }
 
   revalidatePath("/", "layout");
