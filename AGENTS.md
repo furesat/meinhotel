@@ -132,6 +132,7 @@ Run before committing:
 - At the end of every task, check whether sitemap changes are needed. Phase 2 and Phase 3 routes are protected and must not be added to the public sitemap.
 - Phase 3 reservations core is implemented. Do not implement calendar grid logic, dashboard metrics, invoices, payments, tax rates, guest registration/Meldewesen, channel manager, emails, pricing/rates, online check-in, public booking engine, housekeeping boards, or reports unless explicitly requested in a future phase.
 - The previous deployment failure was caused by TypeScript not having committed CSS side-effect import declarations / Next environment typings for `app/globals.css`, plus TypeScript config drift around deprecated `baseUrl`.
+- Phase 3 post-merge hardening is applied: the reservation exclusion constraint migration creates `btree_gist`, reservation edits cannot change status directly, the edit status select is disabled, `/reservations` displays query-load errors, and server actions reject adding the primary guest as an additional guest.
 - `global.d.ts` declares `*.css` modules so TypeScript side-effect import checks accept the global stylesheet.
 - `next-env.d.ts` is intentionally committed for Next.js type references.
 - `.gitignore` excludes generated artifacts such as `.next/`, `node_modules/`, and `*.tsbuildinfo`.
