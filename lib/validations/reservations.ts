@@ -1,0 +1,34 @@
+import { z } from "zod";
+import { reservationStatuses } from "@/types/domain";
+
+const uuid = z.string().uuid("Invalid record id.");
+const nullableTrimmed = z.string().trim().optional().transform((value) => value || null);
+
+function ensureCheckoutAfterCheckin<T extends { check_in: string; check_out: string }>(data: T, ctx: z.RefinementCtx) {
+  if (data.check_in && data.check_out && data.check_out <= data.check_in) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["check_out"], message: "Check-out must be after check-in." });
+  }
+}
+
+export const createReservationSchema = z.object({
+  room_id: uuid,
+  primary_guest_id: uuid,
+  status: z.enum(reservationStatuses).default("confirmed"),
+  check_in: z.string().trim().min(1, "Check-in is required."),
+  check_out: z.string().trim().min(1, "Check-out is required."),
+  adults: z.coerce.number().int().min(1, "At least one adult is required.").default(1),
+  children: z.coerce.number().int().min(0, "Children cannot be negative.").default(0),
+  notes: nullableTrimmed,
+}).superRefine(ensureCheckoutAfterCheckin);
+
+export const updateReservationSchema = createReservationSchema.extend({ id: uuid }).superRefine(ensureCheckoutAfterCheckin);
+
+export const reservationStatusChangeSchema = z.object({
+  id: uuid,
+  status: z.enum(reservationStatuses),
+});
+
+export const reservationGuestSchema = z.object({
+  reservation_id: uuid,
+  guest_id: uuid,
+});

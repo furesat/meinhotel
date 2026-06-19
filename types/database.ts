@@ -220,6 +220,117 @@ export type Database = {
           }
         ];
       };
+
+      reservations: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          room_id: string;
+          primary_guest_id: string;
+          status: "inquiry" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "no_show";
+          check_in: string;
+          check_out: string;
+          adults: number;
+          children: number;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          room_id: string;
+          primary_guest_id: string;
+          status?: "inquiry" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "no_show";
+          check_in: string;
+          check_out: string;
+          adults?: number;
+          children?: number;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          hotel_id?: string;
+          room_id?: string;
+          primary_guest_id?: string;
+          status?: "inquiry" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "no_show";
+          check_in?: string;
+          check_out?: string;
+          adults?: number;
+          children?: number;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reservations_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reservations_room_id_fkey";
+            columns: ["room_id"];
+            isOneToOne: false;
+            referencedRelation: "rooms";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reservations_primary_guest_id_fkey";
+            columns: ["primary_guest_id"];
+            isOneToOne: false;
+            referencedRelation: "guests";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      reservation_guests: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          reservation_id: string;
+          guest_id: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          reservation_id: string;
+          guest_id: string;
+        };
+        Update: {
+          id?: string;
+          hotel_id?: string;
+          reservation_id?: string;
+          guest_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reservation_guests_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reservation_guests_reservation_id_fkey";
+            columns: ["reservation_id"];
+            isOneToOne: false;
+            referencedRelation: "reservations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reservation_guests_guest_id_fkey";
+            columns: ["guest_id"];
+            isOneToOne: false;
+            referencedRelation: "guests";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
