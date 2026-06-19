@@ -6,6 +6,7 @@ const navItems = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/reservations", label: "Reservations" },
   { href: "/calendar", label: "Calendar" },
+  { href: "/room-rack", label: "Room Rack" },
   { href: "/rooms", label: "Rooms" },
   { href: "/guests", label: "Guests" },
   { href: "/housekeeping", label: "Housekeeping" },

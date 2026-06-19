@@ -9,10 +9,10 @@ import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import type { CalendarReservation, CalendarRoom, HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
-const DAYS_IN_VIEW = 14;
+const DEFAULT_DAYS_IN_VIEW = 14;
 const DATE_COLUMN_WIDTH_REM = 7;
 
-type CalendarPageParams = { start?: string | string[] };
+type CalendarPageParams = { start?: string | string[]; view?: string | string[] };
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<CalendarPageParams> }) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
@@ -21,11 +21,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   if (!hotel) return <NoHotelState />;
 
   const today = getHotelToday(hotel.timezone);
+  const daysInView = parseViewDays(params.view);
   const visibleStart = parseStartDate(params.start, today);
-  const visibleEnd = addDays(visibleStart, DAYS_IN_VIEW);
-  const dates = getDateRange(visibleStart, DAYS_IN_VIEW);
-  const previousStart = addDays(visibleStart, -DAYS_IN_VIEW);
-  const nextStart = addDays(visibleStart, DAYS_IN_VIEW);
+  const visibleEnd = addDays(visibleStart, daysInView);
+  const dates = getDateRange(visibleStart, daysInView);
+  const previousStart = addDays(visibleStart, -daysInView);
+  const nextStart = addDays(visibleStart, daysInView);
 
   const supabase = await createClient();
   const [roomsResult, reservationsResult] = await Promise.all([
@@ -63,10 +64,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             {formatRangeDate(visibleStart)} – {formatRangeDate(addDays(visibleEnd, -1))}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button asChild variant="secondary"><Link href={`/calendar?start=${previousStart}`}>Previous 14 days</Link></Button>
-            <Button asChild variant="ghost"><Link href={`/calendar?start=${today}`}>Today</Link></Button>
-            <Button asChild variant="secondary"><Link href={`/calendar?start=${nextStart}`}>Next 14 days</Link></Button>
-          </div>
+            <Button asChild variant="secondary"><Link href={`/calendar?start=${previousStart}&view=${daysInView}`}>Previous</Link></Button>
+            <Button asChild variant="ghost"><Link href={`/calendar?start=${today}&view=${daysInView}`}>Today</Link></Button>
+            <Button asChild variant="secondary"><Link href={`/calendar?start=${nextStart}&view=${daysInView}`}>Next</Link></Button>
+          </div><div className="flex flex-wrap gap-2">{[7, 14, 30].map((view) => <Button key={view} asChild variant={view === daysInView ? "default" : "secondary"}><Link href={`/calendar?start=${visibleStart}&view=${view}`}>{view === 7 ? "Week" : `${view}-day`}</Link></Button>)}</div>
         </div>
       </div>
 
@@ -82,7 +83,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <Card className="overflow-hidden shadow-soft">
           <div className="overflow-x-auto">
             <div className="min-w-max" style={{ "--date-column-width": `${DATE_COLUMN_WIDTH_REM}rem` } as React.CSSProperties}>
-              <div className="sticky top-0 z-20 grid border-b bg-card" style={{ gridTemplateColumns: `13rem repeat(${DAYS_IN_VIEW}, var(--date-column-width))` }}>
+              <div className="sticky top-0 z-20 grid border-b bg-card" style={{ gridTemplateColumns: `13rem repeat(${daysInView}, var(--date-column-width))` }}>
                 <div className="sticky left-0 z-30 border-r bg-card p-4 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Room</div>
                 {dates.map((date) => {
                   const header = formatDateHeader(date);
@@ -94,11 +95,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 const roomReservations = reservationsByRoom.get(room.id) ?? [];
                 const rowHeight = Math.max(6, 4.25 + roomReservations.length * 1.75);
                 return (
-                  <div key={room.id} className={cn("grid border-b last:border-b-0", room.housekeeping_status === "out_of_order" && "bg-red-50/60")} style={{ gridTemplateColumns: `13rem repeat(${DAYS_IN_VIEW}, var(--date-column-width))`, minHeight: `${rowHeight}rem` }}>
+                  <div key={room.id} className={cn("grid border-b last:border-b-0", room.housekeeping_status === "out_of_order" && "bg-red-50/60")} style={{ gridTemplateColumns: `13rem repeat(${daysInView}, var(--date-column-width))`, minHeight: `${rowHeight}rem` }}>
                     <RoomCell room={room} />
-                    <div className="relative col-span-14 grid" style={{ gridTemplateColumns: `repeat(${DAYS_IN_VIEW}, var(--date-column-width))` }}>
-                      {dates.map((date) => <div key={`${room.id}-${date}`} className="border-r bg-white/55" />)}
-                      <div className="pointer-events-none absolute inset-x-0 top-3 grid gap-y-2 px-1" style={{ gridTemplateColumns: `repeat(${DAYS_IN_VIEW}, var(--date-column-width))` }}>
+                    <div className="relative col-span-14 grid" style={{ gridTemplateColumns: `repeat(${daysInView}, var(--date-column-width))` }}>
+                      {dates.map((date) => <Link key={`${room.id}-${date}`} href={`/reservations#new-reservation`} title={`Create reservation for room ${room.number} on ${date}`} className={cn("border-r bg-white/55 hover:bg-blue-50", date === today && "bg-blue-50/70")} />)}
+                      <div className="pointer-events-none absolute inset-x-0 top-3 grid gap-y-2 px-1" style={{ gridTemplateColumns: `repeat(${daysInView}, var(--date-column-width))` }}>
                         {roomReservations.map((reservation, lane) => {
                           const range = clampReservationToRange(reservation, visibleStart, visibleEnd);
                           if (!range) return null;
@@ -135,6 +136,12 @@ function groupReservationsByRoom(reservations: CalendarReservation[]) {
     grouped.set(reservation.room_id, current);
   }
   return grouped;
+}
+
+function parseViewDays(view: string | string[] | undefined) {
+  const raw = Array.isArray(view) ? view[0] : view;
+  const parsed = Number(raw ?? DEFAULT_DAYS_IN_VIEW);
+  return [7, 14, 30].includes(parsed) ? parsed : DEFAULT_DAYS_IN_VIEW;
 }
 
 function getHotelToday(timezone: string) {

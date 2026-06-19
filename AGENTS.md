@@ -149,3 +149,14 @@ Run before committing:
 - `global.d.ts` declares `*.css` modules so TypeScript side-effect import checks accept the global stylesheet.
 - `next-env.d.ts` is intentionally committed for Next.js type references.
 - `.gitignore` excludes generated artifacts such as `.next/`, `node_modules/`, and `*.tsbuildinfo`.
+
+## Phase 4.5 front-office professionalization notes (2026-06-19)
+- Phase 4.5 shifts the protected PMS from basic CRUD screens toward daily front-office workflows while preserving the existing multi-tenant Supabase/RLS architecture and Server Actions write layer.
+- `/reservations` is now a Reservation Center with a sticky enterprise table, bulk-selection checkboxes, status/housekeeping badges, filters for arrivals/departures/in-house/future/checked-out/cancelled/no-show, search across guest/room/reservation/contact data, sorting, pagination, and quick action buttons. Existing create/edit/additional-guest forms remain on the same protected page and continue using `server/actions/reservations.ts`.
+- `/calendar` remains protected and now supports 7-day week, 14-day, and 30-day views with empty-cell links to the reservation creation anchor, stronger today highlighting, sticky room/date headers, status colors, hover tooltips, visual room housekeeping indicators, and continuation markers. It is still not public and must not be added to `app/sitemap.ts`.
+- `/room-rack` is a new protected operational Room Rack route. It reads tenant-scoped rooms/reservations, shows card-level room number/category/housekeeping/current guest/occupancy/arrival/departure/out-of-order indicators, and links actions back to existing reservation and room workflows. No new database write layer was introduced.
+- `/guests` has a Guest Registry table view plus profile edit sections. Future invoice/payment/document areas are represented only as UI hooks/placeholders; do not implement invoices, payments, channel manager, booking engine, or night audit unless explicitly requested.
+- `/dashboard` now provides front-office widgets for arrivals, departures, in-house, available rooms, dirty rooms, out-of-order rooms, status breakdown, occupancy, upcoming arrivals, and housekeeping summary using current tenant-scoped data.
+- `components/front-office-utils.tsx` contains shared front-office formatting and badge helpers. Prefer extending it for badge/status display consistency instead of duplicating classes across pages.
+- `components/app-shell.tsx` includes the protected `/room-rack` navigation item. Protected operational routes remain excluded from the sitemap.
+- Sitemap review for this phase: no public/crawlable routes were added; `app/sitemap.ts` intentionally remains unchanged.
