@@ -24,7 +24,7 @@ export function AppShell({ children, userEmail, hotelName, language, dictionary 
         <div className="flex items-center justify-between gap-4 px-5 py-4 lg:block lg:space-y-6">
           <div>
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Hotel PMS</p>
-            <h1 className="mt-1 line-clamp-1 text-lg font-semibold">{hotelName ?? "No hotel yet"}</h1>
+            <h1 className="mt-1 line-clamp-1 text-lg font-semibold">{hotelName ?? dictionary.noHotelYet}</h1>
           </div>
           <form action={logoutAction}>
             <Button type="submit" variant="ghost" size="sm">{dictionary.logout}</Button>
@@ -42,7 +42,7 @@ export function AppShell({ children, userEmail, hotelName, language, dictionary 
         <LanguageSwitcher language={language} label={dictionary.language} />
 
         <div className="hidden px-5 py-4 text-xs text-muted-foreground lg:block">
-          Logged in as<br />
+          {dictionary.loggedInAs}<br />
           <span className="font-medium text-foreground">{userEmail}</span>
         </div>
       </aside>

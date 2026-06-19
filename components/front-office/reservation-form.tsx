@@ -16,6 +16,7 @@ export function ReservationForm({
   id,
   submitLabel,
   compact = false,
+  redirectTo,
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -24,6 +25,7 @@ export function ReservationForm({
   id?: string;
   submitLabel: string;
   compact?: boolean;
+  redirectTo?: string;
 }) {
   const action = reservation ? updateReservation : createReservation;
   const disabled = !rooms.length || !guests.length;
@@ -31,6 +33,7 @@ export function ReservationForm({
   const checkOut = normalizeDateInput(reservation?.check_out ?? defaults?.check_out, nextDate(checkIn));
   return <form id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
     {reservation?.id ? <input type="hidden" name="id" value={reservation.id} /> : null}
+    {redirectTo ? <input type="hidden" name="redirect_to" value={redirectTo} /> : null}
     <Select name="room_id" label="Room" defaultValue={reservation?.room_id ?? defaults?.room_id} required>
       <option value="">Select room</option>
       {rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? " (out of order)" : ""}</option>)}
@@ -56,5 +59,5 @@ function Field(props: { name: string; label: string; type?: string; required?: b
 }
 
 function Select(props: { name: string; label: string; required?: boolean; defaultValue?: string; disabled?: boolean; children: React.ReactNode }) {
-  return <div><Label>{props.label}</Label><select name={props.name} defaultValue={props.defaultValue} required={props.required} disabled={props.disabled} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">{props.children}</select></div>;
+  return <div><Label htmlFor={props.name}>{props.label}</Label><select id={props.name} name={props.name} defaultValue={props.defaultValue} required={props.required} disabled={props.disabled} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">{props.children}</select></div>;
 }

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guestSchema, updateGuestSchema } from "@/lib/validations/phase2";
-import { actionError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 
 const path = "/guests";
 
@@ -58,6 +58,7 @@ export async function deleteGuestAction(formData: FormData) {
   if (!parsed.success) actionError(path, "Invalid guest id.");
   const supabase = await createClient();
   const { error } = await supabase.from("guests").delete().eq("id", id).eq("hotel_id", hotelId);
-  if (error) actionError(path, error.message);
+  if (error) actionError(path, describeDbError(error, "Could not delete this guest."));
   revalidatePath(path);
+  redirect(path);
 }

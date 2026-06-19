@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema, reservationGuestSchema, reservationStatusChangeSchema, updateReservationSchema } from "@/lib/validations/reservations";
-import { actionError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString, safeRedirectPath } from "@/server/actions/helpers";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -19,10 +19,10 @@ const transitions: Record<ReservationStatus, ReservationStatus[]> = {
   no_show: [],
 };
 
-async function currentHotelId() {
+async function currentHotelId(errorPath = path) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
-  if (!hotel) actionError(path, "Create a hotel first.");
+  if (!hotel) actionError(errorPath, "Create a hotel first.");
   return hotel.id;
 }
 
@@ -60,16 +60,17 @@ function revalidateFrontOffice() {
   revalidatePath("/dashboard");
   revalidatePath("/room-rack");
   revalidatePath("/guests");
+  revalidatePath("/housekeeping");
 }
 
-function reservationDbError(message: string): never {
+function reservationDbError(message: string, errorPath = path): never {
   if (/reservations_no_double_booking|exclusion|conflicting key value/i.test(message)) {
-    actionError(path, "Room is not available for these dates.");
+    actionError(errorPath, "Room is not available for these dates.");
   }
-  actionError(path, message);
+  actionError(errorPath, message);
 }
 
-async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn: string; checkOut: string; reservationId?: string }) {
+async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn: string; checkOut: string; reservationId?: string }, errorPath = path) {
   const supabase = await createClient();
   const { data: room, error: roomError } = await supabase
     .from("rooms")
@@ -77,9 +78,9 @@ async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn
     .eq("id", input.roomId)
     .eq("hotel_id", input.hotelId)
     .maybeSingle();
-  if (roomError) actionError(path, roomError.message);
-  if (!room) actionError(path, "Select a valid room for this hotel.");
-  if (room.housekeeping_status === "out_of_order") actionError(path, "Room is not available for these dates.");
+  if (roomError) actionError(errorPath, roomError.message);
+  if (!room) actionError(errorPath, "Select a valid room for this hotel.");
+  if (room.housekeeping_status === "out_of_order") actionError(errorPath, "Room is marked out of order and cannot be booked.");
 
   let query = supabase
     .from("reservations")
@@ -92,30 +93,31 @@ async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn
     .limit(1);
   if (input.reservationId) query = query.neq("id", input.reservationId);
   const { data, error } = await query;
-  if (error) actionError(path, error.message);
-  if (data?.length) actionError(path, "Room is not available for these dates.");
+  if (error) actionError(errorPath, error.message);
+  if (data?.length) actionError(errorPath, "Room is not available for these dates.");
 }
 
-async function ensureGuestInHotel(hotelId: string, guestId: string) {
+async function ensureGuestInHotel(hotelId: string, guestId: string, errorPath = path) {
   const supabase = await createClient();
   const { data, error } = await supabase.from("guests").select("id").eq("id", guestId).eq("hotel_id", hotelId).maybeSingle();
-  if (error) actionError(path, error.message);
-  if (!data) actionError(path, "Select a valid guest for this hotel.");
+  if (error) actionError(errorPath, error.message);
+  if (!data) actionError(errorPath, "Select a valid guest for this hotel.");
 }
 
 export async function createReservation(formData: FormData) {
-  const hotelId = await currentHotelId();
+  const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
+  const hotelId = await currentHotelId(origin);
   const parsed = createReservationSchema.safeParse(values(formData));
-  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
-  await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id);
+  if (!parsed.success) actionError(origin, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
+  await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
   if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
-    await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out });
+    await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out }, origin);
   }
   const supabase = await createClient();
   const { error } = await supabase.from("reservations").insert({ ...parsed.data, hotel_id: hotelId });
-  if (error) reservationDbError(error.message);
+  if (error) reservationDbError(error.message, origin);
   revalidateFrontOffice();
-  redirect(path);
+  redirect(origin);
 }
 
 export async function updateReservation(formData: FormData) {
@@ -144,7 +146,7 @@ export async function deleteReservation(formData: FormData) {
   if (!parsed.success) actionError(path, "Invalid reservation id.");
   const supabase = await createClient();
   const { error } = await supabase.from("reservations").delete().eq("id", id).eq("hotel_id", hotelId);
-  if (error) actionError(path, error.message);
+  if (error) actionError(path, describeDbError(error, "Could not delete this reservation."));
   revalidateFrontOffice();
 }
 

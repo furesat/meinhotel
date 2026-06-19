@@ -19,7 +19,9 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const [roomsResult, guestsResult, reservationsResult] = await Promise.all([
     supabase.from("rooms").select("id, number, housekeeping_status").eq("hotel_id", hotel.id).order("number"),
     supabase.from("guests").select("id, first_name, last_name, email, phone").eq("hotel_id", hotel.id).order("last_name"),
-    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone))").eq("hotel_id", hotel.id).order("check_in", { ascending: true }),
+    // Operational tool, not an archive: load the most recent/upcoming window and
+    // re-sort in memory for display. Bounds the query instead of loading all history.
+    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone))").eq("hotel_id", hotel.id).order("check_in", { ascending: false }).limit(2000),
   ]);
   const queryError = roomsResult.error ?? guestsResult.error ?? reservationsResult.error;
   const rooms = roomsResult.data ?? [];

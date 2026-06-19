@@ -36,7 +36,7 @@ export function CalendarWorkspace(props: CalendarProps) {
         {groupRoomsByCategory(props.rooms).map((group) => <CategoryGroup key={group.key} group={group} reservationsByRoom={reservationsByRoom} dates={props.dates} today={props.today} visibleStart={props.visibleStart} visibleEnd={props.visibleEnd} daysInView={props.daysInView} hotelId={props.hotelId} />)}
       </div></div></div>
     </div>
-    <CalendarDrawer reservation={selectedReservation} createRoom={createRoom} createDate={props.createDate} createCheckOut={props.createCheckOut} rooms={props.rooms} guests={props.guests} />
+    <CalendarDrawer reservation={selectedReservation} createRoom={createRoom} createDate={props.createDate} createCheckOut={props.createCheckOut} rooms={props.rooms} guests={props.guests} returnTo={`/calendar?start=${props.visibleStart}&view=${props.daysInView}`} />
   </div>;
 }
 
@@ -56,8 +56,9 @@ function CategoryGroup({ group, reservationsByRoom, dates, today, visibleStart, 
 }
 
 function RoomCalendarRow({ room, reservations, dates, today, visibleStart, visibleEnd, daysInView, hotelId }: { room: FrontOfficeRoom; reservations: FrontOfficeReservation[]; dates: string[]; today: string; visibleStart: string; visibleEnd: string; daysInView: number; hotelId: string }) {
-  const rowHeight = Math.max(6, 4.75 + reservations.length * 1.85);
-  return <div className={cn("grid border-b last:border-b-0", room.housekeeping_status === "out_of_order" && "bg-red-50/60")} style={{ gridTemplateColumns: `14rem repeat(${daysInView}, var(--date-column-width))`, minHeight: `${rowHeight}rem` }}><RoomCell room={room} hotelId={hotelId} /><div className="relative grid" style={{ gridColumn: `span ${daysInView}`, gridTemplateColumns: `repeat(${daysInView}, var(--date-column-width))` }}><CalendarCellLayer roomId={room.id} hotelId={hotelId} dates={dates} today={today} visibleStart={visibleStart} daysInView={daysInView} /><div className="pointer-events-none absolute inset-x-0 top-3 grid gap-y-2 px-1" style={{ gridTemplateColumns: `repeat(${daysInView}, var(--date-column-width))` }}>{reservations.map((reservation, lane) => <ReservationBar key={reservation.id} reservation={reservation} room={room} visibleStart={visibleStart} visibleEnd={visibleEnd} lane={lane} daysInView={daysInView} />)}</div></div></div>;
+  const { laneById, laneCount } = packReservationLanes(reservations, visibleStart, visibleEnd);
+  const rowHeight = Math.max(6, 4.75 + laneCount * 1.85);
+  return <div className={cn("grid border-b last:border-b-0", room.housekeeping_status === "out_of_order" && "bg-red-50/60")} style={{ gridTemplateColumns: `14rem repeat(${daysInView}, var(--date-column-width))`, minHeight: `${rowHeight}rem` }}><RoomCell room={room} hotelId={hotelId} /><div className="relative grid" style={{ gridColumn: `span ${daysInView}`, gridTemplateColumns: `repeat(${daysInView}, var(--date-column-width))` }}><CalendarCellLayer roomId={room.id} hotelId={hotelId} dates={dates} today={today} visibleStart={visibleStart} daysInView={daysInView} /><div className="pointer-events-none absolute inset-x-0 top-3 grid gap-y-2 px-1" style={{ gridTemplateColumns: `repeat(${daysInView}, var(--date-column-width))` }}>{reservations.map((reservation) => <ReservationBar key={reservation.id} reservation={reservation} room={room} visibleStart={visibleStart} visibleEnd={visibleEnd} lane={laneById.get(reservation.id) ?? 0} daysInView={daysInView} />)}</div></div></div>;
 }
 
 function ReservationBar({ reservation, room, visibleStart, visibleEnd, lane, daysInView }: { reservation: FrontOfficeReservation; room: FrontOfficeRoom; visibleStart: string; visibleEnd: string; lane: number; daysInView: number }) {
@@ -72,11 +73,11 @@ function RoomCell({ room, hotelId }: { room: FrontOfficeRoom; hotelId: string })
   return <RoomCellMenu roomId={room.id} hotelId={hotelId}><div className="sticky left-0 z-10 border-r bg-card p-4"><div className="flex items-start justify-between gap-2"><div><div className="text-lg font-semibold">{room.number}</div><div className="mt-1 text-xs text-muted-foreground">{room.room_categories?.code ?? room.room_categories?.name ?? "Room"}{room.floor ? ` · Floor ${room.floor}` : ""}</div></div><span className="h-3 w-3 rounded-full bg-emerald-500 data-[status=dirty]:bg-orange-500 data-[status=inspected]:bg-sky-500 data-[status=out_of_order]:bg-rose-500" data-status={room.housekeeping_status} /></div><div className="mt-3"><HousekeepingBadge status={room.housekeeping_status} /></div></div></RoomCellMenu>;
 }
 
-function CalendarDrawer({ reservation, createRoom, createDate, createCheckOut, rooms, guests }: { reservation?: FrontOfficeReservation; createRoom?: FrontOfficeRoom; createDate?: string; createCheckOut?: string; rooms: FrontOfficeRoom[]; guests: FrontOfficeGuest[] }) {
+function CalendarDrawer({ reservation, createRoom, createDate, createCheckOut, rooms, guests, returnTo }: { reservation?: FrontOfficeReservation; createRoom?: FrontOfficeRoom; createDate?: string; createCheckOut?: string; rooms: FrontOfficeRoom[]; guests: FrontOfficeGuest[]; returnTo?: string }) {
   const safeCreateDate = normalizeDateInput(createDate);
   const safeCheckOut = normalizeDateInput(createCheckOut, addDays(safeCreateDate, 1));
   if (reservation) return <aside className="sticky top-6 h-fit rounded-2xl border bg-white p-5 shadow-soft"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Reservation drawer</p><h2 className="text-xl font-bold">{formatGuestName(reservation.guests)}</h2></div><Button asChild variant="ghost" size="sm"><Link href="/calendar">Close</Link></Button></div><div className="mt-4 space-y-3 text-sm"><StatusBadge status={reservation.status as ReservationStatus} /><Info label="Room" value={reservation.rooms?.number ?? "—"} /><Info label="Stay" value={`${reservation.check_in} → ${reservation.check_out} · ${nights(reservation.check_in, reservation.check_out)} nights`} /><Info label="Occupancy" value={`${reservation.adults} adults · ${reservation.children} children`} /><Info label="Contact" value={reservation.guests?.email ?? reservation.guests?.phone ?? "No contact saved"} /><Info label="Notes" value={reservation.notes || "No notes"} /><Button asChild className="w-full"><Link href={`/reservations?selected=${reservation.id}`}>Open in Reservation Center</Link></Button></div></aside>;
-  if (createRoom && createDate) return <aside className="sticky top-6 h-fit rounded-2xl border bg-white p-5 shadow-soft"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Create from room plan</p><h2 className="text-xl font-bold">Room {createRoom.number}</h2><p className="text-sm text-muted-foreground">Arrival {safeCreateDate}</p></div><Button asChild variant="ghost" size="sm"><Link href="/calendar">Close</Link></Button></div><div className="mt-4"><ReservationForm compact rooms={rooms} guests={guests} defaults={{ room_id: createRoom.id, check_in: safeCreateDate, check_out: safeCheckOut, adults: 1, children: 0, status: "confirmed" }} submitLabel="Create reservation" /></div></aside>;
+  if (createRoom) return <aside className="sticky top-6 h-fit rounded-2xl border bg-white p-5 shadow-soft"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Create from room plan</p><h2 className="text-xl font-bold">Room {createRoom.number}</h2><p className="text-sm text-muted-foreground">Arrival {safeCreateDate}</p></div><Button asChild variant="ghost" size="sm"><Link href="/calendar">Close</Link></Button></div><div className="mt-4"><ReservationForm compact rooms={rooms} guests={guests} defaults={{ room_id: createRoom.id, check_in: safeCreateDate, check_out: safeCheckOut, adults: 1, children: 0, status: "confirmed" }} submitLabel="Create reservation" redirectTo={returnTo} /></div></aside>;
   return <aside className="sticky top-6 h-fit rounded-2xl border bg-white p-5 text-sm text-muted-foreground shadow-soft"><p className="font-semibold text-foreground">Front Office actions</p><p className="mt-2">Click an empty cell to create a reservation with the room and arrival date prefilled. Click a reservation bar to review its drawer.</p></aside>;
 }
 
@@ -100,4 +101,26 @@ function groupReservationsByRoom(reservations: FrontOfficeReservation[]) {
   const grouped = new Map<string, FrontOfficeReservation[]>();
   for (const reservation of reservations) grouped.set(reservation.room_id, [...(grouped.get(reservation.room_id) ?? []), reservation]);
   return grouped;
+}
+
+// Greedy interval partitioning: reservations that do not overlap within the
+// visible window share the same lane, keeping room rows compact and readable.
+function packReservationLanes(reservations: FrontOfficeReservation[], visibleStart: string, visibleEnd: string) {
+  const ranges = reservations
+    .map((reservation) => ({ reservation, range: clampReservationToRange(reservation, visibleStart, visibleEnd) }))
+    .filter((entry): entry is { reservation: FrontOfficeReservation; range: NonNullable<typeof entry.range> } => entry.range !== null)
+    .sort((a, b) => a.range.startIndex - b.range.startIndex || a.range.endIndex - b.range.endIndex);
+  const laneEnds: number[] = [];
+  const laneById = new Map<string, number>();
+  for (const { reservation, range } of ranges) {
+    let lane = laneEnds.findIndex((end) => end <= range.startIndex);
+    if (lane === -1) {
+      lane = laneEnds.length;
+      laneEnds.push(range.endIndex);
+    } else {
+      laneEnds[lane] = range.endIndex;
+    }
+    laneById.set(reservation.id, lane);
+  }
+  return { laneById, laneCount: Math.max(1, laneEnds.length) };
 }
