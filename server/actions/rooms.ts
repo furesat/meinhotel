@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { roomSchema, updateRoomSchema } from "@/lib/validations/phase2";
-import { actionError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 
 const path = "/rooms";
 
@@ -52,7 +52,7 @@ export async function deleteRoomAction(formData: FormData) {
   if (!parsed.success) actionError(path, "Invalid room id.");
   const supabase = await createClient();
   const { error } = await supabase.from("rooms").delete().eq("id", id).eq("hotel_id", hotelId);
-  if (error) actionError(path, error.message);
+  if (error) actionError(path, describeDbError(error, "Could not delete this room."));
   revalidatePath(path);
 }
 
@@ -77,4 +77,6 @@ export async function updateRoomHousekeepingStatusAction(formData: FormData) {
   revalidatePath("/room-rack");
   revalidatePath("/rooms");
   revalidatePath("/calendar");
+  revalidatePath("/housekeeping");
+  revalidatePath("/dashboard");
 }

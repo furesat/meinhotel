@@ -1,22 +1,25 @@
-# Hotel PMS MVP · Phase 1 Foundation
+# Hotel PMS MVP · Front Office Core
 
-Clean starter foundation for a small multi-tenant hotel PMS.
+A small multi-tenant hotel PMS focused on the daily front-office workflow.
 
 Stack: Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth/Postgres/RLS, Vercel.
 
 ## What is included
 
-- Email/password auth via Supabase
-- Protected app shell
-- Hotel setup flow
-- Multi-tenant base tables: `hotels`, `hotel_members`
-- RLS pattern for tenant isolation
-- Billing master data fields on `hotels`
-- Placeholder pages for later phases
+- Email/password auth via Supabase, protected app shell, hotel onboarding
+- Multi-tenant model with RLS on every tenant table (`is_hotel_member`)
+- Room categories, rooms (with housekeeping status), guest registry + search
+- Reservations: create/edit, status workflow (inquiry → confirmed → checked-in → checked-out, plus cancel/no-show), additional guests
+- Double-booking protection via a Postgres exclusion constraint (`btree_gist`) plus an app-side availability pre-check
+- Calendar / room plan (7/14/30-day) with create-from-cell, reservation drawer, and interval lane-packing
+- Room Rack and a Housekeeping board (status updates, departures/stayovers)
+- Dashboard front-office metrics computed in the hotel timezone
+- Error/loading/not-found boundaries; confirm dialogs on destructive deletes
+- App language switcher (DE/EN/TR) for navigation chrome; internal enums stay English
 
-## What is intentionally not included
+## What is intentionally not included (future phases)
 
-Rooms, guests, reservations, calendar logic, housekeeping workflow, invoices, payments, Meldeschein, channel manager, online check-in.
+Invoices, payments, fiscalization, Meldeschein/guest registration, rates/pricing, channel manager, public booking engine, online check-in, night audit, and a multi-hotel switcher / staff-invite UI.
 
 ## Setup
 

@@ -19,13 +19,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const message = getParam(params, "message");
   const hotel = await getCurrentHotel();
   const language = await getAppLanguage();
-  const dictionary = getDictionary(language);
+  const t = getDictionary(language);
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Hotel setup und Mandanten-Kontext.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t.settings.title}</h1>
+        <p className="text-sm text-muted-foreground">{t.settings.subtitle}</p>
       </div>
 
       {error ? (
@@ -35,19 +35,19 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{message}</div>
       ) : null}
 
-      <Card><CardHeader><CardTitle>{dictionary.language}</CardTitle><CardDescription>Deutsch ist Standard; Türkisch und Englisch sind für die App-Navigation verfügbar.</CardDescription></CardHeader><CardContent><LanguageSwitcher language={language} label={dictionary.language} /></CardContent></Card>
+      <Card><CardHeader><CardTitle>{t.shell.language}</CardTitle><CardDescription>{t.settings.languageDesc}</CardDescription></CardHeader><CardContent><LanguageSwitcher language={language} label={t.shell.language} /></CardContent></Card>
 
       {hotel ? (
         <Card>
           <CardHeader>
             <CardTitle>{hotel.name}</CardTitle>
-            <CardDescription>Dieses Hotel ist aktuell der aktive Mandant.</CardDescription>
+            <CardDescription>{t.settings.activeTenant}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
-            <p>Land: {hotel.country ?? "Nicht gesetzt"}</p>
-            <p>Zeitzone: {hotel.timezone}</p>
-            <p>Währung: {hotel.currency}</p>
-            <p>Legal Name: {hotel.legal_name ?? "Nicht gesetzt"}</p>
+            <p>{t.settings.country}: {hotel.country ?? t.settings.notSet}</p>
+            <p>{t.settings.timezone}: {hotel.timezone}</p>
+            <p>{t.settings.currency}: {hotel.currency}</p>
+            <p>{t.settings.legalName}: {hotel.legal_name ?? t.settings.notSet}</p>
           </CardContent>
         </Card>
       ) : (

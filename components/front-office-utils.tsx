@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { dateNights, guestDisplayName } from "@/lib/front-office/metrics";
+import { getTranslations } from "@/lib/i18n";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
 export const formatGuestName = guestDisplayName;
@@ -9,12 +10,16 @@ export function label(value: string) {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export function StatusBadge({ status }: { status: ReservationStatus }) {
-  return <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold", reservationStatusClasses[status])}>{label(status)}</span>;
+// Async server components: badge text is localized from the active language.
+// These are only rendered inside Server Components.
+export async function StatusBadge({ status }: { status: ReservationStatus }) {
+  const t = await getTranslations();
+  return <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold", reservationStatusClasses[status])}>{t.status[status]}</span>;
 }
 
-export function HousekeepingBadge({ status }: { status: HousekeepingStatus }) {
-  return <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold", housekeepingStatusClasses[status])}>{label(status)}</span>;
+export async function HousekeepingBadge({ status }: { status: HousekeepingStatus }) {
+  const t = await getTranslations();
+  return <span className={cn("inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold", housekeepingStatusClasses[status])}>{t.housekeepingStatus[status]}</span>;
 }
 
 export const reservationStatusClasses: Record<ReservationStatus, string> = {

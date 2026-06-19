@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { roomCategorySchema, updateRoomCategorySchema } from "@/lib/validations/phase2";
-import { actionError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 
 const path = "/rooms/categories";
 
@@ -52,6 +52,6 @@ export async function deleteRoomCategoryAction(formData: FormData) {
   if (!parsed.success) actionError(path, "Invalid category id.");
   const supabase = await createClient();
   const { error } = await supabase.from("room_categories").delete().eq("id", id).eq("hotel_id", hotelId);
-  if (error) actionError(path, error.message);
+  if (error) actionError(path, describeDbError(error, "Could not delete this category."));
   revalidatePath(path);
 }
