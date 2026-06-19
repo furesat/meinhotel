@@ -63,6 +63,163 @@ export type Database = {
           }
         ];
       };
+      room_categories: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          name: string;
+          code: string | null;
+          max_occupancy: number;
+          base_price_cents: number | null;
+          description: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          name: string;
+          code?: string | null;
+          max_occupancy?: number;
+          base_price_cents?: number | null;
+          description?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          hotel_id?: string;
+          name?: string;
+          code?: string | null;
+          max_occupancy?: number;
+          base_price_cents?: number | null;
+          description?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "room_categories_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      rooms: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          category_id: string;
+          number: string;
+          floor: string | null;
+          housekeeping_status: "clean" | "dirty" | "inspected" | "out_of_order";
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          category_id: string;
+          number: string;
+          floor?: string | null;
+          housekeeping_status?: "clean" | "dirty" | "inspected" | "out_of_order";
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          hotel_id?: string;
+          category_id?: string;
+          number?: string;
+          floor?: string | null;
+          housekeeping_status?: "clean" | "dirty" | "inspected" | "out_of_order";
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "rooms_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "rooms_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "room_categories";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      guests: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          first_name: string | null;
+          last_name: string;
+          email: string | null;
+          phone: string | null;
+          address_line: string | null;
+          city: string | null;
+          zip: string | null;
+          country: string | null;
+          date_of_birth: string | null;
+          nationality: string | null;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          first_name?: string | null;
+          last_name: string;
+          email?: string | null;
+          phone?: string | null;
+          address_line?: string | null;
+          city?: string | null;
+          zip?: string | null;
+          country?: string | null;
+          date_of_birth?: string | null;
+          nationality?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          hotel_id?: string;
+          first_name?: string | null;
+          last_name?: string;
+          email?: string | null;
+          phone?: string | null;
+          address_line?: string | null;
+          city?: string | null;
+          zip?: string | null;
+          country?: string | null;
+          date_of_birth?: string | null;
+          nationality?: string | null;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "guests_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
