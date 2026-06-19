@@ -19,3 +19,6 @@ export const housekeepingStatuses = [
 export type HousekeepingStatus = (typeof housekeepingStatuses)[number];
 
 export type HotelRole = "owner" | "staff";
+export type RoomCategory = import("@/types/database").Database["public"]["Tables"]["room_categories"]["Row"];
+export type Room = import("@/types/database").Database["public"]["Tables"]["rooms"]["Row"];
+export type Guest = import("@/types/database").Database["public"]["Tables"]["guests"]["Row"];
