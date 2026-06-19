@@ -1,7 +1,7 @@
 # AGENTS.md — MeinHotel Project Guide
 
 ## Project overview
-MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScript, Tailwind CSS, and Supabase Auth/Postgres/RLS. Phase 1 foundation, Phase 2 inventory/guest management, Phase 3 reservations core, and Phase 4 read-only calendar/room plan are complete. The product currently contains authentication, a protected PMS app shell, hotel onboarding, tenant membership foundations, room inventory management, guest profile management, reservation CRUD/status workflows/additional guests, and a read-only calendar/room plan, and placeholder pages for dashboard, housekeeping, and settings.
+MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScript, Tailwind CSS, and Supabase Auth/Postgres/RLS. Phase 1 foundation, Phase 2 inventory/guest management, and Phase 3 reservations core are complete. Phase 4 read-only calendar/room plan is the next planned product phase. The product currently contains authentication, a protected PMS app shell, hotel onboarding, tenant membership foundations, room inventory management, guest profile management, reservation CRUD/status workflows/additional guests, and placeholder pages for calendar, dashboard, housekeeping, and settings until their phases are implemented.
 
 ## Current architecture map
 - `app/` contains the Next.js App Router entry points.
@@ -12,7 +12,7 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
   - `app/(app)/rooms/categories/page.tsx` manages room category CRUD.
   - `app/(app)/guests/page.tsx` manages guest CRUD and first-name/last-name/email search.
   - `app/(app)/reservations/page.tsx` manages Phase 3 reservation CRUD, status workflow, room assignment, primary guest assignment, and additional reservation guests.
-  - `app/(app)/calendar/page.tsx` renders the Phase 4 protected, read-only room plan using rooms as rows, 14 dates as columns, and reservations as status-colored bars.
+  - `app/(app)/calendar/page.tsx` is the protected placeholder/target route for the next Phase 4 read-only room plan.
   - `app/auth/confirm/route.ts` handles Supabase auth confirmation callbacks.
   - `app/sitemap.ts` and `app/robots.ts` define public crawl/discovery metadata.
 - `components/` contains shared React UI and app-level composition.
@@ -76,7 +76,7 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
   - `inquiry`, `cancelled`, `no_show`, and `checked_out` do not block availability.
   - Same-day checkout/check-in is allowed via `[check_in, check_out)` date ranges.
 
-## Implemented Phase 4 scope
+## Planned Phase 4 scope
 - `/calendar` is a protected internal PMS room plan, not a public booking calendar.
 - The view defaults to 14 days from the hotel timezone's current date, with `/calendar?start=YYYY-MM-DD` support and Previous/Today/Next navigation in 14-day increments.
 - Rooms render as rows ordered by floor ascending with nulls last, then room number ascending. Each room row shows room number, category code/name, floor when available, and housekeeping badge.
@@ -142,8 +142,8 @@ Run before committing:
 ## Notes for future AI agents
 - Always read this file before editing. If there are nested `AGENTS.md` files, obey the most specific one for files you touch.
 - At the end of every task, update this `AGENTS.md` so the next AI agent has an accurate project guide.
-- At the end of every task, check whether sitemap changes are needed. Phase 2, Phase 3, and Phase 4 routes are protected and must not be added to the public sitemap.
-- Phase 4 calendar/room plan is implemented as read-only. Do not implement drag/drop, resize, create reservation modal, dashboard metrics, invoices, payments, tax rates, guest registration/Meldewesen, channel manager, emails, pricing/rates, online check-in, public booking engine, housekeeping boards, or reports unless explicitly requested in a future phase.
+- At the end of every task, check whether sitemap changes are needed. Phase 2, Phase 3, and the planned Phase 4 routes are protected and must not be added to the public sitemap.
+- Phase 4 calendar/room plan is planned as read-only. Do not implement drag/drop, resize, create reservation modal, dashboard metrics, invoices, payments, tax rates, guest registration/Meldewesen, channel manager, emails, pricing/rates, online check-in, public booking engine, housekeeping boards, or reports unless explicitly requested in a future phase.
 - The previous deployment failure was caused by TypeScript not having committed CSS side-effect import declarations / Next environment typings for `app/globals.css`, plus TypeScript config drift around deprecated `baseUrl`.
 - Phase 3 post-merge hardening is applied: the reservation exclusion constraint migration creates `btree_gist`, reservation edits cannot change status directly, the edit status select is disabled, `/reservations` displays query-load errors, and server actions reject adding the primary guest as an additional guest.
 - `global.d.ts` declares `*.css` modules so TypeScript side-effect import checks accept the global stylesheet.

@@ -2,7 +2,7 @@
 
 > Pragmatischer Bauplan für ein kleines, sauberes, erweiterbares PMS.
 > Stack: Next.js (App Router) · TypeScript · Tailwind · Supabase (Postgres + Auth) · Vercel
-> Zielgruppe: kleine Hotels, Pensionen, Aparthotels, Familienhotels (5–80 Zimmer)
+> Zielgruppe: kleine Hotels, Pensionen, Aparthotels, Familienhotels (5–100 Zimmer)
 > **Umfang (aktualisiert):** inkl. Rechnungen, Zahlungen und Meldewesen. Annahme der rechtlichen Details: **Österreich** (wegen Begriff „Meldezettel"); für Deutschland o. a. Länder leicht anpassbar. **Dies ist keine Steuer- oder Rechtsberatung.**
 
 ---
@@ -197,13 +197,13 @@ ALTER TABLE reservations
     room_id WITH =,
     daterange(check_in, check_out, '[)') WITH &&   -- '[)' = Start inkl., Ende exkl.
   )
-  WHERE (status IN ('confirmed', 'checked_in', 'checked_out'));
+  WHERE (status IN ('confirmed', 'checked_in'));
 ```
 
 Was das bewirkt:
 - Zwei Reservierungen für **dasselbe Zimmer**, deren Datumsbereiche sich **überschneiden**, können nicht gleichzeitig existieren — auch nicht bei parallelen Transaktionen.
 - Das `'[)'` setzt deine Regel direkt um: Wer am 5. auscheckt, gibt das Zimmer für den frei, der am 5. anreist. **Keine Überschneidung.**
-- Welche Status „blockieren": nur `confirmed`, `checked_in`, `checked_out`. **`inquiry` blockiert bewusst nicht** (unverbindliche Anfragen dürfen sich überlappen), `cancelled` und `no_show` blockieren nie. Beim Bestätigen einer `inquiry` greift der Constraint dann automatisch.
+- Welche Status „blockieren“: nur `confirmed` und `checked_in`. **`inquiry`, `cancelled`, `no_show` und `checked_out` blockieren bewusst nicht**; ausgecheckte Aufenthalte bleiben Historie, geben das Zimmer aber für neue Aufenthalte frei. Beim Bestätigen einer `inquiry` greift der Constraint dann automatisch.
 
 In der App machst du **zusätzlich** einen Verfügbarkeits-Vorcheck (Query nach überlappenden Reservierungen + OOO-Status), aber nur, um *vor* dem Speichern „Zimmer nicht verfügbar" anzuzeigen. Die echte Garantie liefert die DB.
 
@@ -423,7 +423,9 @@ Zusätzliche Spalten (werden beim Hotel-Setup erfasst): `legal_name`, `legal_add
 
 ## 4. Entwicklungs-Roadmap (Phasen)
 
-### Phase 1 — Foundation
+Diese Roadmap beschreibt die Produktarchitektur auf hoher Ebene. Sie ist kein Implementierungsprompt; konkrete Umsetzungsschritte gehören in phasenspezifische Tasks.
+
+### ✅ Abgeschlossen: Phase 1 — Foundation
 - Repo, Next.js + TS + Tailwind, Konfiguration, Linting
 - Supabase-Projekt (EU-Region), `.env`, drei Supabase-Clients (browser/server/middleware)
 - Auth: Login, Logout, Session, geschützte Routen via `middleware.ts`
@@ -434,24 +436,24 @@ Zusätzliche Spalten (werden beim Hotel-Setup erfasst): `legal_name`, `legal_add
 - Deploy des Skeletons auf Vercel
 - **Ergebnis:** Man kann sich einloggen, ein Hotel anlegen und sieht eine geschützte, leere App.
 
-### Phase 2 — Rooms + Guests
+### ✅ Abgeschlossen: Phase 2 — Rooms + Guests
 - `room_categories` CRUD (+ RLS)
 - `rooms` CRUD inkl. `housekeeping_status`-Feld (noch ohne Workflow) (+ RLS)
 - `guests` CRUD + Suche (+ RLS)
 - DB-Typen generieren, Domain-Typen festziehen
 
-### Phase 3 — Reservations
+### ✅ Abgeschlossen: Phase 3 — Reservations Core
 - `reservations` + **Exclusion Constraint** + `reservation_guests`
 - Reservierung anlegen/bearbeiten mit Verfügbarkeits-Vorcheck (überlappende + OOO ausschließen)
 - Status-Workflow: inquiry → confirmed → checked_in → checked_out, plus cancel / no_show
 - Liste + Filter (Status, Datum, Gast)
 
-### Phase 4 — Calendar / Zimmerplan
+### ⏭️ Nächster Schritt: Phase 4 — Calendar / Zimmerplan
 - Raster: Zeilen = Zimmer, Spalten = Tage
 - Reservierungen als Balken (Farbe nach Status)
-- Klick → Reservierung ansehen/anlegen
-- Navigation Woche/Monat
-- (Drag & Drop bewusst **nicht** im MVP — erst wenn der Rest steht)
+- Klick → Reservierungsliste/Reservierungskontext; keine Inline-Bearbeitung
+- 14-Tage-Navigation mit `?start=YYYY-MM-DD`, Previous/Today/Next
+- Read-only im ersten Schritt: kein Drag & Drop, kein Resize, keine Erstellen-Modalität
 
 ### Phase 5 — Housekeeping
 - Housekeeping-Board: Zimmer nach Status gruppiert
@@ -488,6 +490,24 @@ Zusätzliche Spalten (werden beim Hotel-Setup erfasst): `legal_name`, `legal_add
 - Aufbewahrung (konfigurierbare Frist) + Statistik-Export (Nächtigungen)
 - Elektronische Übermittlung als **regionsspezifischer Adapter** (nur wenn Zielportal/Format bekannt)
 
+### Future Module — Booking Engine
+- Öffentliche, markenfähige Buchungsstrecke für Direktbuchungen.
+- Nutzt die bestehende Verfügbarkeitslogik; schreibt weiterhin tenant-sicher und ohne Service-Role-Key in Nutzerpfaden.
+- Erst nach stabilem PMS-Kern, Raten/Preisen und Zahlungsentscheidung planen.
+
+### Future Module — Channel Manager
+- OTA-/Portal-Synchronisation für Verfügbarkeiten, Buchungen und ggf. Preise.
+- Architektur über externe Integrationsadapter/Webhooks; keine Vermischung mit internen Server Actions für manuelle PMS-Schreibvorgänge.
+- Konfliktauflösung und Idempotenz sind zentrale Designanforderungen.
+
+### Future Module — Theme / Branding
+- Hotel-spezifische Farben, Logo, Texte und ggf. öffentliche Seiten-/Booking-Engine-Darstellung.
+- Muss tenant-scoped bleiben und darf geschützte PMS-Routen nicht öffentlich crawlbar machen.
+
+### Future Module — Tagesabschluss / Night Audit
+- Tagesabschluss für operative Kontrolle: offene An-/Abreisen, No-shows, Kassen-/Zahlungsabgleich, Revenue-Snapshots.
+- Muss Hotel-Zeitzone verwenden und regulatorische Anforderungen aus Rechnungen/Zahlungen berücksichtigen.
+
 ---
 
 ## 5. Risiken & typische Fehler
@@ -522,166 +542,9 @@ Zusätzliche Spalten (werden beim Hotel-Setup erfasst): `legal_name`, `legal_add
 
 ---
 
-## 6. Folgeprompt für Codex — NUR Phase 1
+## 6. Historische Referenz
 
-> **Hinweis:** Diesen Prompt habe ich bewusst auf Englisch formuliert. Coding-Agents arbeiten zuverlässiger auf Englisch, und der gesamte Code (Variablen, Schema, Typen) ist ohnehin englisch. Du kannst ihn 1:1 kopieren. Bei Bedarf einfach übersetzen lassen.
+Der frühere ausführliche Codex-Folgeprompt für Phase 1 wurde aus der Haupt-Roadmap entfernt, weil Phase 1 bereits abgeschlossen ist und dieses Dokument als High-Level-Architekturplan dienen soll. Historische Implementierungsprompts gehören nicht in die aktive Roadmap.
 
----
-
-```text
-You are a senior full-stack engineer. Build ONLY the foundation (Phase 1) of a
-multi-tenant hotel PMS. Do NOT build rooms, guests, reservations, calendar,
-housekeeping, dashboard logic, payments, invoices, or channel manager. Those
-come in later phases. Build the foundation cleanly so later phases plug in
-without restructuring.
-
-## Tech stack
-- Next.js (App Router) + TypeScript
-- Tailwind CSS
-- Supabase (PostgreSQL + Auth), EU region
-- Deploy target: Vercel
-- Use the official @supabase/ssr patterns for auth in the App Router.
-
-## What to build in Phase 1 (and ONLY this)
-
-1. Project setup
-   - Next.js App Router + TypeScript + Tailwind, ESLint, sensible tsconfig.
-   - Folder structure EXACTLY as specified below.
-   - .env.local.example with the required Supabase variables documented.
-
-2. Supabase clients in lib/supabase/
-   - client.ts  (browser client)
-   - server.ts  (server client for RSC and Server Actions)
-   - middleware.ts (session refresh helper)
-   - Never expose or use the service-role key in user-facing code paths.
-
-3. Auth
-   - Email/password login page at /login.
-   - Logout.
-   - Session handling + a root middleware.ts that protects the (app) route group
-     and redirects unauthenticated users to /login.
-   - lib/auth.ts with helpers: requireUser() and getCurrentHotel().
-
-4. Database — write SQL migrations in supabase/migrations/
-   Create ONLY these two domain tables plus infrastructure:
-
-   - Enable extensions: pgcrypto (for gen_random_uuid) and btree_gist
-     (we enable btree_gist now so later reservation phases can add an
-     exclusion constraint without a new extension migration).
-
-   - hotels:
-       id uuid pk default gen_random_uuid()
-       name text not null
-       country text
-       timezone text not null              -- e.g. 'Europe/Vienna'
-       currency text not null default 'EUR'
-       -- billing master data (captured in setup; NO invoice logic yet):
-       legal_name text
-       legal_address text
-       tax_id text                         -- UID / USt-IdNr.
-       iban text
-       bic text
-       invoice_footer text
-       created_at timestamptz not null default now()
-       updated_at timestamptz not null default now()
-
-   - hotel_members:
-       id uuid pk default gen_random_uuid()
-       hotel_id uuid not null references hotels(id) on delete cascade
-       user_id uuid not null references auth.users(id) on delete cascade
-       role text not null default 'owner'   -- only 'owner' | 'staff'
-       created_at timestamptz not null default now()
-       unique (hotel_id, user_id)
-       index on (user_id)
-
-   - A reusable updated_at trigger function, attached to hotels (and reused
-     by future tables).
-
-   - Row Level Security:
-       Enable RLS on BOTH tables.
-       Policy: a user may only see/modify rows of hotels they belong to via
-       hotel_members (subquery on hotel_members where user_id = auth.uid()).
-       For hotels: visible if the hotel's id is in the user's memberships.
-       Make this the canonical RLS pattern that later tables will copy.
-
-5. Hotel setup flow
-   - settings/page.tsx (inside the (app) group): if the logged-in user has no
-     hotel membership, show a "Create your hotel" form (name, country,
-     timezone, currency, plus optional billing master data: legal_name,
-     legal_address, tax_id, iban, bic, invoice_footer). On submit (via a
-     Server Action in
-     server/actions/hotel.ts, validated with Zod):
-       a) insert into hotels
-       b) insert a hotel_members row linking auth.uid() with role 'owner'
-   - Establish a "current hotel" context the rest of the app can read.
-
-6. Base layout & navigation
-   - Root layout + globals.css.
-   - (auth) layout for the public area, (app) layout for the protected area.
-   - A simple sidebar/topbar navigation with links to: Dashboard, Reservations,
-     Calendar, Rooms, Guests, Housekeeping, Settings.
-     The link targets may render empty placeholder pages for now ("Coming in a
-     later phase") — DO NOT implement their logic.
-   - A minimal, clean design with Tailwind design tokens. Mobile-friendly.
-
-7. Types
-   - types/domain.ts with TypeScript enums/unions for ReservationStatus
-     ('inquiry' | 'confirmed' | 'checked_in' | 'checked_out' | 'cancelled' |
-     'no_show') and HousekeepingStatus ('clean' | 'dirty' | 'inspected' |
-     'out_of_order'). Define them now even though they are used later.
-   - Document how to run `supabase gen types` into types/database.ts.
-
-## Conventions (apply throughout)
-- Every future domain table will carry a hotel_id and RLS — set the pattern now.
-- Server Actions are the primary write layer; validate all input with Zod.
-- Money is always integer cents, never float (not needed yet, but never violate).
-- Stay dates will be `date` with the half-open interval [check_in, check_out)
-  — relevant later, keep in mind.
-- Use uuid primary keys with gen_random_uuid() everywhere.
-
-## Required folder structure
-(reproduce the structure exactly as given; create empty placeholder pages for
-routes whose logic belongs to later phases)
-
-app/(auth)/login/page.tsx, app/(auth)/layout.tsx
-app/(app)/layout.tsx, app/(app)/dashboard/page.tsx,
-app/(app)/reservations/page.tsx, app/(app)/calendar/page.tsx,
-app/(app)/rooms/page.tsx, app/(app)/guests/page.tsx,
-app/(app)/housekeeping/page.tsx, app/(app)/settings/page.tsx
-app/layout.tsx, app/globals.css
-components/ui/
-lib/supabase/{client,server,middleware}.ts
-lib/auth.ts, lib/dates.ts, lib/validations/
-server/actions/hotel.ts
-types/domain.ts, types/database.ts
-supabase/migrations/
-middleware.ts
-
-## Acceptance criteria (Phase 1 is done when ALL are true)
-1. A new user can sign up / log in with email + password.
-2. Unauthenticated access to any (app) route redirects to /login.
-3. A logged-in user with no hotel is guided to create one; on submit, a hotels
-   row and a matching hotel_members row are created.
-4. RLS is enabled on hotels and hotel_members; a user cannot read another
-   hotel's rows (verify with a second test user).
-5. btree_gist and pgcrypto extensions are enabled via migration.
-6. The protected app shell renders with working navigation; placeholder pages
-   clearly state their feature is "coming in a later phase".
-7. The project builds and deploys to Vercel.
-
-## Out of scope (do NOT implement, even partially)
-Rooms CRUD, room categories, guests, reservations, the reservation
-exclusion/double-booking constraint (later phase), calendar grid, housekeeping
-workflow, dashboard counters, pricing, invoices, invoice items, payments,
-tax rates, fiscalization, guest registration / Meldeschein, channel manager,
-online check-in. Capture the billing master data fields on the hotel, but build
-NO invoice/payment/registration logic. If unsure whether something belongs to
-Phase 1, leave it out and add a TODO comment.
-
-Start by listing the files you will create, then implement them.
-```
-
----
-
-### Wie es nach Phase 1 weitergeht
-Wenn Codex Phase 1 abgeliefert hat, gibst du ihm pro weiterer Phase einen ähnlich engen Prompt: Phase 2 Rooms + Categories + Guests, Phase 3 Reservations inkl. Exclusion Constraint, Phase 4 Zimmerplan, Phase 5 Housekeeping, Phase 6 Dashboard, **Phase 7 Rechnungen, Phase 8 Zahlungen, Phase 9 Meldewesen**. **Immer eine Phase, immer mit Akzeptanzkriterien, immer mit klarer „Out of scope"-Liste.** Besonders bei den regulierten Phasen 7–9: zuerst Land, Bargeld-Ja/Nein und Übermittlungsweg klären, **dann** bauen. So bleibt die Struktur sauber und der Agent baut kein Chaos.
+### Wie es weitergeht
+Die nächsten Arbeiten sollen jeweils als kleine, fokussierte Tasks aus dieser Architektur abgeleitet werden — nicht als monolithischer Implementierungsprompt. Phase 4 (Calendar/Zimmerplan) ist der nächste fachliche Schritt. Danach folgen Housekeeping, Dashboard/Polish und die regulierten Phasen Rechnungen, Zahlungen und Meldewesen. Future Modules wie Booking Engine, Channel Manager, Theme/Branding und Tagesabschluss/Night Audit bleiben geplant, aber außerhalb des aktuellen PMS-Kerns, bis sie ausdrücklich beauftragt werden.
