@@ -24,3 +24,14 @@ export type Room = import("@/types/database").Database["public"]["Tables"]["room
 export type Guest = import("@/types/database").Database["public"]["Tables"]["guests"]["Row"];
 export type Reservation = import("@/types/database").Database["public"]["Tables"]["reservations"]["Row"];
 export type ReservationGuest = import("@/types/database").Database["public"]["Tables"]["reservation_guests"]["Row"];
+
+export type CalendarRoom = Pick<Room, "id" | "number" | "floor" | "housekeeping_status" | "category_id"> & {
+  room_categories: Pick<RoomCategory, "name" | "code"> | null;
+};
+
+export type CalendarReservation = Pick<
+  Reservation,
+  "id" | "room_id" | "primary_guest_id" | "status" | "check_in" | "check_out" | "adults" | "children"
+> & {
+  guests: Pick<Guest, "first_name" | "last_name" | "email"> | null;
+};
