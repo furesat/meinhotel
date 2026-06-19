@@ -12,6 +12,13 @@ MeinHotel is a Phase 1 multi-tenant hotel PMS MVP built with Next.js App Router,
 - App routes use route groups: `(auth)` for auth pages and `(app)` for protected PMS pages.
 - Do not put `try/catch` blocks around imports.
 
+
+## Security and tenant-creation notes
+- Keep RLS enabled on tenant tables. Do not use the Supabase service role key from application code.
+- Hotel onboarding must call `public.create_hotel_with_owner(...)` via `server/actions/hotel.ts`; do not split hotel and owner membership creation into separate client/server inserts.
+- The RPC is `SECURITY DEFINER`, uses `auth.uid()`, validates database-level invariants, and atomically inserts `hotels` plus the owner `hotel_members` row.
+- Application code should still validate form input with `lib/validations/hotel.ts` before calling the RPC.
+
 ## Deployment notes
 - Vercel build command is `npm run build`.
 - Next.js is pinned to `15.5.7` to satisfy the current Vercel CVE-2025-66478 deployment gate.

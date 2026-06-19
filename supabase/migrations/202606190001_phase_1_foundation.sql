@@ -55,7 +55,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select exists (
     select 1
@@ -70,7 +70,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
   select not exists (
     select 1
@@ -79,21 +79,97 @@ as $$
   );
 $$;
 
+create or replace function public.create_hotel_with_owner(
+  hotel_name text,
+  hotel_country text default null,
+  hotel_timezone text default null,
+  hotel_currency text default 'EUR',
+  hotel_legal_name text default null,
+  hotel_legal_address text default null,
+  hotel_tax_id text default null,
+  hotel_iban text default null,
+  hotel_bic text default null,
+  hotel_invoice_footer text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  new_hotel_id uuid;
+begin
+  if current_user_id is null then
+    raise exception 'Authentication is required' using errcode = '28000';
+  end if;
+
+  if nullif(btrim(hotel_name), '') is null then
+    raise exception 'Hotel name is required' using errcode = '22023';
+  end if;
+
+  if nullif(btrim(coalesce(hotel_timezone, '')), '') is null then
+    raise exception 'Timezone is required' using errcode = '22023';
+  end if;
+
+  if hotel_country is not null and btrim(hotel_country) !~ '^[A-Z]{2}$' then
+    raise exception 'Country must be an ISO 3166-1 alpha-2 code' using errcode = '22023';
+  end if;
+
+  if btrim(coalesce(hotel_currency, '')) !~ '^[A-Z]{3}$' then
+    raise exception 'Currency must be an ISO 4217 code' using errcode = '22023';
+  end if;
+
+  insert into public.hotels (
+    name,
+    country,
+    timezone,
+    currency,
+    legal_name,
+    legal_address,
+    tax_id,
+    iban,
+    bic,
+    invoice_footer
+  ) values (
+    btrim(hotel_name),
+    nullif(btrim(hotel_country), ''),
+    btrim(hotel_timezone),
+    btrim(hotel_currency),
+    nullif(btrim(hotel_legal_name), ''),
+    nullif(btrim(hotel_legal_address), ''),
+    nullif(btrim(hotel_tax_id), ''),
+    nullif(btrim(hotel_iban), ''),
+    nullif(btrim(hotel_bic), ''),
+    nullif(btrim(hotel_invoice_footer), '')
+  ) returning id into new_hotel_id;
+
+  insert into public.hotel_members (hotel_id, user_id, role)
+  values (new_hotel_id, current_user_id, 'owner');
+
+  return new_hotel_id;
+end;
+$$;
+
 grant execute on function public.is_hotel_member(uuid) to authenticated;
 grant execute on function public.hotel_has_no_members(uuid) to authenticated;
+revoke all on function public.create_hotel_with_owner(text, text, text, text, text, text, text, text, text, text) from public;
+grant execute on function public.create_hotel_with_owner(text, text, text, text, text, text, text, text, text, text) to authenticated;
 
 alter table public.hotels enable row level security;
 alter table public.hotel_members enable row level security;
 
 -- HOTELS RLS
--- Users can create a new hotel row. They only gain read/update access after
--- inserting the first owner membership for that hotel.
+-- Hotel creation is intentionally performed by create_hotel_with_owner(...),
+-- which atomically inserts the hotel and owner membership with auth.uid().
 drop policy if exists "authenticated users can create hotels" on public.hotels;
-create policy "authenticated users can create hotels"
-on public.hotels
-for insert
-to authenticated
-with check (true);
+
+-- HOTEL_MEMBERS RLS
+-- Owner membership creation is intentionally performed by create_hotel_with_owner(...),
+-- preventing non-atomic direct client creation flows.
+drop policy if exists "users can create first owner membership" on public.hotel_members;
+
+-- HOTELS RLS
 
 drop policy if exists "members can select hotels" on public.hotels;
 create policy "members can select hotels"
@@ -118,18 +194,6 @@ to authenticated
 using (public.is_hotel_member(id));
 
 -- HOTEL_MEMBERS RLS
--- The first owner membership can be created only by the current user and only
--- while the hotel has zero members. This prevents joining somebody else's hotel.
-drop policy if exists "users can create first owner membership" on public.hotel_members;
-create policy "users can create first owner membership"
-on public.hotel_members
-for insert
-to authenticated
-with check (
-  user_id = auth.uid()
-  and role = 'owner'
-  and public.hotel_has_no_members(hotel_id)
-);
 
 drop policy if exists "members can select hotel memberships" on public.hotel_members;
 create policy "members can select hotel memberships"
