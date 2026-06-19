@@ -1,17 +1,12 @@
 import { cn } from "@/lib/utils";
+import { dateNights, guestDisplayName } from "@/lib/front-office/metrics";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
-export function formatGuestName(guest: { first_name: string | null; last_name: string | null; email?: string | null } | null) {
-  if (!guest) return "Unknown guest";
-  return `${guest.first_name ? `${guest.first_name} ` : ""}${guest.last_name ?? ""}`.trim() || guest.email || "Unknown guest";
-}
+export const formatGuestName = guestDisplayName;
+export const nights = dateNights;
 
 export function label(value: string) {
   return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-
-export function nights(checkIn: string, checkOut: string) {
-  return Math.max(0, Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86_400_000));
 }
 
 export function StatusBadge({ status }: { status: ReservationStatus }) {

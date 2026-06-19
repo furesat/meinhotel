@@ -160,3 +160,13 @@ Run before committing:
 - `components/front-office-utils.tsx` contains shared front-office formatting and badge helpers. Prefer extending it for badge/status display consistency instead of duplicating classes across pages.
 - `components/app-shell.tsx` includes the protected `/room-rack` navigation item. Protected operational routes remain excluded from the sitemap.
 - Sitemap review for this phase: no public/crawlable routes were added; `app/sitemap.ts` intentionally remains unchanged.
+
+## Phase 4.5 second-pass notes (2026-06-19)
+- The second pass replaces the shallow one-file Phase 4.5 approach with reusable front-office modules while preserving protected routes, RLS-aware Supabase reads, and existing Server Actions as the only write layer.
+- Calendar is split into `components/front-office/calendar.tsx` plus the small route loader at `app/(app)/calendar/page.tsx`. It now has a toolbar, sticky date header, category groups, room rows, reservation bars, a reservation drawer, and a create-from-cell drawer that pre-fills room and arrival/departure dates and submits through `createReservation`.
+- Reservations are split into `components/front-office/reservations-table.tsx` and `components/front-office/reservation-form.tsx`, with route-level loading/filtering in `app/(app)/reservations/page.tsx`. The page now has meaningful query-driven filters, search, sort, pagination, a selected-reservation workspace, proper status workflow actions, deletion, edits, and additional guest management.
+- `lib/front-office/metrics.ts` centralizes operational date/status calculations for reservation filtering, dashboard metrics, occupancy, arrivals/departures, guest names, and stay nights. Prefer extending this helper for future front-office calculations rather than duplicating date logic in pages.
+- Room Rack now supports floor/category/status/occupancy filters, current-stay state, arrival/departure indicators, max occupancy display, real housekeeping status updates through `updateRoomHousekeepingStatusAction`, and links to concrete reservation/calendar workflows instead of placeholder labels.
+- Guest Registry now derives last stay, upcoming stay, total stays, current guest, returning guest, and VIP-from-notes filters from tenant reservations; passport/reference search is supported through guest notes without adding new schema.
+- Dashboard now uses `calculateDashboard(...)` for arrivals, departures, in-house, available rooms, dirty/out-of-order/clean/inspected room counts, occupancy tonight, future arrivals, and reservation status breakdown.
+- Sitemap review for this second pass: no public/crawlable route was added; all new/changed routes are protected PMS routes, so `app/sitemap.ts` remains unchanged.
