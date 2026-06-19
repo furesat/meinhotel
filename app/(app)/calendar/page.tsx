@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { hotelToday, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
 
 const DEFAULT_DAYS_IN_VIEW = 14;
-type CalendarPageParams = { start?: string | string[]; view?: string | string[]; reservationId?: string; createRoomId?: string; createDate?: string };
+type CalendarPageParams = { start?: string | string[]; view?: string | string[]; reservationId?: string; createRoomId?: string; createDate?: string; createCheckOut?: string };
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<CalendarPageParams> }) {
   const user = await requireUser();
@@ -35,7 +35,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
   const reservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
-  return <div className="space-y-6"><header><p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">Front Office</p><h1 className="text-3xl font-bold">Calendar</h1><p className="text-muted-foreground">Room plan with create-from-cell flow and reservation drawer.</p></header>{!rooms.length ? <Card className="shadow-soft"><CardHeader><CardTitle>No rooms yet</CardTitle><CardDescription>No rooms yet. Create rooms first.</CardDescription></CardHeader><CardContent><Button asChild><Link href="/rooms">Create rooms first</Link></Button></CardContent></Card> : <CalendarWorkspace rooms={rooms} guests={guests} reservations={reservations} dates={dates} today={today} visibleStart={visibleStart} visibleEnd={visibleEnd} daysInView={daysInView} selectedReservationId={params.reservationId} createRoomId={params.createRoomId} createDate={params.createDate ? normalizeDateInput(params.createDate, visibleStart) : undefined} />}</div>;
+  return <div className="space-y-6"><header><p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">Front Office</p><h1 className="text-3xl font-bold">Calendar</h1><p className="text-muted-foreground">Room plan with create-from-cell flow and reservation drawer.</p></header>{!rooms.length ? <Card className="shadow-soft"><CardHeader><CardTitle>No rooms yet</CardTitle><CardDescription>No rooms yet. Create rooms first.</CardDescription></CardHeader><CardContent><Button asChild><Link href="/rooms">Create rooms first</Link></Button></CardContent></Card> : <CalendarWorkspace rooms={rooms} guests={guests} reservations={reservations} dates={dates} today={today} visibleStart={visibleStart} visibleEnd={visibleEnd} daysInView={daysInView} selectedReservationId={params.reservationId} createRoomId={params.createRoomId} createDate={params.createDate ? normalizeDateInput(params.createDate, visibleStart) : undefined} createCheckOut={params.createCheckOut ? normalizeDateInput(params.createCheckOut, addDays(normalizeDateInput(params.createDate, visibleStart), 1)) : undefined} hotelId={hotel.id} />}</div>;
 }
 
 function parseViewDays(view: string | string[] | undefined) {

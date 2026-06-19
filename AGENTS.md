@@ -179,3 +179,13 @@ Run before committing:
 - Room Rack check-in/check-out controls must submit `changeReservationStatus` forms when a current reservation exists; if no current reservation exists, check-in/check-out controls stay disabled and the user can create a stay from the calendar create flow.
 - Reservation status changes now revalidate `/reservations`, `/calendar`, `/dashboard`, `/room-rack`, and `/guests` so front-office screens do not show stale operational state after check-in/check-out/cancel/delete/add-guest changes.
 - Sitemap review for this functionality pass: no public/crawlable route was added; `app/sitemap.ts` remains unchanged.
+
+## Phase 4.6 calendar/front-office fix pass notes (2026-06-19)
+- Phase 4.6 focuses on making the existing Phase 4.5 UI operational rather than redesigning it. No new database tables, invoices, payments, booking engine, channel manager, or night audit were added.
+- Hotel-local date logic now lives in `lib/dates/hotel-day.ts`; keep operational dashboards, filters, calendar defaults, and date inputs on hotel-local `YYYY-MM-DD` values.
+- Calendar rows no longer rely on hardcoded 14-day spans. The date area uses `daysInView` for `gridColumn` and `gridTemplateColumns`, so 7/14/30-day views render correctly.
+- Calendar empty-cell interactions are handled by `components/front-office/calendar-interactions.tsx`: click/drag across cells opens the create drawer with `room_id`, `check_in`, and `check_out` query values; right-click opens functional context actions.
+- Reservation bars now open the existing drawer on `/calendar` and expose right-click actions for details/edit/status/delete through existing Server Actions. Room rows and Room Rack cards also expose context menus for housekeeping status changes and reservation creation.
+- Reservation Center filter and pagination links preserve `q`, `sort`, and `filter` via `URLSearchParams`; filter changes reset `page=1`. The main table column order is now Status, Arrival, Departure, Room, Guest, Nights, Adults, Children, Housekeeping, Actions; secondary ID/source/balance details remain in the detail panel.
+- A minimal app language system was added with cookie persistence in `lib/i18n.ts`, `server/actions/i18n.ts`, `components/language-switcher.tsx`, and App Shell/Settings selectors. German is default; Turkish and English are available. Internal database enum values remain English.
+- Sitemap review for Phase 4.6: only protected PMS routes/components were changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

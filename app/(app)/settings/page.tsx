@@ -1,6 +1,8 @@
 import { CreateHotelForm } from "@/components/create-hotel-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getCurrentHotel } from "@/lib/auth";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { getAppLanguage, getDictionary } from "@/lib/i18n";
 
 type SettingsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -16,6 +18,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const error = getParam(params, "error");
   const message = getParam(params, "message");
   const hotel = await getCurrentHotel();
+  const language = await getAppLanguage();
+  const dictionary = getDictionary(language);
 
   return (
     <div className="space-y-6">
@@ -30,6 +34,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       {message ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{message}</div>
       ) : null}
+
+      <Card><CardHeader><CardTitle>{dictionary.language}</CardTitle><CardDescription>Deutsch ist Standard; Türkisch und Englisch sind für die App-Navigation verfügbar.</CardDescription></CardHeader><CardContent><LanguageSwitcher language={language} label={dictionary.language} /></CardContent></Card>
 
       {hotel ? (
         <Card>
