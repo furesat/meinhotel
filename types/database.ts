@@ -19,21 +19,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
         };
-        Insert: {
-          id?: string;
-          name: string;
-          country?: string | null;
-          timezone: string;
-          currency?: string;
-          legal_name?: string | null;
-          legal_address?: string | null;
-          tax_id?: string | null;
-          iban?: string | null;
-          bic?: string | null;
-          invoice_footer?: string | null;
-          created_at?: string;
-          updated_at?: string;
-        };
+        Insert: never;
         Update: {
           id?: string;
           name?: string;
@@ -59,13 +45,7 @@ export type Database = {
           role: "owner" | "staff";
           created_at: string;
         };
-        Insert: {
-          id?: string;
-          hotel_id: string;
-          user_id: string;
-          role?: "owner" | "staff";
-          created_at?: string;
-        };
+        Insert: never;
         Update: {
           id?: string;
           hotel_id?: string;
