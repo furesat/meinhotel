@@ -1,0 +1,169 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { createReservationSchema, reservationGuestSchema, reservationStatusChangeSchema, updateReservationSchema } from "@/lib/validations/reservations";
+import { actionError, formString } from "@/server/actions/helpers";
+import type { ReservationStatus } from "@/types/domain";
+
+const path = "/reservations";
+const blockingStatuses = ["confirmed", "checked_in"] as const;
+const transitions: Record<ReservationStatus, ReservationStatus[]> = {
+  inquiry: ["confirmed", "cancelled"],
+  confirmed: ["checked_in", "cancelled", "no_show"],
+  checked_in: ["checked_out"],
+  checked_out: [],
+  cancelled: [],
+  no_show: [],
+};
+
+async function currentHotelId() {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) actionError(path, "Create a hotel first.");
+  return hotel.id;
+}
+
+function values(formData: FormData) {
+  return {
+    id: formString(formData, "id"),
+    room_id: formString(formData, "room_id"),
+    primary_guest_id: formString(formData, "primary_guest_id"),
+    status: formString(formData, "status") || "confirmed",
+    check_in: formString(formData, "check_in"),
+    check_out: formString(formData, "check_out"),
+    adults: formString(formData, "adults") || "1",
+    children: formString(formData, "children") || "0",
+    notes: formString(formData, "notes"),
+  };
+}
+
+function reservationDbError(message: string): never {
+  if (/reservations_no_double_booking|exclusion|conflicting key value/i.test(message)) {
+    actionError(path, "Room is not available for these dates.");
+  }
+  actionError(path, message);
+}
+
+async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn: string; checkOut: string; reservationId?: string }) {
+  const supabase = await createClient();
+  const { data: room, error: roomError } = await supabase
+    .from("rooms")
+    .select("id, housekeeping_status")
+    .eq("id", input.roomId)
+    .eq("hotel_id", input.hotelId)
+    .maybeSingle();
+  if (roomError) actionError(path, roomError.message);
+  if (!room) actionError(path, "Select a valid room for this hotel.");
+  if (room.housekeeping_status === "out_of_order") actionError(path, "Room is not available for these dates.");
+
+  let query = supabase
+    .from("reservations")
+    .select("id")
+    .eq("hotel_id", input.hotelId)
+    .eq("room_id", input.roomId)
+    .in("status", [...blockingStatuses])
+    .lt("check_in", input.checkOut)
+    .gt("check_out", input.checkIn)
+    .limit(1);
+  if (input.reservationId) query = query.neq("id", input.reservationId);
+  const { data, error } = await query;
+  if (error) actionError(path, error.message);
+  if (data?.length) actionError(path, "Room is not available for these dates.");
+}
+
+async function ensureGuestInHotel(hotelId: string, guestId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("guests").select("id").eq("id", guestId).eq("hotel_id", hotelId).maybeSingle();
+  if (error) actionError(path, error.message);
+  if (!data) actionError(path, "Select a valid guest for this hotel.");
+}
+
+export async function createReservation(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = createReservationSchema.safeParse(values(formData));
+  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
+  await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id);
+  if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
+    await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out });
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.from("reservations").insert({ ...parsed.data, hotel_id: hotelId });
+  if (error) reservationDbError(error.message);
+  revalidatePath(path);
+  redirect(path);
+}
+
+export async function updateReservation(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = updateReservationSchema.safeParse(values(formData));
+  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
+  await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id);
+  if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
+    await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out, reservationId: parsed.data.id });
+  }
+  const { id, ...data } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.from("reservations").update(data).eq("id", id).eq("hotel_id", hotelId);
+  if (error) reservationDbError(error.message);
+  revalidatePath(path);
+  redirect(path);
+}
+
+export async function deleteReservation(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const id = formString(formData, "id");
+  const parsed = updateReservationSchema.pick({ id: true }).safeParse({ id });
+  if (!parsed.success) actionError(path, "Invalid reservation id.");
+  const supabase = await createClient();
+  const { error } = await supabase.from("reservations").delete().eq("id", id).eq("hotel_id", hotelId);
+  if (error) actionError(path, error.message);
+  revalidatePath(path);
+}
+
+export async function changeReservationStatus(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = reservationStatusChangeSchema.safeParse({ id: formString(formData, "id"), status: formString(formData, "status") });
+  if (!parsed.success) actionError(path, "Invalid status change.");
+  const supabase = await createClient();
+  const { data: reservation, error } = await supabase.from("reservations").select("*").eq("id", parsed.data.id).eq("hotel_id", hotelId).maybeSingle();
+  if (error) actionError(path, error.message);
+  if (!reservation) actionError(path, "Reservation not found.");
+  const currentStatus = reservation.status as ReservationStatus;
+  if (!transitions[currentStatus].includes(parsed.data.status)) actionError(path, "This status change is not allowed.");
+  if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
+    await ensureAvailable({ hotelId, roomId: reservation.room_id, checkIn: reservation.check_in, checkOut: reservation.check_out, reservationId: reservation.id });
+  }
+  const { error: updateError } = await supabase.from("reservations").update({ status: parsed.data.status }).eq("id", reservation.id).eq("hotel_id", hotelId);
+  if (updateError) reservationDbError(updateError.message);
+  if (parsed.data.status === "checked_out") {
+    const { error: roomError } = await supabase.from("rooms").update({ housekeeping_status: "dirty" }).eq("id", reservation.room_id).eq("hotel_id", hotelId);
+    if (roomError) actionError(path, roomError.message);
+  }
+  revalidatePath(path);
+}
+
+export async function addReservationGuest(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = reservationGuestSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), guest_id: formString(formData, "guest_id") });
+  if (!parsed.success) actionError(path, "Invalid reservation guest.");
+  await ensureGuestInHotel(hotelId, parsed.data.guest_id);
+  const supabase = await createClient();
+  const { data: reservation } = await supabase.from("reservations").select("id").eq("id", parsed.data.reservation_id).eq("hotel_id", hotelId).maybeSingle();
+  if (!reservation) actionError(path, "Reservation not found.");
+  const { error } = await supabase.from("reservation_guests").insert({ ...parsed.data, hotel_id: hotelId });
+  if (error) actionError(path, error.message);
+  revalidatePath(path);
+}
+
+export async function removeReservationGuest(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = reservationGuestSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), guest_id: formString(formData, "guest_id") });
+  if (!parsed.success) actionError(path, "Invalid reservation guest.");
+  const supabase = await createClient();
+  const { error } = await supabase.from("reservation_guests").delete().eq("reservation_id", parsed.data.reservation_id).eq("guest_id", parsed.data.guest_id).eq("hotel_id", hotelId);
+  if (error) actionError(path, error.message);
+  revalidatePath(path);
+}

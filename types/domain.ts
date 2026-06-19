@@ -22,3 +22,5 @@ export type HotelRole = "owner" | "staff";
 export type RoomCategory = import("@/types/database").Database["public"]["Tables"]["room_categories"]["Row"];
 export type Room = import("@/types/database").Database["public"]["Tables"]["rooms"]["Row"];
 export type Guest = import("@/types/database").Database["public"]["Tables"]["guests"]["Row"];
+export type Reservation = import("@/types/database").Database["public"]["Tables"]["reservations"]["Row"];
+export type ReservationGuest = import("@/types/database").Database["public"]["Tables"]["reservation_guests"]["Row"];

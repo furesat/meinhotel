@@ -1,7 +1,7 @@
 # AGENTS.md — MeinHotel Project Guide
 
 ## Project overview
-MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScript, Tailwind CSS, and Supabase Auth/Postgres/RLS. Phase 1 foundation is complete, and Phase 2 now includes CRUD for room categories, rooms, and guests plus guest search. The product currently contains authentication, a protected PMS app shell, hotel onboarding, tenant membership foundations, room inventory management, guest profile management, and placeholder pages for dashboard, calendar, reservations, housekeeping, and settings.
+MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScript, Tailwind CSS, and Supabase Auth/Postgres/RLS. Phase 1 foundation, Phase 2 inventory/guest management, and Phase 3 reservations core are complete. The product currently contains authentication, a protected PMS app shell, hotel onboarding, tenant membership foundations, room inventory management, guest profile management, reservation CRUD/status workflows/additional guests, and placeholder pages for dashboard, calendar, housekeeping, and settings.
 
 ## Current architecture map
 - `app/` contains the Next.js App Router entry points.
@@ -11,6 +11,7 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
   - `app/(app)/rooms/page.tsx` manages room CRUD.
   - `app/(app)/rooms/categories/page.tsx` manages room category CRUD.
   - `app/(app)/guests/page.tsx` manages guest CRUD and first-name/last-name/email search.
+  - `app/(app)/reservations/page.tsx` manages Phase 3 reservation CRUD, status workflow, room assignment, primary guest assignment, and additional reservation guests.
   - `app/auth/confirm/route.ts` handles Supabase auth confirmation callbacks.
   - `app/sitemap.ts` and `app/robots.ts` define public crawl/discovery metadata.
 - `components/` contains shared React UI and app-level composition.
@@ -20,15 +21,18 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
   - Supabase browser/server/middleware clients live under `lib/supabase/`.
   - Validation for hotel onboarding lives in `lib/validations/hotel.ts`.
   - Phase 2 validation for room categories, rooms, and guests lives in `lib/validations/phase2.ts`.
+  - Phase 3 reservation validation lives in `lib/validations/reservations.ts`.
 - `server/actions/` contains server actions only.
   - Keep tenant bootstrap in `server/actions/hotel.ts`.
   - Phase 2 writes must go through `server/actions/room-categories.ts`, `server/actions/rooms.ts`, and `server/actions/guests.ts`.
+  - Phase 3 reservation writes must go through `server/actions/reservations.ts`.
   - `server/actions/helpers.ts` contains small shared form/redirect helpers.
 - `supabase/migrations/` contains database schema, RLS policies, triggers, indexes, and RPC definitions.
   - Phase 1 foundation is in `202606190001_phase_1_foundation.sql`.
   - Phase 2 inventory/guest tables are in `202606190002_phase_2_inventory_guests.sql`.
+  - Phase 3 reservation tables, RLS, indexes, and double-booking protection are in `202606190003_phase_3_reservations_core.sql`.
 - `types/database.ts` is the committed Supabase database type map used by typed clients.
-- `types/domain.ts` contains shared domain-facing TypeScript types, including `HousekeepingStatus`.
+- `types/domain.ts` contains shared domain-facing TypeScript types, including `HousekeepingStatus` and `ReservationStatus`.
 
 ## Implemented Phase 2 scope
 - `room_categories`
@@ -51,6 +55,25 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
   - Writes through `server/actions/guests.ts` only.
   - RLS policies require authenticated hotel membership for select/insert/update/delete.
 
+## Implemented Phase 3 scope
+- `reservations`
+  - Tenant-scoped by `hotel_id`.
+  - One reservation assigns one room to one primary guest for a half-open stay interval `[check_in, check_out)`.
+  - CRUD UI at `/reservations` with simple list/forms only; no calendar grid or drag-and-drop.
+  - Writes through `server/actions/reservations.ts` only.
+  - Valid statuses are `inquiry`, `confirmed`, `checked_in`, `checked_out`, `cancelled`, and `no_show`.
+  - Status workflow is enforced server-side: inquiry → confirmed/cancelled; confirmed → checked_in/cancelled/no_show; checked_in → checked_out; terminal statuses have no further transitions.
+  - On `checked_out`, the related room is set to housekeeping status `dirty`.
+  - Availability pre-check blocks overlapping `confirmed`/`checked_in` reservations and rooms currently marked `out_of_order`; PostgreSQL exclusion constraint remains the final double-booking guarantee.
+- `reservation_guests`
+  - Tenant-scoped by `hotel_id`.
+  - Stores additional guests on a reservation and enforces `unique(reservation_id, guest_id)`.
+  - Additional guests can be added/removed from `/reservations`.
+- Double-booking rules
+  - `confirmed` and `checked_in` reservations block availability.
+  - `inquiry`, `cancelled`, `no_show`, and `checked_out` do not block availability.
+  - Same-day checkout/check-in is allowed via `[check_in, check_out)` date ranges.
+
 ## Important conventions
 - Keep TypeScript strict and fix build/type errors before handoff.
 - Global styles live in `app/globals.css` and are imported from `app/layout.tsx`.
@@ -59,7 +82,7 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
 - Do not put `try/catch` blocks around imports.
 - Do not add product features unless explicitly requested.
 - Prefer small, focused changes that preserve the current MVP scope.
-- Server Actions are the only write layer for app data; do not add API routes for Phase 2 writes.
+- Server Actions are the only write layer for app data; do not add API routes for Phase 2 or Phase 3 writes.
 
 ## Security and tenant-creation rules
 - Keep RLS enabled on tenant tables.
@@ -75,7 +98,7 @@ MeinHotel is a multi-tenant hotel PMS MVP built with Next.js App Router, TypeScr
 ## Database/RLS notes
 - `public.hotels` stores hotel tenant records.
 - `public.hotel_members` links Supabase auth users to hotels and currently supports `owner` and `staff` roles.
-- `public.room_categories`, `public.rooms`, and `public.guests` all include `hotel_id` and enforce tenant isolation through `public.is_hotel_member(hotel_id)` RLS policies.
+- `public.room_categories`, `public.rooms`, `public.guests`, `public.reservations`, and `public.reservation_guests` all include `hotel_id` and enforce tenant isolation through `public.is_hotel_member(hotel_id)` RLS policies.
 - Helper functions such as `public.is_hotel_member(...)` are `SECURITY DEFINER` with explicit `search_path` to avoid recursive RLS policy problems.
 - There must be no authenticated `INSERT` policy that permits direct tenant bootstrap on `hotels` or `hotel_members`.
 - If future migrations add public/crawlable pages, update `app/sitemap.ts`; do not add protected app routes to the sitemap.
@@ -106,8 +129,8 @@ Run before committing:
 ## Notes for future AI agents
 - Always read this file before editing. If there are nested `AGENTS.md` files, obey the most specific one for files you touch.
 - At the end of every task, update this `AGENTS.md` so the next AI agent has an accurate project guide.
-- At the end of every task, check whether sitemap changes are needed. Phase 2 routes are protected and must not be added to the public sitemap.
-- Do not implement reservations, reservation tables, calendar logic, double-booking logic, check-in/check-out workflows, housekeeping boards, dashboard metrics, invoices, payments, tax rates, guest registration/Meldewesen, channel manager, or online check-in unless explicitly requested in a future phase.
+- At the end of every task, check whether sitemap changes are needed. Phase 2 and Phase 3 routes are protected and must not be added to the public sitemap.
+- Phase 3 reservations core is implemented. Do not implement calendar grid logic, dashboard metrics, invoices, payments, tax rates, guest registration/Meldewesen, channel manager, emails, pricing/rates, online check-in, public booking engine, housekeeping boards, or reports unless explicitly requested in a future phase.
 - The previous deployment failure was caused by TypeScript not having committed CSS side-effect import declarations / Next environment typings for `app/globals.css`, plus TypeScript config drift around deprecated `baseUrl`.
 - `global.d.ts` declares `*.css` modules so TypeScript side-effect import checks accept the global stylesheet.
 - `next-env.d.ts` is intentionally committed for Next.js type references.
