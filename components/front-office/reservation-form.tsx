@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatGuestName, label } from "@/components/front-office-utils";
-import type { FrontOfficeGuest, FrontOfficeReservation } from "@/lib/front-office/metrics";
+import { nextDate, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 
@@ -27,6 +27,8 @@ export function ReservationForm({
 }) {
   const action = reservation ? updateReservation : createReservation;
   const disabled = !rooms.length || !guests.length;
+  const checkIn = normalizeDateInput(reservation?.check_in ?? defaults?.check_in);
+  const checkOut = normalizeDateInput(reservation?.check_out ?? defaults?.check_out, nextDate(checkIn));
   return <form id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
     {reservation?.id ? <input type="hidden" name="id" value={reservation.id} /> : null}
     <Select name="room_id" label="Room" defaultValue={reservation?.room_id ?? defaults?.room_id} required>
@@ -37,8 +39,8 @@ export function ReservationForm({
       <option value="">Select guest</option>
       {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}</option>)}
     </Select>
-    <Field name="check_in" label="Arrival" type="date" required defaultValue={reservation?.check_in ?? defaults?.check_in} />
-    <Field name="check_out" label="Departure" type="date" required defaultValue={reservation?.check_out ?? defaults?.check_out} />
+    <Field name="check_in" label="Arrival" type="date" required defaultValue={checkIn} />
+    <Field name="check_out" label="Departure" type="date" required defaultValue={checkOut} />
     <Field name="adults" label="Adults" type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? 1} />
     <Field name="children" label="Children" type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} />
     <Select name="status" label="Status" defaultValue={reservation?.status ?? defaults?.status ?? "confirmed"} disabled={Boolean(reservation)}>

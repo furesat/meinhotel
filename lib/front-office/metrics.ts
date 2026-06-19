@@ -1,4 +1,5 @@
-import { addDays } from "@/lib/calendar/date-range";
+import { addDays, todayInServerTimezone } from "@/lib/calendar/date-range";
+import { getTodayInTimeZone } from "@/lib/dates";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
 export type FrontOfficeRoom = {
@@ -55,24 +56,32 @@ export function isBlockingReservation(status: ReservationStatus) {
   return status === "confirmed" || status === "checked_in";
 }
 
-export function isOccupiedOn(reservation: Pick<FrontOfficeReservation, "check_in" | "check_out" | "status">, day: string) {
+export function isBlockingOn(reservation: Pick<FrontOfficeReservation, "check_in" | "check_out" | "status">, day: string) {
   return isBlockingReservation(reservation.status) && reservation.check_in <= day && reservation.check_out > day;
 }
 
+export function isInHouseOn(reservation: Pick<FrontOfficeReservation, "check_in" | "check_out" | "status">, day: string) {
+  return reservation.status === "checked_in" && reservation.check_in <= day && reservation.check_out > day;
+}
+
+export function isOccupiedOn(reservation: Pick<FrontOfficeReservation, "check_in" | "check_out" | "status">, day: string) {
+  return isBlockingOn(reservation, day);
+}
+
 export function isArrivalToday(reservation: Pick<FrontOfficeReservation, "check_in" | "status">, today: string) {
-  return reservation.check_in === today && (reservation.status === "confirmed" || reservation.status === "inquiry");
+  return reservation.check_in === today && reservation.status === "confirmed";
 }
 
 export function isDepartureToday(reservation: Pick<FrontOfficeReservation, "check_out" | "status">, today: string) {
-  return reservation.check_out === today && reservation.status === "checked_in";
+  return reservation.check_out === today && (reservation.status === "checked_in" || reservation.status === "confirmed");
 }
 
 export function filterReservations(reservations: FrontOfficeReservation[], filter: ReservationFilter, today: string) {
   return reservations.filter((reservation) => {
     if (filter === "arrivals") return isArrivalToday(reservation, today);
     if (filter === "departures") return isDepartureToday(reservation, today);
-    if (filter === "in_house") return reservation.status === "checked_in";
-    if (filter === "future") return reservation.check_in > today && (reservation.status === "confirmed" || reservation.status === "inquiry");
+    if (filter === "in_house") return isInHouseOn(reservation, today);
+    if (filter === "future") return reservation.check_in > today && reservation.status === "confirmed";
     if (filter === "checked_out") return reservation.status === "checked_out";
     if (filter === "cancelled") return reservation.status === "cancelled";
     if (filter === "no_show") return reservation.status === "no_show";
@@ -104,22 +113,43 @@ export function sortReservations(reservations: FrontOfficeReservation[], sort: R
 }
 
 export function nextDate(date: string) {
-  return addDays(date, 1);
+  return addDays(normalizeDateInput(date), 1);
+}
+
+export function normalizeDateInput(value: string | null | undefined, fallback = todayInServerTimezone()) {
+  if (!value) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const localized = /^(\d{1,2})[.\-/](\d{1,2})[.\-/](\d{4})$/.exec(value);
+  if (localized) {
+    const [, day, month, year] = localized;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toISOString().slice(0, 10);
+}
+
+export function hotelToday(timezone: string) {
+  try {
+    return getTodayInTimeZone(timezone);
+  } catch {
+    return todayInServerTimezone();
+  }
 }
 
 export function calculateDashboard(rooms: FrontOfficeRoom[], reservations: FrontOfficeReservation[], today: string) {
   const tomorrow = addDays(today, 1);
   const arrivals = reservations.filter((reservation) => isArrivalToday(reservation, today));
   const departures = reservations.filter((reservation) => isDepartureToday(reservation, today));
-  const inHouse = reservations.filter((reservation) => reservation.status === "checked_in");
-  const occupiedTonight = reservations.filter((reservation) => isOccupiedOn(reservation, today));
+  const inHouse = reservations.filter((reservation) => isInHouseOn(reservation, today));
+  const occupiedTonight = reservations.filter((reservation) => isBlockingOn(reservation, today));
   const outOfOrderRooms = rooms.filter((room) => room.housekeeping_status === "out_of_order");
   const dirtyRooms = rooms.filter((room) => room.housekeeping_status === "dirty");
   const inspectedRooms = rooms.filter((room) => room.housekeeping_status === "inspected");
   const cleanRooms = rooms.filter((room) => room.housekeeping_status === "clean");
-  const blockedRoomIds = new Set([...occupiedTonight.map((reservation) => reservation.room_id), ...outOfOrderRooms.map((room) => room.id)]);
+  const occupiedRoomIds = new Set(occupiedTonight.map((reservation) => reservation.room_id));
+  const blockedRoomIds = new Set([...occupiedRoomIds, ...outOfOrderRooms.map((room) => room.id)]);
   const availableRooms = rooms.filter((room) => !blockedRoomIds.has(room.id));
-  const futureArrivals = reservations.filter((reservation) => reservation.check_in >= tomorrow && (reservation.status === "confirmed" || reservation.status === "inquiry"));
+  const futureArrivals = reservations.filter((reservation) => reservation.check_in >= tomorrow && reservation.status === "confirmed");
   return {
     arrivals,
     departures,
@@ -131,7 +161,7 @@ export function calculateDashboard(rooms: FrontOfficeRoom[], reservations: Front
     cleanRooms,
     inspectedRooms,
     futureArrivals,
-    occupancyPercent: rooms.length ? Math.round((occupiedTonight.length / rooms.length) * 100) : 0,
+    occupancyPercent: rooms.length ? Math.round((occupiedRoomIds.size / rooms.length) * 100) : 0,
     statusCounts: reservations.reduce<Record<ReservationStatus, number>>((counts, reservation) => {
       counts[reservation.status] += 1;
       return counts;

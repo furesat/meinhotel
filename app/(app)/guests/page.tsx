@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { hotelToday } from "@/lib/front-office/metrics";
 import type { Database } from "@/types/database";
 
 type Guest = Database["public"]["Tables"]["guests"]["Row"];
@@ -17,7 +18,7 @@ export default async function GuestsPage({ searchParams }: { searchParams: Promi
   const params = await searchParams;
   if (!hotel) return <Card><CardHeader><CardTitle>Create a hotel first</CardTitle><CardDescription>Guest records need an active hotel.</CardDescription></CardHeader></Card>;
   const q = (params.q ?? "").trim();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
   let guestQuery = supabase.from("guests").select("*").eq("hotel_id", hotel.id).order(params.sort === "created" ? "created_at" : "last_name");
   if (q) guestQuery = guestQuery.or(`first_name.ilike.%${q}%,last_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,notes.ilike.%${q}%`);

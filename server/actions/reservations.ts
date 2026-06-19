@@ -53,6 +53,15 @@ function updateValues(formData: FormData) {
   };
 }
 
+
+function revalidateFrontOffice() {
+  revalidatePath(path);
+  revalidatePath("/calendar");
+  revalidatePath("/dashboard");
+  revalidatePath("/room-rack");
+  revalidatePath("/guests");
+}
+
 function reservationDbError(message: string): never {
   if (/reservations_no_double_booking|exclusion|conflicting key value/i.test(message)) {
     actionError(path, "Room is not available for these dates.");
@@ -105,7 +114,7 @@ export async function createReservation(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("reservations").insert({ ...parsed.data, hotel_id: hotelId });
   if (error) reservationDbError(error.message);
-  revalidatePath(path);
+  revalidateFrontOffice();
   redirect(path);
 }
 
@@ -124,7 +133,7 @@ export async function updateReservation(formData: FormData) {
   const { id, ...data } = parsed.data;
   const { error } = await supabase.from("reservations").update(data).eq("id", id).eq("hotel_id", hotelId);
   if (error) reservationDbError(error.message);
-  revalidatePath(path);
+  revalidateFrontOffice();
   redirect(path);
 }
 
@@ -136,7 +145,7 @@ export async function deleteReservation(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("reservations").delete().eq("id", id).eq("hotel_id", hotelId);
   if (error) actionError(path, error.message);
-  revalidatePath(path);
+  revalidateFrontOffice();
 }
 
 export async function changeReservationStatus(formData: FormData) {
@@ -158,7 +167,7 @@ export async function changeReservationStatus(formData: FormData) {
     const { error: roomError } = await supabase.from("rooms").update({ housekeeping_status: "dirty" }).eq("id", reservation.room_id).eq("hotel_id", hotelId);
     if (roomError) actionError(path, roomError.message);
   }
-  revalidatePath(path);
+  revalidateFrontOffice();
 }
 
 export async function addReservationGuest(formData: FormData) {
@@ -173,7 +182,7 @@ export async function addReservationGuest(formData: FormData) {
   if (reservation.primary_guest_id === parsed.data.guest_id) actionError(path, "Primary guest cannot be added as an additional guest.");
   const { error } = await supabase.from("reservation_guests").insert({ ...parsed.data, hotel_id: hotelId });
   if (error) actionError(path, error.message);
-  revalidatePath(path);
+  revalidateFrontOffice();
 }
 
 export async function removeReservationGuest(formData: FormData) {
@@ -183,5 +192,5 @@ export async function removeReservationGuest(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("reservation_guests").delete().eq("reservation_id", parsed.data.reservation_id).eq("guest_id", parsed.data.guest_id).eq("hotel_id", hotelId);
   if (error) actionError(path, error.message);
-  revalidatePath(path);
+  revalidateFrontOffice();
 }

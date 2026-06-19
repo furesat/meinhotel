@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { HousekeepingBadge, StatusBadge, formatGuestName } from "@/components/front-office-utils";
 import { getCurrentHotel } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { calculateDashboard, type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
+import { calculateDashboard, hotelToday, type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
 export default async function DashboardPage() {
   const hotel = await getCurrentHotel();
   if (!hotel) return <NoHotelState />;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
   const [roomsResult, reservationsResult] = await Promise.all([
     supabase.from("rooms").select("id, number, floor, housekeeping_status, room_categories(id, name, code, max_occupancy)").eq("hotel_id", hotel.id).order("number"),

@@ -170,3 +170,12 @@ Run before committing:
 - Guest Registry now derives last stay, upcoming stay, total stays, current guest, returning guest, and VIP-from-notes filters from tenant reservations; passport/reference search is supported through guest notes without adding new schema.
 - Dashboard now uses `calculateDashboard(...)` for arrivals, departures, in-house, available rooms, dirty/out-of-order/clean/inspected room counts, occupancy tonight, future arrivals, and reservation status breakdown.
 - Sitemap review for this second pass: no public/crawlable route was added; all new/changed routes are protected PMS routes, so `app/sitemap.ts` remains unchanged.
+
+## Phase 4.5 functionality-fix notes (2026-06-19)
+- Front-office calculations now use the active hotel's timezone via `hotelToday(...)`; do not reintroduce `new Date().toISOString()` for hotel-day operational metrics.
+- Dashboard semantics are fixed to the Phase 4.5 definitions: arrivals today are confirmed reservations with `check_in === today`; departures today are `confirmed`/`checked_in` reservations with `check_out === today`; in-house is only `checked_in` reservations occupying `[check_in, check_out)`; available rooms subtract unique blocking occupied rooms plus `out_of_order` rooms; upcoming arrivals are future confirmed reservations only.
+- Reservation Center defaults to `filter=all` and should not hide confirmed reservations by default. Keep pagination/search/filter links query-driven and preserve sort/search parameters when practical.
+- Date inputs must receive normalized `YYYY-MM-DD` values. Use `normalizeDateInput(...)` for any date that may originate from query strings or localized UI text.
+- Room Rack check-in/check-out controls must submit `changeReservationStatus` forms when a current reservation exists; if no current reservation exists, check-in/check-out controls stay disabled and the user can create a stay from the calendar create flow.
+- Reservation status changes now revalidate `/reservations`, `/calendar`, `/dashboard`, `/room-rack`, and `/guests` so front-office screens do not show stale operational state after check-in/check-out/cancel/delete/add-guest changes.
+- Sitemap review for this functionality pass: no public/crawlable route was added; `app/sitemap.ts` remains unchanged.

@@ -4,10 +4,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CalendarWorkspace } from "@/components/front-office/calendar";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
-import { addDays, getDateRange, parseStartDate, todayInServerTimezone } from "@/lib/calendar/date-range";
-import { getTodayInTimeZone } from "@/lib/dates";
+import { addDays, getDateRange, parseStartDate } from "@/lib/calendar/date-range";
 import { createClient } from "@/lib/supabase/server";
-import type { FrontOfficeGuest, FrontOfficeReservation, FrontOfficeRoom } from "@/lib/front-office/metrics";
+import { hotelToday, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
 
 const DEFAULT_DAYS_IN_VIEW = 14;
 type CalendarPageParams = { start?: string | string[]; view?: string | string[]; reservationId?: string; createRoomId?: string; createDate?: string };
@@ -18,7 +17,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const params = await searchParams;
   if (!hotel) return <NoHotelState />;
 
-  const today = getHotelToday(hotel.timezone);
+  const today = hotelToday(hotel.timezone);
   const daysInView = parseViewDays(params.view);
   const visibleStart = parseStartDate(params.start, today);
   const visibleEnd = addDays(visibleStart, daysInView);
@@ -36,19 +35,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
   const reservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
-  return <div className="space-y-6"><header><p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">Front Office</p><h1 className="text-3xl font-bold">Calendar</h1><p className="text-muted-foreground">Room plan with create-from-cell flow and reservation drawer.</p></header>{!rooms.length ? <Card className="shadow-soft"><CardHeader><CardTitle>No rooms yet</CardTitle><CardDescription>No rooms yet. Create rooms first.</CardDescription></CardHeader><CardContent><Button asChild><Link href="/rooms">Create rooms first</Link></Button></CardContent></Card> : <CalendarWorkspace rooms={rooms} guests={guests} reservations={reservations} dates={dates} today={today} visibleStart={visibleStart} visibleEnd={visibleEnd} daysInView={daysInView} selectedReservationId={params.reservationId} createRoomId={params.createRoomId} createDate={params.createDate} />}</div>;
+  return <div className="space-y-6"><header><p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">Front Office</p><h1 className="text-3xl font-bold">Calendar</h1><p className="text-muted-foreground">Room plan with create-from-cell flow and reservation drawer.</p></header>{!rooms.length ? <Card className="shadow-soft"><CardHeader><CardTitle>No rooms yet</CardTitle><CardDescription>No rooms yet. Create rooms first.</CardDescription></CardHeader><CardContent><Button asChild><Link href="/rooms">Create rooms first</Link></Button></CardContent></Card> : <CalendarWorkspace rooms={rooms} guests={guests} reservations={reservations} dates={dates} today={today} visibleStart={visibleStart} visibleEnd={visibleEnd} daysInView={daysInView} selectedReservationId={params.reservationId} createRoomId={params.createRoomId} createDate={params.createDate ? normalizeDateInput(params.createDate, visibleStart) : undefined} />}</div>;
 }
 
 function parseViewDays(view: string | string[] | undefined) {
   const raw = Array.isArray(view) ? view[0] : view;
   const parsed = Number(raw ?? DEFAULT_DAYS_IN_VIEW);
   return [7, 14, 30].includes(parsed) ? parsed : DEFAULT_DAYS_IN_VIEW;
-}
-
-function getHotelToday(timezone: string) {
-  try {
-    return getTodayInTimeZone(timezone);
-  } catch {
-    return todayInServerTimezone();
-  }
 }

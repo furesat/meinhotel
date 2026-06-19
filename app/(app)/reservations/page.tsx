@@ -2,7 +2,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReservationCenter } from "@/components/front-office/reservations-table";
-import { filterReservations, searchReservations, sortReservations, type FrontOfficeGuest, type FrontOfficeReservation, type ReservationFilter, type ReservationSort } from "@/lib/front-office/metrics";
+import { filterReservations, hotelToday, searchReservations, sortReservations, type FrontOfficeGuest, type FrontOfficeReservation, type ReservationFilter, type ReservationSort } from "@/lib/front-office/metrics";
 
 type Params = { error?: string; q?: string; filter?: string; sort?: string; page?: string; selected?: string };
 const PAGE_SIZE = 15;
@@ -25,7 +25,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const rooms = roomsResult.data ?? [];
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
   const allReservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hotelToday(hotel.timezone);
   const filter = (filters.has(params.filter ?? "") ? params.filter : "all") as ReservationFilter;
   const sort = (sorts.has(params.sort ?? "") ? params.sort : "arrival") as ReservationSort;
   const q = (params.q ?? "").trim();
