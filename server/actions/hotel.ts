@@ -11,7 +11,7 @@ function field(formData: FormData, key: string) {
   return typeof value === "string" ? value : "";
 }
 
-function settingsError(message: string) {
+function settingsError(message: string): never {
   redirect(`/settings?error=${encodeURIComponent(message)}`);
 }
 
