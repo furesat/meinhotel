@@ -40,6 +40,19 @@ function values(formData: FormData) {
   };
 }
 
+function updateValues(formData: FormData) {
+  return {
+    id: formString(formData, "id"),
+    room_id: formString(formData, "room_id"),
+    primary_guest_id: formString(formData, "primary_guest_id"),
+    check_in: formString(formData, "check_in"),
+    check_out: formString(formData, "check_out"),
+    adults: formString(formData, "adults") || "1",
+    children: formString(formData, "children") || "0",
+    notes: formString(formData, "notes"),
+  };
+}
+
 function reservationDbError(message: string): never {
   if (/reservations_no_double_booking|exclusion|conflicting key value/i.test(message)) {
     actionError(path, "Room is not available for these dates.");
@@ -98,14 +111,17 @@ export async function createReservation(formData: FormData) {
 
 export async function updateReservation(formData: FormData) {
   const hotelId = await currentHotelId();
-  const parsed = updateReservationSchema.safeParse(values(formData));
+  const parsed = updateReservationSchema.safeParse(updateValues(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id);
-  if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
+  const supabase = await createClient();
+  const { data: reservation, error: fetchError } = await supabase.from("reservations").select("id, status").eq("id", parsed.data.id).eq("hotel_id", hotelId).maybeSingle();
+  if (fetchError) actionError(path, fetchError.message);
+  if (!reservation) actionError(path, "Reservation not found.");
+  if (blockingStatuses.includes(reservation.status as (typeof blockingStatuses)[number])) {
     await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out, reservationId: parsed.data.id });
   }
   const { id, ...data } = parsed.data;
-  const supabase = await createClient();
   const { error } = await supabase.from("reservations").update(data).eq("id", id).eq("hotel_id", hotelId);
   if (error) reservationDbError(error.message);
   revalidatePath(path);
@@ -151,8 +167,10 @@ export async function addReservationGuest(formData: FormData) {
   if (!parsed.success) actionError(path, "Invalid reservation guest.");
   await ensureGuestInHotel(hotelId, parsed.data.guest_id);
   const supabase = await createClient();
-  const { data: reservation } = await supabase.from("reservations").select("id").eq("id", parsed.data.reservation_id).eq("hotel_id", hotelId).maybeSingle();
+  const { data: reservation, error: reservationError } = await supabase.from("reservations").select("id, primary_guest_id").eq("id", parsed.data.reservation_id).eq("hotel_id", hotelId).maybeSingle();
+  if (reservationError) actionError(path, reservationError.message);
   if (!reservation) actionError(path, "Reservation not found.");
+  if (reservation.primary_guest_id === parsed.data.guest_id) actionError(path, "Primary guest cannot be added as an additional guest.");
   const { error } = await supabase.from("reservation_guests").insert({ ...parsed.data, hotel_id: hotelId });
   if (error) actionError(path, error.message);
   revalidatePath(path);

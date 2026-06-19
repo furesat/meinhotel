@@ -10,7 +10,7 @@ function ensureCheckoutAfterCheckin<T extends { check_in: string; check_out: str
   }
 }
 
-export const createReservationSchema = z.object({
+const reservationFields = z.object({
   room_id: uuid,
   primary_guest_id: uuid,
   status: z.enum(reservationStatuses).default("confirmed"),
@@ -19,9 +19,11 @@ export const createReservationSchema = z.object({
   adults: z.coerce.number().int().min(1, "At least one adult is required.").default(1),
   children: z.coerce.number().int().min(0, "Children cannot be negative.").default(0),
   notes: nullableTrimmed,
-}).superRefine(ensureCheckoutAfterCheckin);
+});
 
-export const updateReservationSchema = createReservationSchema.extend({ id: uuid }).superRefine(ensureCheckoutAfterCheckin);
+export const createReservationSchema = reservationFields.superRefine(ensureCheckoutAfterCheckin);
+
+export const updateReservationSchema = reservationFields.omit({ status: true }).extend({ id: uuid }).superRefine(ensureCheckoutAfterCheckin);
 
 export const reservationStatusChangeSchema = z.object({
   id: uuid,

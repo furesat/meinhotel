@@ -43,6 +43,8 @@ before update on public.reservations
 for each row
 execute function public.set_updated_at();
 
+create extension if not exists btree_gist;
+
 alter table public.reservations drop constraint if exists reservations_no_double_booking;
 alter table public.reservations
   add constraint reservations_no_double_booking
