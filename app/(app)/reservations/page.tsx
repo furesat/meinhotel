@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage, getTranslations } from "@/lib/i18n";
@@ -56,7 +57,7 @@ export default async function ReservationsPage({
     );
 
   const supabase = await createClient();
-  const [roomsResult, guestsResult, reservationsResult] = await Promise.all([
+  const [roomsResult, guestsResult, reservationsResult, boardTypesResult, rateTypesResult, agenciesResult] = await Promise.all([
     supabase
       .from("rooms")
       .select("id, number, housekeeping_status")
@@ -69,22 +70,28 @@ export default async function ReservationsPage({
       )
       .eq("hotel_id", hotel.id)
       .order("last_name"),
-    supabase
-      .from("reservations")
+    (supabase
+      .from("reservations") as any)
       .select(
-        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes))",
+        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, board_type_id, rate_type_id, agency_id, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes))",
       )
       .eq("hotel_id", hotel.id)
       .order("check_in", { ascending: false })
       .limit(2000),
+    (supabase.from("board_types" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
+    (supabase.from("rate_types" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
+    (supabase.from("agencies" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
   ]);
   const queryError =
-    roomsResult.error ?? guestsResult.error ?? reservationsResult.error;
+    roomsResult.error ?? guestsResult.error ?? reservationsResult.error ?? boardTypesResult.error ?? rateTypesResult.error ?? agenciesResult.error;
   const rooms = roomsResult.data ?? [];
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
-  const reservations = (reservationsResult.data ??
-    []) as FrontOfficeReservation[];
+  const reservations = ((reservationsResult.data ??
+    []) as unknown) as FrontOfficeReservation[];
   const today = hotelToday(hotel.timezone);
+  const boardTypes = boardTypesResult.data ?? [];
+  const rateTypes = rateTypesResult.data ?? [];
+  const agencies = agenciesResult.data ?? [];
 
   const create = params.selected === "new";
   const selected = create
@@ -221,6 +228,9 @@ export default async function ReservationsPage({
             t={t}
             defaultGuestId={params.guest}
             hotelId={hotel.id}
+            boardTypes={boardTypes}
+            rateTypes={rateTypes}
+            agencies={agencies}
           />
         </Modal>
       ) : selected && params.workspace === "folio" && selectedFolio ? (
@@ -266,6 +276,9 @@ export default async function ReservationsPage({
             language={language}
             hotelCurrency={hotel.currency}
             cashSettings={hotel.settings}
+            boardTypes={boardTypes}
+            rateTypes={rateTypes}
+            agencies={agencies}
           />
         </Modal>
       ) : null}

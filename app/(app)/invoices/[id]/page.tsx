@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -50,9 +51,9 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
     supabase.from("invoice_items").select("*").eq("invoice_id", id).eq("hotel_id", hotel.id).order("sort_order").order("description"),
     supabase.from("tax_rates").select("kind, rate_percent, is_active").eq("hotel_id", hotel.id),
     supabase.from("payments").select("*").eq("hotel_id", hotel.id).or(`invoice_id.eq.${id},and(reservation_id.eq.${inv.reservation_id ?? "00000000-0000-0000-0000-000000000000"},invoice_id.is.null)`).order("paid_at", { ascending: false }),
-    supabase.from("products").select("id, code, name, category, unit_price_gross_cents").eq("hotel_id", hotel.id).eq("is_active", true).order("sort_order").order("name"),
+    (supabase.from("products") as any).select("id, code, name, category, unit_price_gross_cents, price_gross_cents, revenue_codes(code,name)").eq("hotel_id", hotel.id).eq("is_active", true).order("sort_order").order("name"),
   ]);
-  const products = (productsData ?? []) as { id: string; code: string | null; name: string; category: string | null; unit_price_gross_cents: number }[];
+  const products = ((productsData ?? []) as unknown) as { id: string; code: string | null; name: string; category: string | null; unit_price_gross_cents: number; price_gross_cents?: number | null; revenue_codes?: { code?: string | null; name?: string | null } | null }[];
   const items = (itemsData ?? []) as InvoiceItem[];
   const taxRates = (rates ?? []) as { kind: string; rate_percent: number; is_active: boolean }[];
   const totals = computeInvoiceTotals(items.map((i) => ({ quantity: Number(i.quantity), unit_price_gross_cents: i.unit_price_gross_cents, tax_rate_percent: Number(i.tax_rate_percent) })));
@@ -160,7 +161,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
 
       {isDraft && products.length ? <form action={addInvoiceItemFromProduct} className="grid items-end gap-2 rounded-xl border bg-slate-50 p-3 sm:grid-cols-[2fr_70px_auto]">
         <input type="hidden" name="invoice_id" value={inv.id} />
-        <div><Label htmlFor="product_id">{s.items.addProduct}</Label><select id="product_id" name="product_id" required defaultValue="" className="h-10 w-full rounded-xl border bg-white px-2 text-sm"><option value="" disabled>{s.items.selectProduct}</option>{products.map((p) => <option key={p.id} value={p.id}>{[p.code, p.name].filter(Boolean).join(" · ")} — {fmt(p.unit_price_gross_cents)}{p.category ? ` (${p.category})` : ""}</option>)}</select></div>
+        <div><Label htmlFor="product_id">{s.items.addProduct}</Label><select id="product_id" name="product_id" required defaultValue="" className="h-10 w-full rounded-xl border bg-white px-2 text-sm"><option value="" disabled>{s.items.selectProduct}</option>{products.map((p) => <option key={p.id} value={p.id}>{[p.code, p.name].filter(Boolean).join(" · ")} — {fmt(p.price_gross_cents ?? p.unit_price_gross_cents)}{p.revenue_codes?.code ? ` · ${p.revenue_codes.code}` : ""}{p.category ? ` (${p.category})` : ""}</option>)}</select></div>
         <div><Label htmlFor="product-qty">{s.items.quantity}</Label><Input id="product-qty" name="quantity" type="number" step="any" min="0" defaultValue="1" required className="text-right" /></div>
         <Button size="sm" variant="secondary">{s.items.addProduct}</Button>
       </form> : null}

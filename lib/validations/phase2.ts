@@ -8,9 +8,15 @@ export const roomCategorySchema = z.object({
   hotel_id: uuid,
   name: z.string().trim().min(1, "Category name is required.").max(120),
   code: nullableTrimmed,
+  min_occupancy: z.coerce.number().int().min(0).max(20).default(1),
   max_occupancy: z.coerce.number().int().min(1).max(20).default(2),
+  max_adults: z.coerce.number().int().min(0).max(20).default(2),
+  max_children: z.coerce.number().int().min(0).max(20).default(0),
   base_price_cents: z.coerce.number().int().min(0).optional().transform((value) => Number.isFinite(value) ? value : null).nullable(),
   description: nullableTrimmed,
+  b2c_closed: checkbox,
+  b2b_closed: checkbox,
+  image_url: nullableTrimmed,
 });
 
 export const updateRoomCategorySchema = roomCategorySchema.extend({ id: uuid });

@@ -30,6 +30,7 @@ import type { Dictionary } from "@/lib/i18n";
 import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
+type DefinitionOption = { id: string; code?: string | null; name: string };
 const transitions: Record<ReservationStatus, ReservationStatus[]> = {
   inquiry: ["confirmed", "cancelled"],
   confirmed: ["checked_in", "cancelled", "no_show"],
@@ -49,6 +50,9 @@ export function ReservationDetail({
   language,
   hotelCurrency,
   cashSettings,
+  boardTypes = [],
+  rateTypes = [],
+  agencies = [],
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -69,6 +73,9 @@ export function ReservationDetail({
   language: AppLanguage;
   hotelCurrency: string;
   cashSettings: unknown;
+  boardTypes?: DefinitionOption[];
+  rateTypes?: DefinitionOption[];
+  agencies?: DefinitionOption[];
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
@@ -201,6 +208,9 @@ export function ReservationDetail({
             reservation={reservation}
             submitLabel={t.reservations.save}
             t={t}
+            boardTypes={boardTypes}
+            rateTypes={rateTypes}
+            agencies={agencies}
           />
           <AdditionalGuests reservation={reservation} guests={guests} t={t} />
           <div className="space-y-3">
@@ -376,12 +386,18 @@ export function CreateDrawer({
   t,
   defaultGuestId,
   hotelId,
+  boardTypes = [],
+  rateTypes = [],
+  agencies = [],
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
   t: Dictionary;
   defaultGuestId?: string;
   hotelId: string;
+  boardTypes?: DefinitionOption[];
+  rateTypes?: DefinitionOption[];
+  agencies?: DefinitionOption[];
 }) {
   return (
     <div className="space-y-3">
@@ -393,6 +409,9 @@ export function CreateDrawer({
         submitLabel={t.reservations.create}
         redirectTo="/reservations"
         t={t}
+        boardTypes={boardTypes}
+        rateTypes={rateTypes}
+        agencies={agencies}
       />
       <details className="rounded-xl border p-3">
         <summary className="cursor-pointer text-sm font-semibold">

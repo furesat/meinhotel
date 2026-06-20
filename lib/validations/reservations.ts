@@ -19,6 +19,9 @@ const reservationFields = z.object({
   adults: z.coerce.number().int().min(1, "At least one adult is required.").default(1),
   children: z.coerce.number().int().min(0, "Children cannot be negative.").default(0),
   notes: nullableTrimmed,
+  board_type_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
+  rate_type_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
+  agency_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
 });
 
 export const createReservationSchema = reservationFields.superRefine(ensureCheckoutAfterCheckin);
