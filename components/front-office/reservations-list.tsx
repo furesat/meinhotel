@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
-import { filterReservations, guestDisplayName, searchReservations, type FrontOfficeReservation, type ReservationFilter, type ReservationSort } from "@/lib/front-office/metrics";
+import { addDays } from "@/lib/calendar/date-range";
+import { dateNights, filterReservations, guestDisplayName, searchReservations, type FrontOfficeReservation, type ReservationFilter, type ReservationSort } from "@/lib/front-office/metrics";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
 export type ReservationListLabels = {
@@ -20,6 +21,8 @@ export type ReservationListLabels = {
   noMatch: string;
   columns: string;
   reset: string;
+  quick: { today: string; tomorrow: string; thisWeek: string; vip: string; repeat: string; dueOut: string };
+  stats: { total: string; arrivals: string; departures: string; inHouse: string; vip: string };
   previous: string;
   next: string;
 };
@@ -30,9 +33,10 @@ const filterOrder: ReservationFilter[] = ["all", "arrivals", "departures", "in_h
 const sortableColumns: Record<ColumnKey, ReservationSort | null> = { status: "status", arrival: "arrival", departure: "departure", room: "room", guest: "guest", nights: null, adults: null, children: null, housekeeping: null };
 const HIDDEN_COLS_KEY = "meinhotel_res_cols";
 
-export function ReservationsList({ reservations, today, selectedId, labels }: { reservations: FrontOfficeReservation[]; today: string; selectedId?: string; labels: ReservationListLabels }) {
+export function ReservationsList({ reservations, today, selectedId, labels, initialFilter = "all" }: { reservations: FrontOfficeReservation[]; today: string; selectedId?: string; labels: ReservationListLabels; initialFilter?: ReservationFilter }) {
   const router = useRouter();
-  const [tab, setTab] = useState<ReservationFilter>("all");
+  const [tab, setTab] = useState<ReservationFilter>(initialFilter);
+  const [quick, setQuick] = useState<"" | "today" | "tomorrow" | "this_week" | "vip" | "repeat" | "due_out">("");
   const [q, setQ] = useState("");
   const [roomFilter, setRoomFilter] = useState("");
   const [guestFilter, setGuestFilter] = useState("");
@@ -46,7 +50,7 @@ export function ReservationsList({ reservations, today, selectedId, labels }: { 
     const stored = window.localStorage.getItem(HIDDEN_COLS_KEY);
     if (stored) setHidden(new Set(JSON.parse(stored) as ColumnKey[]));
   }, []);
-  useEffect(() => { setPage(1); }, [tab, q, roomFilter, guestFilter, statusFilter]);
+  useEffect(() => { setPage(1); }, [tab, quick, q, roomFilter, guestFilter, statusFilter]);
 
   function toggleColumn(key: ColumnKey) {
     setHidden((prev) => {
@@ -65,12 +69,21 @@ export function ReservationsList({ reservations, today, selectedId, labels }: { 
 
   const rows = useMemo(() => {
     let list = filterReservations(reservations, tab, today);
+    list = applyQuickFilter(list, quick, today);
     list = searchReservations(list, q);
     if (roomFilter.trim()) list = list.filter((r) => (r.rooms?.number ?? "").toLowerCase().includes(roomFilter.trim().toLowerCase()));
     if (guestFilter.trim()) list = list.filter((r) => guestDisplayName(r.guests).toLowerCase().includes(guestFilter.trim().toLowerCase()));
     if (statusFilter) list = list.filter((r) => r.status === statusFilter);
     return [...list].sort((a, b) => compare(a, b, sort.key) * sort.dir);
-  }, [reservations, tab, q, roomFilter, guestFilter, statusFilter, sort, today]);
+  }, [reservations, tab, quick, q, roomFilter, guestFilter, statusFilter, sort, today]);
+
+  const stats = useMemo(() => ({
+    total: reservations.length,
+    arrivals: filterReservations(reservations, "arrivals", today).length,
+    departures: filterReservations(reservations, "departures", today).length,
+    inHouse: filterReservations(reservations, "in_house", today).length,
+    vip: reservations.filter((reservation) => reservation.guests?.vip).length,
+  }), [reservations, today]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
@@ -87,11 +100,13 @@ export function ReservationsList({ reservations, today, selectedId, labels }: { 
           <Button type="button" size="sm" onClick={() => router.push("/reservations?selected=new")}>+ {labels.newReservation}</Button>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">{filterOrder.map((value) => <Button key={value} type="button" size="sm" variant={tab === value ? "default" : "secondary"} onClick={() => setTab(value)}>{labels.filters[value]}</Button>)}</div>
+      <div className="grid gap-2 sm:grid-cols-5">{[{ label: labels.stats.total, value: stats.total }, { label: labels.stats.arrivals, value: stats.arrivals }, { label: labels.stats.departures, value: stats.departures }, { label: labels.stats.inHouse, value: stats.inHouse }, { label: labels.stats.vip, value: stats.vip }].map((item) => <div key={item.label} className="rounded-xl border bg-slate-50 px-3 py-2"><p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">{item.label}</p><p className="text-xl font-bold">{item.value}</p></div>)}</div>
+      <div className="flex flex-wrap gap-2">{filterOrder.map((value) => <Button key={value} type="button" size="sm" variant={tab === value && !quick ? "default" : "secondary"} onClick={() => { setTab(value); setQuick(""); }}>{labels.filters[value]}</Button>)}</div>
+      <div className="flex flex-wrap gap-2">{(["today", "tomorrow", "this_week", "in_house", "vip", "repeat", "checked_in", "checked_out", "due_out"] as const).map((value) => <Button key={value} type="button" size="sm" variant={isQuickActive(value, quick, tab, statusFilter) ? "default" : "ghost"} onClick={() => { if (value === "in_house") { setTab("in_house"); setQuick(""); } else if (value === "checked_out") { setTab("checked_out"); setQuick(""); } else if (value === "checked_in") { setTab("all"); setStatusFilter("checked_in"); setQuick(""); } else { setTab("all"); setQuick(value); } }}>{quickLabel(value, labels)}</Button>)}<Button type="button" size="sm" variant="ghost" onClick={() => { setTab("all"); setQuick(""); setQ(""); setRoomFilter(""); setGuestFilter(""); setStatusFilter(""); }}>{labels.reset}</Button></div>
     </CardContent></Card>
 
     <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-sm">
-      <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+      <thead className="sticky top-14 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-sm">
         <tr>{visible.map((column) => { const sortKey = sortableColumns[column.key]; const active = sortKey && sort.key === sortKey; return <th key={column.key} className={`border-b px-3 py-2.5 font-semibold ${sortKey ? "cursor-pointer select-none hover:text-slate-800" : ""}`} onClick={() => applySort(column.key)}>{column.header}{active ? <span className="ml-1">{sort.dir === 1 ? "▲" : "▼"}</span> : null}</th>; })}</tr>
         <tr className="bg-white">{visible.map((column) => <th key={column.key} className="border-b px-2 py-1.5">{column.key === "room" ? <input value={roomFilter} onChange={(event) => setRoomFilter(event.target.value)} aria-label={labels.headers.room} className="h-8 w-full min-w-[4rem] rounded-lg border px-2 text-xs font-normal" /> : column.key === "guest" ? <input value={guestFilter} onChange={(event) => setGuestFilter(event.target.value)} aria-label={labels.headers.guest} className="h-8 w-full min-w-[6rem] rounded-lg border px-2 text-xs font-normal" /> : column.key === "status" ? <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as ReservationStatus | "")} aria-label={labels.headers.status} className="h-8 w-full rounded-lg border bg-white px-1 text-xs font-normal"><option value="">{labels.filters.all}</option>{(Object.keys(labels.status) as ReservationStatus[]).map((status) => <option key={status} value={status}>{labels.status[status]}</option>)}</select> : null}</th>)}</tr>
       </thead>
@@ -115,7 +130,7 @@ function renderCell(reservation: FrontOfficeReservation, key: ColumnKey, labels:
     case "departure": return <span className="whitespace-nowrap">{reservation.check_out}</span>;
     case "room": return <span className="font-semibold">{reservation.rooms?.number ?? "—"}</span>;
     case "guest": return <div><span className="font-medium text-blue-700">{guestDisplayName(reservation.guests)}</span><div className="text-xs text-muted-foreground">{reservation.guests?.email ?? reservation.guests?.phone ?? `ID ${reservation.id.slice(0, 8)}`}</div></div>;
-    case "nights": return Math.max(0, Math.round((Date.parse(`${reservation.check_out}T00:00:00Z`) - Date.parse(`${reservation.check_in}T00:00:00Z`)) / 86_400_000));
+    case "nights": return dateNights(reservation.check_in, reservation.check_out);
     case "adults": return reservation.adults;
     case "children": return reservation.children;
     case "housekeeping": return reservation.rooms ? <HousekeepingPill status={reservation.rooms.housekeeping_status} label={labels.housekeeping[reservation.rooms.housekeeping_status]} /> : "—";
@@ -143,4 +158,42 @@ function compare(a: FrontOfficeReservation, b: FrontOfficeReservation, key: Rese
   if (key === "room") return (a.rooms?.number ?? "").localeCompare(b.rooms?.number ?? "", undefined, { numeric: true });
   if (key === "status") return a.status.localeCompare(b.status) || a.check_in.localeCompare(b.check_in);
   return a.check_in.localeCompare(b.check_in) || (a.rooms?.number ?? "").localeCompare(b.rooms?.number ?? "", undefined, { numeric: true });
+}
+
+function applyQuickFilter(reservations: FrontOfficeReservation[], quick: "" | "today" | "tomorrow" | "this_week" | "vip" | "repeat" | "due_out", today: string) {
+  if (!quick) return reservations;
+  const tomorrow = addDays(today, 1);
+  const weekEnd = addDays(today, 7);
+  const primaryGuestCounts = reservations.reduce<Record<string, number>>((counts, reservation) => {
+    counts[reservation.primary_guest_id] = (counts[reservation.primary_guest_id] ?? 0) + 1;
+    return counts;
+  }, {});
+  return reservations.filter((reservation) => {
+    if (quick === "today") return reservation.check_in <= today && reservation.check_out >= today;
+    if (quick === "tomorrow") return reservation.check_in <= tomorrow && reservation.check_out >= tomorrow;
+    if (quick === "this_week") return reservation.check_in < weekEnd && reservation.check_out > today;
+    if (quick === "vip") return Boolean(reservation.guests?.vip);
+    if (quick === "repeat") return (primaryGuestCounts[reservation.primary_guest_id] ?? 0) > 1;
+    if (quick === "due_out") return reservation.check_out === today && reservation.status === "checked_in";
+    return true;
+  });
+}
+
+function quickLabel(value: "today" | "tomorrow" | "this_week" | "in_house" | "vip" | "repeat" | "checked_in" | "checked_out" | "due_out", labels: ReservationListLabels) {
+  if (value === "in_house") return labels.filters.in_house;
+  if (value === "checked_out") return labels.filters.checked_out;
+  if (value === "checked_in") return labels.status.checked_in;
+  if (value === "today") return labels.quick.today;
+  if (value === "tomorrow") return labels.quick.tomorrow;
+  if (value === "this_week") return labels.quick.thisWeek;
+  if (value === "vip") return labels.quick.vip;
+  if (value === "repeat") return labels.quick.repeat;
+  return labels.quick.dueOut;
+}
+
+function isQuickActive(value: "today" | "tomorrow" | "this_week" | "in_house" | "vip" | "repeat" | "checked_in" | "checked_out" | "due_out", quick: "" | "today" | "tomorrow" | "this_week" | "vip" | "repeat" | "due_out", tab: ReservationFilter, statusFilter: "" | ReservationStatus) {
+  if (value === "in_house") return !quick && tab === "in_house";
+  if (value === "checked_out") return !quick && tab === "checked_out";
+  if (value === "checked_in") return !quick && statusFilter === "checked_in";
+  return quick === value;
 }
