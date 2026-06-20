@@ -1,0 +1,84 @@
+import { invoiceBalance, netPaidCents, paymentStatus, type PaymentStatus } from "@/lib/payments/balances";
+import type { Invoice, InvoiceItem, Payment } from "@/types/domain";
+
+export type FolioInvoice = Pick<Invoice, "id" | "invoice_number" | "type" | "status" | "total_gross_cents" | "currency" | "issued_at" | "created_at">;
+export type FolioInvoiceItem = Pick<InvoiceItem, "id" | "invoice_id" | "description" | "line_gross_cents">;
+export type FolioPayment = Pick<Payment, "id" | "type" | "method" | "amount_cents" | "currency" | "paid_at" | "reference" | "notes" | "invoice_id" | "reservation_id" | "fiscal_status">;
+
+export type FolioRowType = "invoice_charge" | "invoice_item" | "payment" | "deposit" | "refund" | "credit_note";
+export type FolioRow = {
+  id: string;
+  date: string;
+  type: FolioRowType;
+  description: string;
+  debit_cents: number;
+  credit_cents: number;
+  balance_cents: number;
+  invoice_id?: string | null;
+  payment_id?: string | null;
+  status?: string | null;
+  currency: string;
+};
+
+export type FolioSummary = {
+  rows: FolioRow[];
+  totalChargesCents: number;
+  totalPaymentsCents: number;
+  totalRefundsCents: number;
+  openBalanceCents: number;
+  status: PaymentStatus;
+  currency: string;
+};
+
+export function buildFolio({ invoices, invoiceItems = [], payments, currency }: { invoices: FolioInvoice[]; invoiceItems?: FolioInvoiceItem[]; payments: FolioPayment[]; currency: string }): FolioSummary {
+  const rows: Omit<FolioRow, "balance_cents">[] = [];
+  const itemsByInvoice = new Map<string, FolioInvoiceItem[]>();
+  for (const item of invoiceItems) itemsByInvoice.set(item.invoice_id, [...(itemsByInvoice.get(item.invoice_id) ?? []), item]);
+
+  for (const invoice of invoices) {
+    const invoiceCurrency = invoice.currency || currency;
+    const date = (invoice.issued_at ?? invoice.created_at).slice(0, 10);
+    if (invoice.type === "credit_note") {
+      rows.push({ id: `invoice-${invoice.id}`, date, type: "credit_note", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Credit note", debit_cents: 0, credit_cents: Math.abs(invoice.total_gross_cents), invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+      continue;
+    }
+    rows.push({ id: `invoice-${invoice.id}`, date, type: "invoice_charge", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Draft invoice", debit_cents: Math.max(0, invoice.total_gross_cents), credit_cents: 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+    for (const item of itemsByInvoice.get(invoice.id) ?? []) {
+      rows.push({ id: `item-${item.id}`, date: invoice.created_at.slice(0, 10), type: "invoice_item", description: item.description, debit_cents: Math.max(0, item.line_gross_cents), credit_cents: item.line_gross_cents < 0 ? Math.abs(item.line_gross_cents) : 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+    }
+  }
+
+  for (const payment of payments) {
+    const isRefund = payment.type === "refund";
+    const isDeposit = payment.type === "charge" && !payment.invoice_id;
+    rows.push({
+      id: `payment-${payment.id}`,
+      date: String(payment.paid_at).slice(0, 10),
+      type: isRefund ? "refund" : isDeposit ? "deposit" : "payment",
+      description: [payment.reference, payment.notes].filter(Boolean).join(" · ") || payment.method,
+      debit_cents: isRefund ? payment.amount_cents : 0,
+      credit_cents: isRefund ? 0 : payment.amount_cents,
+      invoice_id: payment.invoice_id,
+      payment_id: payment.id,
+      status: payment.fiscal_status,
+      currency: payment.currency || currency,
+    });
+  }
+
+  const sorted = rows.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  let balance = 0;
+  const withBalance = sorted.map((row) => {
+    balance += row.debit_cents - row.credit_cents;
+    return { ...row, balance_cents: balance };
+  });
+  const totalChargesCents = withBalance.reduce((sum, row) => sum + row.debit_cents, 0);
+  const totalPaymentsCents = payments.filter((p) => p.type === "charge").reduce((sum, p) => sum + p.amount_cents, 0);
+  const totalRefundsCents = payments.filter((p) => p.type === "refund").reduce((sum, p) => sum + p.amount_cents, 0);
+  const invoiceTotal = invoices.reduce((sum, invoice) => sum + (invoice.type === "credit_note" ? -Math.abs(invoice.total_gross_cents) : invoice.total_gross_cents), 0);
+  const openBalanceCents = invoiceBalance(invoiceTotal, payments);
+  return { rows: withBalance, totalChargesCents, totalPaymentsCents, totalRefundsCents, openBalanceCents, status: paymentStatus(invoiceTotal, payments), currency };
+}
+
+export function paidFor(payments: FolioPayment[]) {
+  return netPaidCents(payments);
+}

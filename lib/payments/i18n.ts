@@ -1,6 +1,93 @@
 import type { AppLanguage } from "@/lib/i18n";
+
 const de = {
-  title:"Ödemeler", subtitle:"Zahlungen, Anzahlungen, Rückerstattungen und Schichtsumme.", record:"Zahlung erfassen", deposit:"Anzahlung", settle:"Rechnung bezahlen", refund:"Rückerstattung", amount:"Betrag (Cent)", method:"Methode", type:"Typ", reference:"Referenz", notes:"Notizen", history:"Zahlungshistorie", balance:"Offener Saldo", paid:"Bezahlt", status:"Zahlungsstatus", receipt:"Beleg", internalReceipt:"Interne Zahlungsbestätigung", notOfficial:"Barzahlungen werden aktuell OHNE registrierte Kasse / zertifizierte Fiskalisierung erfasst. Dieser interne Beleg ist rechtlich nicht offiziell. Vor realem Bargeldbetrieb zertifizierte Kassenlösung anbinden und Pflichten mit dem Steuerberater klären.", advanceVat:"USt.-Behandlung von Anzahlungen bitte mit dem Steuerberater bestätigen; aktuell wird keine Sonderlogik für Anzahlungs-USt. gebucht.", cashDisabled:"Barzahlung ist in den Betriebseinstellungen deaktiviert.", noPayments:"Noch keine Zahlungen.", recent:"Letzte Zahlungen", daily:"Tagesübersicht", configTitle:"Zahlungen & Fiskalisierung", cashEnabled:"Barzahlung erlauben", fiscalMode:"Fiskalisierungsmodus", providerName:"Provider-Name (zukünftig)", providerCredentials:"Provider-Zugangsdaten-Platzhalter", modes:{none:"Keine Provider-Anbindung (Bar un-fiskalisiert)",provider:"Zertifizierter Provider (zukünftig)"}, methods:{cash:"Bar",card:"Karte",bank_transfer:"Überweisung",online:"Online"}, types:{charge:"Zahlung",refund:"Rückerstattung"}, statuses:{unpaid:"Unbezahlt",partially_paid:"Teilbezahlt",paid:"Bezahlt",overpaid:"Überzahlt"}, fiscal:{not_required:"Nicht erforderlich",not_fiscalized:"Nicht fiskalisiert",pending:"Ausstehend",signed:"Signiert",failed:"Fehlgeschlagen"}
+  title: "Zahlungen",
+  subtitle: "Zahlungen, Anzahlungen, Rückerstattungen und Tagesabschluss für die Rezeption.",
+  record: "Zahlung erfassen",
+  deposit: "Anzahlung",
+  settle: "Rechnung bezahlen",
+  refund: "Rückerstattung",
+  amount: "Betrag",
+  amountPlaceholder: "150,00 €",
+  method: "Methode",
+  type: "Typ",
+  reference: "Referenz",
+  notes: "Notizen",
+  history: "Zahlungshistorie",
+  balance: "Offener Betrag",
+  paid: "Bezahlt",
+  status: "Zahlungsstatus",
+  receipt: "Beleg",
+  internalReceipt: "Interne Zahlungsbestätigung",
+  fiscalWarningTitle: "Fiskalisierungshinweis",
+  notOfficial: "Barzahlungen werden aktuell ohne zertifizierte Fiskalisierung erfasst. Sie sind nur intern und kein offizieller RKSV/TSE-Beleg.",
+  fiscalDetails: "Vor realem Bargeldbetrieb zertifizierte Kassenlösung anbinden und Pflichten mit dem Steuerberater klären.",
+  advanceVat: "USt.-Behandlung von Anzahlungen bitte mit dem Steuerberater bestätigen; aktuell wird keine Sonderlogik für Anzahlungs-USt. gebucht.",
+  cashDisabled: "Barzahlung ist in den Betriebseinstellungen deaktiviert.",
+  noPayments: "Noch keine Zahlungen.",
+  recent: "Letzte Zahlungen",
+  daily: "Tagesübersicht",
+  totalReceived: "Gesamt eingegangen",
+  refunds: "Rückerstattungen",
+  netTotal: "Netto gesamt",
+  configTitle: "Zahlungen & Fiskalisierung",
+  cashEnabled: "Barzahlung erlauben",
+  fiscalMode: "Fiskalisierungsmodus",
+  providerName: "Provider-Name (zukünftig)",
+  providerCredentials: "Provider-Zugangsdaten-Platzhalter",
+  reservationSelector: "Reservierung suchen",
+  invoiceSelector: "Rechnung suchen",
+  noReservation: "Keine Reservierung verknüpfen",
+  noInvoice: "Keine Rechnung verknüpfen",
+  selectorHelp: "Suche nach Gast, Zimmer, Datum oder ID.",
+  invoiceSelectorHelp: "Suche nach Rechnungsnummer, Gast/Firma oder offenem Betrag.",
+  prefilledContext: "Kontext ist vorausgewählt; zusätzliche ID-Felder sind ausgeblendet.",
+  guest: "Gast",
+  date: "Datum",
+  debit: "Soll",
+  credit: "Haben",
+  reservation: "Reservierung",
+  invoice: "Rechnung",
+  time: "Zeit",
+  fiscalStatus: "Fiskalstatus",
+  folio: "Folio",
+  accountCard: "Kontokarte",
+  movements: "Kontobewegungen",
+  charges: "Belastungen",
+  payments: "Zahlungen",
+  openBalance: "Offener Betrag",
+  linkedDocument: "Verknüpftes Dokument",
+  downloadReceipt: "Beleg laden",
+  openInvoice: "Rechnung öffnen",
+  createInvoice: "Rechnung erstellen",
+  recordDeposit: "Anzahlung erfassen",
+  recordRefund: "Rückerstattung erfassen",
+  noFolioRows: "Noch keine Folio-Bewegungen.",
+  rowTypes: { invoice_charge: "Rechnungsbelastung", invoice_item: "Rechnungsposition", payment: "Zahlung", deposit: "Anzahlung", refund: "Rückerstattung", credit_note: "Gutschrift" },
+  modes: { none: "Keine Provider-Anbindung (Bar un-fiskalisiert)", provider: "Zertifizierter Provider (zukünftig)" },
+  methods: { cash: "Bar", card: "Karte", bank_transfer: "Überweisung", online: "Online" },
+  types: { charge: "Zahlung", refund: "Rückerstattung" },
+  statuses: { unpaid: "Unbezahlt", partially_paid: "Teilbezahlt", paid: "Bezahlt", overpaid: "Überzahlt" },
+  fiscal: { not_required: "Nicht erforderlich", not_fiscalized: "Nicht fiskalisiert", pending: "Ausstehend", signed: "Signiert", failed: "Fehlgeschlagen" },
 };
-const tr: typeof de = { ...de, title:"Ödemeler", subtitle:"Ödemeler, depozitolar, iadeler ve vardiya özeti.", record:"Ödeme kaydet", deposit:"Depozito", settle:"Faturayı kapat", refund:"İade", amount:"Tutar (kuruş)", method:"Yöntem", type:"Tür", reference:"Referans", notes:"Notlar", history:"Ödeme geçmişi", balance:"Açık bakiye", paid:"Ödenen", status:"Ödeme durumu", receipt:"Makbuz", internalReceipt:"Dahili ödeme onayı", notOfficial:"Nakit ödemeler şu anda kayıtlı/yetkili kasa veya sertifikalı fiskalizasyon OLMADAN kaydedilir. Bu dahili makbuz yasal/resmi belge değildir. Gerçek nakit operasyonundan önce sertifikalı kasa çözümü bağlayın ve yükümlülükleri Steuerberater ile teyit edin.", advanceVat:"Depozitoların KDV işlemini lütfen vergi danışmanı ile teyit edin; şu anda özel avans-KDV mantığı uygulanmıyor.", cashDisabled:"Nakit ödeme operasyon ayarlarında kapalı.", noPayments:"Henüz ödeme yok.", recent:"Son ödemeler", daily:"Günlük özet", configTitle:"Ödemeler & Fiskalizasyon", cashEnabled:"Nakit ödeme izinli", fiscalMode:"Fiskalizasyon modu", providerName:"Provider adı (gelecek)", providerCredentials:"Provider erişim bilgileri yer tutucu", modes:{none:"Provider yok (nakit fiskalize değil)",provider:"Sertifikalı provider (gelecek)"}, methods:{cash:"Nakit",card:"Kart",bank_transfer:"Havale",online:"Online"}, types:{charge:"Ödeme",refund:"İade"}, statuses:{unpaid:"Ödenmedi",partially_paid:"Kısmi ödendi",paid:"Ödendi",overpaid:"Fazla ödendi"}, fiscal:{not_required:"Gerekli değil",not_fiscalized:"Fiskalize değil",pending:"Bekliyor",signed:"İmzalı",failed:"Başarısız"} };
-export function getPaymentStrings(language: AppLanguage) { return language === "tr" ? tr : de; }
+
+const en: typeof de = {
+  ...de,
+  title: "Payments", subtitle: "Payments, deposits, refunds, and daily reception totals.", record: "Record payment", deposit: "Deposit", settle: "Settle invoice", refund: "Refund", amount: "Amount", amountPlaceholder: "150.00 €", method: "Method", type: "Type", reference: "Reference", notes: "Notes", history: "Payment history", balance: "Open balance", paid: "Paid", status: "Payment status", receipt: "Receipt", internalReceipt: "Internal payment confirmation", fiscalWarningTitle: "Fiscalization warning", notOfficial: "Cash is currently recorded without certified fiscalization. It is internal only and not an official RKSV/TSE receipt.", fiscalDetails: "Connect a certified cash-register provider and confirm obligations with an advisor before real cash operation.", advanceVat: "Please confirm deposit VAT treatment with an advisor; no special advance VAT logic is booked yet.", cashDisabled: "Cash payments are disabled in operations settings.", noPayments: "No payments yet.", recent: "Recent payments", daily: "Daily summary", totalReceived: "Total received", refunds: "Refunds", netTotal: "Net total", configTitle: "Payments & fiscalization", cashEnabled: "Allow cash payments", fiscalMode: "Fiscalization mode", providerName: "Provider name (future)", providerCredentials: "Provider credential placeholder", reservationSelector: "Search reservation", invoiceSelector: "Search invoice", noReservation: "Do not link a reservation", noInvoice: "Do not link an invoice", selectorHelp: "Search by guest, room, date, or ID.", invoiceSelectorHelp: "Search by invoice number, guest/company, or open balance.", prefilledContext: "Context is preselected; unnecessary ID fields are hidden.", guest: "Guest", date: "Date", debit: "Debit", credit: "Credit", reservation: "Reservation", invoice: "Invoice", time: "Time", fiscalStatus: "Fiscal status", folio: "Folio", accountCard: "Account card", movements: "Account movements", charges: "Charges", payments: "Payments", openBalance: "Open balance", linkedDocument: "Linked document", downloadReceipt: "Download receipt", openInvoice: "Open invoice", createInvoice: "Create invoice", recordDeposit: "Record deposit", recordRefund: "Record refund", noFolioRows: "No folio movements yet.",
+  rowTypes: { invoice_charge: "Invoice charge", invoice_item: "Invoice item", payment: "Payment", deposit: "Deposit", refund: "Refund", credit_note: "Credit note" },
+  modes: { none: "No provider connection (cash not fiscalized)", provider: "Certified provider (future)" }, methods: { cash: "Cash", card: "Card", bank_transfer: "Bank transfer", online: "Online" }, types: { charge: "Payment", refund: "Refund" }, statuses: { unpaid: "Unpaid", partially_paid: "Partially paid", paid: "Paid", overpaid: "Overpaid" }, fiscal: { not_required: "Not required", not_fiscalized: "Not fiscalized", pending: "Pending", signed: "Signed", failed: "Failed" },
+};
+
+const tr: typeof de = {
+  ...de,
+  title: "Ödemeler", subtitle: "Ödemeler, depozitolar, iadeler ve günlük resepsiyon toplamları.", record: "Ödeme kaydet", deposit: "Depozito", settle: "Faturayı kapat", refund: "İade", amount: "Tutar", amountPlaceholder: "150,00 €", method: "Yöntem", type: "Tür", reference: "Referans", notes: "Notlar", history: "Ödeme geçmişi", balance: "Açık bakiye", paid: "Ödenen", status: "Ödeme durumu", receipt: "Makbuz", internalReceipt: "Dahili ödeme onayı", fiscalWarningTitle: "Fiskalizasyon uyarısı", notOfficial: "Nakit ödemeler şu anda sertifikalı fiskalizasyon olmadan kaydedilir. Sadece iç kullanım içindir ve resmi RKSV/TSE makbuzu değildir.", fiscalDetails: "Gerçek nakit operasyondan önce sertifikalı kasa çözümü bağlayın ve yükümlülükleri danışmanla teyit edin.", advanceVat: "Depozitoların KDV işlemini lütfen danışmanla teyit edin; şu anda özel avans-KDV mantığı uygulanmıyor.", cashDisabled: "Nakit ödeme operasyon ayarlarında kapalı.", noPayments: "Henüz ödeme yok.", recent: "Son ödemeler", daily: "Günlük özet", totalReceived: "Toplam tahsilat", refunds: "İadeler", netTotal: "Net toplam", configTitle: "Ödemeler & Fiskalizasyon", cashEnabled: "Nakit ödeme izinli", fiscalMode: "Fiskalizasyon modu", providerName: "Provider adı (gelecek)", providerCredentials: "Provider erişim bilgileri yer tutucu", reservationSelector: "Rezervasyon ara", invoiceSelector: "Fatura ara", noReservation: "Rezervasyon bağlama", noInvoice: "Fatura bağlama", selectorHelp: "Misafir, oda, tarih veya ID ile ara.", invoiceSelectorHelp: "Fatura no, misafir/şirket veya açık bakiye ile ara.", prefilledContext: "Bağlam önceden seçildi; gereksiz ID alanları gizlendi.", guest: "Misafir", date: "Tarih", debit: "Borç", credit: "Alacak", reservation: "Rezervasyon", invoice: "Fatura", time: "Saat", fiscalStatus: "Fiskal durum", folio: "Folyo", accountCard: "Hesap kartı", movements: "Hesap hareketleri", charges: "Borçlar", payments: "Ödemeler", openBalance: "Açık bakiye", linkedDocument: "Bağlı belge", downloadReceipt: "Makbuz indir", openInvoice: "Faturayı aç", createInvoice: "Fatura oluştur", recordDeposit: "Depozito kaydet", recordRefund: "İade kaydet", noFolioRows: "Henüz folyo hareketi yok.",
+  rowTypes: { invoice_charge: "Fatura borcu", invoice_item: "Fatura kalemi", payment: "Ödeme", deposit: "Depozito", refund: "İade", credit_note: "Alacak dekontu" },
+  modes: { none: "Provider yok (nakit fiskalize değil)", provider: "Sertifikalı provider (gelecek)" }, methods: { cash: "Nakit", card: "Kart", bank_transfer: "Havale", online: "Online" }, types: { charge: "Ödeme", refund: "İade" }, statuses: { unpaid: "Ödenmedi", partially_paid: "Kısmi ödendi", paid: "Ödendi", overpaid: "Fazla ödendi" }, fiscal: { not_required: "Gerekli değil", not_fiscalized: "Fiskalize değil", pending: "Bekliyor", signed: "İmzalı", failed: "Başarısız" },
+};
+
+export type PaymentStrings = typeof de;
+export function getPaymentStrings(language: AppLanguage) {
+  if (language === "tr") return tr;
+  if (language === "en") return en;
+  return de;
+}

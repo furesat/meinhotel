@@ -8,25 +8,67 @@ import { methodSummary } from "@/lib/payments/balances";
 import type { Payment } from "@/types/domain";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { recordPayment } from "@/server/actions/payments";
+import { PaymentForm, type InvoiceOption, type ReservationOption } from "@/components/payments/payment-form";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
-export default async function PaymentsPage() {
-  const user = await requireUser(); const hotel = await getCurrentHotel(user.id); const lang = await getAppLanguage(); const s = getPaymentStrings(lang); if (!hotel) return null;
+export default async function PaymentsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  const lang = await getAppLanguage();
+  const s = getPaymentStrings(lang);
+  const params = (await searchParams) ?? {};
+  if (!hotel) return null;
   const supabase = await createClient();
-  const today = new Date().toISOString().slice(0,10);
-  const { data } = await supabase.from("payments").select("*").eq("hotel_id", hotel.id).order("paid_at", { ascending: false }).limit(100);
-  const payments = (data ?? []) as Payment[];
-  const daily = payments.filter(p => String(p.paid_at).slice(0,10) === today);
+  const today = new Date().toISOString().slice(0, 10);
+  const [{ data: paymentsData }, { data: reservationsData }, { data: invoicesData }] = await Promise.all([
+    supabase.from("payments").select("*, reservations(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices(id, invoice_number, bill_to_name)").eq("hotel_id", hotel.id).order("paid_at", { ascending: false }).limit(100),
+    supabase.from("reservations").select("id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)").eq("hotel_id", hotel.id).order("check_in", { ascending: false }).limit(250),
+    supabase.from("invoices").select("id, invoice_number, bill_to_name, total_gross_cents, currency, reservation_id, payments(type, amount_cents)").eq("hotel_id", hotel.id).order("created_at", { ascending: false }).limit(250),
+  ]);
+  const payments = (paymentsData ?? []) as (Payment & { reservations?: PaymentReservation | null; invoices?: PaymentInvoice | null })[];
+  const daily = payments.filter((p) => String(p.paid_at).slice(0, 10) === today);
   const summary = methodSummary(daily);
+  const refundTotal = daily.filter((p) => p.type === "refund").reduce((sum, p) => sum + p.amount_cents, 0);
+  const receivedTotal = daily.filter((p) => p.type === "charge").reduce((sum, p) => sum + p.amount_cents, 0);
   const fs = fiscalSettings(hotel.settings);
-  const methods = (["cash","card","bank_transfer","online"] as const).filter(m => m !== "cash" || fs.cash_handling_enabled);
-  return <div className="space-y-4"><div><h1 className="text-2xl font-semibold tracking-tight">{s.title}</h1><p className="text-sm text-muted-foreground">{s.subtitle}</p></div>
-    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{s.notOfficial}</div>
-    <div className="grid gap-4 lg:grid-cols-[360px_1fr]"><Card><CardHeader><CardTitle>{s.record}</CardTitle><CardDescription>{s.advanceVat}</CardDescription></CardHeader><CardContent><form action={recordPayment} className="space-y-3"><input type="hidden" name="return_to" value="/payments"/><input type="hidden" name="currency" value={hotel.currency}/><Field name="reservation_id" label="Reservation ID"/><Field name="invoice_id" label="Invoice ID"/><Select name="type" label={s.type} options={[["charge",s.types.charge],["refund",s.types.refund]]}/><Select name="method" label={s.method} options={methods.map(m=>[m,s.methods[m]])}/><Field name="amount_cents" type="number" label={s.amount}/><Field name="reference" label={s.reference}/><Field name="notes" label={s.notes}/><Button>{s.record}</Button>{!fs.cash_handling_enabled ? <p className="text-xs text-muted-foreground">{s.cashDisabled}</p> : null}</form></CardContent></Card>
-    <div className="space-y-4"><Card><CardHeader><CardTitle>{s.daily}</CardTitle></CardHeader><CardContent className="grid gap-2 sm:grid-cols-4">{(["cash","card","bank_transfer","online"] as const).map(m=><div key={m} className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">{s.methods[m]}</p><p className="font-semibold">{formatMoneyCents(summary[m]??0, hotel.currency)}</p></div>)}</CardContent></Card><Card><CardHeader><CardTitle>{s.recent}</CardTitle></CardHeader><CardContent><div className="overflow-x-auto"><table className="w-full min-w-[780px] text-sm"><tbody>{payments.map(p=><tr key={p.id} className="border-t"><td className="p-2">{String(p.paid_at).slice(0,16).replace('T',' ')}</td><td className="p-2">{s.types[p.type as 'charge'|'refund']}</td><td className="p-2">{s.methods[p.method as 'cash']}</td><td className="p-2 text-right">{formatMoneyCents(p.amount_cents, p.currency)}</td><td className="p-2">{p.fiscal_status ? s.fiscal[p.fiscal_status as 'not_required'] : '—'}</td><td className="p-2">{p.reference ?? '—'}</td><td className="p-2"><Link className="underline" href={`/payments/${p.id}/receipt`}>{s.receipt}</Link></td></tr>)}{!payments.length?<tr><td className="p-6 text-center text-muted-foreground" colSpan={7}>{s.noPayments}</td></tr>:null}</tbody></table></div></CardContent></Card></div></div></div>;
+  const methods = (["cash", "card", "bank_transfer", "online"] as const).filter((m) => m !== "cash" || fs.cash_handling_enabled);
+  const reservations: ReservationOption[] = (reservationsData ?? []).map((r) => ({ id: r.id, label: `${guestName(r.guests)} · ${r.rooms?.number ? `Room ${r.rooms.number} · ` : ""}${r.check_in}–${r.check_out} · ${r.id.slice(0, 8)}` }));
+  const invoices: InvoiceOption[] = (invoicesData ?? []).map((inv) => {
+    const paid = (inv.payments ?? []).reduce((sum, p) => sum + (p.type === "charge" ? p.amount_cents : -p.amount_cents), 0);
+    const open = inv.total_gross_cents - paid;
+    return { id: inv.id, label: `${inv.invoice_number ?? inv.id.slice(0, 8)} · ${inv.bill_to_name ?? "—"} · ${s.openBalance}: ${formatMoneyCents(open, inv.currency)}` };
+  });
+  const error = typeof params.error === "string" ? params.error : undefined;
+
+  return <div className="mx-auto w-full max-w-7xl space-y-4 overflow-hidden pb-[calc(env(safe-area-inset-bottom)+2rem)]">
+    <header className="min-w-0 rounded-2xl border bg-card p-4 sm:p-5">
+      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">Front Office</p>
+      <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{s.title}</h1>
+      <p className="max-w-3xl text-sm text-muted-foreground">{s.subtitle}</p>
+    </header>
+    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+    {fs.cash_handling_enabled ? <details className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><summary className="cursor-pointer font-semibold">{s.fiscalWarningTitle}: {s.notOfficial}</summary><p className="mt-2 text-xs">{s.fiscalDetails}</p></details> : null}
+
+    <section className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)]">
+      <div className="min-w-0 space-y-4">
+        <Card className="overflow-hidden"><CardHeader><CardTitle>{s.daily}</CardTitle><CardDescription>{today}</CardDescription></CardHeader><CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          {(["cash", "card", "bank_transfer", "online"] as const).map((m) => <Metric key={m} label={s.methods[m]} value={formatMoneyCents(summary[m] ?? 0, hotel.currency)} />)}
+          <Metric label={s.totalReceived} value={formatMoneyCents(receivedTotal, hotel.currency)} />
+          <Metric label={s.refunds} value={formatMoneyCents(refundTotal, hotel.currency)} />
+          <Metric label={s.netTotal} value={formatMoneyCents(receivedTotal - refundTotal, hotel.currency)} strong />
+        </CardContent></Card>
+
+        <Card className="overflow-hidden"><CardHeader><CardTitle>{s.recent}</CardTitle></CardHeader><CardContent>
+          <div className="hidden overflow-x-auto lg:block"><table className="w-full min-w-[880px] text-sm"><thead><tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground"><th className="p-2">{s.time}</th><th className="p-2">{s.guest}</th><th className="p-2">{s.reservation}</th><th className="p-2">{s.invoice}</th><th className="p-2">{s.method}</th><th className="p-2 text-right">{s.amount}</th><th className="p-2">{s.fiscalStatus}</th></tr></thead><tbody>{payments.map((p) => <tr key={p.id} className="border-b"><td className="p-2 tabular-nums">{String(p.paid_at).slice(0, 16).replace("T", " ")}</td><td className="p-2">{guestName(p.reservations?.guests)}</td><td className="p-2">{p.reservation_id ? <Link className="underline" href={`/reservations?selected=${p.reservation_id}`}>{p.reservations?.rooms?.number ?? p.reservation_id.slice(0, 8)}</Link> : "—"}</td><td className="p-2">{p.invoice_id ? <Link className="underline" href={`/invoices/${p.invoice_id}`}>{p.invoices?.invoice_number ?? p.invoice_id.slice(0, 8)}</Link> : "—"}</td><td className="p-2">{s.methods[p.method as keyof typeof s.methods]}</td><td className="p-2 text-right font-medium tabular-nums">{p.type === "refund" ? "−" : ""}{formatMoneyCents(p.amount_cents, p.currency)}</td><td className="p-2">{p.fiscal_status ? s.fiscal[p.fiscal_status as keyof typeof s.fiscal] : "—"}</td></tr>)}{!payments.length ? <tr><td className="p-6 text-center text-muted-foreground" colSpan={7}>{s.noPayments}</td></tr> : null}</tbody></table></div>
+          <div className="space-y-2 lg:hidden">{payments.map((p) => <div key={p.id} className="rounded-xl border p-3 text-sm"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{guestName(p.reservations?.guests)}</p><p className="text-xs text-muted-foreground">{String(p.paid_at).slice(0, 16).replace("T", " ")} · {s.methods[p.method as keyof typeof s.methods]}</p></div><p className="font-semibold tabular-nums">{p.type === "refund" ? "−" : ""}{formatMoneyCents(p.amount_cents, p.currency)}</p></div><div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">{p.reservation_id ? <Link className="underline" href={`/reservations?selected=${p.reservation_id}`}>{s.reservation}</Link> : null}{p.invoice_id ? <Link className="underline" href={`/invoices/${p.invoice_id}`}>{s.invoice}</Link> : null}<span>{p.fiscal_status ? s.fiscal[p.fiscal_status as keyof typeof s.fiscal] : "—"}</span></div></div>)}{!payments.length ? <p className="rounded-xl border p-4 text-center text-sm text-muted-foreground">{s.noPayments}</p> : null}</div>
+        </CardContent></Card>
+      </div>
+      <Card id="payment-form" className="min-w-0 overflow-hidden xl:sticky xl:top-20 xl:self-start"><CardHeader><CardTitle>{s.record}</CardTitle><CardDescription>{s.advanceVat}</CardDescription></CardHeader><CardContent><PaymentForm action={recordPayment} strings={s} currency={hotel.currency} methods={methods} returnTo="/payments" reservations={reservations} invoices={invoices} />{!fs.cash_handling_enabled ? <p className="mt-3 text-xs text-muted-foreground">{s.cashDisabled}</p> : null}</CardContent></Card>
+    </section>
+  </div>;
 }
-function Field(p:{name:string;label:string;type?:string}){return <div><Label htmlFor={p.name}>{p.label}</Label><Input id={p.name} name={p.name} type={p.type}/></div>}
-function Select(p:{name:string;label:string;options:[string,string][]}){return <div><Label htmlFor={p.name}>{p.label}</Label><select id={p.name} name={p.name} className="h-10 w-full rounded-xl border bg-white px-3 text-sm">{p.options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>}
+
+type PaymentReservation = { id: string; check_in: string; check_out: string; rooms: { number: string } | null; guests: { first_name: string | null; last_name: string | null; company_name?: string | null } | null };
+type PaymentInvoice = { id: string; invoice_number: string | null; bill_to_name: string | null };
+function guestName(guest?: { first_name?: string | null; last_name?: string | null; company_name?: string | null } | null) { return guest ? ([guest.first_name, guest.last_name].filter(Boolean).join(" ") || guest.company_name || "—") : "—"; }
+function Metric({ label, value, strong }: { label: string; value: string; strong?: boolean }) { return <div className="min-w-0 rounded-xl border p-3"><p className="truncate text-xs text-muted-foreground">{label}</p><p className={`${strong ? "text-lg" : ""} break-words font-semibold tabular-nums`}>{value}</p></div>; }
