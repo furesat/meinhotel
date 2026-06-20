@@ -338,6 +338,7 @@ export type Database = {
           reservation_type: "overnight" | "day_use";
           checked_in_at: string | null;
           checked_out_at: string | null;
+          folio_locked: boolean;
         };
         Insert: {
           id?: string;
@@ -355,6 +356,7 @@ export type Database = {
           reservation_type?: "overnight" | "day_use";
           checked_in_at?: string | null;
           checked_out_at?: string | null;
+          folio_locked?: boolean;
         };
         Update: {
           id?: string;

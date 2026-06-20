@@ -21,9 +21,10 @@ function revalidateOps() {
 
 async function ensureReservation(hotelId: string, reservationId: string, errorPath: string) {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("reservations").select("id").eq("id", reservationId).eq("hotel_id", hotelId).maybeSingle();
+  const { data, error } = await supabase.from("reservations").select("id, folio_locked").eq("id", reservationId).eq("hotel_id", hotelId).maybeSingle();
   if (error) actionError(errorPath, error.message);
   if (!data) actionError(errorPath, "Reservation not found.");
+  if ((data as { folio_locked?: boolean }).folio_locked) actionError(errorPath, "Folio is locked. Unlock it before posting new movements.");
 }
 
 export async function postFolioCharge(formData: FormData) {

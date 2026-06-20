@@ -60,6 +60,7 @@ export type FolioPdfInput = {
   meta: FolioPdfMeta;
   labels: FolioPdfLabels;
   locale?: string;
+  documentType?: "folio" | "proforma";
 };
 
 export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> {
@@ -154,7 +155,7 @@ export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> 
 
   // ---- Header: issuer (left) + title (right) ----
   text(hotel.legal_name ?? hotel.name, margin, { size: 13, font: bold });
-  textRight(labels.title, right, { size: 15, font: bold });
+  textRight(input.documentType === "proforma" ? `PROFORMA · ${labels.title}` : labels.title, right, { size: 15, font: bold });
   y -= 16;
   const issuerAddress =
     hotel.legal_address ??

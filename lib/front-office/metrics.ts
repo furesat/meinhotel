@@ -37,6 +37,7 @@ export type FrontOfficeReservation = {
   children: number;
   notes: string | null;
   created_at?: string | null;
+  folio_locked?: boolean | null;
   rooms: (Pick<FrontOfficeRoom, "id" | "number" | "housekeeping_status"> & { room_categories?: { code: string | null; name: string } | null }) | null;
   guests: FrontOfficeGuest | null;
   reservation_guests?: { guest_id: string; guests: FrontOfficeGuest | null }[];

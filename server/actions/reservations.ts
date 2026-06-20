@@ -333,3 +333,26 @@ export async function moveReservationDates(formData: FormData) {
   revalidateFrontOffice();
   redirect(path);
 }
+
+export async function lockFolio(formData: FormData) {
+  await setFolioLocked(formData, true);
+}
+
+export async function unlockFolio(formData: FormData) {
+  await setFolioLocked(formData, false);
+}
+
+async function setFolioLocked(formData: FormData, folioLocked: boolean) {
+  const hotelId = await currentHotelId();
+  const id = formString(formData, "id");
+  const returnTo = safeRedirectPath(formString(formData, "return_to"), `${path}?selected=${id}&tab=folio`);
+  if (!id) actionError(returnTo, "Reservation not found.");
+  const supabase = await createClient();
+  const { error } = await (supabase.from("reservations") as any)
+    .update({ folio_locked: folioLocked })
+    .eq("id", id)
+    .eq("hotel_id", hotelId);
+  if (error) actionError(returnTo, describeDbError(error, "Could not update folio lock."));
+  revalidateFrontOffice();
+  redirect(returnTo);
+}

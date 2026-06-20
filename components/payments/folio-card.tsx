@@ -11,12 +11,14 @@ export function FolioCard({
   showActions = true,
   pdfHref,
   variant = "card",
+  locked = false,
 }: {
   folio: FolioSummary;
   strings: PaymentStrings;
   showActions?: boolean;
   pdfHref?: string;
   variant?: "card" | "ledger";
+  locked?: boolean;
 }) {
   const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
   return (
@@ -27,7 +29,7 @@ export function FolioCard({
             {strings.folio} / {strings.accountCard}
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            {strings.status}: {strings.statuses[folio.status]}
+            {strings.status}: {strings.statuses[folio.status]}{locked ? ` · ${strings.folioLocked}` : ""}
           </p>
         </div>
         {showActions ? (
@@ -42,9 +44,11 @@ export function FolioCard({
                 {strings.downloadFolio}
               </a>
             ) : null}
-            <Button asChild size="sm" variant="secondary" href="#payment-form">
-              {strings.record}
-            </Button>
+            {!locked ? (
+              <Button asChild size="sm" variant="secondary" href="#payment-form">
+                {strings.record}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </CardHeader>

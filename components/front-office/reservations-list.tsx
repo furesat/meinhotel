@@ -710,6 +710,7 @@ export function ReservationsList({
             reservationId={menu.reservation.id}
             status={menu.reservation.status}
             roomId={menu.reservation.room_id}
+            folioLocked={menu.reservation.folio_locked}
             labels={labels.menu}
             onAction={() => setMenu(null)}
           />
@@ -856,6 +857,7 @@ function MobileCard({
           status={reservation.status}
           roomId={reservation.room_id}
           title={guestDisplayName(reservation.guests)}
+          folioLocked={reservation.folio_locked}
           labels={labels.menu}
           triggerLabel={labels.headers.actions}
           triggerClassName="inline-flex h-9 items-center justify-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-700"

@@ -414,3 +414,12 @@ Run before committing:
 - i18n: `reservations.filters` gained all operational tab keys; new `reservations.advanced` and `reservations.legend` groups added in DE/EN/TR.
 - `app/(app)/reservations/page.tsx` selects `created_at` (with the existing definition-schema fallback) and `toReservationFilter` accepts the new tab keys.
 - Sitemap review: only protected PMS UI + a docs file changed; no public/crawlable route added, so `app/sitemap.ts` is unchanged.
+
+## Phase 3 Elektraweb folio & invoicing parity pass (2026-06-20)
+- Phase 3 of `docs/ELEKTRAWEB_PARITY_PLAN.md` is now complete. It focused on front-office folio/invoice depth, not on public/SEO pages. All new routes are protected PMS routes and must stay out of `app/sitemap.ts`.
+- `reservations.folio_locked` was added by `supabase/migrations/202606200006_folio_lock.sql` and reflected in `types/database.ts` / `lib/front-office/metrics.ts`. Locked folios are read-only in the UI; `server/actions/folio.ts` and `server/actions/payments.ts` reject posting charges/corrections/payments when the reservation folio is locked. Lock/unlock is handled by `lockFolio` / `unlockFolio` in `server/actions/reservations.ts` and revalidates front-office screens.
+- Reservation quick actions now include direct "post charge" / "take payment" links to the selected reservation workspace and folio lock/unlock controls. `components/payments/folio-card.tsx` accepts `locked` and hides write actions when locked; `components/front-office/reservation-detail.tsx` shows lock warnings in Folio/Payments tabs.
+- Proforma support is implemented without a new table: `app/(app)/reservations/[id]/folio/route.ts` accepts `?type=proforma`, and `lib/payments/folio-pdf.ts` stamps the folio PDF title as PROFORMA. This is a preview/account statement style PDF, not an issued fiscal invoice.
+- New protected invoice work queues: `/invoices/bulk-create` lists invoice-less confirmed/checked-in/checked-out reservations and `bulkCreateInvoices` creates draft invoices for selected stays; `/invoices/credit-control` lists non-cancelled invoices with positive open balances. Both are linked from `/invoices` and use existing RLS-aware clients/actions.
+- i18n additions for Phase 3 live in `lib/i18n.ts`, `lib/payments/i18n.ts`, and `lib/invoices-i18n.ts`. Keep adding DE/TR parity; `lib/invoices-i18n.ts` still intentionally falls English back to German.
+- Sitemap review for this pass: `/invoices/bulk-create` and `/invoices/credit-control` are protected operational PMS routes, so `app/sitemap.ts` remains unchanged.

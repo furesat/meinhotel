@@ -383,6 +383,10 @@ const de = {
     moveDates: "Datum verschieben",
     availableRooms: "Freie Zimmer",
     typeAvailability: "Zimmertypverfügbarkeit",
+    quickCharge: "Leistung buchen",
+    quickPayment: "Zahlung erfassen",
+    lockFolio: "Folio sperren",
+    unlockFolio: "Folio entsperren",
   },
   roomRack: {
     eyebrow: "Front Office",
@@ -1051,6 +1055,10 @@ const en: Dictionary = {
     moveDates: "Move dates",
     availableRooms: "Available rooms",
     typeAvailability: "Room type availability",
+    quickCharge: "Post charge",
+    quickPayment: "Take payment",
+    lockFolio: "Lock folio",
+    unlockFolio: "Unlock folio",
   },
   roomRack: {
     eyebrow: "Front Office",
@@ -1720,6 +1728,10 @@ const tr: Dictionary = {
     moveDates: "Başka Tarihe Taşı",
     availableRooms: "Boş Oda Listesi",
     typeAvailability: "Oda Tipi Müsaitlik",
+    quickCharge: "Harcama gir",
+    quickPayment: "Ödeme al",
+    lockFolio: "Folyoyu kilitle",
+    unlockFolio: "Folyo kilidini aç",
   },
   roomRack: {
     eyebrow: "Ön Büro",

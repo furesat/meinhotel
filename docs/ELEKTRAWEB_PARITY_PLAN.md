@@ -48,7 +48,7 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 | --- | --- | --- | --- |
 | **1** | **Önbüro Kontrol Paneli: operasyonel sekmeler, renk kodlama, gelişmiş filtreler** | Bölüm 2 (Filtreler), 3 (Sekmeler), 4 (Renkler) | ✅ **Tamamlandı** |
 | **2** | **Eylem motoru + Boş Oda Listesi + Oda Tipi Müsaitlik** | Bölüm 5 (Eylemler), Boş Oda, Oda Tipi Müsaitlik | ✅ **Tamamlandı** |
-| 3 | Folyo & faturalandırma derinleştirme (Folyo Routing, Proforma, Toplu Fatura, Kredi Kontrol, harcama/ödeme gir) | Fatura ekranları, Folyo Routing | ⏭️ |
+| **3** | **Folyo & faturalandırma derinleştirme (liste üzerinden harcama/ödeme, folyo kilidi, proforma, toplu fatura, kredi kontrol)** | Fatura ekranları, Folyo Routing | ✅ **Tamamlandı** |
 | 4 | Ön Ödeme, Depozit, Paketler, Grup/Share/Periyodik Rezervasyon, İsim Listesi, Satış Blokları | İlgili bölümler | ⏭️ |
 | 5 | Kat Hizmetleri tam modül (HK Oda İşlemleri, Minibar, Turn Down, Oda Değişim, Kapalı Oda, Kayıp/Bulunan, Maid) | KAT HİZMETLERİ | ⏭️ |
 | 6 | Operasyon (İşler/Görev, Otel/Havaalanı Transfer, Uyandırma, Hatırlatmalar, Misafir Bonus, Planlı Oda Değişimi) | Operasyon Yönetimi | ⏭️ |
@@ -249,6 +249,8 @@ tanım-bağımlı filtreler Faz 2'de tanım entegrasyonu ile gelir.)
 
 ## Faz 3 — Folyo & Faturalandırma Derinleştirme (DETAY)
 
+**Tamamlandı.** Liste aksiyonlarından harcama/ödeme girişleri folyo ve ödeme sekmelerine doğrudan bağlandı; rezervasyon folyoları kilitlenebilir/açılabilir hale geldi; kilitli folyo harcama ve ödeme yazmayı engeller; folyo PDF rotası `?type=proforma` ile PROFORMA çıktısı üretir; `/invoices/bulk-create` toplu taslak fatura üretir; `/invoices/credit-control` açık bakiye takibi sağlar.
+
 **Hedef:** Elektraweb §Fatura, §Folyo Routing, §Kredi Kontrol ekranlarını MeinHotel'de daha temiz şekilde karşılamak.
 
 ### 3.1 Harcama & Ödeme — Liste Üzerinden Giriş
@@ -287,10 +289,10 @@ Elektraweb'de "Harcama Gir" ve "Ödeme" aksiyonları rezervasyon kartını açma
 - `lib/i18n.ts` — DE/EN/TR yeni string'ler
 
 ### 3.7 Kabul kriterleri
-- [ ] Folyo kilitleme → folio-card yazma alanları disabled/hidden olur.
-- [ ] Toplu fatura → seçili her rezervasyon için draft invoice oluşur.
-- [ ] Kredi kontrol listesi → bakiye > 0 olan tüm açık faturalar listelenir.
-- [ ] Tüm kontroller (`typecheck`, `lint`, `test`) yeşil.
+- [x] Folyo kilitleme → folio-card yazma alanları disabled/hidden olur.
+- [x] Toplu fatura → seçili her rezervasyon için draft invoice oluşur.
+- [x] Kredi kontrol listesi → bakiye > 0 olan tüm açık faturalar listelenir.
+- [x] Tüm kontroller (`typecheck`, `lint`, `test`, `build`) yeşil.
 
 ---
 

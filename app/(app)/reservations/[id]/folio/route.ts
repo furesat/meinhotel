@@ -7,8 +7,9 @@ import { nightsBetween } from "@/lib/dates";
 import { buildFolio, type FolioInvoice, type FolioInvoiceItem, type FolioPayment } from "@/lib/payments/folio";
 import { renderFolioPdf, type FolioPdfLabels } from "@/lib/payments/folio-pdf";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const documentType = new URL(request.url).searchParams.get("type") === "proforma" ? "proforma" : "folio";
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) return new NextResponse("Not found", { status: 404 });
@@ -123,9 +124,10 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     },
     labels,
     locale,
+    documentType,
   });
 
-  const filename = `folio-${room?.number ? `${room.number}-` : ""}${id.slice(0, 8)}.pdf`;
+  const filename = `${documentType}-${room?.number ? `${room.number}-` : ""}${id.slice(0, 8)}.pdf`;
   return new NextResponse(Buffer.from(bytes), {
     status: 200,
     headers: {
