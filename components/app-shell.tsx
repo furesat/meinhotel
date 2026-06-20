@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { logoutAction } from "@/server/actions/auth";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { PmsWorkspaceManager } from "@/components/pms-workspace-manager";
 import { cn } from "@/lib/utils";
 import type { AppLanguage, Dictionary } from "@/lib/i18n";
 
@@ -96,7 +97,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
           </form>
         </header>
 
-        <main className="flex-1 px-2 py-3 sm:px-3 lg:px-4">{children}</main>
+        <PmsWorkspaceManager><main className="flex-1 px-2 py-3 sm:px-3 lg:px-4">{children}</main></PmsWorkspaceManager>
       </div>
     </div>
   );

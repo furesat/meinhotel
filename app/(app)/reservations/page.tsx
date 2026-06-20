@@ -1,9 +1,11 @@
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { getTranslations } from "@/lib/i18n";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReservationsList, type ReservationListLabels } from "@/components/front-office/reservations-list";
-import { CreateDrawer, ReservationDetail } from "@/components/front-office/reservation-detail";
+import { CreateDrawer } from "@/components/front-office/reservation-detail";
+import { formatGuestName } from "@/components/front-office-utils";
+import { Button } from "@/components/ui/button";
 import { hotelToday, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 
 type Params = { error?: string; selected?: string; guest?: string; filter?: string };
@@ -13,7 +15,6 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const hotel = await getCurrentHotel(user.id);
   const params = await searchParams;
   const t = await getTranslations();
-  const language = await getAppLanguage();
   if (!hotel) return <Card><CardHeader><CardTitle>{t.noHotel.needHotelTitle}</CardTitle><CardDescription>{t.noHotel.needHotelBody}</CardDescription></CardHeader></Card>;
 
   const supabase = await createClient();
@@ -30,16 +31,6 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
 
   const create = params.selected === "new";
   const selected = create ? undefined : reservations.find((reservation) => reservation.id === params.selected);
-  let selectedPayments: import("@/types/domain").Payment[] = [];
-  let selectedInvoices: Pick<import("@/types/domain").Invoice, "id" | "invoice_number" | "type" | "status" | "total_gross_cents" | "currency" | "issued_at" | "created_at">[] = [];
-  if (selected) {
-    const [{ data: pData }, { data: iData }] = await Promise.all([
-      supabase.from("payments").select("*").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("paid_at", { ascending: false }),
-      supabase.from("invoices").select("id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("created_at", { ascending: false }),
-    ]);
-    selectedPayments = pData ?? [];
-    selectedInvoices = iData ?? [];
-  }
   const drawerOpen = Boolean(create || selected);
 
   const labels: ReservationListLabels = {
@@ -66,7 +57,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.reservations.loadError(queryError.message)}</p> : null}
     <div className={drawerOpen ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}>
       <div className="min-w-0"><ReservationsList key={params.filter ?? "all"} reservations={reservations} today={today} selectedId={selected?.id} labels={labels} initialFilter={toReservationFilter(params.filter)} /></div>
-      {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} payments={selectedPayments} invoices={selectedInvoices} language={language} hotelCurrency={hotel.currency} cashSettings={hotel.settings} /> : null}
+      {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationSummaryDrawer reservation={selected} closeHref="/reservations" /> : null}
     </div>
   </div>;
 }
@@ -74,4 +65,12 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
 function toReservationFilter(value: string | undefined) {
   const filters = ["all", "arrivals", "departures", "in_house", "future", "checked_out", "cancelled", "no_show"] as const;
   return filters.includes(value as (typeof filters)[number]) ? (value as (typeof filters)[number]) : "all";
+}
+
+function ReservationSummaryDrawer({ reservation, closeHref }: { reservation: FrontOfficeReservation; closeHref: string }) {
+  return <aside className="sticky top-20 h-fit max-w-[420px] space-y-3 rounded-2xl border bg-white p-5 shadow-soft">
+    <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Quick summary</p><h2 className="text-xl font-bold">{formatGuestName(reservation.guests)}</h2></div><Button asChild variant="ghost" size="sm" href={closeHref}>Close</Button></div>
+    <div className="grid gap-2 text-sm">{[["Status", reservation.status], ["Arrival", reservation.check_in], ["Departure", reservation.check_out], ["Room", reservation.rooms?.number ?? "—"], ["Balance", "—"], ["Payment status", "Open"], ["VIP", reservation.guests?.vip ? "Yes" : "No"]].map(([label, value]) => <div key={label} className="rounded-xl border bg-slate-50 px-3 py-2"><p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>)}</div>
+    <p className="text-xs text-muted-foreground">Double-click or right-click a reservation row to open the large PMS workspace windows for reservation, folio, invoice, or guest card work.</p>
+  </aside>;
 }
