@@ -387,3 +387,8 @@ Run before committing:
 - Financial UI surfaces should use shared folio helpers from `lib/payments/folio.ts`; do not add page-local balance calculations. Calendar now uses `buildReservationFolioBalances(...)` instead of its own balance reducer.
 - Current source-of-truth rule: Reservation state remains in `reservations`, guest CRM data remains in `guests`, room/housekeeping state remains in `rooms`, invoice snapshots remain in `invoices`/`invoice_items`, payments remain append-only in `payments`, and folio/account balances are calculated from shared folio helpers.
 - Sitemap review for this audit: only protected PMS documentation/helpers changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reservation balance/query compatibility fix notes (2026-06-20)
+- `buildReservationFolioBalances(...)` in `lib/payments/folio.ts` now mirrors `buildFolio(...)` credit/debit semantics: negative folio entries plus `payment`, `discount`, and `refund` entry types reduce the reservation balance via `paid` instead of increasing `refunds`.
+- `/reservations` now falls back to the base reservation select when Phase 9 definition columns (`board_type_id`, `rate_type_id`, `agency_id`) are absent in a target database, and missing definition tables resolve to empty option lists instead of blocking the Reservation Center load.
+- Sitemap review: only protected PMS reservation/payment helper behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

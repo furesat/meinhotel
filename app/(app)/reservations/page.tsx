@@ -29,6 +29,43 @@ import {
 } from "@/lib/front-office/metrics";
 import type { Invoice, Payment } from "@/types/domain";
 
+const reservationSelectWithDefinitions =
+  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, board_type_id, rate_type_id, agency_id, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes))";
+const reservationSelectBase =
+  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes))";
+
+function isMissingDefinitionSchemaError(error?: { message?: string } | null) {
+  const message = error?.message ?? "";
+  const mentionsDefinitionTable = /\b(?:board_types|rate_types|agencies)\b/i.test(message);
+  return (
+    /column .*\.(?:board_type_id|rate_type_id|agency_id) does not exist/i.test(message) ||
+    (mentionsDefinitionTable && /(?:does not exist|schema cache|could not find)/i.test(message))
+  );
+}
+
+async function loadReservations(supabase: Awaited<ReturnType<typeof createClient>>, hotelId: string) {
+  const withDefinitions = await (supabase.from("reservations") as any)
+    .select(reservationSelectWithDefinitions)
+    .eq("hotel_id", hotelId)
+    .order("check_in", { ascending: false })
+    .limit(2000);
+  if (!isMissingDefinitionSchemaError(withDefinitions.error)) return withDefinitions;
+  return (supabase.from("reservations") as any)
+    .select(reservationSelectBase)
+    .eq("hotel_id", hotelId)
+    .order("check_in", { ascending: false })
+    .limit(2000);
+}
+
+async function loadDefinitionOptions(supabase: Awaited<ReturnType<typeof createClient>>, table: "board_types" | "rate_types" | "agencies", hotelId: string) {
+  const result = await (supabase.from(table as never) as any)
+    .select("id, code, name")
+    .eq("hotel_id", hotelId)
+    .eq("is_active", true)
+    .order("code");
+  return isMissingDefinitionSchemaError(result.error) ? { data: [], error: null } : result;
+}
+
 type Params = {
   error?: string;
   selected?: string;
@@ -70,17 +107,10 @@ export default async function ReservationsPage({
       )
       .eq("hotel_id", hotel.id)
       .order("last_name"),
-    (supabase
-      .from("reservations") as any)
-      .select(
-        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, board_type_id, rate_type_id, agency_id, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes))",
-      )
-      .eq("hotel_id", hotel.id)
-      .order("check_in", { ascending: false })
-      .limit(2000),
-    (supabase.from("board_types" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
-    (supabase.from("rate_types" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
-    (supabase.from("agencies" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
+    loadReservations(supabase, hotel.id),
+    loadDefinitionOptions(supabase, "board_types", hotel.id),
+    loadDefinitionOptions(supabase, "rate_types", hotel.id),
+    loadDefinitionOptions(supabase, "agencies", hotel.id),
   ]);
   const queryError =
     roomsResult.error ?? guestsResult.error ?? reservationsResult.error ?? boardTypesResult.error ?? rateTypesResult.error ?? agenciesResult.error;
