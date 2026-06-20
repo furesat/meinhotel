@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  assignRoomAuto,
   changeReservationStatus,
+  clearRoomAssignment,
   deleteReservation,
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
@@ -21,11 +23,13 @@ type MenuLabels = Dictionary["calendarMenu"];
 export function ReservationMenuItems({
   reservationId,
   status,
+  roomId,
   labels,
   onAction,
 }: {
   reservationId: string;
   status: ReservationStatus;
+  roomId?: string | null;
   labels: MenuLabels;
   onAction?: () => void;
 }) {
@@ -77,6 +81,28 @@ export function ReservationMenuItems({
         onClick={onAction}
       >
         {labels.registrationForm}
+      </Link>
+      <hr className="my-1 border-slate-100" />
+      {(status === "confirmed" || status === "inquiry") && !roomId ? (
+        <form action={assignRoomAuto}>
+          <input type="hidden" name="id" value={reservationId} />
+          <button type="submit">{labels.assignRoom}</button>
+        </form>
+      ) : null}
+      {(status === "confirmed" || status === "inquiry") && roomId ? (
+        <form action={clearRoomAssignment}>
+          <input type="hidden" name="id" value={reservationId} />
+          <button type="submit">{labels.clearRoom}</button>
+        </form>
+      ) : null}
+      <Link href={`/reservations?moveDates=${reservationId}`} onClick={onAction}>
+        {labels.moveDates}
+      </Link>
+      <Link href="/rooms/available" onClick={onAction}>
+        {labels.availableRooms}
+      </Link>
+      <Link href="/rooms/type-availability" onClick={onAction}>
+        {labels.typeAvailability}
       </Link>
       <hr className="my-1 border-slate-100" />
       {status === "confirmed" ? (
@@ -154,6 +180,7 @@ const DROPDOWN_ITEMS =
 export function ReservationActionsButton({
   reservationId,
   status,
+  roomId,
   title,
   labels,
   triggerLabel,
@@ -161,6 +188,7 @@ export function ReservationActionsButton({
 }: {
   reservationId: string;
   status: ReservationStatus;
+  roomId?: string | null;
   title?: string;
   labels: MenuLabels;
   triggerLabel: string;
@@ -244,6 +272,7 @@ export function ReservationActionsButton({
               <ReservationMenuItems
                 reservationId={reservationId}
                 status={status}
+                roomId={roomId}
                 labels={labels}
                 onAction={close}
               />

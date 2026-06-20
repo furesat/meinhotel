@@ -243,3 +243,93 @@ export async function assignReservationRoom(formData: FormData) {
   revalidateFrontOffice();
   redirect(returnTo);
 }
+
+export async function assignRoomAuto(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const id = formString(formData, "id");
+  const supabase = await createClient();
+  const { data: reservation, error: fetchError } = await supabase
+    .from("reservations")
+    .select("id, room_id, check_in, check_out, status")
+    .eq("id", id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
+  if (fetchError) actionError(path, fetchError.message);
+  if (!reservation) actionError(path, "Reservation not found.");
+  const { data: rooms, error: roomsError } = await (supabase.from("rooms") as any)
+    .select("id, housekeeping_status")
+    .eq("hotel_id", hotelId)
+    .neq("housekeeping_status", "out_of_order")
+    .order("number");
+  if (roomsError) actionError(path, roomsError.message);
+  const { data: blocked } = await supabase
+    .from("reservations")
+    .select("room_id")
+    .eq("hotel_id", hotelId)
+    .in("status", [...blockingStatuses])
+    .lt("check_in", reservation.check_out)
+    .gt("check_out", reservation.check_in)
+    .neq("id", id);
+  const blockedRoomIds = new Set((blocked ?? []).map((r: { room_id: string | null }) => r.room_id).filter(Boolean));
+  const available = (rooms ?? []).find((r: { id: string }) => !blockedRoomIds.has(r.id));
+  if (!available) actionError(path, "No available rooms for these dates.");
+  const { error: updateError } = await supabase
+    .from("reservations")
+    .update({ room_id: available.id })
+    .eq("id", id)
+    .eq("hotel_id", hotelId);
+  if (updateError) actionError(path, updateError.message);
+  revalidateFrontOffice();
+}
+
+export async function clearRoomAssignment(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const id = formString(formData, "id");
+  const supabase = await createClient();
+  const { data: reservation, error: fetchError } = await supabase
+    .from("reservations")
+    .select("id, status")
+    .eq("id", id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
+  if (fetchError) actionError(path, fetchError.message);
+  if (!reservation) actionError(path, "Reservation not found.");
+  if (reservation.status === "checked_in" || reservation.status === "checked_out") {
+    actionError(path, "Cannot remove room from an active or departed stay.");
+  }
+  const { error: updateError } = await supabase
+    .from("reservations")
+    .update({ room_id: null })
+    .eq("id", id)
+    .eq("hotel_id", hotelId);
+  if (updateError) actionError(path, updateError.message);
+  revalidateFrontOffice();
+}
+
+export async function moveReservationDates(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const id = formString(formData, "id");
+  const check_in = formString(formData, "check_in");
+  const check_out = formString(formData, "check_out");
+  if (!check_in || !check_out) actionError(path, "Check-in and check-out dates are required.");
+  if (check_in >= check_out) actionError(path, "Check-out must be after check-in.");
+  const supabase = await createClient();
+  const { data: reservation, error: fetchError } = await supabase
+    .from("reservations")
+    .select("id, room_id, status")
+    .eq("id", id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
+  if (fetchError) actionError(path, fetchError.message);
+  if (!reservation) actionError(path, "Reservation not found.");
+  if (blockingStatuses.includes(reservation.status as (typeof blockingStatuses)[number]) && reservation.room_id) {
+    await ensureAvailable({ hotelId, roomId: reservation.room_id, checkIn: check_in, checkOut: check_out, reservationId: id });
+  }
+  const { error: updateError } = await (supabase.from("reservations") as any)
+    .update({ check_in, check_out })
+    .eq("id", id)
+    .eq("hotel_id", hotelId);
+  if (updateError) reservationDbError(updateError.message);
+  revalidateFrontOffice();
+  redirect(path);
+}

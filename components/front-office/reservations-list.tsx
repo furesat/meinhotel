@@ -709,6 +709,7 @@ export function ReservationsList({
           <ReservationMenuItems
             reservationId={menu.reservation.id}
             status={menu.reservation.status}
+            roomId={menu.reservation.room_id}
             labels={labels.menu}
             onAction={() => setMenu(null)}
           />
@@ -853,6 +854,7 @@ function MobileCard({
         <ReservationActionsButton
           reservationId={reservation.id}
           status={reservation.status}
+          roomId={reservation.room_id}
           title={guestDisplayName(reservation.guests)}
           labels={labels.menu}
           triggerLabel={labels.headers.actions}

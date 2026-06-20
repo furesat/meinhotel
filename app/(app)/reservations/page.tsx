@@ -16,6 +16,7 @@ import {
   CreateDrawer,
   ReservationDetail,
 } from "@/components/front-office/reservation-detail";
+import { MoveDatesForm } from "@/components/front-office/move-dates-form";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
 import {
@@ -82,6 +83,7 @@ type Params = {
   guest?: string;
   filter?: string;
   tab?: string;
+  moveDates?: string;
 };
 
 export default async function ReservationsPage({
@@ -149,6 +151,9 @@ export default async function ReservationsPage({
   const selected = create
     ? undefined
     : reservations.find((reservation) => reservation.id === params.selected);
+  const moveDatesReservation = params.moveDates
+    ? reservations.find((r) => r.id === params.moveDates)
+    : undefined;
   // Load the folio context (payments + invoices) for the open reservation so the
   // detail drawer shows the real account card, not a placeholder.
   let selectedPayments: Payment[] = [];
@@ -314,6 +319,16 @@ export default async function ReservationsPage({
             agencies={agencies}
             activeTab={params.tab}
           />
+        </Modal>
+      ) : moveDatesReservation ? (
+        <Modal
+          title={t.calendarMenu.moveDates}
+          subtitle={`${t.reservationForm.room} ${moveDatesReservation.rooms?.number ?? "—"} · ${formatGuestName(moveDatesReservation.guests)}`}
+          closeHref="/reservations"
+          closeLabel={t.common.close}
+          size="md"
+        >
+          <MoveDatesForm reservation={moveDatesReservation} t={t} />
         </Modal>
       ) : null}
     </div>
