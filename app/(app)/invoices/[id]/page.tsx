@@ -5,6 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { computeInvoiceTotals, formatMoneyCents, resolveTaxRatePercent } from "@/lib/invoices/money";
+import { invoiceBalance, netPaidCents, paymentStatus } from "@/lib/payments/balances";
+import { getPaymentStrings } from "@/lib/payments/i18n";
+import { fiscalSettings } from "@/lib/fiscalization";
+import { recordPayment } from "@/server/actions/payments";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +23,7 @@ import {
   updateInvoiceItem,
   updateInvoiceRecipient,
 } from "@/server/actions/invoices";
-import type { Invoice, InvoiceItem, InvoiceItemKind } from "@/types/domain";
+import type { Invoice, InvoiceItem, InvoiceItemKind, Payment } from "@/types/domain";
 
 const itemKinds: InvoiceItemKind[] = ["accommodation", "food", "extra", "city_tax"];
 
@@ -31,6 +35,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const hotel = await getCurrentHotel(user.id);
   const language = await getAppLanguage();
   const s = getInvoiceStrings(language);
+  const ps = getPaymentStrings(language);
   if (!hotel) notFound();
 
   const supabase = await createClient();
@@ -38,9 +43,10 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   if (!invoice) notFound();
   const inv = invoice as Invoice;
 
-  const [{ data: itemsData }, { data: rates }] = await Promise.all([
+  const [{ data: itemsData }, { data: rates }, { data: paymentsData }] = await Promise.all([
     supabase.from("invoice_items").select("*").eq("invoice_id", id).eq("hotel_id", hotel.id).order("sort_order").order("description"),
     supabase.from("tax_rates").select("kind, rate_percent, is_active").eq("hotel_id", hotel.id),
+    supabase.from("payments").select("*").eq("hotel_id", hotel.id).or(`invoice_id.eq.${id},and(reservation_id.eq.${inv.reservation_id ?? "00000000-0000-0000-0000-000000000000"},invoice_id.is.null)`).order("paid_at", { ascending: false }),
   ]);
   const items = (itemsData ?? []) as InvoiceItem[];
   const taxRates = (rates ?? []) as { kind: string; rate_percent: number; is_active: boolean }[];
@@ -60,6 +66,12 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const missingRate = items.some((i) => resolveTaxRatePercent(i.kind, taxRates) === null);
   const currency = inv.currency;
   const fmt = (cents: number) => formatMoneyCents(cents, currency);
+  const payments = (paymentsData ?? []) as Payment[];
+  const paid = netPaidCents(payments);
+  const balance = invoiceBalance(inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents, payments);
+  const payStatus = paymentStatus(inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents, payments);
+  const paySettings = fiscalSettings(hotel.settings);
+  const payMethods = (["cash","card","bank_transfer","online"] as const).filter((m) => m !== "cash" || paySettings.cash_handling_enabled);
 
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -107,6 +119,9 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
       <span>{s.columns.status}: {s.status[inv.status]}</span>
       <span>{s.columns.total}: {fmt(inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents)}</span>
     </CardContent></Card>
+
+
+    <Card><CardHeader><CardTitle className="text-base">{ps.status}: {ps.statuses[payStatus]}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm"><div className="grid gap-2 sm:grid-cols-3"><div><p className="text-muted-foreground">{ps.paid}</p><p className="font-semibold">{fmt(paid)}</p></div><div><p className="text-muted-foreground">{ps.balance}</p><p className="font-semibold">{fmt(balance)}</p></div><div><p className="text-muted-foreground">{ps.history}</p><p className="font-semibold">{payments.length}</p></div></div><div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">{ps.notOfficial}</div><form action={recordPayment} className="grid gap-2 sm:grid-cols-6"><input type="hidden" name="invoice_id" value={inv.id}/><input type="hidden" name="reservation_id" value={inv.reservation_id ?? ""}/><input type="hidden" name="currency" value={currency}/><input type="hidden" name="return_to" value={`/invoices/${inv.id}`}/><select name="type" className="h-10 rounded-xl border bg-white px-2"><option value="charge">{ps.types.charge}</option><option value="refund">{ps.types.refund}</option></select><select name="method" className="h-10 rounded-xl border bg-white px-2">{payMethods.map((m)=><option key={m} value={m}>{ps.methods[m]}</option>)}</select><Input name="amount_cents" type="number" placeholder={ps.amount}/><Input name="reference" placeholder={ps.reference}/><Input name="notes" placeholder={ps.notes}/><Button>{ps.record}</Button></form><div className="divide-y rounded-xl border">{payments.map((p)=><div key={p.id} className="grid gap-2 p-2 sm:grid-cols-5"><span>{String(p.paid_at).slice(0,10)}</span><span>{ps.types[p.type as 'charge'|'refund']}</span><span>{ps.methods[p.method as 'cash']}</span><span className="sm:text-right">{fmt(p.amount_cents)}</span><span>{p.fiscal_status ? ps.fiscal[p.fiscal_status as 'not_required'] : '—'}</span></div>)}{!payments.length?<p className="p-3 text-muted-foreground">{ps.noPayments}</p>:null}</div></CardContent></Card>
 
     <Card><CardHeader><CardTitle className="text-base">{s.items.title}</CardTitle></CardHeader><CardContent className="space-y-3">
       <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm">

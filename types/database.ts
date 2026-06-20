@@ -425,6 +425,16 @@ export type Database = {
           }
         ];
       };
+      payments: {
+        Row: { id: string; hotel_id: string; reservation_id: string | null; invoice_id: string | null; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; notes: string | null; fiscal_receipt_id: string | null; fiscal_signature: string | null; fiscal_status: "not_required" | "not_fiscalized" | "pending" | "signed" | "failed" | null; created_at: string };
+        Insert: { id?: string; hotel_id: string; reservation_id?: string | null; invoice_id?: string | null; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at?: string; reference?: string | null; notes?: string | null; fiscal_receipt_id?: string | null; fiscal_signature?: string | null; fiscal_status?: "not_required" | "not_fiscalized" | "pending" | "signed" | "failed" | null; created_at?: string };
+        Update: { fiscal_receipt_id?: string | null; fiscal_signature?: string | null; fiscal_status?: "not_required" | "not_fiscalized" | "pending" | "signed" | "failed" | null };
+        Relationships: [
+          { foreignKeyName: "payments_hotel_id_fkey"; columns: ["hotel_id"]; isOneToOne: false; referencedRelation: "hotels"; referencedColumns: ["id"] },
+          { foreignKeyName: "payments_reservation_id_fkey"; columns: ["reservation_id"]; isOneToOne: false; referencedRelation: "reservations"; referencedColumns: ["id"] },
+          { foreignKeyName: "payments_invoice_id_fkey"; columns: ["invoice_id"]; isOneToOne: false; referencedRelation: "invoices"; referencedColumns: ["id"] }
+        ];
+      };
       invoices: {
         Row: {
           id: string;

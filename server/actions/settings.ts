@@ -69,7 +69,7 @@ export async function deleteTaxRateAction(formData: FormData) {
 
 export async function updateOperationalSettingsAction(formData: FormData) {
   const { hotel } = await hotelId("operations");
-  const parsed = operationalSettingsSchema.safeParse({ auto_dirty_on_checkout: formData.get("auto_dirty_on_checkout") ?? false, require_inspection_before_sellable: formData.get("require_inspection_before_sellable") ?? false, default_reservation_status: f(formData,"default_reservation_status") || "confirmed" });
+  const parsed = operationalSettingsSchema.safeParse({ auto_dirty_on_checkout: formData.get("auto_dirty_on_checkout") ?? false, require_inspection_before_sellable: formData.get("require_inspection_before_sellable") ?? false, default_reservation_status: f(formData,"default_reservation_status") || "confirmed", cash_handling_enabled: formData.get("cash_handling_enabled") ?? false, fiscalization_mode: f(formData,"fiscalization_mode") || "none", fiscal_provider_name: f(formData,"fiscal_provider_name"), fiscal_provider_credentials: f(formData,"fiscal_provider_credentials") });
   if (!parsed.success) fail("operations", parsed.error.issues[0]?.message ?? "Invalid operational settings.");
   const supabase = await createClient();
   const { error } = await supabase.from("hotels").update({ settings: parsed.data! }).eq("id", hotel.id);

@@ -45,6 +45,10 @@ export const operationalSettingsSchema = z.object({
   auto_dirty_on_checkout: checkbox,
   require_inspection_before_sellable: checkbox,
   default_reservation_status: z.enum(["inquiry", "confirmed"]),
+  cash_handling_enabled: checkbox,
+  fiscalization_mode: z.enum(["none", "provider"]),
+  fiscal_provider_name: nullableTrimmed,
+  fiscal_provider_credentials: nullableTrimmed,
 });
 
 export const memberRoleSchema = z.object({ member_id: uuid, role: z.enum(["owner", "staff"]) });
