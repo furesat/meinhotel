@@ -487,7 +487,7 @@ function RoomStatusForm({
   );
 }
 
-function ContextMenu({
+export function ContextMenu({
   x,
   y,
   title,

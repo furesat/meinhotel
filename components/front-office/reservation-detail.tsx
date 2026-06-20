@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
+import { ReservationActionsButton } from "@/components/front-office/reservation-actions";
 import {
   StatusBadge,
   formatGuestName,
@@ -207,15 +208,7 @@ export function ReservationDetail({
               folioBalanceCents={folio.openBalanceCents}
             />
           </div>
-          <div className="hidden flex-wrap gap-2 rounded-2xl border bg-white p-3 lg:flex">
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&tab=info`}
-            >
-              Zimmer zuweisen / Oda ata
-            </Button>
+          <div className="hidden flex-wrap items-center gap-2 rounded-2xl border bg-white p-3 lg:flex">
             <form action={changeReservationStatus}>
               <input type="hidden" name="id" value={reservation.id} />
               <input type="hidden" name="status" value="checked_in" />
@@ -226,7 +219,7 @@ export function ReservationDetail({
                   reservation.status !== "confirmed" || !reservation.room_id
                 }
               >
-                Einchecken / Check-in yap
+                {t.calendarMenu.checkIn}
               </Button>
             </form>
             <form action={changeReservationStatus}>
@@ -239,16 +232,16 @@ export function ReservationDetail({
                 variant="secondary"
                 disabled={reservation.status !== "checked_in"}
               >
-                Auschecken / Check-out yap
+                {t.calendarMenu.checkOut}
               </Button>
             </form>
             <Button
               asChild
               size="sm"
               variant="secondary"
-              href={`/reservations?selected=${reservation.id}&tab=folio`}
+              href={`#reservation-form-${reservation.id}`}
             >
-              {ps.folio}
+              {t.calendarMenu.edit}
             </Button>
             <Button
               asChild
@@ -256,15 +249,7 @@ export function ReservationDetail({
               variant="secondary"
               href={`/reservations?selected=${reservation.id}&tab=folio#add-charge`}
             >
-              Leistung buchen / Harcama gir
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
-            >
-              Zahlung erfassen / Ödeme al
+              {ps.folio}
             </Button>
             <form action={createInvoiceFromReservation}>
               <input
@@ -276,25 +261,15 @@ export function ReservationDetail({
                 {ps.createInvoice}
               </Button>
             </form>
-            <Button type="button" size="sm" variant="ghost">
-              Bestätigungsformular
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="ghost"
-              href={`/reservations/${reservation.id}/registration`}
-            >
-              Meldeformular
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="ghost"
-              href={`/reservations/${reservation.id}/folio`}
-            >
-              Folio-Ausdruck
-            </Button>
+            <div className="ml-auto">
+              <ReservationActionsButton
+                reservationId={reservation.id}
+                status={reservation.status}
+                title={formatGuestName(reservation.guests)}
+                labels={t.calendarMenu}
+                triggerLabel={`${t.calendarMenu.actionsTitle} ▾`}
+              />
+            </div>
           </div>
           <ReservationWorkspaceTabs
             activeTab={tab}
@@ -570,77 +545,124 @@ function ReservationInfoTab({
           </div>
         </section>
       </div>
-      {/* Desktop: two-column info + quick actions grid. */}
-      <section className="hidden gap-3 lg:grid lg:grid-cols-2">
-        <div className="rounded-xl border p-3">
-          <h3 className="font-semibold">Reservation Info</h3>
-          <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-            <Info label="Arrival" value={reservation.check_in} />
-            <Info label="Departure" value={reservation.check_out} />
-            <Info label="Room" value={reservation.rooms?.number ?? "—"} />
-            <Info label="Status" value={reservation.status} />
-            <Info
-              label="Adults / children"
-              value={`${reservation.adults} / ${reservation.children}`}
+      {/* Desktop: icon-rich Stay Details, Reservation Details and Quick Actions. */}
+      <div className="hidden space-y-5 lg:block">
+        <section>
+          <SectionHeading icon="calendar" title="Stay Details" />
+          <div className="grid grid-cols-4 gap-3">
+            <StatCell
+              icon={<Icon name="planeArrival" />}
+              tone="blue"
+              label="Arrival"
+              value={reservation.check_in}
             />
-            <Info
-              label="Agency"
-              value={definitionName(agencies, (reservation as any).agency_id)}
+            <StatCell
+              icon={<Icon name="planeDeparture" />}
+              tone="indigo"
+              label="Departure"
+              value={reservation.check_out}
             />
-            <Info
-              label="Board type"
-              value={definitionName(
-                boardTypes,
-                (reservation as any).board_type_id,
+            <StatCell
+              icon={<Icon name="moon" />}
+              tone="amber"
+              label="Nights"
+              value={String(
+                nights(reservation.check_in, reservation.check_out),
               )}
             />
-            <Info
-              label="Rate type"
-              value={definitionName(
-                rateTypes,
-                (reservation as any).rate_type_id,
-              )}
+            <StatCell
+              icon={<Icon name="bed" />}
+              tone="slate"
+              label="Room"
+              value={reservation.rooms?.number ?? "—"}
             />
-          </dl>
-        </div>
-        <div className="rounded-xl border p-3">
-          <h3 className="font-semibold">Quick actions</h3>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&tab=folio#add-charge`}
-            >
-              Add charge
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
-            >
-              Record payment
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&tab=invoices`}
-            >
-              Create invoice
-            </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="ghost"
-              href={`/reservations/${reservation.id}/registration`}
-            >
-              Registration form
-            </Button>
+            <StatCell
+              icon={<Icon name="users" />}
+              tone="slate"
+              label="Adults"
+              value={String(reservation.adults)}
+            />
+            <StatCell
+              icon={<Icon name="users" />}
+              tone="slate"
+              label="Children"
+              value={String(reservation.children)}
+            />
+            <StatCell
+              icon={<Icon name="check" />}
+              tone="green"
+              label="Status"
+              value={<StatusBadge status={reservation.status} />}
+            />
+            <StatCell
+              icon={<Icon name="hash" />}
+              tone="slate"
+              label="Confirmation No."
+              value={reservation.id.slice(0, 8).toUpperCase()}
+            />
           </div>
-        </div>
-      </section>
+        </section>
+        <section>
+          <SectionHeading icon="briefcase" title="Reservation Details" />
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border bg-white p-4 xl:grid-cols-3">
+            <Info label="Agency / Source" value={source} />
+            <Info
+              label="Board Type"
+              value={definitionName(boardTypes, (reservation as any).board_type_id)}
+            />
+            <Info
+              label="Rate Type"
+              value={definitionName(rateTypes, (reservation as any).rate_type_id)}
+            />
+            <Info
+              label="Confirmation No."
+              value={reservation.id.slice(0, 8).toUpperCase()}
+            />
+            <Info label="Status" value={reservation.status} />
+            <Info label="Special Requests" value={reservation.notes || "—"} />
+          </dl>
+        </section>
+        <section>
+          <SectionHeading icon="bolt" title="Quick Actions" />
+          <div className="grid grid-cols-4 gap-3">
+            <form action={changeReservationStatus} className="contents">
+              <input type="hidden" name="id" value={reservation.id} />
+              <input type="hidden" name="status" value="checked_in" />
+              <button
+                type="submit"
+                disabled={
+                  reservation.status !== "confirmed" || !reservation.room_id
+                }
+                className="text-left disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ActionTile
+                  icon={<Icon name="login" />}
+                  tone="green"
+                  label={t.calendarMenu.checkIn}
+                />
+              </button>
+            </form>
+            <ActionCard
+              icon={<Icon name="bed" />}
+              tone="blue"
+              label={t.calendarMenu.moveRoom}
+              href={`#reservation-form-${reservation.id}`}
+            />
+            <ActionCard
+              icon={<Icon name="mail" />}
+              tone="blue"
+              label={t.calendarMenu.sendConfirmation}
+              href={`/reservations/${reservation.id}/registration`}
+            />
+            <ActionCard
+              icon={<Icon name="note" />}
+              tone="blue"
+              label={t.calendarMenu.addGuest}
+              href={`/reservations?selected=${reservation.id}&tab=guest`}
+            />
+          </div>
+        </section>
+      </div>
       {!reservation.room_id ? (
         <AvailableRooms rooms={rooms} reservation={reservation} />
       ) : null}
@@ -1228,25 +1250,94 @@ function ListRow({
   );
 }
 
+type Tone = "blue" | "green" | "amber" | "rose" | "indigo" | "slate";
+
+const toneClasses: Record<Tone, string> = {
+  blue: "bg-blue-50 text-blue-600",
+  green: "bg-emerald-50 text-emerald-600",
+  amber: "bg-amber-50 text-amber-600",
+  rose: "bg-rose-50 text-rose-600",
+  indigo: "bg-indigo-50 text-indigo-600",
+  slate: "bg-slate-100 text-slate-600",
+};
+
+function ActionTile({
+  icon,
+  label,
+  tone = "blue",
+}: {
+  icon: React.ReactNode;
+  label: string;
+  tone?: Tone;
+}) {
+  return (
+    <span className="flex h-full w-full flex-col items-center gap-1.5 rounded-2xl border bg-white p-3 text-center text-xs font-medium text-slate-700 transition active:scale-[0.98] hover:bg-slate-50">
+      <span
+        className={`flex h-10 w-10 items-center justify-center rounded-full ${toneClasses[tone]}`}
+      >
+        {icon}
+      </span>
+      <span className="leading-tight">{label}</span>
+    </span>
+  );
+}
+
 function ActionCard({
   icon,
   label,
   href,
+  tone = "blue",
 }: {
   icon: React.ReactNode;
   label: string;
   href: string;
+  tone?: Tone;
 }) {
   return (
-    <Link
-      href={href}
-      className="flex flex-col items-center gap-1.5 rounded-2xl border bg-white p-3 text-center text-xs font-medium text-slate-700 transition active:scale-[0.98] hover:bg-blue-50"
-    >
-      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-        {icon}
-      </span>
-      <span className="leading-tight">{label}</span>
+    <Link href={href} className="block">
+      <ActionTile icon={icon} label={label} tone={tone} />
     </Link>
+  );
+}
+
+function SectionHeading({
+  icon,
+  title,
+}: {
+  icon: React.ComponentProps<typeof Icon>["name"];
+  title: string;
+}) {
+  return (
+    <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
+      <Icon name={icon} className="h-4 w-4 text-blue-600" />
+      {title}
+    </h3>
+  );
+}
+
+function StatCell({
+  icon,
+  tone,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  tone: Tone;
+  label: string;
+  value: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border bg-white p-3">
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        <span
+          className={`flex h-7 w-7 items-center justify-center rounded-lg ${toneClasses[tone]}`}
+        >
+          {icon}
+        </span>
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="mt-2 text-sm font-semibold text-slate-900">{value}</div>
+    </div>
   );
 }
 
@@ -1265,7 +1356,13 @@ function Icon({
     | "userPlus"
     | "plus"
     | "mail"
-    | "note";
+    | "note"
+    | "planeArrival"
+    | "planeDeparture"
+    | "moon"
+    | "hash"
+    | "bolt"
+    | "login";
   className?: string;
 }) {
   const paths: Record<typeof name, React.ReactNode> = {
@@ -1273,6 +1370,27 @@ function Icon({
       <>
         <rect x="3" y="4.5" width="18" height="16" rx="2" />
         <path d="M3 9h18M8 2.5v4M16 2.5v4" />
+      </>
+    ),
+    planeArrival: (
+      <>
+        <path d="M2 21h20" />
+        <path d="M3.5 15.5 6 16l4 .9 7.5 1.6a1.6 1.6 0 0 0 .7-3.1l-4.2-1.5-3-6.4-2.2-.5 1 5.2-4.2-1-1-2.3-1.6-.3Z" />
+      </>
+    ),
+    planeDeparture: (
+      <>
+        <path d="M2 21h20" />
+        <path d="M3 12.5 5.3 14l4 .4 7.6.7a1.6 1.6 0 0 0 1.2-2.9l-3.9-2.2-1.7-6.9-2.1-.9-.2 5.3-4-1.6-.6-2.4-1.6-.6Z" />
+      </>
+    ),
+    moon: <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z" />,
+    hash: <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18" />,
+    bolt: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />,
+    login: (
+      <>
+        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+        <path d="M10 17l5-5-5-5M15 12H3" />
       </>
     ),
     bed: <path d="M3 7v12M3 13h18v5M21 18v-4a3 3 0 0 0-3-3H8" />,

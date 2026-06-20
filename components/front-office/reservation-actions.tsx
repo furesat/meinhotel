@@ -29,16 +29,40 @@ export function ReservationMenuItems({
   labels: MenuLabels;
   onAction?: () => void;
 }) {
+  const tab = (id: string) =>
+    `/reservations?selected=${reservationId}&tab=${id}`;
   return (
     <>
-      <Link href={`/reservations?selected=${reservationId}`} onClick={onAction}>
+      <Link href={tab("info")} onClick={onAction}>
         {labels.openDetails}
       </Link>
       <Link
-        href={`/reservations?selected=${reservationId}#payment-form`}
+        href={`${tab("info")}#reservation-form-${reservationId}`}
         onClick={onAction}
       >
+        {labels.edit}
+      </Link>
+      <Link
+        href={`${tab("info")}#reservation-form-${reservationId}`}
+        onClick={onAction}
+      >
+        {labels.moveRoom}
+      </Link>
+      <Link href={tab("guest")} onClick={onAction}>
+        {labels.addGuest}
+      </Link>
+      <hr className="my-1 border-slate-100" />
+      <Link href={tab("folio")} onClick={onAction}>
         {labels.openFolio}
+      </Link>
+      <Link href={tab("pricing")} onClick={onAction}>
+        {labels.openPricing}
+      </Link>
+      <Link href={tab("invoices")} onClick={onAction}>
+        {labels.openInvoices}
+      </Link>
+      <Link href={tab("payments")} onClick={onAction}>
+        {labels.openPayments}
       </Link>
       <a
         href={`/reservations/${reservationId}/folio`}
@@ -48,8 +72,19 @@ export function ReservationMenuItems({
       >
         {labels.downloadFolio}
       </a>
+      <Link
+        href={`/reservations/${reservationId}/registration`}
+        onClick={onAction}
+      >
+        {labels.registrationForm}
+      </Link>
+      <hr className="my-1 border-slate-100" />
       {status === "confirmed" ? (
-        <StatusForm id={reservationId} status="checked_in" label={labels.checkIn} />
+        <StatusForm
+          id={reservationId}
+          status="checked_in"
+          label={labels.checkIn}
+        />
       ) : null}
       {status === "checked_in" ? (
         <StatusForm
@@ -59,7 +94,11 @@ export function ReservationMenuItems({
         />
       ) : null}
       {status === "confirmed" || status === "inquiry" ? (
-        <StatusForm id={reservationId} status="cancelled" label={labels.cancel} />
+        <StatusForm
+          id={reservationId}
+          status="cancelled"
+          label={labels.cancel}
+        />
       ) : null}
       {status === "confirmed" ? (
         <StatusForm id={reservationId} status="no_show" label={labels.noShow} />
@@ -68,6 +107,7 @@ export function ReservationMenuItems({
         <input type="hidden" name="reservation_id" value={reservationId} />
         <button type="submit">{labels.createOpenInvoice}</button>
       </form>
+      <hr className="my-1 border-slate-100" />
       <form action={deleteReservation}>
         <input type="hidden" name="id" value={reservationId} />
         <button

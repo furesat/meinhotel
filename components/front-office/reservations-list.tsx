@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
-import { ReservationActionsButton } from "@/components/front-office/reservation-actions";
+import {
+  ReservationActionsButton,
+  ReservationMenuItems,
+} from "@/components/front-office/reservation-actions";
+import { ContextMenu } from "@/components/front-office/calendar-interactions";
 import { addDays } from "@/lib/calendar/date-range";
 import {
   dateNights,
@@ -117,6 +121,12 @@ export function ReservationsList({
   initialFilter?: ReservationFilter;
 }) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    reservation: FrontOfficeReservation;
+  } | null>(null);
   const [tab, setTab] = useState<ReservationFilter>(initialFilter);
   const [quick, setQuick] = useState<
     "" | "today" | "tomorrow" | "this_week" | "vip" | "repeat" | "due_out"
@@ -207,6 +217,18 @@ export function ReservationsList({
   const pageRows = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const columns = columnDefs(labels);
   const visible = columns.filter((column) => !hidden.has(column.key));
+
+  const hrefFor = (id: string) => `/reservations?selected=${id}`;
+  const openReservation = (id: string) => {
+    startTransition(() => router.push(hrefFor(id)));
+  };
+  const prefetchReservation = (id: string) => {
+    router.prefetch(hrefFor(id));
+  };
+  const openMenu = (event: React.MouseEvent, reservation: FrontOfficeReservation) => {
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY, reservation });
+  };
 
   return (
     <div className="space-y-3">
@@ -375,9 +397,9 @@ export function ReservationsList({
             reservation={reservation}
             labels={labels}
             selected={reservation.id === selectedId}
-            onOpen={() => {
-              router.push(`/reservations?selected=${reservation.id}`);
-            }}
+            onOpen={() => openReservation(reservation.id)}
+            onPrefetch={() => prefetchReservation(reservation.id)}
+            onMenu={(event) => openMenu(event, reservation)}
           />
         ))}
       </div>
@@ -456,9 +478,9 @@ export function ReservationsList({
                   columns={visible}
                   labels={labels}
                   selected={reservation.id === selectedId}
-                  onOpen={() => {
-                    router.push(`/reservations?selected=${reservation.id}`);
-                  }}
+                  onOpen={() => openReservation(reservation.id)}
+                  onPrefetch={() => prefetchReservation(reservation.id)}
+                  onMenu={(event) => openMenu(event, reservation)}
                 />
               ))}
             </tbody>
@@ -493,6 +515,27 @@ export function ReservationsList({
           </div>
         </div>
       </Card>
+
+      {isPending ? (
+        <div className="fixed inset-x-0 top-0 z-[60] h-1 animate-pulse bg-blue-600" />
+      ) : null}
+
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          title={guestDisplayName(menu.reservation.guests)}
+          onClose={() => setMenu(null)}
+          closeLabel={labels.menu.closeMenu}
+        >
+          <ReservationMenuItems
+            reservationId={menu.reservation.id}
+            status={menu.reservation.status}
+            labels={labels.menu}
+            onAction={() => setMenu(null)}
+          />
+        </ContextMenu>
+      ) : null}
     </div>
   );
 }
@@ -503,12 +546,16 @@ function Row({
   labels,
   selected,
   onOpen,
+  onPrefetch,
+  onMenu,
 }: {
   reservation: FrontOfficeReservation;
   columns: ColumnDef[];
   labels: ReservationListLabels;
   selected: boolean;
   onOpen: () => void;
+  onPrefetch: () => void;
+  onMenu: (event: React.MouseEvent) => void;
 }) {
   return (
     <tr
@@ -516,10 +563,8 @@ function Row({
       tabIndex={0}
       aria-current={selected ? "true" : undefined}
       onClick={onOpen}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onOpen();
-      }}
+      onMouseEnter={onPrefetch}
+      onContextMenu={onMenu}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -542,11 +587,15 @@ function MobileCard({
   labels,
   selected,
   onOpen,
+  onPrefetch,
+  onMenu,
 }: {
   reservation: FrontOfficeReservation;
   labels: ReservationListLabels;
   selected: boolean;
   onOpen: () => void;
+  onPrefetch: () => void;
+  onMenu: (event: React.MouseEvent) => void;
 }) {
   return (
     <article
@@ -554,6 +603,8 @@ function MobileCard({
       tabIndex={0}
       aria-current={selected ? "true" : undefined}
       onClick={onOpen}
+      onPointerDown={onPrefetch}
+      onContextMenu={onMenu}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
