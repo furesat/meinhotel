@@ -8,11 +8,23 @@ export type Database = {
           id: string;
           name: string;
           country: string | null;
+          address_street: string | null;
+          address_zip: string | null;
+          address_city: string | null;
+          contact_phone: string | null;
+          contact_email: string | null;
+          website: string | null;
           timezone: string;
           currency: string;
+          checkin_time: string;
+          checkout_time: string;
+          default_language: "de" | "tr";
           legal_name: string | null;
           legal_address: string | null;
           tax_id: string | null;
+          commercial_register: string | null;
+          city_tax_cents: number;
+          settings: Json;
           iban: string | null;
           bic: string | null;
           invoice_footer: string | null;
@@ -24,11 +36,23 @@ export type Database = {
           id?: string;
           name?: string;
           country?: string | null;
+          address_street?: string | null;
+          address_zip?: string | null;
+          address_city?: string | null;
+          contact_phone?: string | null;
+          contact_email?: string | null;
+          website?: string | null;
           timezone?: string;
           currency?: string;
+          checkin_time?: string;
+          checkout_time?: string;
+          default_language?: "de" | "tr";
           legal_name?: string | null;
           legal_address?: string | null;
           tax_id?: string | null;
+          commercial_register?: string | null;
+          city_tax_cents?: number;
+          settings?: Json;
           iban?: string | null;
           bic?: string | null;
           invoice_footer?: string | null;
@@ -115,6 +139,7 @@ export type Database = {
           number: string;
           floor: string | null;
           housekeeping_status: "clean" | "dirty" | "inspected" | "out_of_order";
+          is_active: boolean;
           notes: string | null;
           created_at: string;
           updated_at: string;
@@ -126,6 +151,7 @@ export type Database = {
           number: string;
           floor?: string | null;
           housekeeping_status?: "clean" | "dirty" | "inspected" | "out_of_order";
+          is_active?: boolean;
           notes?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -137,6 +163,7 @@ export type Database = {
           number?: string;
           floor?: string | null;
           housekeeping_status?: "clean" | "dirty" | "inspected" | "out_of_order";
+          is_active?: boolean;
           notes?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -157,6 +184,13 @@ export type Database = {
             referencedColumns: ["id"];
           }
         ];
+      };
+
+      tax_rates: {
+        Row: { id: string; hotel_id: string; name: string; rate_percent: number; kind: "accommodation" | "food" | "other" | "city_tax"; is_active: boolean; created_at: string; updated_at: string; };
+        Insert: { id?: string; hotel_id: string; name: string; rate_percent: number; kind: "accommodation" | "food" | "other" | "city_tax"; is_active?: boolean; created_at?: string; updated_at?: string; };
+        Update: { id?: string; hotel_id?: string; name?: string; rate_percent?: number; kind?: "accommodation" | "food" | "other" | "city_tax"; is_active?: boolean; created_at?: string; updated_at?: string; };
+        Relationships: [{ foreignKeyName: "tax_rates_hotel_id_fkey"; columns: ["hotel_id"]; isOneToOne: false; referencedRelation: "hotels"; referencedColumns: ["id"]; }];
       };
       guests: {
         Row: {

@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { z } from "zod";
 import { roomSchema, updateRoomSchema } from "@/lib/validations/phase2";
+import { housekeepingStatuses } from "@/types/domain";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 
-const path = "/rooms";
+const path = "/settings";
+const sectionPath = "/settings?section=rooms";
 
 function values(formData: FormData) {
   return {
@@ -16,8 +19,8 @@ function values(formData: FormData) {
     category_id: formString(formData, "category_id"),
     number: formString(formData, "number"),
     floor: formString(formData, "floor"),
-    housekeeping_status: formString(formData, "housekeeping_status") || "clean",
     notes: formString(formData, "notes"),
+    is_active: formData.get("is_active") ?? false,
   };
 }
 
@@ -28,8 +31,10 @@ export async function createRoomAction(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("rooms").insert(parsed.data);
   if (error) actionError(path, error.message);
-  revalidatePath(path);
-  redirect(path);
+  revalidatePath("/settings");
+  revalidatePath("/calendar");
+  revalidatePath("/room-rack");
+  redirect(sectionPath);
 }
 
 export async function updateRoomAction(formData: FormData) {
@@ -40,8 +45,10 @@ export async function updateRoomAction(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("rooms").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
   if (error) actionError(path, error.message);
-  revalidatePath(path);
-  redirect(path);
+  revalidatePath("/settings");
+  revalidatePath("/calendar");
+  revalidatePath("/room-rack");
+  redirect(sectionPath);
 }
 
 export async function deleteRoomAction(formData: FormData) {
@@ -51,9 +58,15 @@ export async function deleteRoomAction(formData: FormData) {
   const parsed = updateRoomSchema.pick({ id: true, hotel_id: true }).safeParse({ id, hotel_id: hotelId });
   if (!parsed.success) actionError(path, "Invalid room id.");
   const supabase = await createClient();
+  const { data: history, error: historyError } = await supabase.from("reservations").select("id").eq("room_id", id).eq("hotel_id", hotelId).limit(1);
+  if (historyError) actionError(path, historyError.message);
+  if (history?.length) actionError(path, "This room has reservation history. Deactivate it instead of deleting it.");
   const { error } = await supabase.from("rooms").delete().eq("id", id).eq("hotel_id", hotelId);
   if (error) actionError(path, describeDbError(error, "Could not delete this room."));
-  revalidatePath(path);
+  revalidatePath("/settings");
+  revalidatePath("/calendar");
+  revalidatePath("/room-rack");
+  redirect(sectionPath);
 }
 
 export async function updateRoomHousekeepingStatusAction(formData: FormData) {
@@ -61,7 +74,7 @@ export async function updateRoomHousekeepingStatusAction(formData: FormData) {
   const id = formString(formData, "id");
   const hotelId = formString(formData, "hotel_id");
   const housekeepingStatus = formString(formData, "housekeeping_status");
-  const parsed = updateRoomSchema.pick({ id: true, hotel_id: true, housekeeping_status: true }).safeParse({
+  const parsed = z.object({ id: z.string().uuid(), hotel_id: z.string().uuid(), housekeeping_status: z.enum(housekeepingStatuses) }).safeParse({
     id,
     hotel_id: hotelId,
     housekeeping_status: housekeepingStatus,
@@ -75,7 +88,7 @@ export async function updateRoomHousekeepingStatusAction(formData: FormData) {
     .eq("hotel_id", parsed.data.hotel_id);
   if (error) actionError("/room-rack", error.message);
   revalidatePath("/room-rack");
-  revalidatePath("/rooms");
+  revalidatePath("/settings");
   revalidatePath("/calendar");
   revalidatePath("/housekeeping");
   revalidatePath("/dashboard");

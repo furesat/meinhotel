@@ -7,7 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { roomCategorySchema, updateRoomCategorySchema } from "@/lib/validations/phase2";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 
-const path = "/rooms/categories";
+const path = "/settings";
+const sectionPath = "/settings?section=categories";
 
 function values(formData: FormData) {
   return {
@@ -28,8 +29,8 @@ export async function createRoomCategoryAction(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("room_categories").insert(parsed.data);
   if (error) actionError(path, error.message);
-  revalidatePath(path);
-  redirect(path);
+  revalidatePath("/settings");
+  redirect(sectionPath);
 }
 
 export async function updateRoomCategoryAction(formData: FormData) {
@@ -40,8 +41,8 @@ export async function updateRoomCategoryAction(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("room_categories").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
   if (error) actionError(path, error.message);
-  revalidatePath(path);
-  redirect(path);
+  revalidatePath("/settings");
+  redirect(sectionPath);
 }
 
 export async function deleteRoomCategoryAction(formData: FormData) {
@@ -51,7 +52,11 @@ export async function deleteRoomCategoryAction(formData: FormData) {
   const parsed = updateRoomCategorySchema.pick({ id: true, hotel_id: true }).safeParse({ id, hotel_id: hotelId });
   if (!parsed.success) actionError(path, "Invalid category id.");
   const supabase = await createClient();
+  const { count, error: countError } = await supabase.from("rooms").select("id", { count: "exact", head: true }).eq("category_id", id).eq("hotel_id", hotelId);
+  if (countError) actionError(path, countError.message);
+  if ((count ?? 0) > 0) actionError(path, `This category is used by ${count} room(s). Reassign or remove those rooms first.`);
   const { error } = await supabase.from("room_categories").delete().eq("id", id).eq("hotel_id", hotelId);
   if (error) actionError(path, describeDbError(error, "Could not delete this category."));
-  revalidatePath(path);
+  revalidatePath("/settings");
+  redirect(sectionPath);
 }

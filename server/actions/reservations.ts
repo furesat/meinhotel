@@ -31,7 +31,7 @@ function values(formData: FormData) {
     id: formString(formData, "id"),
     room_id: formString(formData, "room_id"),
     primary_guest_id: formString(formData, "primary_guest_id"),
-    status: formString(formData, "status") || "confirmed",
+    status: formString(formData, "status"),
     check_in: formString(formData, "check_in"),
     check_out: formString(formData, "check_out"),
     adults: formString(formData, "adults") || "1",
@@ -74,13 +74,17 @@ async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn
   const supabase = await createClient();
   const { data: room, error: roomError } = await supabase
     .from("rooms")
-    .select("id, housekeeping_status")
+    .select("id, housekeeping_status, is_active")
     .eq("id", input.roomId)
     .eq("hotel_id", input.hotelId)
     .maybeSingle();
   if (roomError) actionError(errorPath, roomError.message);
   if (!room) actionError(errorPath, "Select a valid room for this hotel.");
+  if (room.is_active === false) actionError(errorPath, "Room is inactive and cannot be booked.");
+  const { data: hotelSettings } = await supabase.from("hotels").select("settings").eq("id", input.hotelId).maybeSingle();
+  const settings = (hotelSettings?.settings && typeof hotelSettings.settings === "object" && !Array.isArray(hotelSettings.settings)) ? hotelSettings.settings as Record<string, unknown> : {};
   if (room.housekeeping_status === "out_of_order") actionError(errorPath, "Room is marked out of order and cannot be booked.");
+  if (settings.require_inspection_before_sellable === true && room.housekeeping_status !== "inspected") actionError(errorPath, "Room must be inspected before it can be sold.");
 
   let query = supabase
     .from("reservations")
@@ -107,7 +111,14 @@ async function ensureGuestInHotel(hotelId: string, guestId: string, errorPath = 
 export async function createReservation(formData: FormData) {
   const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
   const hotelId = await currentHotelId(origin);
-  const parsed = createReservationSchema.safeParse(values(formData));
+  const rawValues = values(formData);
+  if (!rawValues.status) {
+    const supabase = await createClient();
+    const { data } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
+    const settings = (data?.settings && typeof data.settings === "object" && !Array.isArray(data.settings)) ? data.settings as Record<string, unknown> : {};
+    rawValues.status = settings.default_reservation_status === "inquiry" ? "inquiry" : "confirmed";
+  }
+  const parsed = createReservationSchema.safeParse(rawValues);
   if (!parsed.success) actionError(origin, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
   if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
@@ -166,8 +177,12 @@ export async function changeReservationStatus(formData: FormData) {
   const { error: updateError } = await supabase.from("reservations").update({ status: parsed.data.status }).eq("id", reservation.id).eq("hotel_id", hotelId);
   if (updateError) reservationDbError(updateError.message);
   if (parsed.data.status === "checked_out") {
-    const { error: roomError } = await supabase.from("rooms").update({ housekeeping_status: "dirty" }).eq("id", reservation.room_id).eq("hotel_id", hotelId);
-    if (roomError) actionError(path, roomError.message);
+    const { data: hotelSettings } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
+    const settings = (hotelSettings?.settings && typeof hotelSettings.settings === "object" && !Array.isArray(hotelSettings.settings)) ? hotelSettings.settings as Record<string, unknown> : {};
+    if (settings.auto_dirty_on_checkout !== false) {
+      const { error: roomError } = await supabase.from("rooms").update({ housekeeping_status: "dirty" }).eq("id", reservation.room_id).eq("hotel_id", hotelId);
+      if (roomError) actionError(path, roomError.message);
+    }
   }
   revalidateFrontOffice();
 }
