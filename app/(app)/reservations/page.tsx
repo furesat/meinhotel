@@ -1,6 +1,6 @@
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ReservationsList, type ReservationListLabels } from "@/components/front-office/reservations-list";
 import { CreateDrawer, ReservationDetail } from "@/components/front-office/reservation-detail";
@@ -13,6 +13,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const hotel = await getCurrentHotel(user.id);
   const params = await searchParams;
   const t = await getTranslations();
+  const language = await getAppLanguage();
   if (!hotel) return <Card><CardHeader><CardTitle>{t.noHotel.needHotelTitle}</CardTitle><CardDescription>{t.noHotel.needHotelBody}</CardDescription></CardHeader></Card>;
 
   const supabase = await createClient();
@@ -29,6 +30,16 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
 
   const create = params.selected === "new";
   const selected = create ? undefined : reservations.find((reservation) => reservation.id === params.selected);
+  let selectedPayments: import("@/types/domain").Payment[] = [];
+  let selectedInvoices: Pick<import("@/types/domain").Invoice, "id" | "invoice_number" | "total_gross_cents" | "currency" | "status">[] = [];
+  if (selected) {
+    const [{ data: pData }, { data: iData }] = await Promise.all([
+      supabase.from("payments").select("*").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("paid_at", { ascending: false }),
+      supabase.from("invoices").select("id, invoice_number, total_gross_cents, currency, status").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("created_at", { ascending: false }),
+    ]);
+    selectedPayments = pData ?? [];
+    selectedInvoices = iData ?? [];
+  }
   const drawerOpen = Boolean(create || selected);
 
   const labels: ReservationListLabels = {
@@ -55,7 +66,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.reservations.loadError(queryError.message)}</p> : null}
     <div className={drawerOpen ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}>
       <div className="min-w-0"><ReservationsList key={params.filter ?? "all"} reservations={reservations} today={today} selectedId={selected?.id} labels={labels} initialFilter={toReservationFilter(params.filter)} /></div>
-      {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} /> : null}
+      {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} payments={selectedPayments} invoices={selectedInvoices} language={language} hotelCurrency={hotel.currency} cashSettings={hotel.settings} /> : null}
     </div>
   </div>;
 }

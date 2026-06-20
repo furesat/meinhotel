@@ -47,3 +47,5 @@ export type CalendarReservation = Pick<
 > & {
   guests: Pick<Guest, "first_name" | "last_name" | "email"> | null;
 };
+
+export type Payment = import("@/types/database").Database["public"]["Tables"]["payments"]["Row"];
