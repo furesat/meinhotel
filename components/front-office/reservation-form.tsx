@@ -46,7 +46,7 @@ export function ReservationForm({
   return <form id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
     {reservation?.id ? <input type="hidden" name="id" value={reservation.id} /> : null}
     {redirectTo ? <input type="hidden" name="redirect_to" value={redirectTo} /> : null}
-    <Select name="room_id" label={f.room} defaultValue={reservation?.room_id ?? defaults?.room_id} required>
+    <Select name="room_id" label={f.room} defaultValue={reservation?.room_id ?? defaults?.room_id ?? ""}>
       <option value="">{f.selectRoom}</option>
       {rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? f.outOfOrder : ""}</option>)}
     </Select>

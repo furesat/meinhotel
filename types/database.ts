@@ -325,7 +325,7 @@ export type Database = {
         Row: {
           id: string;
           hotel_id: string;
-          room_id: string;
+          room_id: string | null;
           primary_guest_id: string;
           status: "inquiry" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "no_show";
           check_in: string;
@@ -335,11 +335,14 @@ export type Database = {
           notes: string | null;
           created_at: string;
           updated_at: string;
+          reservation_type: "overnight" | "day_use";
+          checked_in_at: string | null;
+          checked_out_at: string | null;
         };
         Insert: {
           id?: string;
           hotel_id: string;
-          room_id: string;
+          room_id: string | null;
           primary_guest_id: string;
           status?: "inquiry" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "no_show";
           check_in: string;
@@ -349,11 +352,14 @@ export type Database = {
           notes?: string | null;
           created_at?: string;
           updated_at?: string;
+          reservation_type?: "overnight" | "day_use";
+          checked_in_at?: string | null;
+          checked_out_at?: string | null;
         };
         Update: {
           id?: string;
           hotel_id?: string;
-          room_id?: string;
+          room_id?: string | null;
           primary_guest_id?: string;
           status?: "inquiry" | "confirmed" | "checked_in" | "checked_out" | "cancelled" | "no_show";
           check_in?: string;
@@ -431,6 +437,13 @@ export type Database = {
           }
         ];
       };
+      folio_entries: {
+        Row: { id: string; hotel_id: string; reservation_id: string; invoice_id: string | null; payment_id: string | null; source_entry_id: string | null; entry_type: "charge" | "payment" | "refund" | "discount" | "transfer" | "split"; department_id: string | null; revenue_code_id: string | null; product_id: string | null; description: string; quantity: number; unit_price_gross_cents: number; amount_cents: number; tax_rate_percent: number; posting_date: string; target_window: string; target_guest_id: string | null; notes: string | null; audit_note: string | null; created_at: string; created_by: string | null };
+        Insert: { id?: string; hotel_id: string; reservation_id: string; invoice_id?: string | null; payment_id?: string | null; source_entry_id?: string | null; entry_type: "charge" | "payment" | "refund" | "discount" | "transfer" | "split"; department_id?: string | null; revenue_code_id?: string | null; product_id?: string | null; description: string; quantity?: number; unit_price_gross_cents?: number; amount_cents: number; tax_rate_percent?: number; posting_date?: string; target_window?: string; target_guest_id?: string | null; notes?: string | null; audit_note?: string | null; created_at?: string; created_by?: string | null };
+        Update: never;
+        Relationships: [];
+      };
+
       payments: {
         Row: { id: string; hotel_id: string; reservation_id: string | null; invoice_id: string | null; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; notes: string | null; fiscal_receipt_id: string | null; fiscal_signature: string | null; fiscal_status: "not_required" | "not_fiscalized" | "pending" | "signed" | "failed" | null; created_at: string };
         Insert: { id?: string; hotel_id: string; reservation_id?: string | null; invoice_id?: string | null; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at?: string; reference?: string | null; notes?: string | null; fiscal_receipt_id?: string | null; fiscal_signature?: string | null; fiscal_status?: "not_required" | "not_fiscalized" | "pending" | "signed" | "failed" | null; created_at?: string };

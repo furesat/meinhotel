@@ -41,6 +41,7 @@ function values(formData: FormData) {
     board_type_id: formString(formData, "board_type_id"),
     rate_type_id: formString(formData, "rate_type_id"),
     agency_id: formString(formData, "agency_id"),
+    reservation_type: formString(formData, "reservation_type") || "overnight",
   };
 }
 
@@ -57,6 +58,7 @@ function updateValues(formData: FormData) {
     board_type_id: formString(formData, "board_type_id"),
     rate_type_id: formString(formData, "rate_type_id"),
     agency_id: formString(formData, "agency_id"),
+    reservation_type: formString(formData, "reservation_type") || "overnight",
   };
 }
 
@@ -129,6 +131,7 @@ export async function createReservation(formData: FormData) {
   if (!parsed.success) actionError(origin, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
   if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
+    if (!parsed.data.room_id) actionError(origin, "Assign a room before confirming this reservation.");
     await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out }, origin);
   }
   const supabase = await createClient();
@@ -148,6 +151,7 @@ export async function updateReservation(formData: FormData) {
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
   if (blockingStatuses.includes(reservation.status as (typeof blockingStatuses)[number])) {
+    if (!parsed.data.room_id) actionError(path, "Assign a room before this reservation blocks availability.");
     await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out, reservationId: parsed.data.id });
   }
   const { id, ...data } = parsed.data;
@@ -179,14 +183,17 @@ export async function changeReservationStatus(formData: FormData) {
   const currentStatus = reservation.status as ReservationStatus;
   if (!transitions[currentStatus].includes(parsed.data.status)) actionError(path, "This status change is not allowed.");
   if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
+    if (!reservation.room_id) actionError(path, "Assign a room before check-in. Open Available Rooms and select a room.");
     await ensureAvailable({ hotelId, roomId: reservation.room_id, checkIn: reservation.check_in, checkOut: reservation.check_out, reservationId: reservation.id });
   }
-  const { error: updateError } = await supabase.from("reservations").update({ status: parsed.data.status }).eq("id", reservation.id).eq("hotel_id", hotelId);
+  const timestamp = parsed.data.status === "checked_in" ? { checked_in_at: new Date().toISOString() } : parsed.data.status === "checked_out" ? { checked_out_at: new Date().toISOString() } : {};
+  const { error: updateError } = await (supabase.from("reservations") as any).update({ status: parsed.data.status, ...timestamp }).eq("id", reservation.id).eq("hotel_id", hotelId);
   if (updateError) reservationDbError(updateError.message);
   if (parsed.data.status === "checked_out") {
     const { data: hotelSettings } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
     const settings = (hotelSettings?.settings && typeof hotelSettings.settings === "object" && !Array.isArray(hotelSettings.settings)) ? hotelSettings.settings as Record<string, unknown> : {};
     if (settings.auto_dirty_on_checkout !== false) {
+      if (!reservation.room_id) actionError(path, "Cannot mark an unassigned room dirty.");
       const { error: roomError } = await supabase.from("rooms").update({ housekeeping_status: "dirty" }).eq("id", reservation.room_id).eq("hotel_id", hotelId);
       if (roomError) actionError(path, roomError.message);
     }
@@ -217,4 +224,22 @@ export async function removeReservationGuest(formData: FormData) {
   const { error } = await supabase.from("reservation_guests").delete().eq("reservation_id", parsed.data.reservation_id).eq("guest_id", parsed.data.guest_id).eq("hotel_id", hotelId);
   if (error) actionError(path, error.message);
   revalidateFrontOffice();
+}
+
+export async function assignReservationRoom(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const id = formString(formData, "id");
+  const roomId = formString(formData, "room_id");
+  const returnTo = safeRedirectPath(formString(formData, "return_to"), path);
+  const parsed = updateReservationSchema.pick({ id: true, room_id: true }).safeParse({ id, room_id: roomId });
+  if (!parsed.success || !parsed.data.room_id) actionError(returnTo, "Select an available room.");
+  const supabase = await createClient();
+  const { data: reservation, error } = await supabase.from("reservations").select("id, check_in, check_out, status").eq("id", id).eq("hotel_id", hotelId).maybeSingle();
+  if (error) actionError(returnTo, error.message);
+  if (!reservation) actionError(returnTo, "Reservation not found.");
+  await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: reservation.check_in, checkOut: reservation.check_out, reservationId: reservation.id }, returnTo);
+  const { error: updateError } = await supabase.from("reservations").update({ room_id: parsed.data.room_id }).eq("id", id).eq("hotel_id", hotelId);
+  if (updateError) reservationDbError(updateError.message, returnTo);
+  revalidateFrontOffice();
+  redirect(returnTo);
 }
