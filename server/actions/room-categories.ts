@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -16,9 +17,15 @@ function values(formData: FormData) {
     hotel_id: formString(formData, "hotel_id"),
     name: formString(formData, "name"),
     code: formString(formData, "code"),
+    min_occupancy: formString(formData, "min_occupancy") || "1",
     max_occupancy: formString(formData, "max_occupancy") || "2",
+    max_adults: formString(formData, "max_adults") || "2",
+    max_children: formString(formData, "max_children") || "0",
     base_price_cents: formString(formData, "base_price_cents") || null,
     description: formString(formData, "description"),
+    b2c_closed: formData.get("b2c_closed") ?? false,
+    b2b_closed: formData.get("b2b_closed") ?? false,
+    image_url: formString(formData, "image_url"),
   };
 }
 
@@ -27,7 +34,7 @@ export async function createRoomCategoryAction(formData: FormData) {
   const parsed = roomCategorySchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid category data.");
   const supabase = await createClient();
-  const { error } = await supabase.from("room_categories").insert(parsed.data);
+  const { error } = await (supabase.from("room_categories") as any).insert(parsed.data);
   if (error) actionError(path, error.message);
   revalidatePath("/settings");
   redirect(sectionPath);
@@ -39,7 +46,7 @@ export async function updateRoomCategoryAction(formData: FormData) {
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid category data.");
   const { id, ...data } = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.from("room_categories").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
+  const { error } = await (supabase.from("room_categories") as any).update(data).eq("id", id).eq("hotel_id", data.hotel_id);
   if (error) actionError(path, error.message);
   revalidatePath("/settings");
   redirect(sectionPath);

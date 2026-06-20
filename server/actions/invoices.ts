@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -283,26 +284,30 @@ export async function addInvoiceItemFromProduct(formData: FormData) {
   const path = detailPath(parsed.data.invoice_id);
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   const supabase = await createClient();
-  const { data: product, error: productError } = await supabase
-    .from("products")
-    .select("name, code, kind, unit_price_gross_cents")
+  const { data: product, error: productError } = await (supabase
+    .from("products") as any)
+    .select("name, code, kind, unit_price_gross_cents, price_gross_cents, revenue_codes(kind, tax_rates(rate_percent))")
     .eq("id", parsed.data.product_id)
     .eq("hotel_id", hotel.id)
     .maybeSingle();
   if (productError) actionError(path, productError.message);
   if (!product) actionError(path, "Product not found.");
   const rates = await loadTaxRates(hotel.id);
-  const taxRate = rateFor(product.kind as InvoiceItemKind, rates);
+  const revenueCode = (product as any).revenue_codes as { kind?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;
+  const revenueKind = revenueCode?.kind ?? product.kind;
+  const itemKind = (["accommodation", "food", "city_tax"].includes(revenueKind) ? revenueKind : "extra") as InvoiceItemKind;
+  const taxRate = Number(revenueCode?.tax_rates?.rate_percent ?? rateFor(itemKind, rates));
   const description = [product.code, product.name].filter(Boolean).join(" · ");
+  const unitGross = Number((product as any).price_gross_cents ?? product.unit_price_gross_cents ?? 0);
   const { error } = await supabase.from("invoice_items").insert({
     invoice_id: parsed.data.invoice_id,
     hotel_id: hotel.id,
     description,
-    kind: product.kind as InvoiceItemKind,
+    kind: itemKind,
     quantity: parsed.data.quantity,
-    unit_price_gross_cents: product.unit_price_gross_cents,
+    unit_price_gross_cents: unitGross,
     tax_rate_percent: taxRate,
-    line_gross_cents: lineGrossCents(parsed.data.quantity, product.unit_price_gross_cents),
+    line_gross_cents: lineGrossCents(parsed.data.quantity, unitGross),
     sort_order: 50,
   });
   if (error) actionError(path, describeDbError(error, "Could not add product."));

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -37,6 +38,9 @@ function values(formData: FormData) {
     adults: formString(formData, "adults") || "1",
     children: formString(formData, "children") || "0",
     notes: formString(formData, "notes"),
+    board_type_id: formString(formData, "board_type_id"),
+    rate_type_id: formString(formData, "rate_type_id"),
+    agency_id: formString(formData, "agency_id"),
   };
 }
 
@@ -50,6 +54,9 @@ function updateValues(formData: FormData) {
     adults: formString(formData, "adults") || "1",
     children: formString(formData, "children") || "0",
     notes: formString(formData, "notes"),
+    board_type_id: formString(formData, "board_type_id"),
+    rate_type_id: formString(formData, "rate_type_id"),
+    agency_id: formString(formData, "agency_id"),
   };
 }
 
@@ -125,7 +132,7 @@ export async function createReservation(formData: FormData) {
     await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out }, origin);
   }
   const supabase = await createClient();
-  const { error } = await supabase.from("reservations").insert({ ...parsed.data, hotel_id: hotelId });
+  const { error } = await (supabase.from("reservations") as any).insert({ ...parsed.data, hotel_id: hotelId });
   if (error) reservationDbError(error.message, origin);
   revalidateFrontOffice();
   redirect(origin);
@@ -144,7 +151,7 @@ export async function updateReservation(formData: FormData) {
     await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out, reservationId: parsed.data.id });
   }
   const { id, ...data } = parsed.data;
-  const { error } = await supabase.from("reservations").update(data).eq("id", id).eq("hotel_id", hotelId);
+  const { error } = await (supabase.from("reservations") as any).update(data).eq("id", id).eq("hotel_id", hotelId);
   if (error) reservationDbError(error.message);
   revalidateFrontOffice();
   redirect(path);
