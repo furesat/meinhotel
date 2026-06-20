@@ -392,3 +392,10 @@ Run before committing:
 - `buildReservationFolioBalances(...)` in `lib/payments/folio.ts` now mirrors `buildFolio(...)` credit/debit semantics: negative folio entries plus `payment`, `discount`, and `refund` entry types reduce the reservation balance via `paid` instead of increasing `refunds`.
 - `/reservations` now falls back to the base reservation select when Phase 9 definition columns (`board_type_id`, `rate_type_id`, `agency_id`) are absent in a target database, and missing definition tables resolve to empty option lists instead of blocking the Reservation Center load.
 - Sitemap review: only protected PMS reservation/payment helper behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase fix — simplified reservation workspace tabs (2026-06-20)
+- Reservation clicks now open a single URL-driven workspace modal on `/reservations?selected=<id>` with tabs controlled by `tab=info|guest|folio|pricing|invoices|payments|notes|history`; the default tab is `info` (Reservation Info).
+- `components/front-office/reservation-detail.tsx` owns the tabbed workspace. Keep folio, pricing, invoices, payments, guest info, notes, and history as mutually exclusive tab content inside this one workspace; do not add separate overlapping folio/article/payment modals or nested drawers.
+- The right/summary area inside the workspace is intentionally just a quick summary. Quick actions link to the relevant tab anchors (for example `tab=folio#add-charge` and `tab=payments#payment-form`) rather than opening new windows.
+- Mobile behavior depends on the existing full-screen `Modal` plus horizontally scrollable tab bar; preserve the scrollable tabs and single-active-tab rendering when extending the workspace.
+- Sitemap review for this phase fix: only protected PMS reservation workspace UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
