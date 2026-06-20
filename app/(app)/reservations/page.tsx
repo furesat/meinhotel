@@ -124,6 +124,7 @@ export default async function ReservationsPage({
   const labels: ReservationListLabels = {
     status: t.status,
     housekeeping: t.housekeepingStatus,
+    menu: t.calendarMenu,
     headers: {
       status: t.reservations.headers.status,
       arrival: t.reservations.headers.arrival,

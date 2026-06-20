@@ -30,7 +30,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const [roomsResult, guestsResult, reservationsResult] = await Promise.all([
     supabase.from("rooms").select("id, number, floor, housekeeping_status, category_id, room_categories(id, name, code, max_occupancy)").eq("hotel_id", hotel.id).order("floor", { ascending: true, nullsFirst: false }).order("number", { ascending: true }),
     supabase.from("guests").select("id, first_name, last_name, email, phone").eq("hotel_id", hotel.id).order("last_name"),
-    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone))").eq("hotel_id", hotel.id).lt("check_in", visibleEnd).gt("check_out", visibleStart).order("check_in", { ascending: true }),
+    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone, vip, blacklist, internal_warning), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone))").eq("hotel_id", hotel.id).lt("check_in", visibleEnd).gt("check_out", visibleStart).order("check_in", { ascending: true }),
   ]);
   const queryError = roomsResult.error ?? guestsResult.error ?? reservationsResult.error;
 

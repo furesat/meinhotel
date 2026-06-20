@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
+import { ReservationActionsButton } from "@/components/front-office/reservation-actions";
 import { addDays } from "@/lib/calendar/date-range";
 import {
   dateNights,
@@ -16,10 +17,12 @@ import {
   type ReservationSort,
 } from "@/lib/front-office/metrics";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
+import type { Dictionary } from "@/lib/i18n";
 
 export type ReservationListLabels = {
   status: Record<ReservationStatus, string>;
   housekeeping: Record<HousekeepingStatus, string>;
+  menu: Dictionary["calendarMenu"];
   headers: {
     status: string;
     arrival: string;
@@ -561,14 +564,24 @@ function MobileCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-blue-700">
-            {guestDisplayName(reservation.guests)}
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="truncate text-base font-semibold text-blue-700">
+              {guestDisplayName(reservation.guests)}
+            </p>
+            <GuestFlags guest={reservation.guests} />
+          </div>
           <p className="text-sm text-muted-foreground">
             {labels.headers.room} {reservation.rooms?.number ?? "—"} ·{" "}
             {dateNights(reservation.check_in, reservation.check_out)}{" "}
             {labels.headers.nights}
           </p>
+          {reservation.guests?.email || reservation.guests?.phone ? (
+            <p className="truncate text-xs text-muted-foreground">
+              {[reservation.guests?.email, reservation.guests?.phone]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
         </div>
         <StatusPill
           status={reservation.status}
@@ -590,6 +603,11 @@ function MobileCard({
           value={String(reservation.children)}
         />
       </div>
+      {reservation.notes ? (
+        <p className="mt-2 line-clamp-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {reservation.notes}
+        </p>
+      ) : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <span>
           {reservation.rooms ? (
@@ -599,21 +617,41 @@ function MobileCard({
             />
           ) : null}
         </span>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen();
-          }}
-        >
-          {labels.headers.actions}
-        </Button>
+        <ReservationActionsButton
+          reservationId={reservation.id}
+          status={reservation.status}
+          title={guestDisplayName(reservation.guests)}
+          labels={labels.menu}
+          triggerLabel={labels.headers.actions}
+          triggerClassName="inline-flex h-9 items-center justify-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-700"
+        />
       </div>
     </article>
   );
 }
+function GuestFlags({ guest }: { guest: FrontOfficeReservation["guests"] }) {
+  if (!guest) return null;
+  const warning = Boolean(guest.blacklist || guest.internal_warning);
+  if (!guest.vip && !warning) return null;
+  return (
+    <>
+      {guest.vip ? (
+        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[0.6rem] font-bold uppercase tracking-wide text-amber-800">
+          VIP
+        </span>
+      ) : null}
+      {warning ? (
+        <span
+          title={guest.internal_warning || undefined}
+          className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[0.6rem] font-bold text-rose-700"
+        >
+          ⚠
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 function InfoMini({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-slate-50 px-3 py-2">
@@ -650,11 +688,14 @@ function renderCell(
       );
     case "guest":
       return (
-        <div>
-          <span className="font-medium text-blue-700">
-            {guestDisplayName(reservation.guests)}
-          </span>
-          <div className="text-xs text-muted-foreground">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium text-blue-700">
+              {guestDisplayName(reservation.guests)}
+            </span>
+            <GuestFlags guest={reservation.guests} />
+          </div>
+          <div className="truncate text-xs text-muted-foreground">
             {reservation.guests?.email ??
               reservation.guests?.phone ??
               `ID ${reservation.id.slice(0, 8)}`}

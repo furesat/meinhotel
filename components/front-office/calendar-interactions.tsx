@@ -4,13 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addDays } from "@/lib/calendar/date-range";
-import {
-  changeReservationStatus,
-  deleteReservation,
-} from "@/server/actions/reservations";
-import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { cn } from "@/lib/utils";
+import { ReservationMenuItems } from "@/components/front-office/reservation-actions";
 import type { Dictionary } from "@/lib/i18n";
 import type { ReservationStatus } from "@/types/domain";
 
@@ -310,52 +306,12 @@ export function ReservationBarMenu({
           onClose={() => setMenu(null)}
           closeLabel={labels.closeMenu}
         >
-          <Link href={`/reservations?selected=${reservationId}`}>
-            {labels.openDetails}
-          </Link>
-          <a
-            href={`/reservations/${reservationId}/folio`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {labels.openFolio}
-          </a>
-          <form action={createInvoiceFromReservation}>
-            <input type="hidden" name="reservation_id" value={reservationId} />
-            <button type="submit">{labels.createOpenInvoice}</button>
-          </form>
-          {status === "confirmed" ? (
-            <StatusForm
-              id={reservationId}
-              status="checked_in"
-              label={labels.checkIn}
-            />
-          ) : null}
-          {status === "checked_in" ? (
-            <StatusForm
-              id={reservationId}
-              status="checked_out"
-              label={labels.checkOut}
-            />
-          ) : null}
-          {status === "confirmed" || status === "inquiry" ? (
-            <StatusForm
-              id={reservationId}
-              status="cancelled"
-              label={labels.cancel}
-            />
-          ) : null}
-          {status === "confirmed" ? (
-            <StatusForm
-              id={reservationId}
-              status="no_show"
-              label={labels.noShow}
-            />
-          ) : null}
-          <form action={deleteReservation}>
-            <input type="hidden" name="id" value={reservationId} />
-            <button type="submit">{labels.delete}</button>
-          </form>
+          <ReservationMenuItems
+            reservationId={reservationId}
+            status={status}
+            labels={labels}
+            onAction={() => setMenu(null)}
+          />
         </ContextMenu>
       ) : null}
     </span>
@@ -507,24 +463,6 @@ export function RoomRackCardMenu({
         </ContextMenu>
       ) : null}
     </span>
-  );
-}
-
-function StatusForm({
-  id,
-  status,
-  label,
-}: {
-  id: string;
-  status: ReservationStatus;
-  label: string;
-}) {
-  return (
-    <form action={changeReservationStatus}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <button type="submit">{label}</button>
-    </form>
   );
 }
 

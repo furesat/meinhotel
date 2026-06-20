@@ -345,6 +345,7 @@ const de = {
     closeMenu: "Kontextmenü schließen",
     actionsTitle: "Aktionen",
     openFolio: "Folio öffnen",
+    downloadFolio: "Folio-PDF",
     createOpenInvoice: "Rechnung erstellen / öffnen",
   },
   roomRack: {
@@ -930,6 +931,7 @@ const en: Dictionary = {
     closeMenu: "Close context menu",
     actionsTitle: "Actions",
     openFolio: "Open Folio",
+    downloadFolio: "Folio PDF",
     createOpenInvoice: "Create / Open Invoice",
   },
   roomRack: {
@@ -1517,6 +1519,7 @@ const tr: Dictionary = {
     closeMenu: "Bağlam menüsünü kapat",
     actionsTitle: "İşlemler",
     openFolio: "Folyoyu aç",
+    downloadFolio: "Folyo PDF",
     createOpenInvoice: "Fatura oluştur / aç",
   },
   roomRack: {
