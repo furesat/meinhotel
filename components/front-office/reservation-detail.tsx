@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from "next/link";
 import {
   addReservationGuest,
   assignReservationRoom,
@@ -118,10 +119,22 @@ export function ReservationDetail({
     folioEntries,
     currency: hotelCurrency,
   });
+  const source =
+    definitionName(agencies, (reservation as any).agency_id) !== "—"
+      ? definitionName(agencies, (reservation as any).agency_id)
+      : "Direct Booking";
   return (
     <div className="space-y-4">
+      {/* Mobile-only compact workspace summary (the desktop aside is hidden below lg). */}
+      <MobileWorkspaceSummary
+        reservation={reservation}
+        folio={folio}
+        ps={ps}
+        source={source}
+        t={t}
+      />
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
-        <aside className="rounded-2xl border bg-slate-50 p-4 text-sm">
+        <aside className="hidden rounded-2xl border bg-slate-50 p-4 text-sm lg:block">
           <h3 className="font-semibold">{t.workspace.quickSummary}</h3>
           <dl className="mt-3 grid gap-2">
             <Info label="Reservation" value={reservation.id.slice(0, 8)} />
@@ -169,7 +182,7 @@ export function ReservationDetail({
           </dl>
         </aside>
         <section className="min-w-0 space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden flex-wrap items-center gap-2 lg:flex">
             <StatusBadge status={reservation.status} />
             {!reservation.room_id ? (
               <Badge danger>Zimmer zuweisen / Oda ata</Badge>
@@ -194,7 +207,7 @@ export function ReservationDetail({
               folioBalanceCents={folio.openBalanceCents}
             />
           </div>
-          <div className="flex flex-wrap gap-2 rounded-2xl border bg-white p-3">
+          <div className="hidden flex-wrap gap-2 rounded-2xl border bg-white p-3 lg:flex">
             <Button
               asChild
               size="sm"
@@ -372,20 +385,26 @@ function ReservationWorkspaceTabs({
   return (
     <div className="rounded-2xl border bg-white">
       <nav
-        className="flex gap-2 overflow-x-auto border-b bg-slate-50 p-2"
+        className="-mx-px flex gap-1 overflow-x-auto border-b px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label="Reservation workspace tabs"
       >
-        {workspaceTabs.map((tab) => (
-          <Button
-            key={tab.id}
-            asChild
-            size="sm"
-            variant={activeTab === tab.id ? "default" : "ghost"}
-            href={`/reservations?selected=${reservation.id}&tab=${tab.id}`}
-          >
-            {tab.label}
-          </Button>
-        ))}
+        {workspaceTabs.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <Link
+              key={tab.id}
+              href={`/reservations?selected=${reservation.id}&tab=${tab.id}`}
+              aria-current={active ? "page" : undefined}
+              className={`relative whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition ${
+                active
+                  ? "border-blue-600 text-blue-700"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              {tab.label}
+            </Link>
+          );
+        })}
       </nav>
       <div className="p-3 sm:p-4">
         {activeTab === "info" ? (
@@ -461,9 +480,98 @@ function ReservationInfoTab({
   rateTypes: DefinitionOption[];
   agencies: DefinitionOption[];
 }) {
+  const source =
+    definitionName(agencies, (reservation as any).agency_id) !== "—"
+      ? definitionName(agencies, (reservation as any).agency_id)
+      : "Direct Booking";
   return (
     <div className="space-y-4">
-      <section className="grid gap-3 lg:grid-cols-2">
+      {/* Mobile: list-style cards (Stay Details, Rate & Package, Quick Actions). */}
+      <div className="space-y-4 lg:hidden">
+        <ListSection title="Stay Details">
+          <ListRow
+            icon={<Icon name="calendar" />}
+            label="Arrival"
+            value={reservation.check_in}
+          />
+          <ListRow
+            icon={<Icon name="calendar" />}
+            label="Departure"
+            value={reservation.check_out}
+          />
+          <ListRow
+            icon={<Icon name="bed" />}
+            label="Room"
+            value={reservation.rooms?.number ?? "—"}
+          />
+          <ListRow
+            icon={<Icon name="check" />}
+            label="Status"
+            value={<StatusBadge status={reservation.status} />}
+          />
+          <ListRow
+            icon={<Icon name="users" />}
+            label="Guests"
+            value={`${reservation.adults} Adults, ${reservation.children} Children`}
+          />
+        </ListSection>
+        <ListSection title="Rate & Package">
+          <ListRow
+            icon={<Icon name="tag" />}
+            label="Board Type"
+            value={definitionName(boardTypes, (reservation as any).board_type_id)}
+          />
+          <ListRow
+            icon={<Icon name="tag" />}
+            label="Rate Type"
+            value={definitionName(rateTypes, (reservation as any).rate_type_id)}
+          />
+          <ListRow
+            icon={<Icon name="briefcase" />}
+            label="Agency / Source"
+            value={source}
+          />
+        </ListSection>
+        <section>
+          <h3 className="px-1 pb-2 text-sm font-semibold text-slate-900">
+            Quick Actions
+          </h3>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <ActionCard
+              icon={<Icon name="edit" />}
+              label="Edit Reservation"
+              href={`#reservation-form-${reservation.id}`}
+            />
+            <ActionCard
+              icon={<Icon name="bed" />}
+              label="Move Room"
+              href={`#reservation-form-${reservation.id}`}
+            />
+            <ActionCard
+              icon={<Icon name="userPlus" />}
+              label="Add Guest"
+              href={`/reservations?selected=${reservation.id}&tab=guest`}
+            />
+            <ActionCard
+              icon={<Icon name="plus" />}
+              label="Add Service"
+              href={`/reservations?selected=${reservation.id}&tab=folio#add-charge`}
+            />
+            <ActionCard
+              icon={<Icon name="mail" />}
+              label="Send Confirmation"
+              href={`/reservations/${reservation.id}/registration`}
+            />
+            <ActionCard
+              icon={<Icon name="note" />}
+              label="Add Note"
+              href={`/reservations?selected=${reservation.id}&tab=notes`}
+            />
+          </div>
+        </section>
+      </div>
+      {/* Desktop: two-column info + quick actions grid. */}
+      <section className="hidden gap-3 lg:grid lg:grid-cols-2">
         <div className="rounded-xl border p-3">
           <h3 className="font-semibold">Reservation Info</h3>
           <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
@@ -536,7 +644,9 @@ function ReservationInfoTab({
       {!reservation.room_id ? (
         <AvailableRooms rooms={rooms} reservation={reservation} />
       ) : null}
-      <ReservationLines reservation={reservation} t={t} />
+      <div className="hidden lg:block">
+        <ReservationLines reservation={reservation} t={t} />
+      </div>
       <ReservationForm
         compact
         id={`reservation-form-${reservation.id}`}
@@ -689,7 +799,37 @@ function PricingTab({ reservation }: { reservation: FrontOfficeReservation }) {
           Total
         </Button>
       </div>
-      <div className="mt-3 overflow-x-auto">
+      {/* Mobile: stacked daily price rows. */}
+      <div className="mt-3 space-y-2 lg:hidden">
+        {days.map((day) => (
+          <div key={day} className="rounded-xl border p-3 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold tabular-nums">{day}</span>
+              <span className="font-semibold tabular-nums">—</span>
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+              <div className="flex justify-between">
+                <dt>Room</dt>
+                <dd>{reservation.rooms?.number ?? "—"}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Board</dt>
+                <dd>—</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Manual</dt>
+                <dd>—</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Discount</dt>
+                <dd>—</dd>
+              </div>
+            </dl>
+          </div>
+        ))}
+      </div>
+      {/* Desktop: full pricing grid. */}
+      <div className="mt-3 hidden overflow-x-auto lg:block">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b text-left text-xs uppercase text-muted-foreground">
@@ -963,6 +1103,237 @@ function Info({ label, value }: { label: string; value: string }) {
       </dt>
       <dd className="break-words font-medium">{value}</dd>
     </div>
+  );
+}
+
+function MobileWorkspaceSummary({
+  reservation,
+  folio,
+  ps,
+  source,
+  t,
+}: {
+  reservation: FrontOfficeReservation;
+  folio: ReturnType<typeof buildFolio>;
+  ps: ReturnType<typeof getPaymentStrings>;
+  source: string;
+  t: Dictionary;
+}) {
+  return (
+    <div className="rounded-2xl border bg-white p-4 shadow-sm lg:hidden">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-blue-700">
+            {t.workspace.quickSummary}
+          </p>
+          <p className="truncate text-lg font-bold">
+            RES-{reservation.id.slice(0, 8).toUpperCase()}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">{source}</p>
+        </div>
+        <StatusBadge status={reservation.status} />
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <SummaryCell label={t.workspace.fields.arrival} value={reservation.check_in} />
+        <SummaryCell
+          label={t.workspace.fields.departure}
+          value={reservation.check_out}
+        />
+        <SummaryCell
+          label={t.reservations.headers.nights}
+          value={String(nights(reservation.check_in, reservation.check_out))}
+        />
+        <SummaryCell
+          label={t.reservations.headers.adults}
+          value={String(reservation.adults + reservation.children)}
+        />
+        <SummaryCell
+          label={t.workspace.fields.room}
+          value={reservation.rooms?.number ?? "—"}
+        />
+      </div>
+      <div className="mt-3 flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
+        <span className="text-xs font-semibold uppercase text-muted-foreground">
+          {ps.balance}
+        </span>
+        <span
+          className={`font-semibold tabular-nums ${
+            folio.openBalanceCents > 0 ? "text-rose-600" : "text-emerald-600"
+          }`}
+        >
+          {formatMoneyCents(folio.openBalanceCents, folio.currency)}
+        </span>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!reservation.room_id ? (
+          <Badge danger>Zimmer zuweisen / Oda ata</Badge>
+        ) : null}
+        <StatusActions
+          reservation={reservation}
+          t={t}
+          folioBalanceCents={folio.openBalanceCents}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SummaryCell({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-slate-50 px-2 py-2 text-center">
+      <p className="text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-0.5 truncate text-sm font-semibold tabular-nums">
+        {value}
+      </p>
+    </div>
+  );
+}
+
+function ListSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section>
+      <h3 className="px-1 pb-2 text-sm font-semibold text-slate-900">{title}</h3>
+      <div className="divide-y rounded-2xl border bg-white">{children}</div>
+    </section>
+  );
+}
+
+function ListRow({
+  icon,
+  label,
+  value,
+}: {
+  icon?: React.ReactNode;
+  label: string;
+  value: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="flex min-w-0 items-center gap-3 text-sm text-slate-500">
+        {icon ? <span className="shrink-0 text-blue-500">{icon}</span> : null}
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="shrink-0 text-right text-sm font-medium text-slate-900">
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function ActionCard({
+  icon,
+  label,
+  href,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  href: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex flex-col items-center gap-1.5 rounded-2xl border bg-white p-3 text-center text-xs font-medium text-slate-700 transition active:scale-[0.98] hover:bg-blue-50"
+    >
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+        {icon}
+      </span>
+      <span className="leading-tight">{label}</span>
+    </Link>
+  );
+}
+
+function Icon({
+  name,
+  className = "h-5 w-5",
+}: {
+  name:
+    | "calendar"
+    | "bed"
+    | "check"
+    | "users"
+    | "tag"
+    | "briefcase"
+    | "edit"
+    | "userPlus"
+    | "plus"
+    | "mail"
+    | "note";
+  className?: string;
+}) {
+  const paths: Record<typeof name, React.ReactNode> = {
+    calendar: (
+      <>
+        <rect x="3" y="4.5" width="18" height="16" rx="2" />
+        <path d="M3 9h18M8 2.5v4M16 2.5v4" />
+      </>
+    ),
+    bed: <path d="M3 7v12M3 13h18v5M21 18v-4a3 3 0 0 0-3-3H8" />,
+    check: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8.5 12 2.5 2.5 4.5-5" />
+      </>
+    ),
+    users: (
+      <>
+        <circle cx="9" cy="8" r="3.2" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5.5a3.2 3.2 0 0 1 0 6.2M17 14.5a6.5 6.5 0 0 1 4.5 5.5" />
+      </>
+    ),
+    tag: (
+      <>
+        <path d="M3 12.5V4a1 1 0 0 1 1-1h8.5L21 11.5a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0L3 12.5Z" />
+        <circle cx="7.5" cy="7.5" r="1.2" />
+      </>
+    ),
+    briefcase: (
+      <>
+        <rect x="3" y="7" width="18" height="13" rx="2" />
+        <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18" />
+      </>
+    ),
+    edit: <path d="M4 20h4L19 9a2 2 0 0 0-3-3L5 17v3ZM14 7l3 3" />,
+    userPlus: (
+      <>
+        <circle cx="9" cy="8" r="3.2" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0M18 8v6M15 11h6" />
+      </>
+    ),
+    plus: <path d="M12 5v14M5 12h14" />,
+    mail: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="m4 7 8 6 8-6" />
+      </>
+    ),
+    note: (
+      <>
+        <path d="M5 3h14a1 1 0 0 1 1 1v12l-5 5H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+        <path d="M14 21v-4a1 1 0 0 1 1-1h4" />
+      </>
+    ),
+  };
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {paths[name]}
+    </svg>
   );
 }
 
