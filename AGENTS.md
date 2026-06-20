@@ -381,3 +381,9 @@ Run before committing:
 - `/reports/folio-operations` is a protected basic folio operations report with date range and posting-type filtering plus charges/payments/refunds/discounts/balance totals. Agency/department/nationality filters are staged in the UI while joined option filtering is finalized.
 - Quick posting from the Room Plan links into existing reservation folio/article posting flows and continues to use existing departments, revenue codes, products/articles foundations through the existing folio/invoice/payment Server Actions. Standalone no-reservation direct sale remains TODO until a fiscal-safe cash sale path exists.
 - Sitemap review: only protected PMS routes were added or changed (`/front-cash`, `/reports/folio-operations`, `/calendar`, reservation workspace); `app/sitemap.ts` remains unchanged.
+
+## Master PMS system blueprint notes (2026-06-20)
+- `docs/PMS_SYSTEM_BLUEPRINT.md` is the canonical integration map for the connected PMS ecosystem. Read it before introducing cross-module behavior; it defines module dependencies, source-of-truth ownership, operational flow, financial flow, mobile/workspace rules, performance rules, and future phases.
+- Financial UI surfaces should use shared folio helpers from `lib/payments/folio.ts`; do not add page-local balance calculations. Calendar now uses `buildReservationFolioBalances(...)` instead of its own balance reducer.
+- Current source-of-truth rule: Reservation state remains in `reservations`, guest CRM data remains in `guests`, room/housekeeping state remains in `rooms`, invoice snapshots remain in `invoices`/`invoice_items`, payments remain append-only in `payments`, and folio/account balances are calculated from shared folio helpers.
+- Sitemap review for this audit: only protected PMS documentation/helpers changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

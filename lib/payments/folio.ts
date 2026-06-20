@@ -101,6 +101,34 @@ export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries
   return { rows: withBalance, totalChargesCents, totalPaymentsCents, totalRefundsCents, openBalanceCents, status: paymentStatus(invoiceTotal + folioTotal, payments), currency };
 }
 
+
+export type ReservationFolioBalance = { paid: number; charges: number; refunds: number; balance: number };
+export type ReservationBalancePayment = { reservation_id: string | null; type: string; amount_cents: number };
+export type ReservationBalanceEntry = { reservation_id: string | null; entry_type: string; amount_cents: number };
+
+export function buildReservationFolioBalances(payments: ReservationBalancePayment[], entries: ReservationBalanceEntry[]) {
+  const balances: Record<string, ReservationFolioBalance> = {};
+  const ensure = (id: string) => (balances[id] ??= { paid: 0, charges: 0, refunds: 0, balance: 0 });
+
+  for (const entry of entries) {
+    if (!entry.reservation_id) continue;
+    const row = ensure(entry.reservation_id);
+    if (entry.entry_type === "charge") row.charges += entry.amount_cents;
+    else if (entry.entry_type === "payment") row.paid += Math.abs(entry.amount_cents);
+    else row.refunds += Math.abs(entry.amount_cents);
+  }
+
+  for (const payment of payments) {
+    if (!payment.reservation_id) continue;
+    const row = ensure(payment.reservation_id);
+    if (payment.type === "charge") row.paid += payment.amount_cents;
+    else row.refunds += payment.amount_cents;
+  }
+
+  for (const row of Object.values(balances)) row.balance = row.charges - row.paid + row.refunds;
+  return balances;
+}
+
 export function paidFor(payments: FolioPayment[]) {
   return netPaidCents(payments);
 }
