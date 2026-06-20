@@ -19,7 +19,6 @@ import {
   RoomCellMenu,
 } from "@/components/front-office/calendar-interactions";
 import { Button } from "@/components/ui/button";
-import { openPmsWorkspace } from "@/components/pms-workspace-manager";
 import {
   normalizeDateInput,
   type FrontOfficeGuest,
@@ -419,19 +418,6 @@ function ReservationBar({
     >
       <Link
         href={`/calendar?start=${visibleStart}&view=${daysInView}&reservationId=${reservation.id}`}
-        onDoubleClick={(event) => {
-          event.preventDefault();
-          openPmsWorkspace("reservation", {
-            id: reservation.id,
-            title: `Reservation ${reservation.id.slice(0, 8)}`,
-            guestName: formatGuestName(reservation.guests),
-            status: reservation.status,
-            room: room.number,
-            arrival: reservation.check_in,
-            departure: reservation.check_out,
-            vip: Boolean(reservation.guests?.vip),
-          });
-        }}
         className={cn(
           "pointer-events-auto absolute flex flex-col justify-center overflow-hidden rounded-lg border px-2 text-xs font-medium shadow-sm ring-1 ring-white/70 transition hover:z-10 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-blue-600",
           reservationStatusClasses[reservation.status],
