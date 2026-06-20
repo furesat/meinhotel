@@ -51,6 +51,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
   return <div className="space-y-4">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-2xl font-semibold tracking-tight">{s.title}</h1><p className="max-w-2xl text-sm text-muted-foreground">{s.subtitle}</p></div>
+      <div className="flex flex-wrap gap-2"><Button asChild variant="secondary"><Link href="/invoices/bulk-create">{s.bulkCreate.title}</Link></Button><Button asChild variant="secondary"><Link href="/invoices/credit-control">{s.creditControl.title}</Link></Button></div>
     </header>
     <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{s.advisorNote}</p>
     {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}

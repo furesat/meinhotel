@@ -7,6 +7,8 @@ import {
   changeReservationStatus,
   clearRoomAssignment,
   deleteReservation,
+  lockFolio,
+  unlockFolio,
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import type { Dictionary } from "@/lib/i18n";
@@ -24,12 +26,14 @@ export function ReservationMenuItems({
   reservationId,
   status,
   roomId,
+  folioLocked = false,
   labels,
   onAction,
 }: {
   reservationId: string;
   status: ReservationStatus;
   roomId?: string | null;
+  folioLocked?: boolean | null;
   labels: MenuLabels;
   onAction?: () => void;
 }) {
@@ -56,6 +60,12 @@ export function ReservationMenuItems({
         {labels.addGuest}
       </Link>
       <hr className="my-1 border-slate-100" />
+      <Link href={`${tab("folio")}#add-charge`} onClick={onAction}>
+        {labels.quickCharge}
+      </Link>
+      <Link href={`${tab("payments")}#payment-form`} onClick={onAction}>
+        {labels.quickPayment}
+      </Link>
       <Link href={tab("folio")} onClick={onAction}>
         {labels.openFolio}
       </Link>
@@ -82,6 +92,11 @@ export function ReservationMenuItems({
       >
         {labels.registrationForm}
       </Link>
+      <form action={folioLocked ? unlockFolio : lockFolio}>
+        <input type="hidden" name="id" value={reservationId} />
+        <input type="hidden" name="return_to" value={`${tab("folio")}`} />
+        <button type="submit">{folioLocked ? labels.unlockFolio : labels.lockFolio}</button>
+      </form>
       <hr className="my-1 border-slate-100" />
       {(status === "confirmed" || status === "inquiry") && !roomId ? (
         <form action={assignRoomAuto}>
@@ -181,6 +196,7 @@ export function ReservationActionsButton({
   reservationId,
   status,
   roomId,
+  folioLocked,
   title,
   labels,
   triggerLabel,
@@ -189,6 +205,7 @@ export function ReservationActionsButton({
   reservationId: string;
   status: ReservationStatus;
   roomId?: string | null;
+  folioLocked?: boolean | null;
   title?: string;
   labels: MenuLabels;
   triggerLabel: string;
@@ -273,6 +290,7 @@ export function ReservationActionsButton({
                 reservationId={reservationId}
                 status={status}
                 roomId={roomId}
+                folioLocked={folioLocked}
                 labels={labels}
                 onAction={close}
               />
@@ -300,6 +318,8 @@ export function ReservationActionsButton({
             <ReservationMenuItems
               reservationId={reservationId}
               status={status}
+              roomId={roomId}
+              folioLocked={folioLocked}
               labels={labels}
               onAction={close}
             />

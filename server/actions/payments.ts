@@ -19,6 +19,17 @@ export async function recordPayment(formData: FormData) {
   let fiscal_status: "not_required"|"not_fiscalized"|"pending"|"signed"|"failed" = "not_required"; let fiscal_receipt_id = null; let fiscal_signature = null;
   if (parsed.data!.method === "cash") { const provider = getFiscalizationProvider(settings.fiscalization_mode); const paymentForFiscalization: FiscalizationPayment = { ...parsed.data!, method: "cash" }; const r = parsed.data!.type === "refund" ? await provider.refundCashTransaction(paymentForFiscalization) : await provider.signCashTransaction(paymentForFiscalization); fiscal_status = r.status; fiscal_receipt_id = r.receiptId; fiscal_signature = r.signature; }
   const supabase = await createClient();
+  if (parsed.data!.reservation_id) {
+    const { data: reservation, error: reservationError } = await supabase
+      .from("reservations")
+      .select("id, folio_locked")
+      .eq("id", parsed.data!.reservation_id)
+      .eq("hotel_id", hotel!.id)
+      .maybeSingle();
+    if (reservationError) fail(returnTo, reservationError.message);
+    if (!reservation) fail(returnTo, "Reservation not found.");
+    if (reservation.folio_locked) fail(returnTo, "Folio is locked. Unlock it before recording payments.");
+  }
   const { amount_display, ...paymentData } = parsed.data!;
   void amount_display;
   const { error } = await supabase.from("payments").insert({ ...paymentData, hotel_id: hotel!.id, fiscal_status, fiscal_receipt_id, fiscal_signature });

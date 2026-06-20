@@ -5,6 +5,8 @@ import {
   assignReservationRoom,
   changeReservationStatus,
   deleteReservation,
+  lockFolio,
+  unlockFolio,
   removeReservationGuest,
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
@@ -268,6 +270,7 @@ export function ReservationDetail({
                 status={reservation.status}
                 roomId={reservation.room_id}
                 title={formatGuestName(reservation.guests)}
+                folioLocked={reservation.folio_locked}
                 labels={t.calendarMenu}
                 triggerLabel={`${t.calendarMenu.actionsTitle} ▾`}
               />
@@ -768,30 +771,44 @@ function FolioTab({
         <Info label={ps.status} value={ps.statuses[folio.status]} />
       </div>
       <div id="add-charge">
-        <FolioActions
-          reservationId={reservation.id}
-          today={reservation.check_in}
-        />
+        {reservation.folio_locked ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ps.folioLockedHint}</p>
+        ) : (
+          <FolioActions
+            reservationId={reservation.id}
+            today={reservation.check_in}
+          />
+        )}
       </div>
       <FolioCard
         folio={folio}
         strings={ps}
         pdfHref={`/reservations/${reservation.id}/folio`}
         variant="ledger"
+        locked={Boolean(reservation.folio_locked)}
       />
       <div className="flex flex-wrap gap-2">
-        <Button
-          asChild
-          size="sm"
-          variant="secondary"
-          href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
-        >
-          Record payment
-        </Button>
+        {!reservation.folio_locked ? (
+          <Button
+            asChild
+            size="sm"
+            variant="secondary"
+            href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
+          >
+            {ps.quickPayment}
+          </Button>
+        ) : null}
         <form action={createInvoiceFromReservation}>
           <input type="hidden" name="reservation_id" value={reservation.id} />
           <Button type="submit" size="sm" variant="secondary">
             {ps.createInvoice}
+          </Button>
+        </form>
+        <form action={reservation.folio_locked ? unlockFolio : lockFolio}>
+          <input type="hidden" name="id" value={reservation.id} />
+          <input type="hidden" name="return_to" value={`/reservations?selected=${reservation.id}&tab=folio`} />
+          <Button type="submit" size="sm" variant={reservation.folio_locked ? "secondary" : "ghost"}>
+            {reservation.folio_locked ? ps.unlockFolio : ps.lockFolio}
           </Button>
         </form>
       </div>
@@ -995,6 +1012,9 @@ function PaymentsTab({
         <h3 className="font-semibold">
           {ps.recordDeposit} / {ps.recordRefund}
         </h3>
+        {reservation.folio_locked ? (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ps.folioLockedHint}</p>
+        ) : (
         <PaymentForm
           action={recordPayment}
           strings={ps}
@@ -1004,6 +1024,7 @@ function PaymentsTab({
           defaultReservationId={reservation.id}
           compact
         />
+        )}
       </div>
       <div className="grid gap-2">
         {payments.map((payment) => (
