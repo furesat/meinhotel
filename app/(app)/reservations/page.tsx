@@ -6,7 +6,7 @@ import { ReservationsList, type ReservationListLabels } from "@/components/front
 import { CreateDrawer, ReservationDetail } from "@/components/front-office/reservation-detail";
 import { hotelToday, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 
-type Params = { error?: string; selected?: string; guest?: string };
+type Params = { error?: string; selected?: string; guest?: string; filter?: string };
 
 export default async function ReservationsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await requireUser();
@@ -44,6 +44,8 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     columns: t.reservations.columns,
     reset: t.reservations.reset,
     previous: t.common.previous,
+    quick: { today: t.common.today, tomorrow: t.reservations.quick.tomorrow, thisWeek: t.reservations.quick.thisWeek, vip: t.guests.vip, repeat: t.reservations.quick.repeat, dueOut: t.reservations.quick.dueOut },
+    stats: { total: t.reservations.stats.total, arrivals: t.reservations.stats.arrivals, departures: t.reservations.stats.departures, inHouse: t.reservations.stats.inHouse, vip: t.reservations.stats.vip },
     next: t.common.next,
   };
 
@@ -52,8 +54,13 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     {params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}
     {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.reservations.loadError(queryError.message)}</p> : null}
     <div className={drawerOpen ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}>
-      <div className="min-w-0"><ReservationsList reservations={reservations} today={today} selectedId={selected?.id} labels={labels} /></div>
+      <div className="min-w-0"><ReservationsList key={params.filter ?? "all"} reservations={reservations} today={today} selectedId={selected?.id} labels={labels} initialFilter={toReservationFilter(params.filter)} /></div>
       {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} /> : null}
     </div>
   </div>;
+}
+
+function toReservationFilter(value: string | undefined) {
+  const filters = ["all", "arrivals", "departures", "in_house", "future", "checked_out", "cancelled", "no_show"] as const;
+  return filters.includes(value as (typeof filters)[number]) ? (value as (typeof filters)[number]) : "all";
 }
