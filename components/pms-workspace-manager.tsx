@@ -13,6 +13,7 @@ type WorkspacePayload = {
   subtitle?: string;
   guestName?: string;
   status?: string;
+  statusLabel?: string;
   room?: string;
   arrival?: string;
   departure?: string;
@@ -475,54 +476,42 @@ function WorkspaceBody({
   tab: string;
   labels: Labels;
 }) {
-  const rows = Array.from(
-    { length: workspace.kind === "folio" ? 18 : 7 },
-    (_, index) => index + 1,
-  );
+  const { payload } = workspace;
+  const fullHref = payload.id
+    ? `/reservations?selected=${payload.id}`
+    : "/reservations?selected=new";
   return (
-    <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4">
-      <InfoGrid payload={workspace.payload} labels={labels} />
-      {workspace.kind === "folio" ? (
-        <div className="overflow-x-auto">
-          <table className="min-w-[42rem] w-full text-sm">
-            <thead className="sticky top-0 bg-white text-left">
-              <tr>
-                {[
-                  labels.fields.date,
-                  labels.fields.reference,
-                  labels.fields.description,
-                  labels.fields.debit,
-                  labels.fields.credit,
-                  labels.fields.balance,
-                ].map((h) => (
-                  <th key={h} className="border-b p-2">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row} className="border-b">
-                  <td className="p-2">—</td>
-                  <td className="p-2">REF-{row}</td>
-                  <td className="p-2">{labels.placeholder}</td>
-                  <td className="p-2 text-right">—</td>
-                  <td className="p-2 text-right">—</td>
-                  <td className="p-2 text-right font-semibold">—</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <div className="min-h-0 flex-1 space-y-4 overflow-auto overscroll-contain p-4">
+      <InfoGrid payload={payload} labels={labels} />
+      {payload.status || payload.balance || payload.vip ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {payload.statusLabel ?? payload.status ? (
+            <span className="rounded-full bg-slate-100 px-3 py-1 font-medium capitalize">
+              {payload.statusLabel ?? payload.status}
+            </span>
+          ) : null}
+          {payload.vip ? (
+            <span className="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-800">
+              VIP
+            </span>
+          ) : null}
+          <span className="rounded-full bg-slate-50 px-3 py-1 text-muted-foreground">
+            {labels.fields.balance}: {payload.balance ?? "—"}
+          </span>
         </div>
-      ) : (
-        <div className="rounded-xl border bg-slate-50 p-4">
-          <h3 className="font-semibold">{tab}</h3>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {labels.workspacePlaceholder}
-          </p>
-        </div>
-      )}
+      ) : null}
+      <section className="rounded-xl border bg-slate-50 p-4">
+        <h3 className="font-semibold">{tab}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {labels.workspacePlaceholder}
+        </p>
+      </section>
+      <a
+        href={fullHref}
+        className="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 font-semibold text-white transition hover:bg-blue-700"
+      >
+        {labels.openFull}
+      </a>
     </div>
   );
 }
@@ -567,18 +556,26 @@ function ActionButtons({
   labels: Labels;
   compact?: boolean;
 }) {
+  const fullHref = payload.id
+    ? `/reservations?selected=${payload.id}`
+    : "/reservations?selected=new";
   const actions: [WorkspaceKind, string][] = [
-    ["reservation", labels.actions.openReservation],
     ["folio", labels.actions.openFolio],
     ["invoice", labels.actions.createOpenInvoice],
     ["guest", labels.actions.openGuest],
   ];
   return (
     <div className={cn("grid gap-2", !compact && "mt-4")}>
+      <a
+        href={fullHref}
+        className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-700"
+      >
+        {labels.openFull}
+      </a>
       {actions.map(([kind, label]) => (
         <Button
           key={label}
-          variant={kind === "reservation" ? "default" : "secondary"}
+          variant="secondary"
           onClick={() => openPmsWorkspace(kind, payload)}
         >
           {label}

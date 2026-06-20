@@ -375,7 +375,6 @@ export function ReservationsList({
             selected={reservation.id === selectedId}
             onOpen={() => {
               router.push(`/reservations?selected=${reservation.id}`);
-              openPmsWorkspace("reservation", workspacePayload(reservation));
             }}
           />
         ))}
@@ -457,10 +456,6 @@ export function ReservationsList({
                   selected={reservation.id === selectedId}
                   onOpen={() => {
                     router.push(`/reservations?selected=${reservation.id}`);
-                    openPmsWorkspace(
-                      "reservation",
-                      workspacePayload(reservation),
-                    );
                   }}
                 />
               ))}
@@ -513,7 +508,7 @@ function Row({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const payload = workspacePayload(reservation);
+  const payload = workspacePayload(reservation, labels.status[reservation.status]);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openContext = (
     x: number,
@@ -580,7 +575,7 @@ function MobileCard({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const payload = workspacePayload(reservation);
+  const payload = workspacePayload(reservation, labels.status[reservation.status]);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
   const clearPress = () => {
@@ -694,12 +689,16 @@ function InfoMini({ label, value }: { label: string; value: string }) {
   );
 }
 
-function workspacePayload(reservation: FrontOfficeReservation) {
+function workspacePayload(
+  reservation: FrontOfficeReservation,
+  statusLabel?: string,
+) {
   return {
     id: reservation.id,
-    title: reservation.id.slice(0, 8),
+    title: guestDisplayName(reservation.guests),
     guestName: guestDisplayName(reservation.guests),
     status: reservation.status,
+    statusLabel,
     room: reservation.rooms?.number ?? "—",
     arrival: reservation.check_in,
     departure: reservation.check_out,

@@ -122,7 +122,9 @@ const de = {
     },
     placeholder: "Ledger-Zeile wird bei Bedarf geladen",
     workspacePlaceholder:
-      "Großer PMS-Arbeitsbereich. Detaildaten werden erst beim Öffnen geladen.",
+      "Vollständige Bearbeitung, Folio, Zahlungen und Rechnungen finden Sie in der kompletten Reservierungsansicht.",
+    openFull: "Vollständige Reservierung öffnen",
+    overviewHint: "Schnellüberblick der Reservierung. Für alle Details öffnen.",
   },
   auth: {
     title: "Hotel PMS",
@@ -341,6 +343,7 @@ const de = {
     setInspected: "Auf geprüft setzen",
     setOutOfOrder: "Auf außer Betrieb setzen",
     closeMenu: "Kontextmenü schließen",
+    actionsTitle: "Aktionen",
     openFolio: "Folio öffnen",
     createOpenInvoice: "Rechnung erstellen / öffnen",
   },
@@ -709,7 +712,9 @@ const en: Dictionary = {
     },
     placeholder: "Ledger line placeholder loaded on demand",
     workspacePlaceholder:
-      "Large PMS workspace area. Detailed data is loaded only when this window is opened.",
+      "Full editing, folio, payments and invoices are available in the complete reservation view.",
+    openFull: "Open full reservation",
+    overviewHint: "Quick overview of the reservation. Open it for all details.",
   },
   auth: {
     title: "Hotel PMS",
@@ -923,6 +928,7 @@ const en: Dictionary = {
     setInspected: "Set inspected",
     setOutOfOrder: "Set out of order",
     closeMenu: "Close context menu",
+    actionsTitle: "Actions",
     openFolio: "Open Folio",
     createOpenInvoice: "Create / Open Invoice",
   },
@@ -1289,7 +1295,9 @@ const tr: Dictionary = {
     },
     placeholder: "Defter satırı gerektiğinde yüklenir",
     workspacePlaceholder:
-      "Büyük PMS çalışma alanı. Ayrıntılı veriler pencere açıldığında yüklenir.",
+      "Tüm düzenleme, folyo, ödemeler ve faturalar rezervasyonun tam görünümünde yer alır.",
+    openFull: "Tüm rezervasyonu aç",
+    overviewHint: "Rezervasyonun hızlı özeti. Tüm ayrıntılar için açın.",
   },
   auth: {
     title: "Otel PMS",
@@ -1507,6 +1515,7 @@ const tr: Dictionary = {
     setInspected: "Denetlendi yap",
     setOutOfOrder: "Hizmet dışı yap",
     closeMenu: "Bağlam menüsünü kapat",
+    actionsTitle: "İşlemler",
     openFolio: "Folyoyu aç",
     createOpenInvoice: "Fatura oluştur / aç",
   },
