@@ -1,4 +1,5 @@
 import { addReservationGuest, changeReservationStatus, deleteReservation, removeReservationGuest } from "@/server/actions/reservations";
+import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
@@ -17,6 +18,7 @@ export function ReservationDetail({ reservation, rooms, guests, closeHref, t }: 
     <div className="flex flex-wrap items-center gap-2"><StatusBadge status={reservation.status} />{reservation.guests?.vip ? <Badge>{t.guests.vipGuest}</Badge> : null}{(reservation.guests?.blacklist || reservation.guests?.internal_warning) ? <Badge danger>{t.guests.warning}</Badge> : null}{reservation.guests && reservationTouchesBirthday(reservation, reservation.guests.date_of_birth) ? <Badge>{t.guests.birthdayDuringStay}</Badge> : null}<StatusActions reservation={reservation} t={t} /></div>
     <ReservationForm compact id={`reservation-form-${reservation.id}`} rooms={rooms} guests={guests} reservation={reservation} submitLabel={t.reservations.save} t={t} />
     <AdditionalGuests reservation={reservation} guests={guests} t={t} />
+    <form action={createInvoiceFromReservation}><input type="hidden" name="reservation_id" value={reservation.id} /><Button type="submit" variant="secondary" className="w-full">{t.reservations.createInvoice}</Button></form>
     <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground"><span>{t.reservations.detailsBody(reservation.id.slice(0, 8))}</span><form action={deleteReservation}><input type="hidden" name="id" value={reservation.id} /><ConfirmSubmit size="sm" variant="ghost" message={t.reservations.deleteConfirm}>{t.common.delete}</ConfirmSubmit></form></div>
   </aside>;
 }

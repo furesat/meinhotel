@@ -425,9 +425,170 @@ export type Database = {
           }
         ];
       };
+      invoices: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          reservation_id: string | null;
+          type: "invoice" | "credit_note";
+          cancels_invoice_id: string | null;
+          status: "draft" | "issued" | "cancelled";
+          invoice_number: string | null;
+          issued_at: string | null;
+          bill_to_name: string | null;
+          bill_to_address: string | null;
+          bill_to_tax_id: string | null;
+          currency: string;
+          subtotal_net_cents: number;
+          tax_total_cents: number;
+          total_gross_cents: number;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          reservation_id?: string | null;
+          type: "invoice" | "credit_note";
+          cancels_invoice_id?: string | null;
+          status?: "draft" | "issued" | "cancelled";
+          invoice_number?: string | null;
+          issued_at?: string | null;
+          bill_to_name?: string | null;
+          bill_to_address?: string | null;
+          bill_to_tax_id?: string | null;
+          currency: string;
+          subtotal_net_cents?: number;
+          tax_total_cents?: number;
+          total_gross_cents?: number;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          hotel_id?: string;
+          reservation_id?: string | null;
+          type?: "invoice" | "credit_note";
+          cancels_invoice_id?: string | null;
+          status?: "draft" | "issued" | "cancelled";
+          invoice_number?: string | null;
+          issued_at?: string | null;
+          bill_to_name?: string | null;
+          bill_to_address?: string | null;
+          bill_to_tax_id?: string | null;
+          currency?: string;
+          subtotal_net_cents?: number;
+          tax_total_cents?: number;
+          total_gross_cents?: number;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoices_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invoices_reservation_id_fkey";
+            columns: ["reservation_id"];
+            isOneToOne: false;
+            referencedRelation: "reservations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invoices_cancels_invoice_id_fkey";
+            columns: ["cancels_invoice_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      invoice_items: {
+        Row: {
+          id: string;
+          invoice_id: string;
+          hotel_id: string;
+          description: string;
+          kind: "accommodation" | "food" | "extra" | "city_tax";
+          quantity: number;
+          unit_price_gross_cents: number;
+          tax_rate_percent: number;
+          line_gross_cents: number;
+          sort_order: number;
+        };
+        Insert: {
+          id?: string;
+          invoice_id: string;
+          hotel_id: string;
+          description: string;
+          kind: "accommodation" | "food" | "extra" | "city_tax";
+          quantity: number;
+          unit_price_gross_cents: number;
+          tax_rate_percent: number;
+          line_gross_cents: number;
+          sort_order?: number;
+        };
+        Update: {
+          id?: string;
+          invoice_id?: string;
+          hotel_id?: string;
+          description?: string;
+          kind?: "accommodation" | "food" | "extra" | "city_tax";
+          quantity?: number;
+          unit_price_gross_cents?: number;
+          tax_rate_percent?: number;
+          line_gross_cents?: number;
+          sort_order?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_items_invoice_id_fkey";
+            columns: ["invoice_id"];
+            isOneToOne: false;
+            referencedRelation: "invoices";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "invoice_items_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      invoice_sequences: {
+        Row: { hotel_id: string; year: number; last_number: number };
+        Insert: { hotel_id: string; year: number; last_number?: number };
+        Update: { hotel_id?: string; year?: number; last_number?: number };
+        Relationships: [
+          {
+            foreignKeyName: "invoice_sequences_hotel_id_fkey";
+            columns: ["hotel_id"];
+            isOneToOne: false;
+            referencedRelation: "hotels";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
     };
     Views: Record<string, never>;
     Functions: {
+      issue_invoice: {
+        Args: { p_invoice_id: string };
+        Returns: string;
+      };
+      cancel_invoice: {
+        Args: { p_invoice_id: string };
+        Returns: string;
+      };
       create_hotel_with_owner: {
         Args: {
           hotel_name: string;
