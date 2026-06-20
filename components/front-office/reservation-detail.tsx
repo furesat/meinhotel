@@ -22,6 +22,7 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
 import { ReservationActionsButton } from "@/components/front-office/reservation-actions";
+import { AddressFields } from "@/components/geo/address-fields";
 import {
   StatusBadge,
   formatGuestName,
@@ -1523,6 +1524,18 @@ export function CreateDrawer({
             name="phone"
             placeholder={t.guests.phone}
             className="h-10 rounded-xl border px-3 text-sm"
+          />
+          <AddressFields
+            labels={{
+              country: t.guests.country,
+              nationality: t.guests.nationality,
+              city: t.guests.city,
+              zip: t.guests.zip,
+              province: t.guests.province,
+              district: t.guests.district,
+              select: t.guests.selectPlaceholder,
+              search: t.guests.citySearch,
+            }}
           />
           <Button type="submit" size="sm">
             {t.guests.create}

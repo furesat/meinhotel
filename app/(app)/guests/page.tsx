@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AddressFields } from "@/components/geo/address-fields";
 import { hotelToday } from "@/lib/front-office/metrics";
 import type { Database } from "@/types/database";
 import type { Dictionary } from "@/lib/i18n";
@@ -622,16 +623,23 @@ function GuestForm({
         label={t.guests.address}
         defaultValue={guest?.address_line ?? ""}
       />
-      <Field
-        name="city"
-        label={t.guests.city}
-        defaultValue={guest?.city ?? ""}
-      />
-      <Field name="zip" label={t.guests.zip} defaultValue={guest?.zip ?? ""} />
-      <Field
-        name="country"
-        label={t.guests.country}
-        defaultValue={guest?.country ?? ""}
+      <AddressFields
+        labels={{
+          country: t.guests.country,
+          nationality: t.guests.nationality,
+          city: t.guests.city,
+          zip: t.guests.zip,
+          province: t.guests.province,
+          district: t.guests.district,
+          select: t.guests.selectPlaceholder,
+          search: t.guests.citySearch,
+        }}
+        defaults={{
+          country: guest?.country ?? "",
+          nationality: guest?.nationality ?? "",
+          city: guest?.city ?? "",
+          zip: guest?.zip ?? "",
+        }}
       />
       <Field
         name="date_of_birth"
@@ -639,7 +647,6 @@ function GuestForm({
         type="date"
         defaultValue={guest?.date_of_birth ?? ""}
       />
-      <Field name="nationality" label={t.guests.nationality} defaultValue={guest?.nationality ?? ""} />
       <Field name="language" label={t.guests.language} defaultValue={guest?.language ?? ""} />
       <Field name="gender" label={t.guests.gender} defaultValue={guest?.gender ?? ""} />
       <Field name="secondary_phone" label={t.guests.secondaryPhone} defaultValue={guest?.secondary_phone ?? ""} />
