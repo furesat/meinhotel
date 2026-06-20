@@ -19,6 +19,7 @@ const navItems: { href: string; key: keyof NavStrings }[] = [
   { href: "/room-rack", key: "roomRack" },
   { href: "/guests", key: "guests" },
   { href: "/housekeeping", key: "housekeeping" },
+  { href: "/invoices", key: "invoices" },
   { href: "/settings", key: "settings" },
 ];
 
