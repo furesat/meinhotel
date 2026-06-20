@@ -5,6 +5,7 @@ const sizes = {
   md: "sm:max-w-lg",
   lg: "sm:max-w-3xl",
   xl: "sm:max-w-5xl",
+  workspace: "sm:max-w-[min(96vw,96rem)]",
 } as const;
 
 /**
@@ -40,13 +41,15 @@ export function Modal({
       />
       <div className="absolute inset-0 flex items-stretch justify-center overflow-y-auto overscroll-contain sm:items-start sm:p-4">
         <div
-          className={`relative z-10 flex min-h-full w-full flex-col bg-white shadow-2xl sm:my-2 sm:min-h-0 sm:max-h-[calc(100dvh-1rem)] sm:rounded-2xl ${sizes[size]}`}
+          className={`relative z-10 flex min-h-full w-full flex-col bg-white shadow-2xl sm:my-2 sm:min-h-0 sm:max-h-[calc(100dvh-1rem)] sm:rounded-2xl ${sizes[size]} sm:resize sm:overflow-auto`}
         >
           <header className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-white px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:rounded-t-2xl sm:px-5">
             <div className="min-w-0">
               <h2 className="truncate text-lg font-bold">{title}</h2>
               {subtitle ? (
-                <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
+                <p className="truncate text-sm text-muted-foreground">
+                  {subtitle}
+                </p>
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-2">

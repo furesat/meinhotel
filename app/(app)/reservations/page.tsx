@@ -17,6 +17,10 @@ import {
 } from "@/components/front-office/reservation-detail";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
+import { FolioCard } from "@/components/payments/folio-card";
+import { ArticlePickerWindow } from "@/components/payments/article-picker-window";
+import { buildFolio } from "@/lib/payments/folio";
+import { getPaymentStrings } from "@/lib/payments/i18n";
 import {
   hotelToday,
   type FrontOfficeGuest,
@@ -29,6 +33,7 @@ type Params = {
   selected?: string;
   guest?: string;
   filter?: string;
+  workspace?: string;
 };
 
 export default async function ReservationsPage({
@@ -120,6 +125,14 @@ export default async function ReservationsPage({
     selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
   }
   const language = await getAppLanguage();
+  const ps = getPaymentStrings(language);
+  const selectedFolio = selected
+    ? buildFolio({
+        invoices: selectedInvoices,
+        payments: selectedPayments,
+        currency: hotel.currency,
+      })
+    : undefined;
 
   const labels: ReservationListLabels = {
     status: t.status,
@@ -210,13 +223,38 @@ export default async function ReservationsPage({
             hotelId={hotel.id}
           />
         </Modal>
+      ) : selected && params.workspace === "folio" && selectedFolio ? (
+        <Modal
+          title={`${ps.folio} · ${formatGuestName(selected.guests)}`}
+          subtitle={`${t.reservationForm.room} ${selected.rooms?.number ?? "—"} · ${selected.check_in} → ${selected.check_out}`}
+          closeHref={`/reservations?selected=${selected.id}`}
+          closeLabel={t.common.close}
+          size="workspace"
+        >
+          <FolioCard
+            folio={selectedFolio}
+            strings={ps}
+            pdfHref={`/reservations/${selected.id}/folio`}
+            variant="ledger"
+          />
+        </Modal>
+      ) : selected && params.workspace === "article" ? (
+        <Modal
+          title="Article / charge picker"
+          subtitle={`${formatGuestName(selected.guests)} · ${ps.record}`}
+          closeHref={`/reservations?selected=${selected.id}`}
+          closeLabel={t.common.close}
+          size="workspace"
+        >
+          <ArticlePickerWindow strings={ps} />
+        </Modal>
       ) : selected ? (
         <Modal
           title={formatGuestName(selected.guests)}
           subtitle={`${t.reservationForm.room} ${selected.rooms?.number ?? "—"} · ${selected.check_in} → ${selected.check_out}`}
           closeHref="/reservations"
           closeLabel={t.common.close}
-          size="xl"
+          size="workspace"
         >
           <ReservationDetail
             reservation={selected}
