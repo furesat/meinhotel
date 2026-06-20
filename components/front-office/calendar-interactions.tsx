@@ -6,6 +6,7 @@ import { addDays } from "@/lib/calendar/date-range";
 import { changeReservationStatus, deleteReservation } from "@/server/actions/reservations";
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { cn } from "@/lib/utils";
+import { openPmsWorkspace } from "@/components/pms-workspace-manager";
 import type { Dictionary } from "@/lib/i18n";
 import type { ReservationStatus } from "@/types/domain";
 
@@ -21,7 +22,8 @@ export function CalendarCellLayer({ roomId, hotelId, dates, today, visibleStart,
     const first = Math.min(startIndex, endIndex);
     const last = Math.max(startIndex, endIndex);
     const params = new URLSearchParams({ start: visibleStart, view: String(daysInView), createRoomId: roomId, createDate: dates[first], createCheckOut: addDays(dates[last], 1) });
-    window.location.href = `/calendar?${params.toString()}`;
+    window.history.replaceState(null, "", `/calendar?${params.toString()}`);
+    openPmsWorkspace("reservation", { title: labels.newReservation, room: roomId, draft: { check_in: dates[first], check_out: addDays(dates[last], 1), room_id: roomId } });
   }
   return <div className="contents" onMouseLeave={() => { if (dragStart !== null) setDragEnd(dragStart); }}>{dates.map((date, index) => {
     const selected = selectionActive && index >= Math.min(dragStart, dragEnd) && index <= Math.max(dragStart, dragEnd);
@@ -29,10 +31,9 @@ export function CalendarCellLayer({ roomId, hotelId, dates, today, visibleStart,
   })}{menu?.kind === "cell" ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} closeLabel={labels.closeMenu}><Link href={`/calendar?start=${visibleStart}&view=${daysInView}&createRoomId=${roomId}&createDate=${dates[menu.index ?? 0]}&createCheckOut=${addDays(dates[menu.index ?? 0], 1)}`}>{labels.newReservation}</Link><Link href="/rooms">{labels.openRoom}</Link><form action={updateRoomHousekeepingStatusAction}><input type="hidden" name="id" value={roomId} /><input type="hidden" name="hotel_id" value={hotelId} /><input type="hidden" name="housekeeping_status" value="out_of_order" /><button type="submit">{labels.markOutOfOrder}</button></form><Link href="/room-rack">{labels.openRoomRack}</Link></ContextMenu> : null}</div>;
 }
 
-export function ReservationBarMenu({ reservationId, status, children, labels, visibleStart, daysInView }: { reservationId: string; status: ReservationStatus; children: React.ReactNode; labels: MenuLabels; visibleStart: string; daysInView: number }) {
+export function ReservationBarMenu({ reservationId, status, children, labels }: { reservationId: string; status: ReservationStatus; children: React.ReactNode; labels: MenuLabels; visibleStart: string; daysInView: number }) {
   const [menu, setMenu] = useState<MenuState>(null);
-  const base = `/calendar?start=${visibleStart}&view=${daysInView}`;
-  return <span className="contents" onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, kind: "reservation" }); }}>{children}{menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} closeLabel={labels.closeMenu}><Link href={`${base}&reservationId=${reservationId}`}>{labels.openDetails}</Link><Link href={`/reservations?selected=${reservationId}`}>{labels.edit}</Link>{status === "confirmed" ? <StatusForm id={reservationId} status="checked_in" label={labels.checkIn} /> : null}{status === "checked_in" ? <StatusForm id={reservationId} status="checked_out" label={labels.checkOut} /> : null}{status === "confirmed" || status === "inquiry" ? <StatusForm id={reservationId} status="cancelled" label={labels.cancel} /> : null}{status === "confirmed" ? <StatusForm id={reservationId} status="no_show" label={labels.noShow} /> : null}<form action={deleteReservation}><input type="hidden" name="id" value={reservationId} /><button type="submit">{labels.delete}</button></form></ContextMenu> : null}</span>;
+  return <span className="contents" onContextMenu={(event) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, kind: "reservation" }); }}>{children}{menu ? <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} closeLabel={labels.closeMenu}><button type="button" onClick={() => openPmsWorkspace("reservation", { id: reservationId, title: `Reservation ${reservationId.slice(0, 8)}`, status })}>{labels.openDetails}</button><button type="button" onClick={() => openPmsWorkspace("reservation", { id: reservationId, title: `Reservation ${reservationId.slice(0, 8)}`, status })}>{labels.edit}</button><button type="button" onClick={() => openPmsWorkspace("folio", { id: reservationId, title: `Folio ${reservationId.slice(0, 8)}` })}>Open Folio</button><button type="button" onClick={() => openPmsWorkspace("invoice", { id: reservationId, title: `Invoice ${reservationId.slice(0, 8)}` })}>Create Invoice</button>{status === "confirmed" ? <StatusForm id={reservationId} status="checked_in" label={labels.checkIn} /> : null}{status === "checked_in" ? <StatusForm id={reservationId} status="checked_out" label={labels.checkOut} /> : null}{status === "confirmed" || status === "inquiry" ? <StatusForm id={reservationId} status="cancelled" label={labels.cancel} /> : null}{status === "confirmed" ? <StatusForm id={reservationId} status="no_show" label={labels.noShow} /> : null}<form action={deleteReservation}><input type="hidden" name="id" value={reservationId} /><button type="submit">{labels.delete}</button></form></ContextMenu> : null}</span>;
 }
 
 export function RoomCellMenu({ roomId, hotelId, children, labels }: { roomId: string; hotelId: string; children: React.ReactNode; labels: MenuLabels }) {

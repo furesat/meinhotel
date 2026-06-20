@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { openPmsWorkspace } from "@/components/pms-workspace-manager";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
 import { addDays } from "@/lib/calendar/date-range";
@@ -110,7 +111,7 @@ export function ReservationsList({ reservations, today, selectedId, labels, init
         <tr>{visible.map((column) => { const sortKey = sortableColumns[column.key]; const active = sortKey && sort.key === sortKey; return <th key={column.key} className={`border-b px-3 py-2.5 font-semibold ${sortKey ? "cursor-pointer select-none hover:text-slate-800" : ""}`} onClick={() => applySort(column.key)}>{column.header}{active ? <span className="ml-1">{sort.dir === 1 ? "▲" : "▼"}</span> : null}</th>; })}</tr>
         <tr className="bg-white">{visible.map((column) => <th key={column.key} className="border-b px-2 py-1.5">{column.key === "room" ? <input value={roomFilter} onChange={(event) => setRoomFilter(event.target.value)} aria-label={labels.headers.room} className="h-8 w-full min-w-[4rem] rounded-lg border px-2 text-xs font-normal" /> : column.key === "guest" ? <input value={guestFilter} onChange={(event) => setGuestFilter(event.target.value)} aria-label={labels.headers.guest} className="h-8 w-full min-w-[6rem] rounded-lg border px-2 text-xs font-normal" /> : column.key === "status" ? <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as ReservationStatus | "")} aria-label={labels.headers.status} className="h-8 w-full rounded-lg border bg-white px-1 text-xs font-normal"><option value="">{labels.filters.all}</option>{(Object.keys(labels.status) as ReservationStatus[]).map((status) => <option key={status} value={status}>{labels.status[status]}</option>)}</select> : null}</th>)}</tr>
       </thead>
-      <tbody>{pageRows.map((reservation) => <Row key={reservation.id} reservation={reservation} columns={visible} labels={labels} selected={reservation.id === selectedId} onOpen={() => router.push(`/reservations?selected=${reservation.id}`)} />)}</tbody>
+      <tbody>{pageRows.map((reservation) => <Row key={reservation.id} reservation={reservation} columns={visible} labels={labels} selected={reservation.id === selectedId} onOpen={() => { router.push(`/reservations?selected=${reservation.id}`); openPmsWorkspace("reservation", workspacePayload(reservation)); }} />)}</tbody>
     </table></div>{!pageRows.length ? <p className="p-6 text-sm text-muted-foreground">{labels.noMatch}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-4 py-3 text-sm"><span>{rows.length} · {safePage}/{pageCount}</span><div className="flex gap-2"><Button type="button" variant="secondary" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>{labels.previous}</Button><Button type="button" variant="secondary" size="sm" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>{labels.next}</Button></div></div>
     </Card>
@@ -118,9 +119,16 @@ export function ReservationsList({ reservations, today, selectedId, labels, init
 }
 
 function Row({ reservation, columns, labels, selected, onOpen }: { reservation: FrontOfficeReservation; columns: ColumnDef[]; labels: ReservationListLabels; selected: boolean; onOpen: () => void }) {
-  return <tr role="link" tabIndex={0} aria-current={selected ? "true" : undefined} onClick={onOpen} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }} className={`cursor-pointer border-b transition hover:bg-blue-50/60 ${selected ? "bg-blue-50" : ""}`}>
+  const payload = workspacePayload(reservation);
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  const openContext = (x: number, y: number) => window.dispatchEvent(new CustomEvent("pms:context-menu", { detail: { x, y, payload } }));
+  return <tr role="link" tabIndex={0} aria-current={selected ? "true" : undefined} onClick={onOpen} onDoubleClick={(event) => { event.preventDefault(); openPmsWorkspace("reservation", payload); }} onContextMenu={(event) => { event.preventDefault(); openContext(event.clientX, event.clientY); }} onTouchStart={(event) => { const touch = event.touches[0]; pressTimer = setTimeout(() => openContext(touch.clientX, touch.clientY), 550); }} onTouchEnd={() => { if (pressTimer) clearTimeout(pressTimer); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }} className={`cursor-pointer border-b transition hover:bg-blue-50/60 ${selected ? "bg-blue-50" : ""}`}>
     {columns.map((column) => <td key={column.key} className="px-3 py-2.5 align-top">{renderCell(reservation, column.key, labels)}</td>)}
   </tr>;
+}
+
+function workspacePayload(reservation: FrontOfficeReservation) {
+  return { id: reservation.id, title: `Reservation ${reservation.id.slice(0, 8)}`, guestName: guestDisplayName(reservation.guests), status: reservation.status, room: reservation.rooms?.number ?? "—", arrival: reservation.check_in, departure: reservation.check_out, balance: "—", vip: Boolean(reservation.guests?.vip) };
 }
 
 function renderCell(reservation: FrontOfficeReservation, key: ColumnKey, labels: ReservationListLabels) {
