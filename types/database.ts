@@ -339,6 +339,7 @@ export type Database = {
           checked_in_at: string | null;
           checked_out_at: string | null;
           folio_locked: boolean;
+          group_id: string | null;
         };
         Insert: {
           id?: string;
@@ -357,6 +358,7 @@ export type Database = {
           checked_in_at?: string | null;
           checked_out_at?: string | null;
           folio_locked?: boolean;
+          group_id?: string | null;
         };
         Update: {
           id?: string;
@@ -393,8 +395,21 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "guests";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reservations_group_id_fkey";
+            columns: ["group_id"];
+            isOneToOne: false;
+            referencedRelation: "reservation_groups";
+            referencedColumns: ["id"];
           }
         ];
+      };
+      reservation_groups: {
+        Row: { id: string; hotel_id: string; name: string; notes: string | null; created_at: string; updated_at: string; };
+        Insert: { id?: string; hotel_id: string; name: string; notes?: string | null; created_at?: string; updated_at?: string; };
+        Update: { id?: string; hotel_id?: string; name?: string; notes?: string | null; created_at?: string; updated_at?: string; };
+        Relationships: [{ foreignKeyName: "reservation_groups_hotel_id_fkey"; columns: ["hotel_id"]; isOneToOne: false; referencedRelation: "hotels"; referencedColumns: ["id"]; }];
       };
       reservation_guests: {
         Row: {
