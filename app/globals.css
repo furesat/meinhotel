@@ -27,7 +27,11 @@ html {
 body {
   min-height: 100%;
   background:
-    radial-gradient(circle at top left, rgba(15, 23, 42, 0.08), transparent 32rem),
+    radial-gradient(
+      circle at top left,
+      rgba(15, 23, 42, 0.08),
+      transparent 32rem
+    ),
     hsl(var(--background));
   color: hsl(var(--foreground));
 }
@@ -35,4 +39,10 @@ body {
 ::selection {
   background: hsl(var(--primary));
   color: hsl(var(--primary-foreground));
+}
+
+.touch-callout-none {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
