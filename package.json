@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
     "supabase:types": "supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.ts"
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "eslint-config-next": "15.5.4",
     "postcss": "latest",
     "tailwindcss": "^3.4.17",
+    "tsx": "^4.22.4",
     "typescript": "latest"
   }
 }
