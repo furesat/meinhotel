@@ -284,3 +284,12 @@ Run before committing:
 - Category deletes are pre-checked and blocked when assigned rooms still exist. Tax rates are configuration data only; do not add invoice creation, numbering, PDF, payment, fiscalization, channel-manager, or rate-plan logic in this area.
 - Operational settings are stored in `hotels.settings`: `auto_dirty_on_checkout`, `require_inspection_before_sellable`, and `default_reservation_status`. Reservation creation/status code respects these settings; do not reintroduce hardcoded checkout-dirties-room or default-confirmed behavior without checking this JSON.
 - Sitemap review for this phase: no public/crawlable routes were added. Settings and room redirects are protected PMS routes, so `app/sitemap.ts` remains unchanged.
+
+## Phase stabilization / Settings form hardening notes (2026-06-20)
+- This pass audited the protected PMS surfaces against `PMS-MVP-Architektur-Plan.md` with a focus on stabilization rather than new feature domains. No new public pages, database tables, write layers, or business modules were added.
+- Settings hub form markup was hardened: tax-rate and room-category update/delete controls no longer render nested `<form>` elements. Delete buttons now target sibling Server Action forms through `ConfirmSubmit` `formId`, avoiding invalid HTML, hydration differences, and accidental submit routing in the configuration center.
+- Settings room management now renders a compact mobile card editor below `md` while preserving the existing desktop table/editor. This reduces horizontal overflow and makes room edits/deletes usable from phones without moving room setup out of `/settings`.
+- Settings tax-kind labels are now sourced from `lib/settings-i18n.ts` for DE/TR instead of English literals in the UI. Continue adding settings-hub copy there until settings strings are migrated into the main dictionary.
+- App Shell menu accessibility was corrected: overlay/close/toggle controls now use localized menu labels (`shell.menu`, `shell.closeMenu`) instead of hardcoded or incorrect logout labels. The sidebar remains closed by default to preserve operational workspace width.
+- Validation for this pass: `npm run test`, `npm run typecheck`, `npm run lint`, and `npm run build` pass. `npm run build` still emits the known Supabase Edge Runtime warning from middleware and webpack cache large-string warnings; no app build failure.
+- Sitemap review: only protected PMS/settings shell code changed. No public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

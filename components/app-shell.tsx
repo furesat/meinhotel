@@ -30,7 +30,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
 
-  // Default: open on desktop, closed on small screens; remember the desktop choice.
+  // Default closed to maximize PMS workspace width; remember explicit choice.
   useEffect(() => {
     const stored = window.localStorage.getItem(SIDEBAR_KEY);
     setOpen(stored === "1");
@@ -53,7 +53,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
 
   return (
     <div className="flex min-h-screen">
-      {open ? <button aria-label={shell.logout} tabIndex={-1} onClick={toggle} className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" /> : null}
+      {open ? <button aria-label={shell.closeMenu} tabIndex={-1} onClick={toggle} className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden" /> : null}
 
       <aside className={cn("fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-card transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0", !ready && "lg:translate-x-0", open ? "translate-x-0" : "-translate-x-full lg:w-0 lg:-translate-x-full lg:overflow-hidden lg:border-r-0")}>
         <div className="flex items-center justify-between gap-3 px-5 py-4">
@@ -61,7 +61,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">{shell.brand}</p>
             <h1 className="mt-1 line-clamp-1 text-lg font-semibold">{hotelName ?? shell.noHotelYet}</h1>
           </div>
-          <button type="button" onClick={toggle} aria-label="Menu" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted lg:hidden">✕</button>
+          <button type="button" onClick={toggle} aria-label={shell.closeMenu} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted lg:hidden">✕</button>
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
@@ -86,7 +86,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell 
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b bg-card/90 px-4 py-2.5 backdrop-blur">
-          <button type="button" onClick={toggle} aria-label="Toggle menu" aria-expanded={open} className="rounded-lg border p-2 text-muted-foreground hover:bg-muted">
+          <button type="button" onClick={toggle} aria-label={open ? shell.closeMenu : shell.menu} aria-expanded={open} className="rounded-lg border p-2 text-muted-foreground hover:bg-muted">
             <span className="block h-0.5 w-5 bg-current shadow-[0_6px_0_currentColor,0_-6px_0_currentColor]" />
           </button>
           <span className="line-clamp-1 text-sm font-semibold">{hotelName ?? shell.noHotelYet}</span>
