@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   addReservationGuest,
   assignReservationRoom,
@@ -196,7 +197,7 @@ export function ReservationDetail({
             <Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/registration`}>Meldeformular</Button>
             <Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/folio`}>Folio-Ausdruck</Button>
           </div>
-          <WorkspaceTabs />
+          <ReservationCardTabs reservation={reservation} folioBalance={folio.openBalanceCents} currency={hotelCurrency} />
           {!reservation.room_id ? <AvailableRooms rooms={rooms} reservation={reservation} /> : null}
           <ReservationLines reservation={reservation} t={t} />
           <ReservationForm
@@ -295,32 +296,22 @@ export function ReservationDetail({
   );
 }
 
-function WorkspaceTabs() {
-  const tabs = [
-    "Overview",
-    "Guests",
-    "Stay / Rooms",
-    "Pricing",
-    "Folio",
-    "Invoices",
-    "Payments",
-    "Notes",
-    "History",
-  ];
-  return (
-    <div className="flex gap-2 overflow-x-auto rounded-2xl border bg-slate-50 p-2">
-      {tabs.map((tab, index) => (
-        <button
-          key={tab}
-          type="button"
-          className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${index === 0 ? "bg-white shadow-sm" : "text-muted-foreground hover:bg-white"}`}
-        >
-          {tab}
-        </button>
-      ))}
-    </div>
-  );
+function ReservationCardTabs({ reservation, folioBalance, currency }: { reservation: FrontOfficeReservation; folioBalance: number; currency: string }) {
+  const tabs = ["Guests", "Pricing", "Folio", "Other"];
+  const days = Array.from({ length: Math.max(1, nights(reservation.check_in, reservation.check_out)) }, (_, i) => addDaysLocal(reservation.check_in, i));
+  return <div className="space-y-3 rounded-2xl border bg-white p-3">
+    <div className="flex gap-2 overflow-x-auto rounded-xl bg-slate-50 p-2">{tabs.map((tab, index) => <button key={tab} type="button" className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${index === 0 ? "bg-white shadow-sm" : "text-muted-foreground hover:bg-white"}`}>{tab}</button>)}</div>
+    <section className="grid gap-3 lg:grid-cols-2">
+      <div className="rounded-xl border p-3"><h3 className="font-semibold">Reservierungskarte / Rezervasyon Kartı</h3><dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2"><Info label="Agency / Acente" value={(reservation as any).agencies?.name ?? "—"}/><Info label="Voucher no" value="TODO"/><Info label="Board type" value={(reservation as any).board_types?.name ?? "—"}/><Info label="Nationality" value={reservation.guests?.nationality ?? "—"}/><Info label="Room type" value={reservation.rooms?.room_categories?.name ?? "—"}/><Info label="Assigned room type" value={reservation.rooms?.room_categories?.code ?? "—"}/><Info label="Room count" value="1"/><Info label="Adults / children" value={`${reservation.adults} / ${reservation.children}`}/><Info label="Contract / rate code" value={(reservation as any).rate_types?.code ?? "—"}/><Info label="Rate type" value={(reservation as any).rate_types?.name ?? "—"}/><Info label="Availability icon" value={reservation.room_id ? "✓" : "⚠"}/><Info label="Occupancy icon" value="👤"/><Info label="Guest special requests" value={reservation.notes ?? "—"}/></dl></div>
+      <div className="rounded-xl border p-3"><h3 className="font-semibold">Guests</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" variant="secondary">Select repeat guest</Button><Button type="button" size="sm" variant="secondary">Quick create guest</Button><Button asChild size="sm" variant="secondary" href={`/guests?selected=${reservation.primary_guest_id}`}>Open guest card</Button><Button type="button" size="sm" variant="ghost">Print confirmation</Button><Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/registration`}>Print registration form</Button><Button type="button" size="sm" variant="ghost">Payment link TODO</Button></div><p className="mt-2 text-xs text-muted-foreground">Simple/detailed guest table view is persisted by the client grid; credit-card guarantees remain TODO and no card data is stored.</p></div>
+    </section>
+    <section className="rounded-xl border p-3"><h3 className="font-semibold">Preisberechnung / Fiyatlandır</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm">Tagespreise berechnen / Günlük fiyatları hesapla</Button><Button type="button" size="sm" variant="secondary">Manueller Preis / Manuel fiyat</Button><Button type="button" size="sm" variant="secondary">Rabatt / İndirim</Button><Button type="button" size="sm" variant="secondary">Fiyat sabitle / Preis fixieren</Button><Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=article`}>Post full room price to folio</Button><Button asChild size="sm" variant="secondary" href="#payment-form">Take payment immediately</Button></div><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b text-left text-xs uppercase text-muted-foreground"><th className="p-2">Date</th><th className="p-2">Room type</th><th className="p-2">Board</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Discount</th><th className="p-2">Fixed</th><th className="p-2 text-right">Total</th></tr></thead><tbody>{days.map((day) => <tr key={day} className="border-b"><td className="p-2">{day}</td><td className="p-2">{reservation.rooms?.room_categories?.code ?? "—"}</td><td className="p-2">—</td><td className="p-2 text-right">—</td><td className="p-2 text-right">—</td><td className="p-2">Unlocked foundation</td><td className="p-2 text-right">—</td></tr>)}</tbody></table></div><p className="mt-2 text-xs text-muted-foreground">Locked online/channel prices are shown as non-editable in future; channel sync is not implemented.</p></section>
+    <section className="rounded-xl border p-3"><h3 className="font-semibold">Folio</h3><div className="grid gap-2 text-sm sm:grid-cols-3"><Info label="Guest/person window" value="Main"/><Info label="Agency window" value="TODO"/><Info label="Folyo Bakiyesi / Folio-Saldo" value={formatMoneyCents(folioBalance, currency)}/></div><div className="mt-2 flex flex-wrap gap-2"><Button asChild size="sm" href={`/reservations?selected=${reservation.id}&workspace=article`}>Add charge</Button><Button asChild size="sm" variant="secondary" href="#payment-form">Record payment</Button><Button type="button" size="sm" variant="secondary">Create invoice</Button><Button asChild size="sm" variant="secondary" href={`/reservations/${reservation.id}/folio`}>Folio drucken / Folyo yazdır</Button><Button type="button" size="sm" variant="ghost">Refund</Button><Button type="button" size="sm" variant="ghost">Discount</Button><Button type="button" size="sm" variant="ghost">Transfer</Button><Button type="button" size="sm" variant="ghost">Split</Button></div></section>
+    <section className="rounded-xl border p-3 text-sm text-muted-foreground"><h3 className="font-semibold text-foreground">Other</h3>Credit-card guarantee, channel locks, KBS and e-invoice integrations remain intentionally TODO.</section>
+  </div>;
 }
+
+function addDaysLocal(date: string, days: number) { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
 
 function ReservationLines({
   reservation,
