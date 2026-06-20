@@ -248,3 +248,16 @@ Run before committing:
 - Dashboard now loads tenant-scoped guest birthdays and shows a birthdays card for today plus the next seven hotel-local days. Keep birthday calculations hotel-local and avoid replacing them with raw UTC `new Date().toISOString()` logic.
 - i18n keys for the guest-card module, reservation quick-create guest label, and dashboard birthdays exist in DE/EN/TR in `lib/i18n.ts`. Continue adding visible text there; do not hardcode user-facing labels in guest/reservation UI.
 - Sitemap review for Phase 6: only protected PMS routes changed (`/guests`, `/reservations`, `/dashboard`); no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase 5.1 PMS usability audit + Reservation Center polish (2026-06-20)
+- A focused UX/workflow audit was recorded in `docs/pms-ux-audit-2026-06-20.md`. It covers Dashboard, Calendar, Reservation Center/Drawer, Guest Profiles, Room Rack, Housekeeping, Rooms, Categories, Settings, mobile/tablet, performance, i18n, and sitemap impact with Critical/High/Medium/Low priorities.
+- Highest-value implementation in this pass stayed inside existing PMS modules: no invoices, payments, channel manager, rate/accounting/POS, new database tables, or new major modules were added.
+- Reservation Center (`components/front-office/reservations-list.tsx`) now has an above-the-fold operational count strip, sticky grid headers, client-side quick filters for Today/Tomorrow/This Week/In House/VIP/Repeat Guests/Checked In/Checked Out/Due Out, a reset control, and it honors the initial `?filter=` intent from dashboard links via `app/(app)/reservations/page.tsx`.
+- New i18n dictionary keys were added under `reservations.quick` and `reservations.stats` in DE/EN/TR. Continue adding dictionary keys instead of hardcoding UI strings.
+- Calendar (`components/front-office/calendar.tsx`) now keeps the active hotel date visible in the toolbar and improves reservation-bar focus/hover affordance while preserving existing half-open stay geometry, drawers, and context-menu flows.
+- Sitemap review for this pass: only protected PMS screens/internal docs changed; no public/crawlable route was added, so `app/sitemap.ts` intentionally remains unchanged.
+
+## Phase 5.1 review fix notes (2026-06-20)
+- Addressed PR review feedback on Reservation Center quick filters. `applyQuickFilter(...)` now receives the full reservations collection as `allReservations`, so Repeat Guest detection is calculated against all loaded reservations even when a tab/filter subset is active. The repeat guest count map is only built when the active quick filter is `repeat`.
+- `app/(app)/reservations/page.tsx` keys `ReservationsList` by `params.filter ?? "all"`, forcing a remount when operators navigate between dashboard filter links such as arrivals and departures. This prevents stale client state from overriding the new dashboard intent.
+- Sitemap review for this review fix: only protected Reservation Center code and handoff notes changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
