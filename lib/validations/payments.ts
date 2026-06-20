@@ -4,7 +4,7 @@ function displayToCents(value: unknown) {
   if (typeof value !== "string") return undefined;
   const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
   const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : undefined;
+  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : undefined;
 }
 
 export const paymentSchema = z.object({

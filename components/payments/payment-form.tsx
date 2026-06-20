@@ -32,7 +32,7 @@ export function PaymentForm({ action, strings, currency, methods, returnTo, rese
       <Select name="method" label={strings.method} options={methods.map((m) => [m, strings.methods[m]] as [string, string])} />
       <div>
         <Label htmlFor={`${returnTo}-amount`}>{strings.amount}</Label>
-        <Input id={`${returnTo}-amount`} inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={strings.amountPlaceholder} className="text-base" />
+        <Input id={`${returnTo}-amount`} name="amount_display" inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={strings.amountPlaceholder} className="text-base" />
       </div>
       <div><Label htmlFor={`${returnTo}-reference`}>{strings.reference}</Label><Input id={`${returnTo}-reference`} name="reference" /></div>
       <div className="md:col-span-2 xl:col-span-3"><Label htmlFor={`${returnTo}-notes`}>{strings.notes}</Label><Input id={`${returnTo}-notes`} name="notes" /></div>
@@ -59,5 +59,5 @@ function Select({ name, label, options, defaultValue }: { name: string; label: s
 function parseCurrencyToCents(value: string) {
   const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
   const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0;
+  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : 0;
 }

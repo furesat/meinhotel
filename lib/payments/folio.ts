@@ -38,13 +38,17 @@ export function buildFolio({ invoices, invoiceItems = [], payments, currency }: 
   for (const invoice of invoices) {
     const invoiceCurrency = invoice.currency || currency;
     const date = (invoice.issued_at ?? invoice.created_at).slice(0, 10);
+    const invoiceItemsForInvoice = itemsByInvoice.get(invoice.id) ?? [];
     if (invoice.type === "credit_note") {
-      rows.push({ id: `invoice-${invoice.id}`, date, type: "credit_note", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Credit note", debit_cents: 0, credit_cents: Math.abs(invoice.total_gross_cents), invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+      rows.push({ id: `invoice-${invoice.id}`, date, type: "credit_note", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Credit note", debit_cents: 0, credit_cents: invoiceItemsForInvoice.length ? 0 : Math.abs(invoice.total_gross_cents), invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+      for (const item of invoiceItemsForInvoice) {
+        rows.push({ id: `item-${item.id}`, date, type: "invoice_item", description: item.description, debit_cents: Math.max(0, item.line_gross_cents), credit_cents: item.line_gross_cents < 0 ? Math.abs(item.line_gross_cents) : 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+      }
       continue;
     }
-    rows.push({ id: `invoice-${invoice.id}`, date, type: "invoice_charge", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Draft invoice", debit_cents: Math.max(0, invoice.total_gross_cents), credit_cents: 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
-    for (const item of itemsByInvoice.get(invoice.id) ?? []) {
-      rows.push({ id: `item-${item.id}`, date: invoice.created_at.slice(0, 10), type: "invoice_item", description: item.description, debit_cents: Math.max(0, item.line_gross_cents), credit_cents: item.line_gross_cents < 0 ? Math.abs(item.line_gross_cents) : 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+    rows.push({ id: `invoice-${invoice.id}`, date, type: "invoice_charge", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Draft invoice", debit_cents: invoiceItemsForInvoice.length ? 0 : Math.max(0, invoice.total_gross_cents), credit_cents: 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+    for (const item of invoiceItemsForInvoice) {
+      rows.push({ id: `item-${item.id}`, date, type: "invoice_item", description: item.description, debit_cents: Math.max(0, item.line_gross_cents), credit_cents: item.line_gross_cents < 0 ? Math.abs(item.line_gross_cents) : 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
     }
   }
 

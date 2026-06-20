@@ -312,3 +312,8 @@ Run before committing:
 - Reservation details now show a Folio / Kontokarte / Hesap kartı section plus contextual deposit/payment/refund recording and invoice links. Invoice details now show the same folio concept, payment history/balance/status, and a contextual payment form without requiring staff to type IDs.
 - Payment i18n was expanded in DE/TR/EN for folio/account-card terminology, payment selectors, daily summary, compact fiscalization warning text, deposits, refunds, open balance, and folio row types. Prefer extending `lib/payments/i18n.ts` for future payment/folio strings.
 - Sitemap review for this pass: only protected PMS routes/components changed (`/payments`, `/reservations`, `/invoices/[id]`); no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase 8.1 review follow-up notes (2026-06-20)
+- Folio ledger calculation was corrected after review: when invoice items are available for an invoice, the invoice-level `invoice_charge` row is a document header with `debit_cents = 0` so the folio running balance is not double-counted. Invoice item rows now use the same computed invoice date (`issued_at ?? created_at`) as the invoice header to avoid ledger date mismatches.
+- Payment amount entry was hardened: the visible currency input is submitted as `amount_display` as well as mirrored into hidden `amount_cents`, and both client (`parseCurrencyToCents`) and server (`displayToCents`) parsing use absolute values so staff can type refund amounts naturally as `-50` while `type=refund` controls the financial direction.
+- Sitemap review for this follow-up: no route changed and no public/crawlable page was added; `app/sitemap.ts` remains unchanged.
