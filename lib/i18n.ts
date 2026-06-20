@@ -56,7 +56,8 @@ const de = {
   },
   reservationGroups: {
     title: "Gruppenreservierungen",
-    subtitle: "Gruppenakten bündeln zusammengehörige Reservierungen für Gruppenfolio, Namensliste und spätere Share-Workflows.",
+    subtitle:
+      "Gruppenakten bündeln zusammengehörige Reservierungen für Gruppenfolio, Namensliste und spätere Share-Workflows.",
     newGroup: "Neue Gruppe",
     name: "Gruppenname",
     notes: "Notizen",
@@ -69,7 +70,19 @@ const de = {
     ungrouped: "Ohne Gruppe",
     openReservation: "Reservierung öffnen",
     groupFolio: "Gruppenfolio",
-    groupFolioHint: "Gruppenfolio aggregiert aktuell Folio-/Zahlungssalden der zugeordneten Reservierungen; Routing bleibt ein späterer Schritt.",
+    groupFolioHint:
+      "Gruppenfolio aggregiert aktuell Folio-/Zahlungssalden der zugeordneten Reservierungen; Routing bleibt ein späterer Schritt.",
+    nameList: "Namensliste",
+    backToGroups: "Zurück zu Gruppen",
+    print: "Drucken / PDF",
+    totalGuests: "Gäste gesamt",
+    generated: "Erstellt",
+    room: "Zimmer",
+    stay: "Aufenthalt",
+    guest: "Gast",
+    contact: "Kontakt",
+    nationality: "Nationalität",
+    document: "Dokument",
   },
   workspace: {
     close: "Schließen",
@@ -756,7 +769,8 @@ const en: Dictionary = {
   },
   reservationGroups: {
     title: "Group reservations",
-    subtitle: "Group files bundle related reservations for group folio, name-list, and future share workflows.",
+    subtitle:
+      "Group files bundle related reservations for group folio, name-list, and future share workflows.",
     newGroup: "New group",
     name: "Group name",
     notes: "Notes",
@@ -769,7 +783,19 @@ const en: Dictionary = {
     ungrouped: "Ungrouped",
     openReservation: "Open reservation",
     groupFolio: "Group folio",
-    groupFolioHint: "The group folio currently aggregates folio/payment balances for assigned reservations; routing remains a later step.",
+    groupFolioHint:
+      "The group folio currently aggregates folio/payment balances for assigned reservations; routing remains a later step.",
+    nameList: "Name list",
+    backToGroups: "Back to groups",
+    print: "Print / PDF",
+    totalGuests: "Total guests",
+    generated: "Generated",
+    room: "Room",
+    stay: "Stay",
+    guest: "Guest",
+    contact: "Contact",
+    nationality: "Nationality",
+    document: "Document",
   },
   workspace: {
     close: "Close",
@@ -1438,7 +1464,8 @@ const tr: Dictionary = {
   },
   reservationGroups: {
     title: "Grup rezervasyonları",
-    subtitle: "Grup kartları bağlantılı rezervasyonları grup folyosu, isim listesi ve ilerideki share iş akışları için bir araya getirir.",
+    subtitle:
+      "Grup kartları bağlantılı rezervasyonları grup folyosu, isim listesi ve ilerideki share iş akışları için bir araya getirir.",
     newGroup: "Yeni grup",
     name: "Grup adı",
     notes: "Notlar",
@@ -1451,7 +1478,19 @@ const tr: Dictionary = {
     ungrouped: "Grupsuz",
     openReservation: "Rezervasyonu aç",
     groupFolio: "Grup folyosu",
-    groupFolioHint: "Grup folyosu şimdilik bağlı rezervasyonların folyo/ödeme bakiyelerini toplar; routing sonraki adımdır.",
+    groupFolioHint:
+      "Grup folyosu şimdilik bağlı rezervasyonların folyo/ödeme bakiyelerini toplar; routing sonraki adımdır.",
+    nameList: "İsim listesi",
+    backToGroups: "Gruplara dön",
+    print: "Yazdır / PDF",
+    totalGuests: "Toplam misafir",
+    generated: "Oluşturulma",
+    room: "Oda",
+    stay: "Konaklama",
+    guest: "Misafir",
+    contact: "İletişim",
+    nationality: "Uyruk",
+    document: "Belge",
   },
   workspace: {
     close: "Kapat",

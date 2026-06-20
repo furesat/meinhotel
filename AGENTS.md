@@ -431,3 +431,11 @@ Run before committing:
 - Reservation action menus now include a link to `/reservations/groups`. DE/EN/TR dictionary strings were added under `reservationGroups` and `calendarMenu.groupReservations`; continue adding Phase 4 strings to `lib/i18n.ts` rather than hardcoding.
 - Phase 4 remains incomplete. Next recommended steps: group folio routing, printable group name list, share-reservation links, periodic reservation creation, and deeper prepayment/deposit flows. Existing `payments` already supports reservation deposits (`type=charge` without `invoice_id`) and should be reused before adding a separate deposit table.
 - Sitemap review for this pass: `/reservations/groups` is protected/authenticated PMS functionality, so `app/sitemap.ts` intentionally remains unchanged.
+
+## Phase 4 group name-list continuation (2026-06-20)
+- Phase 4 group reservations now includes a printable group name-list route at `/reservations/groups/[id]/name-list`. It is a protected PMS route that loads the active hotel via `requireUser()`/`getCurrentHotel()`, scopes `reservation_groups` and `reservations` by `hotel_id`, and renders primary plus additional reservation guests with room, stay dates, contact, nationality, and document number.
+- `/reservations/groups` links each group to its name list. The print button is isolated in `app/(app)/reservations/groups/[id]/name-list/print-button.tsx` as a tiny Client Component; the name-list page remains a Server Component.
+- i18n keys for group name-list labels live under `reservationGroups` in `lib/i18n.ts` for DE/EN/TR. Continue adding group/share/reservation strings there instead of hardcoding UI text.
+- Sitemap review for this continuation: only protected PMS routes changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+- Elektraweb parity plan status: Phase 4 still remains in progress. Group reservation basics and name-list printout are done; next Phase 4 work should focus on group folio routing and share-reservation links unless the user specifies a different Phase 4 item.
+
