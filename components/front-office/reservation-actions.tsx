@@ -119,6 +119,9 @@ export function ReservationMenuItems({
       <Link href="/rooms/type-availability" onClick={onAction}>
         {labels.typeAvailability}
       </Link>
+      <Link href="/reservations/groups" onClick={onAction}>
+        {labels.groupReservations}
+      </Link>
       <hr className="my-1 border-slate-100" />
       {status === "confirmed" ? (
         <StatusForm
