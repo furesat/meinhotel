@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateDashboard, isBlockingOn, overlapsStay, type FrontOfficeReservation, type FrontOfficeRoom } from "../lib/front-office/metrics";
+import { buildRepeatCounts, calculateDashboard, filterReservations, isBlockingOn, overlapsStay, reservationAccent, type FrontOfficeReservation, type FrontOfficeRoom } from "../lib/front-office/metrics";
 import { buildHkRooms, type HkReservationInput, type HkRoomInput } from "../lib/housekeeping/room-state";
 import { getTodayInTimeZone } from "../lib/dates";
 import { readFileSync } from "node:fs";
@@ -50,6 +50,52 @@ test("hotel timezone day can differ from UTC around midnight", () => {
   const instant = new Date("2026-06-19T22:30:00.000Z");
   assert.equal(getTodayInTimeZone("Europe/Vienna", instant), "2026-06-20");
   assert.equal(getTodayInTimeZone("UTC", instant), "2026-06-19");
+});
+
+test("operational front-office tabs derive the right reservations", () => {
+  const today = "2026-06-20";
+  const list: FrontOfficeReservation[] = [
+    reservation("waiting", "room-1", "inquiry", "2026-06-25", "2026-06-27"),
+    reservation("arr-expected", "room-2", "confirmed", today, "2026-06-23"),
+    reservation("arr-done", "room-3", "checked_in", today, "2026-06-23"),
+    reservation("dep-expected", "room-4", "checked_in", "2026-06-18", today),
+    reservation("dep-done", "room-5", "checked_out", "2026-06-18", today),
+    reservation("future", "room-6", "confirmed", "2026-06-28", "2026-06-30"),
+    reservation("cancelled", "room-1", "cancelled", "2026-06-21", "2026-06-22"),
+  ];
+
+  assert.deepEqual(filterReservations(list, "waiting", today).map((r) => r.id), ["waiting"]);
+  assert.deepEqual(filterReservations(list, "expected_arrivals", today).map((r) => r.id), ["arr-expected"]);
+  assert.deepEqual(filterReservations(list, "arrived_today", today).map((r) => r.id), ["arr-done"]);
+  assert.deepEqual(filterReservations(list, "expected_departures", today).map((r) => r.id), ["dep-expected"]);
+  assert.deepEqual(filterReservations(list, "departed_today", today).map((r) => r.id), ["dep-done"]);
+  // "all" excludes cancelled / no-show; "all_with_cancel" keeps everything.
+  assert.equal(filterReservations(list, "all", today).some((r) => r.id === "cancelled"), false);
+  assert.equal(filterReservations(list, "all_with_cancel", today).length, list.length);
+});
+
+test("created_today tab matches the hotel-day of created_at", () => {
+  const today = "2026-06-20";
+  const made = { ...reservation("made", "room-1", "confirmed"), created_at: "2026-06-20T08:15:00.000Z" };
+  const old = { ...reservation("old", "room-2", "confirmed"), created_at: "2026-06-12T08:15:00.000Z" };
+  assert.deepEqual(filterReservations([made, old], "created_today", today).map((r) => r.id), ["made"]);
+});
+
+test("colour accent: VIP is green, repeat guests turn yellow, blacklist darkens the name", () => {
+  const vip = reservation("vip", "room-1", "confirmed");
+  vip.guests = { id: "g-vip", first_name: "V", last_name: "IP", email: null, phone: null, vip: true };
+  const repeatA = reservation("r1", "room-2", "confirmed");
+  const repeatB = reservation("r2", "room-3", "confirmed");
+  repeatA.primary_guest_id = repeatB.primary_guest_id = "shared-guest";
+  const flagged = reservation("flag", "room-4", "confirmed");
+  flagged.guests = { id: "g-flag", first_name: "B", last_name: "L", email: null, phone: null, blacklist: true };
+
+  const counts = buildRepeatCounts([vip, repeatA, repeatB, flagged]);
+  assert.equal(reservationAccent(vip, counts).reason, "vip");
+  assert.match(reservationAccent(vip, counts).rowClass, /emerald/);
+  assert.equal(reservationAccent(repeatA, counts).reason, "repeat");
+  assert.match(reservationAccent(repeatA, counts).rowClass, /amber/);
+  assert.match(reservationAccent(flagged, counts).guestNameClass, /slate-900/);
 });
 
 test("reservation migrations enforce RLS and database-level double booking protection", () => {
