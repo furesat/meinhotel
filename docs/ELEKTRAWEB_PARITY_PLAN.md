@@ -316,7 +316,8 @@ Elektraweb'de "Harcama Gir" ve "Ödeme" aksiyonları rezervasyon kartını açma
 - `reservations.group_id uuid references reservation_groups(id) on delete set null` kolonu eklendi.
 - `/reservations/groups` korumalı sayfası eklendi: grup oluşturma, gruba/gruptan rezervasyon atama, grup altındaki rezervasyonları açma.
 - Grup folyo ilk sürümü, bağlı rezervasyonların mevcut folio/payment bakiyelerini aggregate eder.
-- Sonraki adım: grup folyo routing, grup isim listesi çıktısı ve share reservation bağlantıları.
+- Grup isim listesi çıktısı eklendi: `/reservations/groups/[id]/name-list` bağlı rezervasyonların primary + additional misafirlerini oda/konaklama/iletişim/uyruk/belge alanlarıyla yazdırılabilir tablo olarak gösterir.
+- Sonraki adım: grup folyo routing ve share reservation bağlantıları.
 
 ### 4.4 Share Rezervasyon
 - `reservations.share_with uuid references reservations(id)` kolonu veya `reservation_shares` tablosu.
