@@ -5,12 +5,12 @@ import { formatMoneyCents } from "@/lib/invoices/money";
 import type { FolioSummary } from "@/lib/payments/folio";
 import type { PaymentStrings } from "@/lib/payments/i18n";
 
-export function FolioCard({ folio, strings, showActions = true }: { folio: FolioSummary; strings: PaymentStrings; showActions?: boolean }) {
+export function FolioCard({ folio, strings, showActions = true, pdfHref }: { folio: FolioSummary; strings: PaymentStrings; showActions?: boolean; pdfHref?: string }) {
   const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
   return <Card className="overflow-hidden">
     <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div><CardTitle className="text-base">{strings.folio} / {strings.accountCard}</CardTitle><p className="text-sm text-muted-foreground">{strings.status}: {strings.statuses[folio.status]}</p></div>
-      {showActions ? <div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="secondary" href="#payment-form">{strings.record}</Button></div> : null}
+      {showActions ? <div className="flex flex-wrap gap-2">{pdfHref ? <a className="inline-flex h-9 items-center justify-center rounded-xl border bg-card px-3 text-sm font-medium transition hover:bg-muted" href={pdfHref} target="_blank" rel="noopener noreferrer">{strings.downloadFolio}</a> : null}<Button asChild size="sm" variant="secondary" href="#payment-form">{strings.record}</Button></div> : null}
     </CardHeader>
     <CardContent className="space-y-4">
       <div className="grid gap-2 sm:grid-cols-4">

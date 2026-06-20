@@ -6,13 +6,11 @@ import { useEffect, useState } from "react";
 import { logoutAction } from "@/server/actions/auth";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { PmsWorkspaceManager } from "@/components/pms-workspace-manager";
 import { cn } from "@/lib/utils";
 import type { AppLanguage, Dictionary } from "@/lib/i18n";
 
 type NavStrings = Dictionary["nav"];
 type ShellStrings = Dictionary["shell"];
-type WorkspaceStrings = Dictionary["workspace"];
 
 const navItems: { href: string; key: keyof NavStrings }[] = [
   { href: "/dashboard", key: "dashboard" },
@@ -28,7 +26,7 @@ const navItems: { href: string; key: keyof NavStrings }[] = [
 
 const SIDEBAR_KEY = "meinhotel_sidebar_open";
 
-export function AppShell({ children, userEmail, hotelName, language, nav, shell, workspace }: { children: React.ReactNode; userEmail: string; hotelName: string | null; language: AppLanguage; nav: NavStrings; shell: ShellStrings; workspace: WorkspaceStrings }) {
+export function AppShell({ children, userEmail, hotelName, language, nav, shell }: { children: React.ReactNode; userEmail: string; hotelName: string | null; language: AppLanguage; nav: NavStrings; shell: ShellStrings }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -98,7 +96,7 @@ export function AppShell({ children, userEmail, hotelName, language, nav, shell,
           </form>
         </header>
 
-        <PmsWorkspaceManager labels={workspace}><main className="flex-1 px-2 py-3 sm:px-3 lg:px-4">{children}</main></PmsWorkspaceManager>
+        <main className="flex-1 px-2 py-3 sm:px-3 lg:px-4">{children}</main>
       </div>
     </div>
   );

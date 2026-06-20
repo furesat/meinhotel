@@ -30,7 +30,7 @@ export function ReservationDetail({ reservation, rooms, guests, closeHref, t, pa
     <ReservationForm compact id={`reservation-form-${reservation.id}`} rooms={rooms} guests={guests} reservation={reservation} submitLabel={t.reservations.save} t={t} />
     <AdditionalGuests reservation={reservation} guests={guests} t={t} />
     <div className="space-y-3">
-      <FolioCard folio={folio} strings={ps} />
+      <FolioCard folio={folio} strings={ps} pdfHref={`/reservations/${reservation.id}/folio`} />
       {fs.cash_handling_enabled ? <details className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"><summary className="cursor-pointer font-semibold">{ps.fiscalWarningTitle}</summary><p className="mt-1">{ps.notOfficial} {ps.fiscalDetails}</p></details> : null}
       <div id="payment-form" className="rounded-xl border p-3"><h3 className="font-semibold">{ps.recordDeposit} / {ps.recordRefund}</h3><PaymentForm action={recordPayment} strings={ps} currency={hotelCurrency} methods={methods} returnTo={`/reservations?selected=${reservation.id}`} defaultReservationId={reservation.id} compact /></div>
       <form action={createInvoiceFromReservation}><input type="hidden" name="reservation_id" value={reservation.id} /><Button type="submit" variant="secondary" className="w-full">{ps.createInvoice}</Button></form>

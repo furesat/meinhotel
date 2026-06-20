@@ -412,11 +412,7 @@ function ReservationBar({
     <ReservationBarMenu
       reservationId={reservation.id}
       status={reservation.status}
-      statusLabel={t.status[reservation.status]}
       guestName={formatGuestName(reservation.guests)}
-      room={room.number}
-      arrival={reservation.check_in}
-      departure={reservation.check_out}
       labels={menuLabels}
       visibleStart={visibleStart}
       daysInView={daysInView}

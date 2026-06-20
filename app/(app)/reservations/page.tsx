@@ -1,6 +1,6 @@
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
 import {
   Card,
   CardDescription,
@@ -11,14 +11,16 @@ import {
   ReservationsList,
   type ReservationListLabels,
 } from "@/components/front-office/reservations-list";
-import { CreateDrawer } from "@/components/front-office/reservation-detail";
-import { formatGuestName } from "@/components/front-office-utils";
-import { Button } from "@/components/ui/button";
+import {
+  CreateDrawer,
+  ReservationDetail,
+} from "@/components/front-office/reservation-detail";
 import {
   hotelToday,
   type FrontOfficeGuest,
   type FrontOfficeReservation,
 } from "@/lib/front-office/metrics";
+import type { Invoice, Payment } from "@/types/domain";
 
 type Params = {
   error?: string;
@@ -82,6 +84,42 @@ export default async function ReservationsPage({
     ? undefined
     : reservations.find((reservation) => reservation.id === params.selected);
   const drawerOpen = Boolean(create || selected);
+
+  // Load the folio context (payments + invoices) for the open reservation so the
+  // detail drawer shows the real account card, not a placeholder.
+  let selectedPayments: Payment[] = [];
+  let selectedInvoices: Pick<
+    Invoice,
+    | "id"
+    | "invoice_number"
+    | "type"
+    | "status"
+    | "total_gross_cents"
+    | "currency"
+    | "issued_at"
+    | "created_at"
+  >[] = [];
+  if (selected) {
+    const [paymentsResult, invoicesResult] = await Promise.all([
+      supabase
+        .from("payments")
+        .select("*")
+        .eq("hotel_id", hotel.id)
+        .eq("reservation_id", selected.id)
+        .order("paid_at", { ascending: false }),
+      supabase
+        .from("invoices")
+        .select(
+          "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
+        )
+        .eq("hotel_id", hotel.id)
+        .eq("reservation_id", selected.id)
+        .order("created_at", { ascending: false }),
+    ]);
+    selectedPayments = (paymentsResult.data ?? []) as Payment[];
+    selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
+  }
+  const language = await getAppLanguage();
 
   const labels: ReservationListLabels = {
     status: t.status,
@@ -171,10 +209,17 @@ export default async function ReservationsPage({
             hotelId={hotel.id}
           />
         ) : selected ? (
-          <ReservationSummaryDrawer
+          <ReservationDetail
             reservation={selected}
+            rooms={rooms}
+            guests={guests}
             closeHref="/reservations"
             t={t}
+            payments={selectedPayments}
+            invoices={selectedInvoices}
+            language={language}
+            hotelCurrency={hotel.currency}
+            cashSettings={hotel.settings}
           />
         ) : null}
       </div>
@@ -196,53 +241,4 @@ function toReservationFilter(value: string | undefined) {
   return filters.includes(value as (typeof filters)[number])
     ? (value as (typeof filters)[number])
     : "all";
-}
-
-function ReservationSummaryDrawer({
-  reservation,
-  closeHref,
-  t,
-}: {
-  reservation: FrontOfficeReservation;
-  closeHref: string;
-  t: Awaited<ReturnType<typeof getTranslations>>;
-}) {
-  return (
-    <aside className="sticky top-20 h-fit max-w-[420px] space-y-3 rounded-2xl border bg-white p-5 shadow-soft">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-blue-700">
-            {t.workspace.quickSummary}
-          </p>
-          <h2 className="text-xl font-bold">
-            {formatGuestName(reservation.guests)}
-          </h2>
-        </div>
-        <Button asChild variant="ghost" size="sm" href={closeHref}>
-          {t.common.close}
-        </Button>
-      </div>
-      <div className="grid gap-2 text-sm">
-        {[
-          [t.reservations.headers.status, t.status[reservation.status]],
-          [t.reservations.headers.arrival, reservation.check_in],
-          [t.reservations.headers.departure, reservation.check_out],
-          [t.reservations.headers.room, reservation.rooms?.number ?? "—"],
-          [t.workspace.fields.balance, "—"],
-          [t.common.paymentStatus, "—"],
-          [t.guests.vip, reservation.guests?.vip ? t.common.yes : t.common.no],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border bg-slate-50 px-3 py-2">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">
-              {label}
-            </p>
-            <p className="font-medium">{value}</p>
-          </div>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {t.reservations.clickRowHint}
-      </p>
-    </aside>
-  );
 }

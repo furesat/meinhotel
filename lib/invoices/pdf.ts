@@ -1,24 +1,10 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { computeInvoiceTotals, formatMoneyCents, type TaxGroup } from "@/lib/invoices/money";
+import { sanitizeWinAnsi, wrapText } from "@/lib/pdf/core";
 import type { Invoice, InvoiceItem } from "@/types/domain";
 
 // Server-side PDF rendering with pdf-lib (no headless Chrome — serverless safe).
-// StandardFonts use WinAnsi (CP1252) encoding, which covers German diacritics
-// and the euro sign but not Turkish-specific letters; sanitizeWinAnsi keeps the
-// renderer from throwing on those.
-
-const TURKISH_MAP: Record<string, string> = { "ş": "s", "Ş": "S", "ğ": "g", "Ğ": "G", "ı": "i", "İ": "I" };
-
-function sanitizeWinAnsi(text: string): string {
-  let out = "";
-  for (const ch of text) {
-    if (TURKISH_MAP[ch]) { out += TURKISH_MAP[ch]; continue; }
-    const code = ch.codePointAt(0) ?? 0;
-    if (code <= 0xff || ch === "€") out += ch;
-    else out += "?";
-  }
-  return out;
-}
+// Text sanitizing / wrapping helpers are shared via lib/pdf/core.
 
 export type InvoiceLabels = {
   invoiceTitle: string;
@@ -195,21 +181,4 @@ export async function renderInvoicePdf(input: InvoicePdfInput): Promise<Uint8Arr
   for (const line of wrapText(labels.advisorNote, font, 8, right - margin)) { text(line, margin, { size: 7, color: muted }); y -= 9; }
 
   return doc.save();
-}
-
-function wrapText(value: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const words = sanitizeWinAnsi(value).split(" ");
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, size) > maxWidth && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = candidate;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
 }

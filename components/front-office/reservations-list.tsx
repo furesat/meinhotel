@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { openPmsWorkspace } from "@/components/pms-workspace-manager";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
 import { addDays } from "@/lib/calendar/date-range";
@@ -508,44 +507,15 @@ function Row({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const payload = workspacePayload(reservation, labels.status[reservation.status]);
-  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const openContext = (
-    x: number,
-    y: number,
-    source: "touch" | "mouse" = "mouse",
-  ) =>
-    window.dispatchEvent(
-      new CustomEvent("pms:context-menu", {
-        detail: { x, y, payload, source },
-      }),
-    );
   return (
     <tr
       role="link"
       tabIndex={0}
       aria-current={selected ? "true" : undefined}
       onClick={onOpen}
-      onDoubleClick={(event) => {
-        event.preventDefault();
-        openPmsWorkspace("reservation", payload);
-      }}
       onContextMenu={(event) => {
         event.preventDefault();
-        openContext(event.clientX, event.clientY);
-      }}
-      onTouchStart={(event) => {
-        const touch = event.touches[0];
-        pressTimer.current = setTimeout(
-          () => openContext(touch.clientX, touch.clientY, "touch"),
-          550,
-        );
-      }}
-      onTouchMove={() => {
-        if (pressTimer.current) clearTimeout(pressTimer.current);
-      }}
-      onTouchEnd={() => {
-        if (pressTimer.current) clearTimeout(pressTimer.current);
+        onOpen();
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
@@ -575,52 +545,18 @@ function MobileCard({
   selected: boolean;
   onOpen: () => void;
 }) {
-  const payload = workspacePayload(reservation, labels.status[reservation.status]);
-  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressed = useRef(false);
-  const clearPress = () => {
-    if (pressTimer.current) clearTimeout(pressTimer.current);
-    pressTimer.current = null;
-  };
-  const openContext = (source: "touch" | "mouse" = "touch") =>
-    window.dispatchEvent(
-      new CustomEvent("pms:context-menu", {
-        detail: {
-          x: window.innerWidth / 2,
-          y: window.innerHeight,
-          payload,
-          source,
-        },
-      }),
-    );
   return (
     <article
       role="button"
       tabIndex={0}
       aria-current={selected ? "true" : undefined}
-      onClick={() => {
-        if (longPressed.current) {
-          longPressed.current = false;
-          return;
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen();
         }
-        onOpen();
       }}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        openContext("touch");
-      }}
-      onPointerDown={(event) => {
-        if (event.pointerType !== "touch") return;
-        longPressed.current = false;
-        clearPress();
-        pressTimer.current = setTimeout(() => {
-          longPressed.current = true;
-          openContext("touch");
-        }, 520);
-      }}
-      onPointerMove={clearPress}
-      onPointerCancel={clearPress}
-      onPointerUp={clearPress}
       className={`touch-callout-none select-none touch-manipulation rounded-2xl border bg-white p-4 shadow-sm ${selected ? "ring-2 ring-blue-500" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -669,7 +605,7 @@ function MobileCard({
           variant="secondary"
           onClick={(event) => {
             event.stopPropagation();
-            openContext("touch");
+            onOpen();
           }}
         >
           {labels.headers.actions}
@@ -687,24 +623,6 @@ function InfoMini({ label, value }: { label: string; value: string }) {
       <p className="font-medium">{value}</p>
     </div>
   );
-}
-
-function workspacePayload(
-  reservation: FrontOfficeReservation,
-  statusLabel?: string,
-) {
-  return {
-    id: reservation.id,
-    title: guestDisplayName(reservation.guests),
-    guestName: guestDisplayName(reservation.guests),
-    status: reservation.status,
-    statusLabel,
-    room: reservation.rooms?.number ?? "—",
-    arrival: reservation.check_in,
-    departure: reservation.check_out,
-    balance: "—",
-    vip: Boolean(reservation.guests?.vip),
-  };
 }
 
 function renderCell(

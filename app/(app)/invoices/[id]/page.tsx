@@ -122,7 +122,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
     </CardContent></Card>
 
 
-    <FolioCard folio={folio} strings={ps} />
+    <FolioCard folio={folio} strings={ps} pdfHref={inv.reservation_id ? `/reservations/${inv.reservation_id}/folio` : undefined} />
 
     <Card id="payment-form"><CardHeader><CardTitle className="text-base">{ps.record}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
       {paySettings.cash_handling_enabled ? <details className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900"><summary className="cursor-pointer font-semibold">{ps.fiscalWarningTitle}</summary><p className="mt-1 text-xs">{ps.notOfficial} {ps.fiscalDetails}</p></details> : null}
