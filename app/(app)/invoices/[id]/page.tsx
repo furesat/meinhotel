@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import {
   addInvoiceItem,
+  addInvoiceItemFromProduct,
   cancelInvoice,
   deleteInvoiceDraft,
   deleteInvoiceItem,
@@ -45,11 +46,13 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   if (!invoice) notFound();
   const inv = invoice as Invoice;
 
-  const [{ data: itemsData }, { data: rates }, { data: paymentsData }] = await Promise.all([
+  const [{ data: itemsData }, { data: rates }, { data: paymentsData }, { data: productsData }] = await Promise.all([
     supabase.from("invoice_items").select("*").eq("invoice_id", id).eq("hotel_id", hotel.id).order("sort_order").order("description"),
     supabase.from("tax_rates").select("kind, rate_percent, is_active").eq("hotel_id", hotel.id),
     supabase.from("payments").select("*").eq("hotel_id", hotel.id).or(`invoice_id.eq.${id},and(reservation_id.eq.${inv.reservation_id ?? "00000000-0000-0000-0000-000000000000"},invoice_id.is.null)`).order("paid_at", { ascending: false }),
+    supabase.from("products").select("id, code, name, category, unit_price_gross_cents").eq("hotel_id", hotel.id).eq("is_active", true).order("sort_order").order("name"),
   ]);
+  const products = (productsData ?? []) as { id: string; code: string | null; name: string; category: string | null; unit_price_gross_cents: number }[];
   const items = (itemsData ?? []) as InvoiceItem[];
   const taxRates = (rates ?? []) as { kind: string; rate_percent: number; is_active: boolean }[];
   const totals = computeInvoiceTotals(items.map((i) => ({ quantity: Number(i.quantity), unit_price_gross_cents: i.unit_price_gross_cents, tax_rate_percent: Number(i.tax_rate_percent) })));
@@ -154,6 +157,13 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
           {!items.length ? <tr><td colSpan={isDraft ? 7 : 6} className="p-4 text-center text-muted-foreground">{s.items.none}</td></tr> : null}
         </tbody>
       </table></div>
+
+      {isDraft && products.length ? <form action={addInvoiceItemFromProduct} className="grid items-end gap-2 rounded-xl border bg-slate-50 p-3 sm:grid-cols-[2fr_70px_auto]">
+        <input type="hidden" name="invoice_id" value={inv.id} />
+        <div><Label htmlFor="product_id">{s.items.addProduct}</Label><select id="product_id" name="product_id" required defaultValue="" className="h-10 w-full rounded-xl border bg-white px-2 text-sm"><option value="" disabled>{s.items.selectProduct}</option>{products.map((p) => <option key={p.id} value={p.id}>{[p.code, p.name].filter(Boolean).join(" · ")} — {fmt(p.unit_price_gross_cents)}{p.category ? ` (${p.category})` : ""}</option>)}</select></div>
+        <div><Label htmlFor="product-qty">{s.items.quantity}</Label><Input id="product-qty" name="quantity" type="number" step="any" min="0" defaultValue="1" required className="text-right" /></div>
+        <Button size="sm" variant="secondary">{s.items.addProduct}</Button>
+      </form> : null}
 
       {isDraft ? <form action={addInvoiceItem} className="grid items-end gap-2 rounded-xl border p-3 sm:grid-cols-[2fr_1fr_70px_110px_auto]">
         <input type="hidden" name="invoice_id" value={inv.id} />

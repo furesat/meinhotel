@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { billingSettingsSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, propertySettingsSchema, taxRateSchema, updateTaxRateSchema } from "@/lib/validations/settings";
+import { billingSettingsSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
 
 const path = "/settings";
@@ -65,6 +65,33 @@ export async function deleteTaxRateAction(formData: FormData) {
   const { error } = await supabase.from("tax_rates").delete().eq("id", id).eq("hotel_id", hotel_id);
   if (error) fail("billing", describeDbError(error, "Could not delete tax rate."));
   revalidateSettings(); redirect(ok("billing"));
+}
+
+export async function createProductAction(formData: FormData) {
+  await requireUser();
+  const parsed = productSchema.safeParse({ hotel_id: f(formData,"hotel_id"), code: f(formData,"code"), name: f(formData,"name"), category: f(formData,"category"), kind: f(formData,"kind"), unit_price_gross_cents: f(formData,"unit_price_gross_cents") || "0", is_active: formData.get("is_active") ?? false });
+  if (!parsed.success) fail("products", parsed.error.issues[0]?.message ?? "Invalid product.");
+  const supabase = await createClient();
+  const { error } = await supabase.from("products").insert(parsed.data!);
+  if (error) fail("products", describeDbError(error, "Could not add product."));
+  revalidateSettings(); redirect(ok("products"));
+}
+export async function updateProductAction(formData: FormData) {
+  await requireUser();
+  const parsed = updateProductSchema.safeParse({ id: f(formData,"id"), hotel_id: f(formData,"hotel_id"), code: f(formData,"code"), name: f(formData,"name"), category: f(formData,"category"), kind: f(formData,"kind"), unit_price_gross_cents: f(formData,"unit_price_gross_cents") || "0", is_active: formData.get("is_active") ?? false });
+  if (!parsed.success) fail("products", parsed.error.issues[0]?.message ?? "Invalid product.");
+  const { id, ...data } = parsed.data!;
+  const supabase = await createClient();
+  const { error } = await supabase.from("products").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
+  if (error) fail("products", describeDbError(error, "Could not update product."));
+  revalidateSettings(); redirect(ok("products"));
+}
+export async function deleteProductAction(formData: FormData) {
+  await requireUser(); const id = f(formData,"id"); const hotel_id = f(formData,"hotel_id");
+  const supabase = await createClient();
+  const { error } = await supabase.from("products").delete().eq("id", id).eq("hotel_id", hotel_id);
+  if (error) fail("products", describeDbError(error, "Could not delete product."));
+  revalidateSettings(); redirect(ok("products"));
 }
 
 export async function updateOperationalSettingsAction(formData: FormData) {

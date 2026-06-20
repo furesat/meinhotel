@@ -41,4 +41,11 @@ export const updateInvoiceItemSchema = invoiceItemSchema.extend({ item_id: uuid 
 
 export const invoiceItemDeleteSchema = z.object({ invoice_id: uuid, item_id: uuid });
 
+// Post a catalog product/service onto a draft invoice (folio).
+export const invoiceItemFromProductSchema = z.object({
+  invoice_id: uuid,
+  product_id: uuid,
+  quantity: z.coerce.number().refine((n) => Number.isFinite(n) && n > 0, "Quantity must be a positive number."),
+});
+
 export const invoiceIdSchema = z.object({ invoice_id: uuid });

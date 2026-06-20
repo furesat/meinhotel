@@ -15,6 +15,8 @@ import {
   CreateDrawer,
   ReservationDetail,
 } from "@/components/front-office/reservation-detail";
+import { Modal } from "@/components/ui/modal";
+import { formatGuestName } from "@/components/front-office-utils";
 import {
   hotelToday,
   type FrontOfficeGuest,
@@ -83,8 +85,6 @@ export default async function ReservationsPage({
   const selected = create
     ? undefined
     : reservations.find((reservation) => reservation.id === params.selected);
-  const drawerOpen = Boolean(create || selected);
-
   // Load the folio context (payments + invoices) for the open reservation so the
   // detail drawer shows the real account card, not a placeholder.
   let selectedPayments: Payment[] = [];
@@ -185,36 +185,43 @@ export default async function ReservationsPage({
           {t.reservations.loadError(queryError.message)}
         </p>
       ) : null}
-      <div
-        className={
-          drawerOpen ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]" : ""
-        }
-      >
-        <div className="min-w-0">
-          <ReservationsList
-            key={params.filter ?? "all"}
-            reservations={reservations}
-            today={today}
-            selectedId={selected?.id}
-            labels={labels}
-            initialFilter={toReservationFilter(params.filter)}
-          />
-        </div>
-        {create ? (
+      <div className="min-w-0">
+        <ReservationsList
+          key={params.filter ?? "all"}
+          reservations={reservations}
+          today={today}
+          selectedId={selected?.id}
+          labels={labels}
+          initialFilter={toReservationFilter(params.filter)}
+        />
+      </div>
+      {create ? (
+        <Modal
+          title={t.reservations.newReservation}
+          closeHref="/reservations"
+          closeLabel={t.common.close}
+          size="lg"
+        >
           <CreateDrawer
             rooms={rooms}
             guests={guests}
-            closeHref="/reservations"
             t={t}
             defaultGuestId={params.guest}
             hotelId={hotel.id}
           />
-        ) : selected ? (
+        </Modal>
+      ) : selected ? (
+        <Modal
+          title={formatGuestName(selected.guests)}
+          subtitle={`${t.reservationForm.room} ${selected.rooms?.number ?? "—"} · ${selected.check_in} → ${selected.check_out}`}
+          closeHref="/reservations"
+          closeLabel={t.common.close}
+          size="xl"
+        >
           <ReservationDetail
             reservation={selected}
             rooms={rooms}
             guests={guests}
-            closeHref="/reservations"
             t={t}
             payments={selectedPayments}
             invoices={selectedInvoices}
@@ -222,8 +229,8 @@ export default async function ReservationsPage({
             hotelCurrency={hotel.currency}
             cashSettings={hotel.settings}
           />
-        ) : null}
-      </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }
