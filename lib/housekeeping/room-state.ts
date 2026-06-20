@@ -20,6 +20,7 @@ export type HkReservationInput = {
 export type RoomState = {
   occupied: boolean;
   currentGuest: string | null;
+  currentStay: string | null;
   arrivalToday: boolean;
   departureToday: boolean;
   nextArrival: string | null;
@@ -74,6 +75,7 @@ export function buildHkRooms(rooms: HkRoomInput[], reservations: HkReservationIn
       state: {
         occupied: Boolean(inHouse),
         currentGuest: guestName(inHouse?.guests ?? arrival?.guests ?? departure?.guests ?? null),
+        currentStay: inHouse ? `${inHouse.check_in}–${inHouse.check_out}` : null,
         arrivalToday: Boolean(arrival),
         departureToday: Boolean(departure),
         nextArrival,

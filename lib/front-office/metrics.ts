@@ -135,22 +135,27 @@ export function calculateDashboard(rooms: FrontOfficeRoom[], reservations: Front
   const inspectedRooms = rooms.filter((room) => room.housekeeping_status === "inspected");
   const cleanRooms = rooms.filter((room) => room.housekeeping_status === "clean");
   const occupiedRoomIds = new Set(occupiedTonight.map((reservation) => reservation.room_id));
+  const inHouseGuestCount = inHouse.reduce((sum, reservation) => sum + reservation.adults + reservation.children, 0);
   const blockedRoomIds = new Set([...occupiedRoomIds, ...outOfOrderRooms.map((room) => room.id)]);
   const availableRooms = rooms.filter((room) => !blockedRoomIds.has(room.id));
+  const sellableRooms = rooms.length - outOfOrderRooms.length;
+  const activeReservations = reservations.filter((reservation) => (reservation.status === "confirmed" || reservation.status === "checked_in") && reservation.check_out >= today);
   const futureArrivals = reservations.filter((reservation) => reservation.check_in >= tomorrow && reservation.status === "confirmed");
   return {
     arrivals,
     departures,
     inHouse,
+    inHouseGuestCount,
     occupiedTonight,
     availableRooms,
+    sellableRooms,
     dirtyRooms,
     outOfOrderRooms,
     cleanRooms,
     inspectedRooms,
     futureArrivals,
-    occupancyPercent: rooms.length ? Math.round((occupiedRoomIds.size / rooms.length) * 100) : 0,
-    statusCounts: reservations.reduce<Record<ReservationStatus, number>>((counts, reservation) => {
+    occupancyPercent: sellableRooms > 0 ? Math.round((occupiedRoomIds.size / sellableRooms) * 100) : 0,
+    statusCounts: activeReservations.reduce<Record<ReservationStatus, number>>((counts, reservation) => {
       counts[reservation.status] += 1;
       return counts;
     }, { inquiry: 0, confirmed: 0, checked_in: 0, checked_out: 0, cancelled: 0, no_show: 0 }),

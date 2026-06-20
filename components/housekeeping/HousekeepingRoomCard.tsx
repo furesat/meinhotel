@@ -23,12 +23,12 @@ export function HousekeepingRoomCard({ room, selected, labels, pending, onToggle
 }) {
   const ooo = room.status === "out_of_order";
   return (
-    <div className={cn("flex flex-col gap-3 rounded-2xl border bg-card p-4 shadow-sm transition", selected && "ring-2 ring-blue-500", ooo && "border-rose-200 bg-rose-50/40", pending && "opacity-70")}>
+    <div className={cn("flex flex-col gap-2 rounded-2xl border bg-card p-3 shadow-sm transition", selected && "ring-2 ring-blue-500", ooo && "border-rose-200 bg-rose-50/40", pending && "opacity-70")}>
       <div className="flex items-start justify-between gap-2">
         <label className="flex min-w-0 items-start gap-2">
           <input type="checkbox" checked={selected} onChange={() => onToggleSelect(room.id)} className="mt-1 h-5 w-5 shrink-0 rounded border-slate-300" aria-label={`${room.number}`} />
           <span className="min-w-0">
-            <span className="block text-2xl font-bold leading-none">{room.number}</span>
+            <span className="block text-xl font-bold leading-none">{room.number}</span>
             <span className="mt-1 block truncate text-xs text-muted-foreground">{room.categoryCode ?? room.categoryName ?? "—"}{room.floor ? ` · ${labels.byFloor} ${room.floor}` : ""}</span>
           </span>
         </label>
@@ -45,10 +45,11 @@ export function HousekeepingRoomCard({ room, selected, labels, pending, onToggle
 
       <div className="space-y-0.5 text-sm">
         <p className="truncate text-muted-foreground"><span className="text-foreground">{room.state.currentGuest ?? labels.noInHouseGuest}</span></p>
+        {room.state.currentStay ? <p className="text-xs text-muted-foreground">{room.state.currentStay}</p> : null}
         {room.state.nextArrival ? <p className="text-xs text-muted-foreground">{labels.nextArrival}: {room.state.nextArrival}</p> : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-4 gap-1.5">
         {housekeepingStatusOrder.map((status) => (
           <button
             key={status}
@@ -57,7 +58,7 @@ export function HousekeepingRoomCard({ room, selected, labels, pending, onToggle
             disabled={pending}
             aria-label={`${labels.set} ${labels.statuses[status]}`}
             onClick={() => onSetStatus([room.id], status)}
-            className={cn("h-11 rounded-xl border bg-white text-xs font-semibold transition hover:bg-muted disabled:opacity-50", buttonTone[status])}
+            className={cn("min-h-10 rounded-xl border bg-white px-1 text-[0.68rem] font-semibold transition hover:bg-muted disabled:opacity-50", buttonTone[status])}
           >
             {labels.statuses[status]}
           </button>
