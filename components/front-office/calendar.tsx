@@ -19,6 +19,8 @@ import {
   RoomCellMenu,
 } from "@/components/front-office/calendar-interactions";
 import { Button } from "@/components/ui/button";
+import { assignReservationRoom } from "@/server/actions/reservations";
+import { formatMoneyCents } from "@/lib/invoices/money";
 import {
   normalizeDateInput,
   type FrontOfficeGuest,
@@ -42,13 +44,19 @@ type CalendarProps = {
   createCheckOut?: string;
   hotelId: string;
   t: Dictionary;
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
+  query: Record<string, string | string[] | undefined>;
 };
 
 const ROOM_COL = "clamp(7.25rem, 34vw, 13rem)";
 
 export function CalendarWorkspace(props: CalendarProps) {
   const { t } = props;
-  const reservationsByRoom = groupReservationsByRoom(props.reservations);
+  const statusFilter = String(props.query.status ?? "all");
+  const shownReservations = filterCalendarReservations(props.reservations, statusFilter, props.today);
+  const reservationsByRoom = groupReservationsByRoom(shownReservations);
+  const unassigned = shownReservations.filter((reservation) => !reservation.room_id);
   const selectedReservation = props.reservations.find(
     (reservation) => reservation.id === props.selectedReservationId,
   );
@@ -64,8 +72,12 @@ export function CalendarWorkspace(props: CalendarProps) {
           visibleEnd={props.visibleEnd}
           today={props.today}
           daysInView={props.daysInView}
+          query={props.query}
           t={t}
         />
+        {props.query.forecast === "1" ? <ForecastPanel rooms={props.rooms} reservations={shownReservations} dates={props.dates} today={props.today} /> : null}
+        {props.query.find === "1" ? <FindAvailableRooms rooms={props.rooms} reservations={shownReservations} visibleStart={props.visibleStart} visibleEnd={props.visibleEnd} t={t} /> : null}
+        {props.query.unassigned === "1" ? <UnassignedReservations reservations={unassigned} rooms={props.rooms} visibleStart={props.visibleStart} daysInView={props.daysInView} t={t} /> : null}
         <div className="max-w-full overflow-hidden rounded-2xl border bg-white shadow-soft">
           <div className="overflow-x-auto overscroll-x-contain">
             <div
@@ -78,7 +90,7 @@ export function CalendarWorkspace(props: CalendarProps) {
                 daysInView={props.daysInView}
                 t={t}
               />
-              {groupRoomsByCategory(props.rooms).map((group) => (
+              {(props.query.group === "type" ? groupRoomsByCategory(props.rooms) : groupRoomsIndividually(props.rooms)).map((group) => (
                 <CategoryGroup
                   key={group.key}
                   group={group}
@@ -91,6 +103,8 @@ export function CalendarWorkspace(props: CalendarProps) {
                   hotelId={props.hotelId}
                   menuLabels={menuLabels}
                   t={t}
+                  currency={props.currency}
+                  folioBalances={props.folioBalances}
                 />
               ))}
             </div>
@@ -118,12 +132,14 @@ function CalendarToolbar({
   visibleEnd,
   today,
   daysInView,
+  query,
   t,
 }: {
   visibleStart: string;
   visibleEnd: string;
   today: string;
   daysInView: number;
+  query: Record<string, string | string[] | undefined>;
   t: Dictionary;
 }) {
   const previousStart = addDays(visibleStart, -daysInView);
@@ -156,7 +172,7 @@ function CalendarToolbar({
             {t.common.next}
           </Link>
         </Button>
-        {[7, 14, 30].map((view) => (
+        {[3, 7, 14, 21, 31].map((view) => (
           <Button
             key={view}
             asChild
@@ -167,6 +183,21 @@ function CalendarToolbar({
             </Link>
           </Button>
         ))}
+      </div>
+      <form className="grid gap-2 sm:grid-cols-[repeat(4,minmax(0,1fr))] xl:w-[44rem]" action="/calendar">
+        <input type="date" name="start" defaultValue={visibleStart} className="h-10 rounded-xl border px-3 text-sm" />
+        <input type="hidden" name="view" value={daysInView} />
+        <select name="status" defaultValue={String(query.status ?? "all")} className="h-10 rounded-xl border bg-white px-3 text-sm">
+          <option value="all">All / Alle</option><option value="inquiry">Pending</option><option value="confirmed">Confirmed</option><option value="checked_in">In House</option><option value="checked_out">Checked Out</option><option value="arrivals">Arrivals Today</option><option value="departures">Departures Today</option>
+        </select>
+        <Button type="submit" variant="secondary">Refresh</Button>
+      </form>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <Button asChild size="sm" variant={query.forecast === "1" ? "default" : "secondary"}><Link href={`/calendar?start=${visibleStart}&view=${daysInView}&forecast=${query.forecast === "1" ? "0" : "1"}`}>Forecast</Link></Button>
+        <Button asChild size="sm" variant={query.group === "type" ? "default" : "secondary"}><Link href={`/calendar?start=${visibleStart}&view=${daysInView}&group=${query.group === "type" ? "room" : "type"}`}>Group by room type</Link></Button>
+        <Button asChild size="sm" variant={query.unassigned === "1" ? "default" : "secondary"}><Link href={`/calendar?start=${visibleStart}&view=${daysInView}&unassigned=${query.unassigned === "1" ? "0" : "1"}`}>Nicht zugewiesene anzeigen / Blokajsızları göster</Link></Button>
+        <Button asChild size="sm" variant={query.find === "1" ? "default" : "secondary"}><Link href={`/calendar?start=${visibleStart}&view=${daysInView}&find=${query.find === "1" ? "0" : "1"}`}>Freie Zimmer suchen / Boş odaları bul</Link></Button>
+        <details className="rounded-xl border bg-white px-3 py-2"><summary className="cursor-pointer font-semibold">Room Plan Menu</summary><div className="mt-2 grid gap-2 text-sm"><Link href="/reservations?selected=new">New Reservation</Link><span>Special Days / Besondere Tage / Özel Günler: staged highlighted columns</span><span>Color Legend / Renk Açıklamaları: status colors and balance colors</span><span>Icon Legend / İkon Açıklamaları: ★ VIP, ⚠ warning, 🧹 housekeeping, 💶 folio</span><span>Room Plan Settings: default period, balances, icons, grouping, compact mode saved in future</span><Link href="/reports/folio-operations">Daily Management Report</Link><span>Quick Posting opens on reservation bars; direct sale TODO until standalone fiscal cash flow is ready.</span><Link href="/front-cash">Frontkasse / Ön Kasa</Link></div></details>
       </div>
     </div>
   );
@@ -234,6 +265,8 @@ function CategoryGroup({
   hotelId,
   menuLabels,
   t,
+  currency,
+  folioBalances,
 }: {
   group: RoomGroup;
   reservationsByRoom: Map<string, FrontOfficeReservation[]>;
@@ -245,7 +278,10 @@ function CategoryGroup({
   hotelId: string;
   menuLabels: Dictionary["calendarMenu"];
   t: Dictionary;
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
 }) {
+  const basePrice = group.rooms.find((room) => room.room_categories?.base_price_cents)?.room_categories?.base_price_cents ?? null;
   const occupiedPerDay = dates.map(
     (date) =>
       group.rooms.filter((room) =>
@@ -264,7 +300,7 @@ function CategoryGroup({
         style={{ gridTemplateColumns: `${ROOM_COL} 1fr` }}
       >
         <span className="sticky left-0 z-20 border-r bg-slate-50 px-4 py-2">
-          ▾ {group.label} ({group.rooms.length})
+          ▾ {group.label} ({group.rooms.length}) · {basePrice !== null ? formatMoneyCents(basePrice, currency) : "—"}
         </span>
         <span
           className="grid"
@@ -298,6 +334,8 @@ function CategoryGroup({
           hotelId={hotelId}
           menuLabels={menuLabels}
           t={t}
+          currency={currency}
+          folioBalances={folioBalances}
         />
       ))}
     </details>
@@ -315,6 +353,8 @@ function RoomCalendarRow({
   hotelId,
   menuLabels,
   t,
+  currency,
+  folioBalances,
 }: {
   room: FrontOfficeRoom;
   reservations: FrontOfficeReservation[];
@@ -326,6 +366,8 @@ function RoomCalendarRow({
   hotelId: string;
   menuLabels: Dictionary["calendarMenu"];
   t: Dictionary;
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
 }) {
   const { laneById, laneCount } = packReservationLanes(
     reservations,
@@ -370,6 +412,8 @@ function RoomCalendarRow({
               daysInView={daysInView}
               menuLabels={menuLabels}
               t={t}
+              currency={currency}
+              balance={folioBalances[reservation.id]?.balance ?? 0}
             />
           ))}
         </div>
@@ -387,6 +431,8 @@ function ReservationBar({
   daysInView,
   menuLabels,
   t,
+  currency,
+  balance,
 }: {
   reservation: FrontOfficeReservation;
   room: FrontOfficeRoom;
@@ -396,6 +442,8 @@ function ReservationBar({
   daysInView: number;
   menuLabels: Dictionary["calendarMenu"];
   t: Dictionary;
+  currency: string;
+  balance: number;
 }) {
   const range = clampReservationToRange(reservation, visibleStart, visibleEnd);
   if (!range) return null;
@@ -468,6 +516,8 @@ function ReservationBar({
           )}
           {" · "}
           {reservation.adults + reservation.children}
+          {" · "}
+          <span className={balance > 0 ? "text-red-700" : "text-emerald-700"}>{formatMoneyCents(balance, currency)}</span>
           {" "}
           <span aria-hidden>👤</span>
         </span>
@@ -722,4 +772,39 @@ function packReservationLanes(
     laneById.set(reservation.id, lane);
   }
   return { laneById, laneCount: Math.max(1, laneEnds.length) };
+}
+
+
+function filterCalendarReservations(reservations: FrontOfficeReservation[], filter: string, today: string) {
+  return reservations.filter((r) => {
+    if (filter === "all") return true;
+    if (filter === "arrivals") return r.check_in === today;
+    if (filter === "departures") return r.check_out === today;
+    return r.status === filter;
+  });
+}
+
+function ForecastPanel({ rooms, reservations, dates, today }: { rooms: FrontOfficeRoom[]; reservations: FrontOfficeReservation[]; dates: string[]; today: string }) {
+  const sellable = rooms.filter((r) => r.housekeeping_status !== "out_of_order").length;
+  return <div className="grid gap-2 overflow-x-auto rounded-2xl border bg-white p-3 shadow-soft md:grid-cols-7">{dates.map((date) => {
+    const occupiedIds = new Set(reservations.filter((r) => ["confirmed","checked_in"].includes(r.status) && r.room_id && r.check_in <= date && r.check_out > date).map((r) => r.room_id));
+    const arrivals = reservations.filter((r) => r.check_in === date).length;
+    const departures = reservations.filter((r) => r.check_out === date).length;
+    const inHouse = reservations.filter((r) => r.status === "checked_in" && r.check_in <= date && r.check_out > date).length;
+    const occ = occupiedIds.size;
+    return <details key={date} className={`min-w-36 rounded-xl border p-3 ${date === today ? "bg-blue-50" : "bg-slate-50"}`}><summary className="cursor-pointer font-semibold">{date}</summary><dl className="mt-2 grid gap-1 text-xs"><div>Occupied: {occ}</div><div>Available: {Math.max(0, sellable - occ)}</div><div>Arrivals: {arrivals}</div><div>Departures: {departures}</div><div>In-house: {inHouse}</div><div>Occupancy: {sellable ? Math.round(occ / sellable * 100) : 0}%</div></dl></details>;
+  })}</div>;
+}
+
+function FindAvailableRooms({ rooms, reservations, visibleStart, visibleEnd }: { rooms: FrontOfficeRoom[]; reservations: FrontOfficeReservation[]; visibleStart: string; visibleEnd: string; t: Dictionary }) {
+  const available = rooms.filter((room) => room.housekeeping_status !== "out_of_order" && !reservations.some((r) => r.room_id === room.id && ["confirmed","checked_in"].includes(r.status) && r.check_in < visibleEnd && r.check_out > visibleStart));
+  return <details open className="rounded-2xl border border-blue-200 bg-blue-50 p-4"><summary className="cursor-pointer font-semibold">Freie Zimmer suchen / Boş odaları bul</summary><form className="mt-3 grid gap-2 md:grid-cols-5"><input type="date" defaultValue={visibleStart} className="h-10 rounded-xl border px-3"/><input type="date" defaultValue={visibleEnd} className="h-10 rounded-xl border px-3"/><select className="h-10 rounded-xl border bg-white px-3"><option>Room type optional</option></select><input type="number" placeholder="Adults" className="h-10 rounded-xl border px-3"/><input type="number" placeholder="Children" className="h-10 rounded-xl border px-3"/></form><div className="mt-3 grid gap-2 md:grid-cols-3">{available.map((room) => <Link key={room.id} href={`/calendar?createRoomId=${room.id}&createDate=${visibleStart}`} className="rounded-xl border bg-white p-3 hover:border-blue-300"><b>{room.number}</b><p className="text-xs text-muted-foreground">{room.room_categories?.name ?? "—"} · {room.floor ?? "—"} · {room.housekeeping_status}</p>{room.housekeeping_status !== "clean" ? <p className="text-xs text-amber-700">Housekeeping warning</p> : null}</Link>)}</div></details>;
+}
+
+function UnassignedReservations({ reservations, rooms, visibleStart, daysInView, t }: { reservations: FrontOfficeReservation[]; rooms: FrontOfficeRoom[]; visibleStart: string; daysInView: number; t: Dictionary }) {
+  return <details open className="rounded-2xl border border-amber-200 bg-amber-50 p-4"><summary className="cursor-pointer font-semibold">Nicht zugewiesene anzeigen / Blokajsızları göster ({reservations.length})</summary><div className="mt-3 grid gap-2 md:grid-cols-2">{reservations.map((reservation) => <form key={reservation.id} action={assignReservationRoom} className="grid gap-2 rounded-xl border bg-white p-3"><input type="hidden" name="id" value={reservation.id}/><input type="hidden" name="return_to" value={`/calendar?start=${visibleStart}&view=${daysInView}&unassigned=1`}/><b>{formatGuestName(reservation.guests)}</b><p className="text-xs text-muted-foreground">{reservation.check_in} → {reservation.check_out} · {t.status[reservation.status]}</p><select name="room_id" required className="h-10 rounded-xl border bg-white px-3"><option value="">Assign room / Zimmer zuweisen / Oda ata</option>{rooms.map((room) => <option key={room.id} value={room.id}>{room.number} · {room.room_categories?.code ?? room.room_categories?.name ?? ""}</option>)}</select><Button type="submit" size="sm">Assign</Button><p className="text-xs text-muted-foreground">Drag to room/date is represented by this safe assignment selector until browser drag persistence is hardened.</p></form>)}</div></details>;
+}
+
+function groupRoomsIndividually(rooms: FrontOfficeRoom[]) {
+  return rooms.map((room) => ({ key: room.id, label: `Room ${room.number}`, rooms: [room] }));
 }

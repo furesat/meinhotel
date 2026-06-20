@@ -7,7 +7,7 @@ export type FrontOfficeRoom = {
   number: string;
   floor: string | null;
   housekeeping_status: HousekeepingStatus;
-  room_categories: { id?: string; name: string; code: string | null; max_occupancy?: number | null } | null;
+  room_categories: { id?: string; name: string; code: string | null; max_occupancy?: number | null; base_price_cents?: number | null } | null;
 };
 
 export type FrontOfficeGuest = {
