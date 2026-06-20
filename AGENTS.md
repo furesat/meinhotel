@@ -399,3 +399,9 @@ Run before committing:
 - The right/summary area inside the workspace is intentionally just a quick summary. Quick actions link to the relevant tab anchors (for example `tab=folio#add-charge` and `tab=payments#payment-form`) rather than opening new windows.
 - Mobile behavior depends on the existing full-screen `Modal` plus horizontally scrollable tab bar; preserve the scrollable tabs and single-active-tab rendering when extending the workspace.
 - Sitemap review for this phase fix: only protected PMS reservation workspace UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Iconography pass notes (2026-06-20)
+- `lucide-react` is now a project dependency for operational PMS iconography. Use it sparingly and only where an icon clarifies navigation, search/filter/sort controls, paging, room/guest/contact metadata, or high-frequency front-office actions.
+- `components/app-shell.tsx` now uses lucide icons in the protected sidebar/header: `Building2` for the hotel brand, `LayoutDashboard` for Dashboard, `ClipboardList` for Reservation Center, `Calendar` for Calendar, `Home` for Room Rack, `Users` for Guests, operational icons for housekeeping/invoices/payments/settings, and `LogOut` for logout. Keep these icons decorative with `aria-hidden="true"` because the localized labels remain the accessible names.
+- `components/front-office/reservations-list.tsx` now uses `Search`, `SlidersHorizontal`, `ArrowUpDown`, `ChevronLeft`, `ChevronRight`, `User`, `Mail`, `Phone`, `DoorOpen`, and `AlertCircle` only in the Reservation Center controls and high-scan guest/room metadata. Continue avoiding icon clutter in dense data cells.
+- Sitemap review for this iconography pass: no public/crawlable route was added or changed; only protected PMS UI components and package metadata changed, so `app/sitemap.ts` remains unchanged.
