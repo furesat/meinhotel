@@ -1,0 +1,76 @@
+import type { AppLanguage } from "@/lib/i18n";
+
+// Feature strings for invoicing. German is the source of truth; Turkish has full
+// parity. English falls back to German (matching the settings-hub pattern).
+const de = {
+  title: "Rechnungen",
+  subtitle: "Rechnungen und Gutschriften aus Aufenthalten erstellen, ausstellen und als PDF herunterladen.",
+  advisorNote: "Beträge und Steuersätze werden in den Einstellungen konfiguriert. Bitte die rechtlichen Regeln (z. B. Pflichtangaben, Kleinbetragsgrenze) mit Ihrem Steuerberater bestätigen — dies ist keine Steuerberatung.",
+  new: "Neue Rechnung",
+  newStandalone: "Rechnung ohne Reservierung",
+  createFromReservation: "Rechnung erstellen",
+  back: "Zurück zu Rechnungen",
+  empty: "Noch keine Rechnungen.",
+  noMatch: "Keine Rechnungen entsprechen den Filtern.",
+  searchPlaceholder: "Empfänger oder Nummer suchen",
+  loadError: (msg: string) => `Rechnungen konnten nicht geladen werden: ${msg}`,
+  columns: { number: "Nummer", date: "Datum", recipient: "Empfänger", total: "Brutto", status: "Status", type: "Art" },
+  filters: { all: "Alle", draft: "Entwurf", issued: "Ausgestellt", cancelled: "Storniert", credit_note: "Gutschrift" },
+  status: { draft: "Entwurf", issued: "Ausgestellt", cancelled: "Storniert" },
+  type: { invoice: "Rechnung", credit_note: "Gutschrift" },
+  draftNumber: "Entwurf (noch keine Nummer)",
+  recipient: { title: "Empfänger", name: "Name", address: "Adresse", taxId: "UID (bei Firma)", save: "Empfänger speichern", notes: "Notizen" },
+  items: { title: "Positionen", description: "Bezeichnung", kind: "Art", quantity: "Menge", unitGross: "Einzelpreis brutto", taxRate: "USt %", lineGross: "Summe brutto", add: "Position hinzufügen", remove: "Entfernen", none: "Noch keine Positionen.", save: "Speichern" },
+  kinds: { accommodation: "Übernachtung", food: "Verpflegung", extra: "Extra", city_tax: "Ortstaxe" },
+  breakdown: { title: "Steueraufstellung", net: "Netto", rate: "Satz", tax: "USt", gross: "Brutto", subtotalNet: "Summe Netto", taxTotal: "USt gesamt", totalGross: "Gesamt brutto" },
+  actions: { issue: "Ausstellen", storno: "Stornieren", downloadPdf: "PDF herunterladen", delete: "Entwurf löschen" },
+  confirms: { issue: "Rechnung jetzt ausstellen? Danach erhält sie eine fortlaufende Nummer und ist unveränderbar.", storno: "Rechnung stornieren? Es wird eine Gutschrift erstellt; die Originalrechnung bleibt erhalten.", delete: "Diesen Entwurf endgültig löschen?" },
+  issuer: { title: "Aussteller", taxId: "UID" },
+  serviceDate: "Leistungszeitraum",
+  invoiceDate: "Rechnungsdatum",
+  cancelledNotice: (number: string) => `Diese Rechnung wurde storniert. Siehe Gutschrift ${number}.`,
+  creditNoteFor: (number: string) => `Gutschrift zur Rechnung ${number}.`,
+  viewCreditNote: "Gutschrift ansehen",
+  viewOriginal: "Originalrechnung ansehen",
+  missingTaxRate: "Für diese Position ist kein aktiver Steuersatz konfiguriert. Bitte in den Einstellungen hinterlegen.",
+  detailHint: "Entwürfe sind frei bearbeitbar. Nach dem Ausstellen ist die Rechnung gesperrt.",
+};
+
+const tr: typeof de = {
+  title: "Faturalar",
+  subtitle: "Konaklamalardan fatura ve iade faturası oluşturun, kesin ve PDF olarak indirin.",
+  advisorNote: "Tutarlar ve vergi oranları Ayarlar'da yapılandırılır. Lütfen yasal kuralları (ör. zorunlu alanlar, küçük tutar sınırı) mali müşavirinizle teyit edin — bu bir vergi danışmanlığı değildir.",
+  new: "Yeni fatura",
+  newStandalone: "Rezervasyonsuz fatura",
+  createFromReservation: "Fatura oluştur",
+  back: "Faturalara dön",
+  empty: "Henüz fatura yok.",
+  noMatch: "Filtrelerle eşleşen fatura yok.",
+  searchPlaceholder: "Alıcı veya numara ara",
+  loadError: (msg: string) => `Faturalar yüklenemedi: ${msg}`,
+  columns: { number: "Numara", date: "Tarih", recipient: "Alıcı", total: "Brüt", status: "Durum", type: "Tür" },
+  filters: { all: "Tümü", draft: "Taslak", issued: "Kesildi", cancelled: "İptal", credit_note: "İade faturası" },
+  status: { draft: "Taslak", issued: "Kesildi", cancelled: "İptal edildi" },
+  type: { invoice: "Fatura", credit_note: "İade faturası" },
+  draftNumber: "Taslak (henüz numara yok)",
+  recipient: { title: "Alıcı", name: "Ad", address: "Adres", taxId: "Vergi No (şirket ise)", save: "Alıcıyı kaydet", notes: "Notlar" },
+  items: { title: "Kalemler", description: "Açıklama", kind: "Tür", quantity: "Adet", unitGross: "Birim fiyat brüt", taxRate: "KDV %", lineGross: "Satır brüt", add: "Kalem ekle", remove: "Kaldır", none: "Henüz kalem yok.", save: "Kaydet" },
+  kinds: { accommodation: "Konaklama", food: "Yiyecek-içecek", extra: "Ekstra", city_tax: "Şehir vergisi" },
+  breakdown: { title: "Vergi dökümü", net: "Net", rate: "Oran", tax: "KDV", gross: "Brüt", subtotalNet: "Net toplam", taxTotal: "KDV toplam", totalGross: "Genel brüt toplam" },
+  actions: { issue: "Kes", storno: "İptal et", downloadPdf: "PDF indir", delete: "Taslağı sil" },
+  confirms: { issue: "Fatura şimdi kesilsin mi? Sonrasında sıralı numara alır ve değiştirilemez olur.", storno: "Fatura iptal edilsin mi? Bir iade faturası oluşturulur; orijinal fatura saklanır.", delete: "Bu taslak kalıcı olarak silinsin mi?" },
+  issuer: { title: "Düzenleyen", taxId: "Vergi No" },
+  serviceDate: "Hizmet dönemi",
+  invoiceDate: "Fatura tarihi",
+  cancelledNotice: (number: string) => `Bu fatura iptal edildi. İade faturası ${number}.`,
+  creditNoteFor: (number: string) => `${number} numaralı faturanın iade faturası.`,
+  viewCreditNote: "İade faturasını gör",
+  viewOriginal: "Orijinal faturayı gör",
+  missingTaxRate: "Bu kalem için aktif vergi oranı yapılandırılmamış. Lütfen Ayarlar'da tanımlayın.",
+  detailHint: "Taslaklar serbestçe düzenlenebilir. Kesildikten sonra fatura kilitlenir.",
+};
+
+export type InvoiceStrings = typeof de;
+export function getInvoiceStrings(language: AppLanguage): InvoiceStrings {
+  return language === "tr" ? tr : de;
+}
