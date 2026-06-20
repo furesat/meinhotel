@@ -412,11 +412,7 @@ function ReservationBar({
     <ReservationBarMenu
       reservationId={reservation.id}
       status={reservation.status}
-      statusLabel={t.status[reservation.status]}
       guestName={formatGuestName(reservation.guests)}
-      room={room.number}
-      arrival={reservation.check_in}
-      departure={reservation.check_out}
       labels={menuLabels}
       visibleStart={visibleStart}
       daysInView={daysInView}
@@ -451,6 +447,16 @@ function ReservationBar({
               ▶
             </span>
           ) : null}
+          {reservation.guests?.vip ? (
+            <span aria-label="VIP" className="text-[0.7rem] text-amber-500">
+              ★
+            </span>
+          ) : null}
+          {reservation.guests?.blacklist || reservation.guests?.internal_warning ? (
+            <span aria-label="warning" className="text-[0.7rem]">
+              ⚠
+            </span>
+          ) : null}
           <span className="truncate">
             {formatGuestName(reservation.guests)}
           </span>
@@ -460,6 +466,10 @@ function ReservationBar({
             nights(reservation.check_in, reservation.check_out),
             t.status[reservation.status],
           )}
+          {" · "}
+          {reservation.adults + reservation.children}
+          {" "}
+          <span aria-hidden>👤</span>
         </span>
       </Link>
     </ReservationBarMenu>

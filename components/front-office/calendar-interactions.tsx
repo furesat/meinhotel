@@ -2,14 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { addDays } from "@/lib/calendar/date-range";
-import {
-  changeReservationStatus,
-  deleteReservation,
-} from "@/server/actions/reservations";
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { cn } from "@/lib/utils";
-import { openPmsWorkspace } from "@/components/pms-workspace-manager";
+import { ReservationMenuItems } from "@/components/front-office/reservation-actions";
 import type { Dictionary } from "@/lib/i18n";
 import type { ReservationStatus } from "@/types/domain";
 
@@ -101,6 +98,7 @@ export function CalendarCellLayer({
   daysInView: number;
   labels: MenuLabels;
 }) {
+  const router = useRouter();
   const [dragStart, setDragStart] = useState<number | null>(null);
   const [dragEnd, setDragEnd] = useState<number | null>(null);
   const [menu, setMenu] = useState<MenuState>(null);
@@ -143,16 +141,8 @@ export function CalendarCellLayer({
       createDate: dates[first],
       createCheckOut: addDays(dates[last], 1),
     });
-    window.history.replaceState(null, "", `/calendar?${params.toString()}`);
-    openPmsWorkspace("reservation", {
-      title: labels.newReservation,
-      room: roomId,
-      draft: {
-        check_in: dates[first],
-        check_out: addDays(dates[last], 1),
-        room_id: roomId,
-      },
-    });
+    // Navigate so the server renders the real create form (CalendarDrawer).
+    router.push(`/calendar?${params.toString()}`);
   }
 
   return (
@@ -277,21 +267,13 @@ export function CalendarCellLayer({
 export function ReservationBarMenu({
   reservationId,
   status,
-  statusLabel,
   guestName,
-  room,
-  arrival,
-  departure,
   children,
   labels,
 }: {
   reservationId: string;
   status: ReservationStatus;
-  statusLabel?: string;
   guestName?: string;
-  room?: string;
-  arrival?: string;
-  departure?: string;
   children: React.ReactNode;
   labels: MenuLabels;
   visibleStart: string;
@@ -301,16 +283,6 @@ export function ReservationBarMenu({
   const { handlers } = useLongPress((x, y) =>
     setMenu({ x, y, kind: "reservation", source: "touch" }),
   );
-  const payload = {
-    id: reservationId,
-    title: guestName ?? `Reservation ${reservationId.slice(0, 8)}`,
-    guestName,
-    status,
-    statusLabel,
-    room,
-    arrival,
-    departure,
-  };
   return (
     <span
       className="contents select-none"
@@ -334,72 +306,12 @@ export function ReservationBarMenu({
           onClose={() => setMenu(null)}
           closeLabel={labels.closeMenu}
         >
-          <button
-            type="button"
-            onClick={() => openPmsWorkspace("reservation", payload)}
-          >
-            {labels.openDetails}
-          </button>
-          <button
-            type="button"
-            onClick={() => openPmsWorkspace("reservation", payload)}
-          >
-            {labels.edit}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              openPmsWorkspace("folio", {
-                ...payload,
-                title: `Folio ${reservationId.slice(0, 8)}`,
-              })
-            }
-          >
-            {labels.openFolio}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              openPmsWorkspace("invoice", {
-                ...payload,
-                title: `Invoice ${reservationId.slice(0, 8)}`,
-              })
-            }
-          >
-            {labels.createOpenInvoice}
-          </button>
-          {status === "confirmed" ? (
-            <StatusForm
-              id={reservationId}
-              status="checked_in"
-              label={labels.checkIn}
-            />
-          ) : null}
-          {status === "checked_in" ? (
-            <StatusForm
-              id={reservationId}
-              status="checked_out"
-              label={labels.checkOut}
-            />
-          ) : null}
-          {status === "confirmed" || status === "inquiry" ? (
-            <StatusForm
-              id={reservationId}
-              status="cancelled"
-              label={labels.cancel}
-            />
-          ) : null}
-          {status === "confirmed" ? (
-            <StatusForm
-              id={reservationId}
-              status="no_show"
-              label={labels.noShow}
-            />
-          ) : null}
-          <form action={deleteReservation}>
-            <input type="hidden" name="id" value={reservationId} />
-            <button type="submit">{labels.delete}</button>
-          </form>
+          <ReservationMenuItems
+            reservationId={reservationId}
+            status={status}
+            labels={labels}
+            onAction={() => setMenu(null)}
+          />
         </ContextMenu>
       ) : null}
     </span>
@@ -551,24 +463,6 @@ export function RoomRackCardMenu({
         </ContextMenu>
       ) : null}
     </span>
-  );
-}
-
-function StatusForm({
-  id,
-  status,
-  label,
-}: {
-  id: string;
-  status: ReservationStatus;
-  label: string;
-}) {
-  return (
-    <form action={changeReservationStatus}>
-      <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status} />
-      <button type="submit">{label}</button>
-    </form>
   );
 }
 

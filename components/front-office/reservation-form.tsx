@@ -47,9 +47,9 @@ export function ReservationForm({
       {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}{guest.phone ? ` · ${guest.phone}` : ""}{guest.vip ? " · VIP" : ""}{guest.blacklist || guest.internal_warning ? " · ⚠" : ""}</option>)}
     </Select>
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
-    <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} />
-    <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? 1} />
-    <Field name="children" label={f.children} type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} />
+    <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
+    <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? 1} min={1} step={1} inputMode="numeric" />
+    <Field name="children" label={f.children} type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} min={0} step={1} inputMode="numeric" />
     <Select name="status" label={f.status} defaultValue={reservation?.status ?? defaults?.status ?? "confirmed"} disabled={Boolean(reservation)}>
       {reservationStatuses.map((status) => <option key={status} value={status}>{t.status[status]}</option>)}
     </Select>
@@ -58,8 +58,8 @@ export function ReservationForm({
   </form>;
 }
 
-function Field(props: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number }) {
-  return <div><Label htmlFor={props.name}>{props.label}</Label><Input id={props.name} {...props} /></div>;
+function Field({ name, label, type = "text", required, defaultValue, min, step, inputMode }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string | number; step?: string | number; inputMode?: "numeric" | "decimal" | "text" }) {
+  return <div><Label htmlFor={name}>{label}</Label><Input id={name} name={name} type={type} required={required} defaultValue={defaultValue} min={min} step={step} inputMode={inputMode} /></div>;
 }
 
 function Select(props: { name: string; label: string; required?: boolean; defaultValue?: string; disabled?: boolean; children: React.ReactNode }) {

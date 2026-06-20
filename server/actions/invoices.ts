@@ -12,6 +12,7 @@ import {
   createStandaloneInvoiceSchema,
   invoiceIdSchema,
   invoiceItemDeleteSchema,
+  invoiceItemFromProductSchema,
   invoiceItemSchema,
   updateInvoiceItemSchema,
   updateRecipientSchema,
@@ -266,6 +267,45 @@ export async function addInvoiceItem(formData: FormData) {
     sort_order: 100,
   });
   if (error) actionError(path, describeDbError(error, "Could not add item."));
+  await recomputeDraftTotals(parsed.data.invoice_id, hotel.id);
+  revalidateInvoices(parsed.data.invoice_id);
+  redirect(path);
+}
+
+export async function addInvoiceItemFromProduct(formData: FormData) {
+  const hotel = await currentHotel();
+  const parsed = invoiceItemFromProductSchema.safeParse({
+    invoice_id: formString(formData, "invoice_id"),
+    product_id: formString(formData, "product_id"),
+    quantity: formString(formData, "quantity") || "1",
+  });
+  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid product.");
+  const path = detailPath(parsed.data.invoice_id);
+  await ensureDraft(parsed.data.invoice_id, hotel.id, path);
+  const supabase = await createClient();
+  const { data: product, error: productError } = await supabase
+    .from("products")
+    .select("name, code, kind, unit_price_gross_cents")
+    .eq("id", parsed.data.product_id)
+    .eq("hotel_id", hotel.id)
+    .maybeSingle();
+  if (productError) actionError(path, productError.message);
+  if (!product) actionError(path, "Product not found.");
+  const rates = await loadTaxRates(hotel.id);
+  const taxRate = rateFor(product.kind as InvoiceItemKind, rates);
+  const description = [product.code, product.name].filter(Boolean).join(" · ");
+  const { error } = await supabase.from("invoice_items").insert({
+    invoice_id: parsed.data.invoice_id,
+    hotel_id: hotel.id,
+    description,
+    kind: product.kind as InvoiceItemKind,
+    quantity: parsed.data.quantity,
+    unit_price_gross_cents: product.unit_price_gross_cents,
+    tax_rate_percent: taxRate,
+    line_gross_cents: lineGrossCents(parsed.data.quantity, product.unit_price_gross_cents),
+    sort_order: 50,
+  });
+  if (error) actionError(path, describeDbError(error, "Could not add product."));
   await recomputeDraftTotals(parsed.data.invoice_id, hotel.id);
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);

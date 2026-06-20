@@ -51,5 +51,16 @@ export const operationalSettingsSchema = z.object({
   fiscal_provider_credentials: nullableTrimmed,
 });
 
+export const productSchema = z.object({
+  hotel_id: uuid,
+  code: nullableTrimmed,
+  name: z.string().trim().min(1, "Name is required.").max(160),
+  category: nullableTrimmed,
+  kind: z.enum(["accommodation", "food", "extra", "city_tax"]),
+  unit_price_gross_cents: z.coerce.number().int(),
+  is_active: checkbox,
+});
+export const updateProductSchema = productSchema.extend({ id: uuid });
+
 export const memberRoleSchema = z.object({ member_id: uuid, role: z.enum(["owner", "staff"]) });
 export const memberRemoveSchema = z.object({ member_id: uuid });

@@ -192,6 +192,12 @@ export type Database = {
         Update: { id?: string; hotel_id?: string; name?: string; rate_percent?: number; kind?: "accommodation" | "food" | "other" | "city_tax"; is_active?: boolean; created_at?: string; updated_at?: string; };
         Relationships: [{ foreignKeyName: "tax_rates_hotel_id_fkey"; columns: ["hotel_id"]; isOneToOne: false; referencedRelation: "hotels"; referencedColumns: ["id"]; }];
       };
+      products: {
+        Row: { id: string; hotel_id: string; code: string | null; name: string; category: string | null; kind: "accommodation" | "food" | "extra" | "city_tax"; unit_price_gross_cents: number; is_active: boolean; sort_order: number; created_at: string; updated_at: string; };
+        Insert: { id?: string; hotel_id: string; code?: string | null; name: string; category?: string | null; kind?: "accommodation" | "food" | "extra" | "city_tax"; unit_price_gross_cents?: number; is_active?: boolean; sort_order?: number; created_at?: string; updated_at?: string; };
+        Update: { id?: string; hotel_id?: string; code?: string | null; name?: string; category?: string | null; kind?: "accommodation" | "food" | "extra" | "city_tax"; unit_price_gross_cents?: number; is_active?: boolean; sort_order?: number; created_at?: string; updated_at?: string; };
+        Relationships: [{ foreignKeyName: "products_hotel_id_fkey"; columns: ["hotel_id"]; isOneToOne: false; referencedRelation: "hotels"; referencedColumns: ["id"]; }];
+      };
       guests: {
         Row: {
           id: string;
