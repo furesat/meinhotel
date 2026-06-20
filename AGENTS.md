@@ -210,3 +210,18 @@ Run before committing:
 - Reservation Center filter and pagination links preserve `q`, `sort`, and `filter` via `URLSearchParams`; filter changes reset `page=1`. The main table column order is now Status, Arrival, Departure, Room, Guest, Nights, Adults, Children, Housekeeping, Actions; secondary ID/source/balance details remain in the detail panel.
 - A minimal app language system was added with cookie persistence in `lib/i18n.ts`, `server/actions/i18n.ts`, `components/language-switcher.tsx`, and App Shell/Settings selectors. German is default; Turkish and English are available. Internal database enum values remain English.
 - Sitemap review for Phase 4.6: only protected PMS routes/components were changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase 4.9 front-office workspace usability pass notes (2026-06-19)
+- This pass keeps the existing protected PMS scope and focuses on usable front-office screen real estate: the App Shell now defaults the sidebar closed on all screen sizes, remembers explicit user choice, and uses tighter main padding so operational grids can use the full viewport.
+- Reservation Center keeps details/create closed by default and now opens them as a fixed right-side drawer only after a row or the small `+ New reservation` control is selected, so the table remains full-width for normal work. The table has a denser PMS-style header and lightweight per-column filter inputs for arrival, departure, room, and guest search affordances; no right-side actions column was added.
+- Calendar keeps the half-day arrival/departure bar geometry and now uses a fixed right-side drawer for reservation details/create flows so the room plan grid is not squeezed when a reservation is selected.
+- i18n note: reservation row-click helper text was added to DE/EN/TR. Continue adding full dictionary keys rather than hardcoding labels in front-office components.
+- Sitemap review for this pass: only protected operational screens/components changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase 4.10 performance/usability/guest-experience pass notes (2026-06-19)
+- This pass stayed within the existing protected PMS workflows and did not add new modules, payments, invoices, booking engine, channel manager, or night audit.
+- Guest Registry search is now evaluated against the already-loaded guest/stay working set so receptionist search covers first name, last name, email, phone, notes, and room numbers from reservation history without extra navigation.
+- Guest profiles now show PMS-style personal details, stay metrics, returning/VIP/frequent/current indicators, and chronological reservation history with room, status, and nights; history links open the reservation drawer directly.
+- Guest stay summaries are precomputed once per request in a guest-id map instead of repeatedly filtering all stays for every table row and selected profile.
+- Reservation drawers now include quick operational forms for extend one night, shorten one night, duplicate to the next stay, and move room, all using existing Server Actions and fixed right-side drawers so tables/calendars do not resize.
+- Sitemap review for Phase 4.10: only protected operational screens/components changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
