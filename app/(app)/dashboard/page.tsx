@@ -50,6 +50,7 @@ export default async function DashboardPage() {
           <Button asChild><Link href="/reservations?selected=new">{t.reservations.newReservation}</Link></Button>
           <Button asChild variant="secondary"><Link href="/room-rack">{t.dashboard.roomRack}</Link></Button>
           <Button asChild variant="secondary"><Link href="/calendar">{t.dashboard.openRoomPlan}</Link></Button>
+          <Button asChild variant="secondary"><Link href="/dashboard/rates">Rates</Link></Button>
         </div>
       </header>
       {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.dashboard.loadError(queryError.message)}</p> : null}

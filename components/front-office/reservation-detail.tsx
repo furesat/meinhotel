@@ -85,6 +85,7 @@ export function ReservationDetail({
   rateTypes = [],
   agencies = [],
   activeTab,
+  roomStays = [],
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -110,6 +111,7 @@ export function ReservationDetail({
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
   activeTab?: string;
+  roomStays?: any[];
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
@@ -291,6 +293,7 @@ export function ReservationDetail({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            roomStays={roomStays}
           />
           <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground">
             <span>
@@ -336,6 +339,7 @@ function ReservationWorkspaceTabs({
   boardTypes,
   rateTypes,
   agencies,
+  roomStays,
 }: {
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
@@ -361,6 +365,7 @@ function ReservationWorkspaceTabs({
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
   agencies: DefinitionOption[];
+  roomStays: any[];
 }) {
   return (
     <div className="rounded-2xl border bg-white">
@@ -399,7 +404,7 @@ function ReservationWorkspaceTabs({
           />
         ) : null}
         {activeTab === "guest" ? (
-          <GuestInfoTab reservation={reservation} guests={guests} t={t} />
+          <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />
         ) : null}
         {activeTab === "folio" ? (
           <FolioTab reservation={reservation} folio={folio} ps={ps} />
@@ -694,10 +699,12 @@ function GuestInfoTab({
   reservation,
   guests,
   t,
+  roomStays,
 }: {
   reservation: FrontOfficeReservation;
   guests: FrontOfficeGuest[];
   t: Dictionary;
+  roomStays: any[];
 }) {
   return (
     <div className="space-y-4">
@@ -739,6 +746,7 @@ function GuestInfoTab({
           </Button>
         </div>
       </div>
+      <RoomStayGuests roomStays={roomStays} />
       <AdditionalGuests reservation={reservation} guests={guests} t={t} />
     </div>
   );
@@ -1755,6 +1763,48 @@ function FolioActions({
           Append-only buchen
         </Button>
       </form>
+    </div>
+  );
+}
+
+function RoomStayGuests({ roomStays }: { roomStays: any[] }) {
+  if (!roomStays.length) {
+    return (
+      <div className="rounded-xl border p-3">
+        <h3 className="font-semibold">Rooms & occupants</h3>
+        <p className="mt-2 text-sm text-muted-foreground">No room stay occupants have been created yet.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border p-3">
+      <h3 className="font-semibold">Rooms & occupants</h3>
+      <div className="mt-3 space-y-3">
+        {roomStays.map((stay) => {
+          const occupants = (stay.stay_guests ?? []).filter((guest: any) => guest.occupant_status !== "REMOVED");
+          const completed = occupants.filter((guest: any) => ["COMPLETED", "VERIFIED"].includes(guest.guest_cards?.[0]?.completion_status ?? "")).length;
+          return (
+            <div key={stay.id} className="rounded-xl border bg-slate-50 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold uppercase text-muted-foreground">Room {stay.rooms?.number ?? "—"}</p>
+                  <p className="text-sm text-muted-foreground">{stay.check_in} → {stay.check_out} · {stay.status}</p>
+                </div>
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">Guest cards {completed}/{occupants.length}</span>
+              </div>
+              <div className="mt-2 grid gap-2 md:grid-cols-2">
+                {occupants.map((occupant: any) => (
+                  <div key={occupant.id} className="rounded-lg bg-white p-2 text-sm">
+                    <div className="font-medium">{formatGuestName(occupant.guests)}</div>
+                    <div className="text-xs text-muted-foreground">{occupant.role} · {occupant.occupant_status}{occupant.age_at_checkin != null ? ` · Age ${occupant.age_at_checkin}` : ""}</div>
+                    <div className="text-xs text-muted-foreground">Guest Card: {occupant.guest_cards?.[0]?.completion_status ?? "DRAFT"} · Folio: {occupant.folio_window === "main" ? "Main Folio" : occupant.folio_window}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

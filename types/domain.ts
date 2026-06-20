@@ -24,6 +24,13 @@ export type Room = import("@/types/database").Database["public"]["Tables"]["room
 export type Guest = import("@/types/database").Database["public"]["Tables"]["guests"]["Row"];
 export type Reservation = import("@/types/database").Database["public"]["Tables"]["reservations"]["Row"];
 export type ReservationGuest = import("@/types/database").Database["public"]["Tables"]["reservation_guests"]["Row"];
+export type RoomStay = import("@/types/database").Database["public"]["Tables"]["room_stays"]["Row"];
+export type StayGuest = import("@/types/database").Database["public"]["Tables"]["stay_guests"]["Row"];
+export type GuestCard = import("@/types/database").Database["public"]["Tables"]["guest_cards"]["Row"];
+export type StayGuestRole = StayGuest["role"];
+export type StayGuestStatus = StayGuest["occupant_status"];
+export type GuestCardStatus = GuestCard["completion_status"];
+export type GuestCardPoliceStatus = GuestCard["police_status"];
 
 export type CalendarRoom = Pick<Room, "id" | "number" | "floor" | "housekeeping_status" | "category_id"> & {
   room_categories: Pick<RoomCategory, "name" | "code"> | null;

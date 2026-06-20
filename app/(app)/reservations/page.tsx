@@ -158,6 +158,7 @@ export default async function ReservationsPage({
   // detail drawer shows the real account card, not a placeholder.
   let selectedPayments: Payment[] = [];
   let selectedFolioEntries: import("@/lib/payments/folio").FolioEntry[] = [];
+  let selectedRoomStays: any[] = [];
   let selectedInvoices: Pick<
     Invoice,
     | "id"
@@ -170,7 +171,7 @@ export default async function ReservationsPage({
     | "created_at"
   >[] = [];
   if (selected) {
-    const [paymentsResult, invoicesResult, folioEntriesResult] =
+    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult] =
       await Promise.all([
         supabase
           .from("payments")
@@ -193,11 +194,17 @@ export default async function ReservationsPage({
           .eq("hotel_id", hotel.id)
           .eq("reservation_id", selected.id)
           .order("posting_date", { ascending: false }),
+        (supabase.from("room_stays" as never) as any)
+          .select("id, room_id, check_in, check_out, status, rooms(id, number), stay_guests(id, guest_id, role, occupant_status, age_at_checkin, arrival_date, departure_date, folio_window, guests(id, first_name, last_name, email), guest_cards(id, completion_status, missing_required_fields))")
+          .eq("hotel_id", hotel.id)
+          .eq("reservation_id", selected.id)
+          .order("check_in"),
       ]);
     selectedPayments = (paymentsResult.data ?? []) as Payment[];
     selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
     selectedFolioEntries = (folioEntriesResult.data ??
       []) as typeof selectedFolioEntries;
+    selectedRoomStays = roomStaysResult.data ?? [];
   }
   const language = await getAppLanguage();
 
@@ -318,6 +325,7 @@ export default async function ReservationsPage({
             rateTypes={rateTypes}
             agencies={agencies}
             activeTab={params.tab}
+            roomStays={selectedRoomStays}
           />
         </Modal>
       ) : moveDatesReservation ? (
