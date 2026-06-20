@@ -29,6 +29,18 @@ export type CalendarRoom = Pick<Room, "id" | "number" | "floor" | "housekeeping_
   room_categories: Pick<RoomCategory, "name" | "code"> | null;
 };
 
+export const invoiceTypes = ["invoice", "credit_note"] as const;
+export type InvoiceType = (typeof invoiceTypes)[number];
+
+export const invoiceStatuses = ["draft", "issued", "cancelled"] as const;
+export type InvoiceStatus = (typeof invoiceStatuses)[number];
+
+export const invoiceItemKinds = ["accommodation", "food", "extra", "city_tax"] as const;
+export type InvoiceItemKind = (typeof invoiceItemKinds)[number];
+
+export type Invoice = import("@/types/database").Database["public"]["Tables"]["invoices"]["Row"];
+export type InvoiceItem = import("@/types/database").Database["public"]["Tables"]["invoice_items"]["Row"];
+
 export type CalendarReservation = Pick<
   Reservation,
   "id" | "room_id" | "primary_guest_id" | "status" | "check_in" | "check_out" | "adults" | "children"
