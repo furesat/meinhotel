@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getTranslations } from "@/lib/i18n";
 
 function getString(formData: FormData, key: string) {
   return String(formData.get(key) ?? "").trim();
@@ -12,11 +13,12 @@ function redirectWithError(message: string) {
 }
 
 export async function loginAction(formData: FormData) {
+  const t = await getTranslations();
   const email = getString(formData, "email").toLowerCase();
   const password = getString(formData, "password");
 
   if (!email || !password) {
-    redirectWithError("E-Mail und Passwort sind erforderlich.");
+    redirectWithError(t.auth.required);
   }
 
   const supabase = await createClient();
@@ -30,15 +32,16 @@ export async function loginAction(formData: FormData) {
 }
 
 export async function signUpAction(formData: FormData) {
+  const t = await getTranslations();
   const email = getString(formData, "email").toLowerCase();
   const password = getString(formData, "password");
 
   if (!email || !password) {
-    redirectWithError("E-Mail und Passwort sind erforderlich.");
+    redirectWithError(t.auth.required);
   }
 
   if (password.length < 6) {
-    redirectWithError("Passwort muss mindestens 6 Zeichen haben.");
+    redirectWithError(t.auth.passwordMin);
   }
 
   const supabase = await createClient();
@@ -48,7 +51,7 @@ export async function signUpAction(formData: FormData) {
     redirectWithError(error.message);
   }
 
-  redirect("/login?message=Account erstellt. Falls E-Mail-Bestätigung aktiv ist, bitte zuerst bestätigen. Danach einloggen.");
+  redirect(`/login?message=${encodeURIComponent(t.auth.accountCreated)}`);
 }
 
 export async function logoutAction() {
