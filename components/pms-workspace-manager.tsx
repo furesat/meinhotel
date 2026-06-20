@@ -3,36 +3,54 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import type { Dictionary } from "@/lib/i18n";
+import type { ReservationStatus } from "@/types/domain";
 
 type WorkspaceKind = "reservation" | "folio" | "invoice" | "guest";
 type WorkspacePayload = { id?: string; title?: string; subtitle?: string; guestName?: string; status?: string; room?: string; arrival?: string; departure?: string; balance?: string; vip?: boolean; draft?: Record<string, string> };
 type Workspace = { uid: string; kind: WorkspaceKind; payload: WorkspacePayload; x: number; y: number; w: number; h: number; z: number; minimized?: boolean };
+type Labels = Dictionary["workspace"];
 
-declare global { interface WindowEventMap { "pms:open-workspace": CustomEvent<{ kind: WorkspaceKind; payload?: WorkspacePayload }>; "pms:context-menu": CustomEvent<{ x: number; y: number; payload: WorkspacePayload }>; } }
+declare global { interface WindowEventMap { "pms:open-workspace": CustomEvent<{ kind: WorkspaceKind; payload?: WorkspacePayload }>; "pms:context-menu": CustomEvent<{ x: number; y: number; payload: WorkspacePayload; source?: "touch" | "mouse" }>; } }
 
-const tabs: Record<WorkspaceKind, string[]> = {
-  reservation: ["Overview", "Guests", "Stay", "Notes", "History"],
-  folio: ["Charges", "Payments", "Refunds", "Balance", "Audit"],
-  invoice: ["Invoice", "VAT Breakdown", "PDF Preview", "Credit Notes"],
-  guest: ["Profile", "Contact", "Documents", "Reservations", "Invoices", "Payments", "Preferences", "Notes"],
-};
-
-const titles: Record<WorkspaceKind, string> = { reservation: "Reservation Workspace", folio: "Folio Workspace", invoice: "Invoice Workspace", guest: "Guest Card Workspace" };
+const tabKeys = {
+  reservation: ["overview", "guest", "stay", "folio", "actions"],
+  folio: ["ledger", "payments", "invoices", "balance"],
+  invoice: ["details", "items", "vat", "pdf"],
+  guest: ["profile", "contact", "stays", "notes"],
+} satisfies Record<WorkspaceKind, readonly string[]>;
 
 export function openPmsWorkspace(kind: WorkspaceKind, payload: WorkspacePayload = {}) {
   window.dispatchEvent(new CustomEvent("pms:open-workspace", { detail: { kind, payload } }));
 }
 
-export function PmsWorkspaceManager({ children }: { children: React.ReactNode }) {
+function useBreakpoint() {
+  const [bp, setBp] = useState<"mobile" | "tablet" | "desktop">("desktop");
+  useEffect(() => {
+    const update = () => setBp(window.innerWidth < 768 ? "mobile" : window.innerWidth < 1024 ? "tablet" : "desktop");
+    update(); window.addEventListener("resize", update); return () => window.removeEventListener("resize", update);
+  }, []);
+  return bp;
+}
+
+export function PmsWorkspaceManager({ children, labels }: { children: React.ReactNode; labels: Labels }) {
   const [windows, setWindows] = useState<Workspace[]>([]);
   const [z, setZ] = useState(60);
   const [summary, setSummary] = useState<WorkspacePayload | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; payload: WorkspacePayload } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; payload: WorkspacePayload; source?: "touch" | "mouse" } | null>(null);
+  const bp = useBreakpoint();
+  const topWorkspace = windows.filter((w) => !w.minimized).sort((a, b) => b.z - a.z)[0];
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    if (bp !== "desktop" && (topWorkspace || menu)) document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [bp, topWorkspace, menu]);
 
   useEffect(() => {
     function onOpen(event: WindowEventMap["pms:open-workspace"]) {
       const { kind, payload = {} } = event.detail;
-      setSummary(payload);
+      if (bp === "desktop") setSummary(payload);
       setZ((value) => value + 1);
       setWindows((current) => {
         const existing = current.find((w) => w.kind === kind && w.payload.id && w.payload.id === payload.id);
@@ -42,50 +60,69 @@ export function PmsWorkspaceManager({ children }: { children: React.ReactNode })
       });
     }
     function onMenu(event: WindowEventMap["pms:context-menu"]) { setMenu(event.detail); }
-    window.addEventListener("pms:open-workspace", onOpen);
-    window.addEventListener("pms:context-menu", onMenu);
+    window.addEventListener("pms:open-workspace", onOpen); window.addEventListener("pms:context-menu", onMenu);
     return () => { window.removeEventListener("pms:open-workspace", onOpen); window.removeEventListener("pms:context-menu", onMenu); };
-  }, [z]);
+  }, [z, bp]);
 
   return <>
     {children}
-    {summary ? <QuickSummary payload={summary} onClose={() => setSummary(null)} /> : null}
-    {menu ? <UniversalContextMenu menu={menu} onClose={() => setMenu(null)} /> : null}
-    <div className="fixed inset-0 z-[55] pointer-events-none hidden md:block">{windows.map((workspace) => <WorkspaceWindow key={workspace.uid} workspace={workspace} bringToFront={() => { setZ((v) => v + 1); setWindows((list) => list.map((w) => w.uid === workspace.uid ? { ...w, z: z + 1 } : w)); }} update={(patch) => setWindows((list) => list.map((w) => w.uid === workspace.uid ? { ...w, ...patch } : w))} close={() => setWindows((list) => list.filter((w) => w.uid !== workspace.uid))} />)}</div>
-    <div className="fixed inset-x-2 bottom-2 z-[70] flex flex-wrap gap-2 md:hidden">{windows.map((workspace) => <Button key={workspace.uid} size="sm" onClick={() => setWindows((list) => list.map((w) => w.uid === workspace.uid ? { ...w, minimized: false } : w))}>{workspace.payload.title ?? titles[workspace.kind]}</Button>)}</div>
+    {bp === "desktop" && summary ? <QuickSummary payload={summary} labels={labels} onClose={() => setSummary(null)} /> : null}
+    {menu ? <UniversalContextMenu menu={menu} labels={labels} mobile={bp === "mobile" || menu.source === "touch"} onClose={() => setMenu(null)} /> : null}
+    {bp === "desktop" ? <div className="fixed inset-0 z-[55] pointer-events-none hidden lg:block">{windows.map((workspace) => <WorkspaceWindow key={workspace.uid} labels={labels} workspace={workspace} bringToFront={() => { setZ((v) => v + 1); setWindows((list) => list.map((w) => w.uid === workspace.uid ? { ...w, z: z + 1 } : w)); }} update={(patch) => setWindows((list) => list.map((w) => w.uid === workspace.uid ? { ...w, ...patch } : w))} close={() => setWindows((list) => list.filter((w) => w.uid !== workspace.uid))} />)}</div> : null}
+    {bp !== "desktop" && topWorkspace ? <WorkspaceSheet labels={labels} workspace={topWorkspace} tablet={bp === "tablet"} close={() => setWindows((list) => list.filter((w) => w.uid !== topWorkspace.uid))} /> : null}
   </>;
 }
 
-function QuickSummary({ payload, onClose }: { payload: WorkspacePayload; onClose: () => void }) {
+function titleFor(kind: WorkspaceKind, labels: Labels) { return labels.titles[kind]; }
+function tabsFor(kind: WorkspaceKind, labels: Labels) { return tabKeys[kind].map((key) => (labels.tabs[kind] as Record<string, string>)[key]); }
+
+function QuickSummary({ payload, labels, onClose }: { payload: WorkspacePayload; labels: Labels; onClose: () => void }) {
   return <aside className="fixed inset-y-0 right-0 z-[50] w-full max-w-[420px] overflow-y-auto border-l bg-white p-5 shadow-2xl sm:top-14">
-    <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">Quick summary</p><h2 className="text-xl font-bold">{payload.guestName ?? payload.title ?? "Selection"}</h2></div><Button size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
-    <div className="mt-4 grid gap-2 text-sm">{[["Status", payload.status], ["Arrival", payload.arrival], ["Departure", payload.departure], ["Room", payload.room], ["Balance", payload.balance ?? "—"], ["Payment", "Open"], ["VIP", payload.vip ? "Yes" : "No"]].map(([label, value]) => <div key={label} className="rounded-xl border bg-slate-50 px-3 py-2"><p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p><p className="font-medium">{value ?? "—"}</p></div>)}</div>
-    <div className="mt-4 grid gap-2"><Button onClick={() => openPmsWorkspace("reservation", payload)}>Open Reservation</Button><Button variant="secondary" onClick={() => openPmsWorkspace("folio", payload)}>Open Folio</Button><Button variant="secondary" onClick={() => openPmsWorkspace("guest", payload)}>Open Guest</Button><Button variant="secondary" onClick={() => openPmsWorkspace("invoice", payload)}>Open Invoice</Button></div>
+    <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-700">{labels.quickSummary}</p><h2 className="text-xl font-bold">{payload.guestName ?? payload.title ?? labels.selection}</h2></div><Button size="sm" variant="ghost" onClick={onClose}>{labels.close}</Button></div>
+    <InfoGrid payload={payload} labels={labels} />
+    <ActionButtons payload={payload} labels={labels} />
   </aside>;
 }
 
-function WorkspaceWindow({ workspace, bringToFront, update, close }: { workspace: Workspace; bringToFront: () => void; update: (patch: Partial<Workspace>) => void; close: () => void }) {
-  const [activeTab, setActiveTab] = useState(tabs[workspace.kind][0]);
-  const drag = useRef<{ dx: number; dy: number } | null>(null);
-  const resize = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
-  useEffect(() => {
-    function move(event: PointerEvent) { if (drag.current) update({ x: event.clientX - drag.current.dx, y: event.clientY - drag.current.dy }); if (resize.current) update({ w: Math.max(720, resize.current.w + event.clientX - resize.current.x), h: Math.max(460, resize.current.h + event.clientY - resize.current.y) }); }
-    function up() { drag.current = null; resize.current = null; }
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
-  }, [update]);
-  const style = useMemo(() => ({ left: workspace.x, top: workspace.y, width: `min(${workspace.w}px, 95vw)`, height: `min(${workspace.h}px, 90vh)`, zIndex: workspace.z }), [workspace]);
-  if (workspace.minimized) return <button className="pointer-events-auto fixed bottom-3 rounded-xl border bg-white px-3 py-2 text-sm shadow-xl" style={{ left: workspace.x, zIndex: workspace.z }} onClick={() => update({ minimized: false })}>{workspace.payload.title ?? titles[workspace.kind]}</button>;
-  return <section className="pointer-events-auto fixed flex overflow-hidden rounded-2xl border bg-white shadow-2xl" style={style} onPointerDown={bringToFront}>
-    <div className="flex min-w-0 flex-1 flex-col"><header className="flex cursor-move items-center gap-3 border-b bg-slate-900 px-4 py-2 text-white" onPointerDown={(event) => { drag.current = { dx: event.clientX - workspace.x, dy: event.clientY - workspace.y }; }}><div className="min-w-0 flex-1"><p className="text-xs uppercase tracking-wide text-slate-300">{titles[workspace.kind]}</p><h2 className="truncate font-semibold">{workspace.payload.title ?? workspace.payload.guestName ?? workspace.payload.id ?? "New workspace"}</h2></div><button onPointerDown={(e) => e.stopPropagation()} onClick={() => update({ minimized: true })}>—</button><button onPointerDown={(e) => e.stopPropagation()} onClick={close}>✕</button></header><nav className="flex gap-1 overflow-x-auto border-b bg-slate-50 px-3 py-2">{tabs[workspace.kind].map((tab) => <button key={tab} className={cn("rounded-lg px-3 py-1.5 text-sm", activeTab === tab ? "bg-white shadow-sm" : "text-muted-foreground hover:bg-white")} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav><WorkspaceBody workspace={workspace} tab={activeTab} /></div><div className="absolute bottom-0 right-0 h-5 w-5 cursor-se-resize" onPointerDown={(event) => { resize.current = { x: event.clientX, y: event.clientY, w: workspace.w, h: workspace.h }; }} /></section>;
+function WorkspaceSheet({ workspace, labels, tablet, close }: { workspace: Workspace; labels: Labels; tablet: boolean; close: () => void }) {
+  const [activeTab, setActiveTab] = useState(tabsFor(workspace.kind, labels)[0]);
+  return <div className="fixed inset-0 z-[90] bg-slate-950/50 p-0 md:grid md:place-items-center md:p-4" onClick={close}>
+    <section className={cn("flex h-dvh w-full flex-col overflow-hidden bg-white shadow-2xl", tablet && "h-[90dvh] max-h-[90dvh] max-w-[95vw] rounded-2xl")} onClick={(e) => e.stopPropagation()}>
+      <header className="shrink-0 border-b bg-slate-900 px-4 py-3 text-white pt-[max(0.75rem,env(safe-area-inset-top))]"><div className="flex items-center gap-3"><div className="min-w-0 flex-1"><p className="text-xs uppercase tracking-wide text-slate-300">{titleFor(workspace.kind, labels)}</p><h2 className="truncate font-semibold">{workspace.payload.title ?? workspace.payload.guestName ?? workspace.payload.id ?? labels.newWorkspace}</h2></div><button className="rounded-lg px-3 py-2" onClick={close}>{labels.close}</button></div></header>
+      <nav className="flex shrink-0 gap-1 overflow-x-auto border-b bg-slate-50 px-3 py-2">{tabsFor(workspace.kind, labels).map((tab) => <button key={tab} className={cn("whitespace-nowrap rounded-lg px-3 py-2 text-sm", activeTab === tab ? "bg-white shadow-sm" : "text-muted-foreground")} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav>
+      <WorkspaceBody workspace={workspace} tab={activeTab} labels={labels} />
+      <footer className="shrink-0 border-t bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"><ActionButtons payload={workspace.payload} labels={labels} compact /></footer>
+    </section>
+  </div>;
 }
 
-function WorkspaceBody({ workspace, tab }: { workspace: Workspace; tab: string }) {
+function WorkspaceWindow({ workspace, labels, bringToFront, update, close }: { workspace: Workspace; labels: Labels; bringToFront: () => void; update: (patch: Partial<Workspace>) => void; close: () => void }) {
+  const [activeTab, setActiveTab] = useState(tabsFor(workspace.kind, labels)[0]);
+  const drag = useRef<{ dx: number; dy: number } | null>(null); const resize = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
+  useEffect(() => { function move(event: PointerEvent) { if (drag.current) update({ x: event.clientX - drag.current.dx, y: event.clientY - drag.current.dy }); if (resize.current) update({ w: Math.max(720, resize.current.w + event.clientX - resize.current.x), h: Math.max(460, resize.current.h + event.clientY - resize.current.y) }); } function up() { drag.current = null; resize.current = null; } window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); }; }, [update]);
+  const style = useMemo(() => ({ left: workspace.x, top: workspace.y, width: `min(${workspace.w}px, 95vw)`, height: `min(${workspace.h}px, 90dvh)`, zIndex: workspace.z }), [workspace]);
+  if (workspace.minimized) return <button className="pointer-events-auto fixed bottom-3 rounded-xl border bg-white px-3 py-2 text-sm shadow-xl" style={{ left: workspace.x, zIndex: workspace.z }} onClick={() => update({ minimized: false })}>{workspace.payload.title ?? titleFor(workspace.kind, labels)}</button>;
+  return <section className="pointer-events-auto fixed flex overflow-hidden rounded-2xl border bg-white shadow-2xl" style={style} onPointerDown={bringToFront}><div className="flex min-w-0 flex-1 flex-col"><header className="flex cursor-move items-center gap-3 border-b bg-slate-900 px-4 py-2 text-white" onPointerDown={(event) => { drag.current = { dx: event.clientX - workspace.x, dy: event.clientY - workspace.y }; }}><div className="min-w-0 flex-1"><p className="text-xs uppercase tracking-wide text-slate-300">{titleFor(workspace.kind, labels)}</p><h2 className="truncate font-semibold">{workspace.payload.title ?? workspace.payload.guestName ?? workspace.payload.id ?? labels.newWorkspace}</h2></div><button onPointerDown={(e) => e.stopPropagation()} onClick={() => update({ minimized: true })}>—</button><button onPointerDown={(e) => e.stopPropagation()} onClick={close}>✕</button></header><nav className="flex gap-1 overflow-x-auto border-b bg-slate-50 px-3 py-2">{tabsFor(workspace.kind, labels).map((tab) => <button key={tab} className={cn("rounded-lg px-3 py-1.5 text-sm", activeTab === tab ? "bg-white shadow-sm" : "text-muted-foreground hover:bg-white")} onClick={() => setActiveTab(tab)}>{tab}</button>)}</nav><WorkspaceBody workspace={workspace} tab={activeTab} labels={labels} /></div><div className="absolute bottom-0 right-0 h-5 w-5 cursor-se-resize" onPointerDown={(event) => { resize.current = { x: event.clientX, y: event.clientY, w: workspace.w, h: workspace.h }; }} /></section>;
+}
+
+function WorkspaceBody({ workspace, tab, labels }: { workspace: Workspace; tab: string; labels: Labels }) {
   const rows = Array.from({ length: workspace.kind === "folio" ? 18 : 7 }, (_, index) => index + 1);
-  return <div className="min-h-0 flex-1 overflow-auto p-4"><div className="mb-4 grid gap-3 md:grid-cols-4"><Info label="Guest" value={workspace.payload.guestName ?? "—"} /><Info label="Room" value={workspace.payload.room ?? "—"} /><Info label="Arrival" value={workspace.payload.arrival ?? workspace.payload.draft?.check_in ?? "—"} /><Info label="Departure" value={workspace.payload.departure ?? workspace.payload.draft?.check_out ?? "—"} /></div>{workspace.kind === "folio" ? <table className="w-full text-sm"><thead className="sticky top-0 bg-white text-left"><tr>{["Date","Reference","Description","Debit","Credit","Balance"].map((h) => <th key={h} className="border-b p-2">{h}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row} className="border-b"><td className="p-2">—</td><td className="p-2">REF-{row}</td><td className="p-2">Ledger line placeholder loaded on demand</td><td className="p-2 text-right">—</td><td className="p-2 text-right">—</td><td className="p-2 text-right font-semibold">—</td></tr>)}</tbody></table> : <div className="rounded-xl border bg-slate-50 p-4"><h3 className="font-semibold">{tab}</h3><p className="mt-2 text-sm text-muted-foreground">Large PMS workspace area. Detailed data is loaded only when this window is opened; closing the window releases it from the client workspace manager.</p></div>}</div>;
+  return <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-4"><InfoGrid payload={workspace.payload} labels={labels} />{workspace.kind === "folio" ? <div className="overflow-x-auto"><table className="min-w-[42rem] w-full text-sm"><thead className="sticky top-0 bg-white text-left"><tr>{[labels.fields.date, labels.fields.reference, labels.fields.description, labels.fields.debit, labels.fields.credit, labels.fields.balance].map((h) => <th key={h} className="border-b p-2">{h}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row} className="border-b"><td className="p-2">—</td><td className="p-2">REF-{row}</td><td className="p-2">{labels.placeholder}</td><td className="p-2 text-right">—</td><td className="p-2 text-right">—</td><td className="p-2 text-right font-semibold">—</td></tr>)}</tbody></table></div> : <div className="rounded-xl border bg-slate-50 p-4"><h3 className="font-semibold">{tab}</h3><p className="mt-2 text-sm text-muted-foreground">{labels.workspacePlaceholder}</p></div>}</div>;
 }
+function InfoGrid({ payload, labels }: { payload: WorkspacePayload; labels: Labels }) { return <div className="mb-4 grid gap-3 sm:grid-cols-2 md:grid-cols-4"><Info label={labels.fields.guest} value={payload.guestName ?? "—"} /><Info label={labels.fields.room} value={payload.room ?? "—"} /><Info label={labels.fields.arrival} value={payload.arrival ?? payload.draft?.check_in ?? "—"} /><Info label={labels.fields.departure} value={payload.departure ?? payload.draft?.check_out ?? "—"} /></div>; }
 function Info({ label, value }: { label: string; value: string }) { return <div className="rounded-xl border bg-slate-50 p-3"><p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>; }
+function ActionButtons({ payload, labels, compact }: { payload: WorkspacePayload; labels: Labels; compact?: boolean }) { const actions: [WorkspaceKind, string][] = [["reservation", labels.actions.openReservation], ["folio", labels.actions.openFolio], ["invoice", labels.actions.createOpenInvoice], ["guest", labels.actions.openGuest]]; return <div className={cn("grid gap-2", !compact && "mt-4")}>{actions.map(([kind, label]) => <Button key={label} variant={kind === "reservation" ? "default" : "secondary"} onClick={() => openPmsWorkspace(kind, payload)}>{label}</Button>)}</div>; }
 
-function UniversalContextMenu({ menu, onClose }: { menu: { x: number; y: number; payload: WorkspacePayload }; onClose: () => void }) {
-  const actions: [WorkspaceKind, string][] = [["reservation", "Open Reservation"], ["folio", "Open Folio"], ["invoice", "Create / Open Invoice"], ["guest", "Open Guest"], ["reservation", "Check In"], ["reservation", "Check Out"], ["reservation", "Move Room"], ["reservation", "Change Dates"], ["reservation", "Add Note"], ["guest", "Mark VIP"], ["reservation", "Cancel Reservation"]];
-  return <><button aria-label="Close context menu" className="fixed inset-0 z-[80] cursor-default" onClick={onClose} /><div className="fixed z-[81] grid min-w-56 gap-1 rounded-xl border bg-white p-2 text-sm shadow-2xl" style={{ left: menu.x, top: menu.y }}>{actions.map(([kind, label], index) => <button key={`${label}-${index}`} type="button" className="rounded-lg px-3 py-2 text-left hover:bg-muted" onClick={() => { openPmsWorkspace(kind, menu.payload); onClose(); }}>{label}</button>)}</div></>;
+function UniversalContextMenu({ menu, labels, mobile, onClose }: { menu: { x: number; y: number; payload: WorkspacePayload }; labels: Labels; mobile: boolean; onClose: () => void }) {
+  const status = menu.payload.status as ReservationStatus | undefined;
+  const actions: { kind: WorkspaceKind; label: string; disabled?: boolean }[] = [
+    { kind: "reservation", label: labels.actions.openReservation }, { kind: "folio", label: labels.actions.openFolio }, { kind: "invoice", label: labels.actions.createOpenInvoice },
+    { kind: "reservation", label: labels.actions.recordPayment }, { kind: "reservation", label: labels.actions.recordRefund }, { kind: "guest", label: labels.actions.openGuest },
+    { kind: "reservation", label: labels.actions.checkIn, disabled: status !== "confirmed" }, { kind: "reservation", label: labels.actions.checkOut, disabled: status !== "checked_in" },
+    { kind: "reservation", label: labels.actions.moveRoom }, { kind: "reservation", label: labels.actions.changeDates }, { kind: "reservation", label: labels.actions.addNote },
+    { kind: "guest", label: labels.actions.markVip }, { kind: "reservation", label: labels.actions.cancelReservation, disabled: !(status === "confirmed" || status === "inquiry") },
+  ];
+  if (mobile) return <><button aria-label={labels.close} className="fixed inset-0 z-[80] bg-slate-950/45" onClick={onClose} /><div className="fixed inset-x-0 bottom-0 z-[81] max-h-[85dvh] overflow-y-auto rounded-t-3xl border bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"><div className="mb-3 flex items-center justify-between"><strong>{labels.actionsTitle}</strong><button className="rounded-lg px-3 py-2" onClick={onClose}>{labels.close}</button></div><div className="grid gap-2">{actions.map((action, index) => <button key={`${action.label}-${index}`} disabled={action.disabled} className="min-h-12 rounded-xl border px-4 py-3 text-left font-medium disabled:opacity-40" onClick={() => { openPmsWorkspace(action.kind, menu.payload); onClose(); }}>{action.label}</button>)}</div></div></>;
+  const left = Math.min(menu.x, window.innerWidth - 260); const top = Math.min(menu.y, window.innerHeight - 420);
+  return <><button aria-label={labels.close} className="fixed inset-0 z-[80] cursor-default" onClick={onClose} /><div className="fixed z-[81] grid min-w-56 gap-1 rounded-xl border bg-white p-2 text-sm shadow-2xl" style={{ left, top }}>{actions.map((action, index) => <button key={`${action.label}-${index}`} disabled={action.disabled} type="button" className="rounded-lg px-3 py-2 text-left hover:bg-muted disabled:opacity-40" onClick={() => { openPmsWorkspace(action.kind, menu.payload); onClose(); }}>{action.label}</button>)}</div></>;
 }

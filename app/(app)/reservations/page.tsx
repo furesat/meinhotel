@@ -36,7 +36,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const labels: ReservationListLabels = {
     status: t.status,
     housekeeping: t.housekeepingStatus,
-    headers: { status: t.reservations.headers.status, arrival: t.reservations.headers.arrival, departure: t.reservations.headers.departure, room: t.reservations.headers.room, guest: t.reservations.headers.guest, nights: t.reservations.headers.nights, adults: t.reservations.headers.adults, children: t.reservations.headers.children, housekeeping: t.reservations.headers.housekeeping },
+    headers: { status: t.reservations.headers.status, arrival: t.reservations.headers.arrival, departure: t.reservations.headers.departure, room: t.reservations.headers.room, guest: t.reservations.headers.guest, nights: t.reservations.headers.nights, adults: t.reservations.headers.adults, children: t.reservations.headers.children, housekeeping: t.reservations.headers.housekeeping, actions: t.reservations.headers.actions },
     sort: t.reservations.sort,
     filters: t.reservations.filters,
     search: t.common.search,
