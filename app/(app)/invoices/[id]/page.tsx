@@ -5,10 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { computeInvoiceTotals, formatMoneyCents, resolveTaxRatePercent } from "@/lib/invoices/money";
-import { invoiceBalance, netPaidCents, paymentStatus } from "@/lib/payments/balances";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { recordPayment } from "@/server/actions/payments";
+import { buildFolio } from "@/lib/payments/folio";
+import { FolioCard } from "@/components/payments/folio-card";
+import { PaymentForm } from "@/components/payments/payment-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,9 +69,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const currency = inv.currency;
   const fmt = (cents: number) => formatMoneyCents(cents, currency);
   const payments = (paymentsData ?? []) as Payment[];
-  const paid = netPaidCents(payments);
-  const balance = invoiceBalance(inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents, payments);
-  const payStatus = paymentStatus(inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents, payments);
+  const folioInvoice = { ...inv, total_gross_cents: inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents };
+  const folio = buildFolio({ invoices: [folioInvoice], invoiceItems: items, payments, currency });
   const paySettings = fiscalSettings(hotel.settings);
   const payMethods = (["cash","card","bank_transfer","online"] as const).filter((m) => m !== "cash" || paySettings.cash_handling_enabled);
 
@@ -121,7 +122,12 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
     </CardContent></Card>
 
 
-    <Card><CardHeader><CardTitle className="text-base">{ps.status}: {ps.statuses[payStatus]}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm"><div className="grid gap-2 sm:grid-cols-3"><div><p className="text-muted-foreground">{ps.paid}</p><p className="font-semibold">{fmt(paid)}</p></div><div><p className="text-muted-foreground">{ps.balance}</p><p className="font-semibold">{fmt(balance)}</p></div><div><p className="text-muted-foreground">{ps.history}</p><p className="font-semibold">{payments.length}</p></div></div><div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">{ps.notOfficial}</div><form action={recordPayment} className="grid gap-2 sm:grid-cols-6"><input type="hidden" name="invoice_id" value={inv.id}/><input type="hidden" name="reservation_id" value={inv.reservation_id ?? ""}/><input type="hidden" name="currency" value={currency}/><input type="hidden" name="return_to" value={`/invoices/${inv.id}`}/><select name="type" className="h-10 rounded-xl border bg-white px-2"><option value="charge">{ps.types.charge}</option><option value="refund">{ps.types.refund}</option></select><select name="method" className="h-10 rounded-xl border bg-white px-2">{payMethods.map((m)=><option key={m} value={m}>{ps.methods[m]}</option>)}</select><Input name="amount_cents" type="number" placeholder={ps.amount}/><Input name="reference" placeholder={ps.reference}/><Input name="notes" placeholder={ps.notes}/><Button>{ps.record}</Button></form><div className="divide-y rounded-xl border">{payments.map((p)=><div key={p.id} className="grid gap-2 p-2 sm:grid-cols-5"><span>{String(p.paid_at).slice(0,10)}</span><span>{ps.types[p.type as 'charge'|'refund']}</span><span>{ps.methods[p.method as 'cash']}</span><span className="sm:text-right">{fmt(p.amount_cents)}</span><span>{p.fiscal_status ? ps.fiscal[p.fiscal_status as 'not_required'] : '—'}</span></div>)}{!payments.length?<p className="p-3 text-muted-foreground">{ps.noPayments}</p>:null}</div></CardContent></Card>
+    <FolioCard folio={folio} strings={ps} />
+
+    <Card id="payment-form"><CardHeader><CardTitle className="text-base">{ps.record}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+      {paySettings.cash_handling_enabled ? <details className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900"><summary className="cursor-pointer font-semibold">{ps.fiscalWarningTitle}</summary><p className="mt-1 text-xs">{ps.notOfficial} {ps.fiscalDetails}</p></details> : null}
+      <PaymentForm action={recordPayment} strings={ps} currency={currency} methods={payMethods} returnTo={`/invoices/${inv.id}`} defaultInvoiceId={inv.id} defaultReservationId={inv.reservation_id} compact />
+    </CardContent></Card>
 
     <Card><CardHeader><CardTitle className="text-base">{s.items.title}</CardTitle></CardHeader><CardContent className="space-y-3">
       <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm">

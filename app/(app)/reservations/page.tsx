@@ -31,11 +31,11 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const create = params.selected === "new";
   const selected = create ? undefined : reservations.find((reservation) => reservation.id === params.selected);
   let selectedPayments: import("@/types/domain").Payment[] = [];
-  let selectedInvoices: Pick<import("@/types/domain").Invoice, "id" | "invoice_number" | "total_gross_cents" | "currency" | "status">[] = [];
+  let selectedInvoices: Pick<import("@/types/domain").Invoice, "id" | "invoice_number" | "type" | "status" | "total_gross_cents" | "currency" | "issued_at" | "created_at">[] = [];
   if (selected) {
     const [{ data: pData }, { data: iData }] = await Promise.all([
       supabase.from("payments").select("*").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("paid_at", { ascending: false }),
-      supabase.from("invoices").select("id, invoice_number, total_gross_cents, currency, status").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("created_at", { ascending: false }),
+      supabase.from("invoices").select("id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at").eq("hotel_id", hotel.id).eq("reservation_id", selected.id).order("created_at", { ascending: false }),
     ]);
     selectedPayments = pData ?? [];
     selectedInvoices = iData ?? [];
