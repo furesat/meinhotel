@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CalendarWorkspace } from "@/components/front-office/calendar";
@@ -20,7 +21,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   const t = await getTranslations();
   const today = hotelToday(hotel.timezone);
-  const daysInView = parseViewDays(params.view);
+  const ua = (await headers()).get("user-agent") ?? "";
+  const daysInView = parseViewDays(params.view, /Mobile|iPhone|Android/i.test(ua) ? 7 : DEFAULT_DAYS_IN_VIEW);
   const visibleStart = parseStartDate(params.start, today);
   const visibleEnd = addDays(visibleStart, daysInView);
   const dates = getDateRange(visibleStart, daysInView);
@@ -38,8 +40,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   return <div className="space-y-4"><header><p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{t.calendar.eyebrow}</p><h1 className="text-2xl font-bold sm:text-3xl">{t.calendar.title}</h1></header>{queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.calendar.loadError(queryError.message)}</p> : null}{!rooms.length ? <Card className="shadow-soft"><CardHeader><CardTitle>{t.calendar.noRoomsTitle}</CardTitle><CardDescription>{t.calendar.noRoomsDesc}</CardDescription></CardHeader><CardContent><Button asChild><Link href="/rooms">{t.calendar.createRoomsFirst}</Link></Button></CardContent></Card> : <CalendarWorkspace rooms={rooms} guests={guests} reservations={reservations} dates={dates} today={today} visibleStart={visibleStart} visibleEnd={visibleEnd} daysInView={daysInView} selectedReservationId={params.reservationId} createRoomId={params.createRoomId} createDate={params.createDate ? normalizeDateInput(params.createDate, visibleStart) : undefined} createCheckOut={params.createCheckOut ? normalizeDateInput(params.createCheckOut, addDays(normalizeDateInput(params.createDate, visibleStart), 1)) : undefined} hotelId={hotel.id} t={t} />}</div>;
 }
 
-function parseViewDays(view: string | string[] | undefined) {
+function parseViewDays(view: string | string[] | undefined, fallback: number) {
   const raw = Array.isArray(view) ? view[0] : view;
-  const parsed = Number(raw ?? DEFAULT_DAYS_IN_VIEW);
-  return [7, 14, 30].includes(parsed) ? parsed : DEFAULT_DAYS_IN_VIEW;
+  const parsed = Number(raw ?? fallback);
+  return [7, 14, 30].includes(parsed) ? parsed : fallback;
 }

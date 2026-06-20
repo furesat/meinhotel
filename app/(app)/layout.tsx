@@ -9,7 +9,7 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   const dictionary = getDictionary(language);
 
   return (
-    <AppShell userEmail={user.email ?? ""} hotelName={currentHotel?.name ?? null} language={language} nav={dictionary.nav} shell={dictionary.shell}>
+    <AppShell userEmail={user.email ?? ""} hotelName={currentHotel?.name ?? null} language={language} nav={dictionary.nav} shell={dictionary.shell} workspace={dictionary.workspace}>
       {children}
     </AppShell>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { openPmsWorkspace } from "@/components/pms-workspace-manager";
@@ -13,7 +13,7 @@ import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 export type ReservationListLabels = {
   status: Record<ReservationStatus, string>;
   housekeeping: Record<HousekeepingStatus, string>;
-  headers: { status: string; arrival: string; departure: string; room: string; guest: string; nights: string; adults: string; children: string; housekeeping: string };
+  headers: { status: string; arrival: string; departure: string; room: string; guest: string; nights: string; adults: string; children: string; housekeeping: string; actions: string };
   sort: { arrival: string; departure: string; guest: string; room: string; status: string };
   filters: Record<ReservationFilter, string>;
   search: string;
@@ -106,7 +106,9 @@ export function ReservationsList({ reservations, today, selectedId, labels, init
       <div className="flex flex-wrap gap-2">{(["today", "tomorrow", "this_week", "in_house", "vip", "repeat", "checked_in", "checked_out", "due_out"] as const).map((value) => <Button key={value} type="button" size="sm" variant={isQuickActive(value, quick, tab, statusFilter) ? "default" : "ghost"} onClick={() => { if (value === "in_house") { setTab("in_house"); setQuick(""); } else if (value === "checked_out") { setTab("checked_out"); setQuick(""); } else if (value === "checked_in") { setTab("all"); setStatusFilter("checked_in"); setQuick(""); } else { setTab("all"); setQuick(value); } }}>{quickLabel(value, labels)}</Button>)}<Button type="button" size="sm" variant="ghost" onClick={() => { setTab("all"); setQuick(""); setQ(""); setRoomFilter(""); setGuestFilter(""); setStatusFilter(""); }}>{labels.reset}</Button></div>
     </CardContent></Card>
 
-    <Card className="overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-sm">
+    <div className="grid gap-3 md:hidden">{pageRows.map((reservation) => <MobileCard key={reservation.id} reservation={reservation} labels={labels} selected={reservation.id === selectedId} onOpen={() => { router.push(`/reservations?selected=${reservation.id}`); openPmsWorkspace("reservation", workspacePayload(reservation)); }} />)}</div>
+
+    <Card className="hidden overflow-hidden md:block"><div className="overflow-x-auto"><table className="w-full min-w-[56rem] text-sm">
       <thead className="sticky top-14 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-sm">
         <tr>{visible.map((column) => { const sortKey = sortableColumns[column.key]; const active = sortKey && sort.key === sortKey; return <th key={column.key} className={`border-b px-3 py-2.5 font-semibold ${sortKey ? "cursor-pointer select-none hover:text-slate-800" : ""}`} onClick={() => applySort(column.key)}>{column.header}{active ? <span className="ml-1">{sort.dir === 1 ? "▲" : "▼"}</span> : null}</th>; })}</tr>
         <tr className="bg-white">{visible.map((column) => <th key={column.key} className="border-b px-2 py-1.5">{column.key === "room" ? <input value={roomFilter} onChange={(event) => setRoomFilter(event.target.value)} aria-label={labels.headers.room} className="h-8 w-full min-w-[4rem] rounded-lg border px-2 text-xs font-normal" /> : column.key === "guest" ? <input value={guestFilter} onChange={(event) => setGuestFilter(event.target.value)} aria-label={labels.headers.guest} className="h-8 w-full min-w-[6rem] rounded-lg border px-2 text-xs font-normal" /> : column.key === "status" ? <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as ReservationStatus | "")} aria-label={labels.headers.status} className="h-8 w-full rounded-lg border bg-white px-1 text-xs font-normal"><option value="">{labels.filters.all}</option>{(Object.keys(labels.status) as ReservationStatus[]).map((status) => <option key={status} value={status}>{labels.status[status]}</option>)}</select> : null}</th>)}</tr>
@@ -120,12 +122,24 @@ export function ReservationsList({ reservations, today, selectedId, labels, init
 
 function Row({ reservation, columns, labels, selected, onOpen }: { reservation: FrontOfficeReservation; columns: ColumnDef[]; labels: ReservationListLabels; selected: boolean; onOpen: () => void }) {
   const payload = workspacePayload(reservation);
-  let pressTimer: ReturnType<typeof setTimeout> | null = null;
-  const openContext = (x: number, y: number) => window.dispatchEvent(new CustomEvent("pms:context-menu", { detail: { x, y, payload } }));
-  return <tr role="link" tabIndex={0} aria-current={selected ? "true" : undefined} onClick={onOpen} onDoubleClick={(event) => { event.preventDefault(); openPmsWorkspace("reservation", payload); }} onContextMenu={(event) => { event.preventDefault(); openContext(event.clientX, event.clientY); }} onTouchStart={(event) => { const touch = event.touches[0]; pressTimer = setTimeout(() => openContext(touch.clientX, touch.clientY), 550); }} onTouchEnd={() => { if (pressTimer) clearTimeout(pressTimer); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }} className={`cursor-pointer border-b transition hover:bg-blue-50/60 ${selected ? "bg-blue-50" : ""}`}>
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openContext = (x: number, y: number, source: "touch" | "mouse" = "mouse") => window.dispatchEvent(new CustomEvent("pms:context-menu", { detail: { x, y, payload, source } }));
+  return <tr role="link" tabIndex={0} aria-current={selected ? "true" : undefined} onClick={onOpen} onDoubleClick={(event) => { event.preventDefault(); openPmsWorkspace("reservation", payload); }} onContextMenu={(event) => { event.preventDefault(); openContext(event.clientX, event.clientY); }} onTouchStart={(event) => { const touch = event.touches[0]; pressTimer.current = setTimeout(() => openContext(touch.clientX, touch.clientY, "touch"), 550); }} onTouchMove={() => { if (pressTimer.current) clearTimeout(pressTimer.current); }} onTouchEnd={() => { if (pressTimer.current) clearTimeout(pressTimer.current); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(); } }} className={`touch-manipulation select-none cursor-pointer border-b transition hover:bg-blue-50/60 ${selected ? "bg-blue-50" : ""}`}>
     {columns.map((column) => <td key={column.key} className="px-3 py-2.5 align-top">{renderCell(reservation, column.key, labels)}</td>)}
   </tr>;
 }
+
+function MobileCard({ reservation, labels, selected, onOpen }: { reservation: FrontOfficeReservation; labels: ReservationListLabels; selected: boolean; onOpen: () => void }) {
+  const payload = workspacePayload(reservation);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openContext = (source: "touch" | "mouse" = "touch") => window.dispatchEvent(new CustomEvent("pms:context-menu", { detail: { x: window.innerWidth / 2, y: window.innerHeight, payload, source } }));
+  return <article role="button" tabIndex={0} aria-current={selected ? "true" : undefined} onClick={onOpen} onContextMenu={(event) => { event.preventDefault(); openContext("mouse"); }} onTouchStart={() => { pressTimer.current = setTimeout(() => openContext("touch"), 520); }} onTouchMove={() => { if (pressTimer.current) clearTimeout(pressTimer.current); }} onTouchEnd={() => { if (pressTimer.current) clearTimeout(pressTimer.current); }} className={`select-none touch-manipulation rounded-2xl border bg-white p-4 shadow-sm ${selected ? "ring-2 ring-blue-500" : ""}`}>
+    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="truncate text-base font-semibold text-blue-700">{guestDisplayName(reservation.guests)}</p><p className="text-sm text-muted-foreground">{labels.headers.room} {reservation.rooms?.number ?? "—"} · {dateNights(reservation.check_in, reservation.check_out)} {labels.headers.nights}</p></div><StatusPill status={reservation.status} label={labels.status[reservation.status]} /></div>
+    <div className="mt-3 grid grid-cols-2 gap-2 text-sm"><InfoMini label={labels.headers.arrival} value={reservation.check_in} /><InfoMini label={labels.headers.departure} value={reservation.check_out} /><InfoMini label={labels.headers.adults} value={String(reservation.adults)} /><InfoMini label={labels.headers.children} value={String(reservation.children)} /></div>
+    <div className="mt-3 flex items-center justify-between gap-2"><span>{reservation.rooms ? <HousekeepingPill status={reservation.rooms.housekeeping_status} label={labels.housekeeping[reservation.rooms.housekeeping_status]} /> : null}</span><Button type="button" size="sm" variant="secondary" onClick={(event) => { event.stopPropagation(); openContext("touch"); }}>{labels.headers.actions}</Button></div>
+  </article>;
+}
+function InfoMini({ label, value }: { label: string; value: string }) { return <div className="rounded-xl bg-slate-50 px-3 py-2"><p className="text-[0.65rem] font-semibold uppercase text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>; }
 
 function workspacePayload(reservation: FrontOfficeReservation) {
   return { id: reservation.id, title: `Reservation ${reservation.id.slice(0, 8)}`, guestName: guestDisplayName(reservation.guests), status: reservation.status, room: reservation.rooms?.number ?? "—", arrival: reservation.check_in, departure: reservation.check_out, balance: "—", vip: Boolean(reservation.guests?.vip) };
