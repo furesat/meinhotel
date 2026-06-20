@@ -113,9 +113,13 @@ export function buildReservationFolioBalances(payments: ReservationBalancePaymen
   for (const entry of entries) {
     if (!entry.reservation_id) continue;
     const row = ensure(entry.reservation_id);
-    if (entry.entry_type === "charge") row.charges += entry.amount_cents;
-    else if (entry.entry_type === "payment") row.paid += Math.abs(entry.amount_cents);
-    else row.refunds += Math.abs(entry.amount_cents);
+    const isCredit =
+      entry.amount_cents < 0 ||
+      entry.entry_type === "payment" ||
+      entry.entry_type === "discount" ||
+      entry.entry_type === "refund";
+    if (isCredit) row.paid += Math.abs(entry.amount_cents);
+    else row.charges += Math.abs(entry.amount_cents);
   }
 
   for (const payment of payments) {

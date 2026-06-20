@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { invoiceBalance, netPaidCents, paymentStatus } from "../lib/payments/balances";
+import { buildReservationFolioBalances } from "../lib/payments/folio";
 import { NullFiscalizationProvider } from "../lib/fiscalization/null-provider";
 import { readFileSync } from "node:fs";
 
@@ -15,6 +16,24 @@ describe("payments and fiscalization", () => {
     assert.equal(paymentStatus(10_000, [{ type: "charge", amount_cents: 10_000 }]), "paid");
     assert.equal(invoiceBalance(10_000, [{ type: "charge", amount_cents: 12_000 }, { type: "refund", amount_cents: 1_000 }]), -1_000);
     assert.equal(paymentStatus(10_000, [{ type: "charge", amount_cents: 12_000 }]), "overpaid");
+  });
+  it("treats folio discounts refunds payments and negative amounts as reservation credits", () => {
+    const balances = buildReservationFolioBalances(
+      [],
+      [
+        { reservation_id: "res-1", entry_type: "charge", amount_cents: 10_000 },
+        { reservation_id: "res-1", entry_type: "discount", amount_cents: 1_000 },
+        { reservation_id: "res-1", entry_type: "refund", amount_cents: 2_000 },
+        { reservation_id: "res-1", entry_type: "payment", amount_cents: 3_000 },
+        { reservation_id: "res-1", entry_type: "charge", amount_cents: -500 },
+      ],
+    );
+    assert.deepEqual(balances["res-1"], {
+      paid: 6_500,
+      charges: 10_000,
+      refunds: 0,
+      balance: 3_500,
+    });
   });
   it("NullProvider never signs or fakes fiscal receipts", async () => {
     const provider = new NullFiscalizationProvider();
