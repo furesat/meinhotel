@@ -256,3 +256,8 @@ Run before committing:
 - New i18n dictionary keys were added under `reservations.quick` and `reservations.stats` in DE/EN/TR. Continue adding dictionary keys instead of hardcoding UI strings.
 - Calendar (`components/front-office/calendar.tsx`) now keeps the active hotel date visible in the toolbar and improves reservation-bar focus/hover affordance while preserving existing half-open stay geometry, drawers, and context-menu flows.
 - Sitemap review for this pass: only protected PMS screens/internal docs changed; no public/crawlable route was added, so `app/sitemap.ts` intentionally remains unchanged.
+
+## Phase 5.1 review fix notes (2026-06-20)
+- Addressed PR review feedback on Reservation Center quick filters. `applyQuickFilter(...)` now receives the full reservations collection as `allReservations`, so Repeat Guest detection is calculated against all loaded reservations even when a tab/filter subset is active. The repeat guest count map is only built when the active quick filter is `repeat`.
+- `app/(app)/reservations/page.tsx` keys `ReservationsList` by `params.filter ?? "all"`, forcing a remount when operators navigate between dashboard filter links such as arrivals and departures. This prevents stale client state from overriding the new dashboard intent.
+- Sitemap review for this review fix: only protected Reservation Center code and handoff notes changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

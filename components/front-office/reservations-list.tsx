@@ -69,7 +69,7 @@ export function ReservationsList({ reservations, today, selectedId, labels, init
 
   const rows = useMemo(() => {
     let list = filterReservations(reservations, tab, today);
-    list = applyQuickFilter(list, quick, today);
+    list = applyQuickFilter(list, quick, today, reservations);
     list = searchReservations(list, q);
     if (roomFilter.trim()) list = list.filter((r) => (r.rooms?.number ?? "").toLowerCase().includes(roomFilter.trim().toLowerCase()));
     if (guestFilter.trim()) list = list.filter((r) => guestDisplayName(r.guests).toLowerCase().includes(guestFilter.trim().toLowerCase()));
@@ -160,20 +160,20 @@ function compare(a: FrontOfficeReservation, b: FrontOfficeReservation, key: Rese
   return a.check_in.localeCompare(b.check_in) || (a.rooms?.number ?? "").localeCompare(b.rooms?.number ?? "", undefined, { numeric: true });
 }
 
-function applyQuickFilter(reservations: FrontOfficeReservation[], quick: "" | "today" | "tomorrow" | "this_week" | "vip" | "repeat" | "due_out", today: string) {
+function applyQuickFilter(reservations: FrontOfficeReservation[], quick: "" | "today" | "tomorrow" | "this_week" | "vip" | "repeat" | "due_out", today: string, allReservations: FrontOfficeReservation[]) {
   if (!quick) return reservations;
   const tomorrow = addDays(today, 1);
   const weekEnd = addDays(today, 7);
-  const primaryGuestCounts = reservations.reduce<Record<string, number>>((counts, reservation) => {
+  const primaryGuestCounts = quick === "repeat" ? allReservations.reduce<Record<string, number>>((counts, reservation) => {
     counts[reservation.primary_guest_id] = (counts[reservation.primary_guest_id] ?? 0) + 1;
     return counts;
-  }, {});
+  }, {}) : null;
   return reservations.filter((reservation) => {
     if (quick === "today") return reservation.check_in <= today && reservation.check_out >= today;
     if (quick === "tomorrow") return reservation.check_in <= tomorrow && reservation.check_out >= tomorrow;
     if (quick === "this_week") return reservation.check_in < weekEnd && reservation.check_out > today;
     if (quick === "vip") return Boolean(reservation.guests?.vip);
-    if (quick === "repeat") return (primaryGuestCounts[reservation.primary_guest_id] ?? 0) > 1;
+    if (quick === "repeat") return ((primaryGuestCounts?.[reservation.primary_guest_id]) ?? 0) > 1;
     if (quick === "due_out") return reservation.check_out === today && reservation.status === "checked_in";
     return true;
   });

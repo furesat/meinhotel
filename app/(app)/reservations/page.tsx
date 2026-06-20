@@ -54,7 +54,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     {params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}
     {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.reservations.loadError(queryError.message)}</p> : null}
     <div className={drawerOpen ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}>
-      <div className="min-w-0"><ReservationsList reservations={reservations} today={today} selectedId={selected?.id} labels={labels} initialFilter={toReservationFilter(params.filter)} /></div>
+      <div className="min-w-0"><ReservationsList key={params.filter ?? "all"} reservations={reservations} today={today} selectedId={selected?.id} labels={labels} initialFilter={toReservationFilter(params.filter)} /></div>
       {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} /> : null}
     </div>
   </div>;
