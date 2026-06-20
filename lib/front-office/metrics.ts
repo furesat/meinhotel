@@ -36,12 +36,32 @@ export type FrontOfficeReservation = {
   adults: number;
   children: number;
   notes: string | null;
+  created_at?: string | null;
   rooms: (Pick<FrontOfficeRoom, "id" | "number" | "housekeeping_status"> & { room_categories?: { code: string | null; name: string } | null }) | null;
   guests: FrontOfficeGuest | null;
   reservation_guests?: { guest_id: string; guests: FrontOfficeGuest | null }[];
 };
 
-export type ReservationFilter = "all" | "arrivals" | "departures" | "in_house" | "future" | "checked_out" | "cancelled" | "no_show";
+// Operational front-office tabs. The first block mirrors Elektraweb's
+// "Önbüro Kontrol Paneli" status tabs; everything is derived from existing
+// reservation fields, so no schema change is required.
+export type ReservationFilter =
+  | "all"
+  | "all_with_cancel"
+  | "waiting"
+  | "reservation"
+  | "expected_arrivals"
+  | "arrived_today"
+  | "expected_departures"
+  | "departed_today"
+  | "created_today"
+  | "arrivals"
+  | "departures"
+  | "in_house"
+  | "future"
+  | "checked_out"
+  | "cancelled"
+  | "no_show";
 export type ReservationSort = "arrival" | "departure" | "guest" | "room" | "status" | "created";
 
 export function guestDisplayName(guest: Pick<FrontOfficeGuest, "first_name" | "last_name" | "email"> | null) {
@@ -81,17 +101,98 @@ export function isDepartureToday(reservation: Pick<FrontOfficeReservation, "chec
   return reservation.check_out === today && (reservation.status === "checked_in" || reservation.status === "confirmed");
 }
 
+/** True if the reservation was created on the given hotel-day (date part match). */
+export function isCreatedOn(reservation: Pick<FrontOfficeReservation, "created_at">, day: string) {
+  return Boolean(reservation.created_at && reservation.created_at.slice(0, 10) === day);
+}
+
 export function filterReservations(reservations: FrontOfficeReservation[], filter: ReservationFilter, today: string) {
   return reservations.filter((reservation) => {
+    const status = reservation.status;
     if (filter === "arrivals") return isArrivalToday(reservation, today);
     if (filter === "departures") return isDepartureToday(reservation, today);
     if (filter === "in_house") return isInHouseOn(reservation, today);
-    if (filter === "future") return reservation.check_in > today && reservation.status === "confirmed";
-    if (filter === "checked_out") return reservation.status === "checked_out";
-    if (filter === "cancelled") return reservation.status === "cancelled";
-    if (filter === "no_show") return reservation.status === "no_show";
-    return true;
+    if (filter === "future") return reservation.check_in > today && status === "confirmed";
+    if (filter === "checked_out") return status === "checked_out";
+    if (filter === "cancelled") return status === "cancelled";
+    if (filter === "no_show") return status === "no_show";
+    // Operational tabs (Elektraweb parity)
+    if (filter === "waiting") return status === "inquiry";
+    if (filter === "reservation") return status === "confirmed" && reservation.check_in >= today;
+    if (filter === "expected_arrivals") return reservation.check_in === today && status === "confirmed";
+    if (filter === "arrived_today")
+      return reservation.check_in === today && (status === "checked_in" || status === "checked_out");
+    if (filter === "expected_departures") return reservation.check_out === today && status === "checked_in";
+    if (filter === "departed_today") return reservation.check_out === today && status === "checked_out";
+    if (filter === "created_today") return isCreatedOn(reservation, today);
+    if (filter === "all_with_cancel") return true;
+    // "all" = active lifecycle, excluding cancelled / no-show (spec: "Hepsi").
+    return status !== "cancelled" && status !== "no_show";
   });
+}
+
+/** Count matches for several tabs in one pass-friendly map (for tab badges). */
+export function countByFilter(
+  reservations: FrontOfficeReservation[],
+  filters: ReservationFilter[],
+  today: string,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const filter of filters) counts[filter] = filterReservations(reservations, filter, today).length;
+  return counts;
+}
+
+/** Number of loaded reservations per primary guest — drives "repeat" colouring. */
+export function buildRepeatCounts(reservations: FrontOfficeReservation[]): Record<string, number> {
+  return reservations.reduce<Record<string, number>>((counts, reservation) => {
+    counts[reservation.primary_guest_id] = (counts[reservation.primary_guest_id] ?? 0) + 1;
+    return counts;
+  }, {});
+}
+
+export type ReservationAccent = {
+  /** Tailwind classes for the row/card background tint (empty when neutral). */
+  rowClass: string;
+  /** Tailwind classes for the guest-name colour. */
+  guestNameClass: string;
+  /** How many reservations this primary guest has in the loaded set. */
+  repeatCount: number;
+  /** Semantic reason, used for the legend / accessibility. */
+  reason: "vip" | "repeat" | "warning" | "blacklist" | "none";
+};
+
+/**
+ * Central colour-coding for the front-office grid (Allproject.md §4).
+ * VIP → green row, repeat → yellow row (darker the more often they return),
+ * blacklist → black guest name, internal warning → dark-red guest name.
+ */
+export function reservationAccent(
+  reservation: FrontOfficeReservation,
+  repeatCounts: Record<string, number>,
+): ReservationAccent {
+  const guest = reservation.guests;
+  const repeatCount = repeatCounts[reservation.primary_guest_id] ?? 1;
+
+  let rowClass = "";
+  let reason: ReservationAccent["reason"] = "none";
+  if (guest?.vip) {
+    rowClass = "bg-emerald-50/80 hover:bg-emerald-100/70";
+    reason = "vip";
+  } else if (repeatCount >= 2) {
+    rowClass = repeatCount >= 4 ? "bg-amber-100/80 hover:bg-amber-200/70" : "bg-amber-50/80 hover:bg-amber-100/70";
+    reason = "repeat";
+  }
+
+  let guestNameClass = "text-blue-700";
+  if (guest?.blacklist) {
+    guestNameClass = "text-slate-900 font-semibold";
+    if (reason === "none") reason = "blacklist";
+  } else if (guest?.internal_warning) {
+    guestNameClass = "text-rose-700 font-semibold";
+    if (reason === "none") reason = "warning";
+  }
+
+  return { rowClass, guestNameClass, repeatCount, reason };
 }
 
 export function searchReservations(reservations: FrontOfficeReservation[], query: string) {

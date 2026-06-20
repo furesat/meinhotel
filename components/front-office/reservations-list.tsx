@@ -13,11 +13,15 @@ import {
 import { ContextMenu } from "@/components/front-office/calendar-interactions";
 import { addDays } from "@/lib/calendar/date-range";
 import {
+  buildRepeatCounts,
+  countByFilter,
   dateNights,
   filterReservations,
   guestDisplayName,
+  reservationAccent,
   searchReservations,
   type FrontOfficeReservation,
+  type ReservationAccent,
   type ReservationFilter,
   type ReservationSort,
 } from "@/lib/front-office/metrics";
@@ -48,6 +52,22 @@ export type ReservationListLabels = {
     status: string;
   };
   filters: Record<ReservationFilter, string>;
+  advanced: {
+    title: string;
+    arrivalFrom: string;
+    arrivalTo: string;
+    departureFrom: string;
+    departureTo: string;
+    stayOn: string;
+    nationality: string;
+  };
+  legend: {
+    title: string;
+    vip: string;
+    repeat: string;
+    warning: string;
+    blacklist: string;
+  };
   search: string;
   searchPlaceholder: string;
   newReservation: string;
@@ -85,15 +105,21 @@ type ColumnKey =
   | "children"
   | "housekeeping";
 const PAGE_SIZE = 20;
+// Operational tab order mirrors Elektraweb's Önbüro Kontrol Paneli (§3).
 const filterOrder: ReservationFilter[] = [
   "all",
-  "arrivals",
-  "departures",
+  "waiting",
+  "reservation",
+  "expected_arrivals",
+  "arrived_today",
   "in_house",
-  "future",
+  "expected_departures",
+  "departed_today",
   "checked_out",
-  "cancelled",
   "no_show",
+  "cancelled",
+  "created_today",
+  "all_with_cancel",
 ];
 const sortableColumns: Record<ColumnKey, ReservationSort | null> = {
   status: "status",
@@ -136,6 +162,15 @@ export function ReservationsList({
   const [roomFilter, setRoomFilter] = useState("");
   const [guestFilter, setGuestFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | ReservationStatus>("");
+  const [adv, setAdv] = useState({
+    arrivalFrom: "",
+    arrivalTo: "",
+    departureFrom: "",
+    departureTo: "",
+    stayOn: "",
+    nationality: "",
+  });
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [sort, setSort] = useState<{ key: ReservationSort; dir: 1 | -1 }>({
     key: "arrival",
     dir: 1,
@@ -150,7 +185,23 @@ export function ReservationsList({
   }, []);
   useEffect(() => {
     setPage(1);
-  }, [tab, quick, q, roomFilter, guestFilter, statusFilter]);
+  }, [tab, quick, q, roomFilter, guestFilter, statusFilter, adv]);
+
+  const repeatCounts = useMemo(
+    () => buildRepeatCounts(reservations),
+    [reservations],
+  );
+  const tabCounts = useMemo(
+    () => countByFilter(reservations, filterOrder, today),
+    [reservations, today],
+  );
+  const advActive =
+    Boolean(adv.arrivalFrom) ||
+    Boolean(adv.arrivalTo) ||
+    Boolean(adv.departureFrom) ||
+    Boolean(adv.departureTo) ||
+    Boolean(adv.stayOn) ||
+    Boolean(adv.nationality.trim());
 
   function toggleColumn(key: ColumnKey) {
     setHidden((prev) => {
@@ -189,6 +240,22 @@ export function ReservationsList({
           .includes(guestFilter.trim().toLowerCase()),
       );
     if (statusFilter) list = list.filter((r) => r.status === statusFilter);
+    if (adv.arrivalFrom) list = list.filter((r) => r.check_in >= adv.arrivalFrom);
+    if (adv.arrivalTo) list = list.filter((r) => r.check_in <= adv.arrivalTo);
+    if (adv.departureFrom)
+      list = list.filter((r) => r.check_out >= adv.departureFrom);
+    if (adv.departureTo)
+      list = list.filter((r) => r.check_out <= adv.departureTo);
+    if (adv.stayOn)
+      list = list.filter(
+        (r) => r.check_in <= adv.stayOn && r.check_out > adv.stayOn,
+      );
+    if (adv.nationality.trim()) {
+      const needle = adv.nationality.trim().toLowerCase();
+      list = list.filter((r) =>
+        (r.guests?.nationality ?? "").toLowerCase().includes(needle),
+      );
+    }
     return [...list].sort((a, b) => compare(a, b, sort.key) * sort.dir);
   }, [
     reservations,
@@ -198,6 +265,7 @@ export function ReservationsList({
     roomFilter,
     guestFilter,
     statusFilter,
+    adv,
     sort,
     today,
   ]);
@@ -310,20 +378,30 @@ export function ReservationsList({
             ))}
           </div>
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-            {filterOrder.map((value) => (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant={tab === value && !quick ? "default" : "secondary"}
-                onClick={() => {
-                  setTab(value);
-                  setQuick("");
-                }}
-              >
-                {labels.filters[value]}
-              </Button>
-            ))}
+            {filterOrder.map((value) => {
+              const active = tab === value && !quick;
+              const count = tabCounts[value] ?? 0;
+              return (
+                <Button
+                  key={value}
+                  type="button"
+                  size="sm"
+                  variant={active ? "default" : "secondary"}
+                  onClick={() => {
+                    setTab(value);
+                    setQuick("");
+                  }}
+                  className="shrink-0"
+                >
+                  <span className="whitespace-nowrap">{labels.filters[value]}</span>
+                  <span
+                    className={`ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[0.65rem] font-bold ${active ? "bg-white/25 text-white" : "bg-slate-200 text-slate-600"}`}
+                  >
+                    {count}
+                  </span>
+                </Button>
+              );
+            })}
           </div>
           <details className="rounded-xl border bg-slate-50/60 p-2 md:open">
             <summary className="cursor-pointer select-none text-sm font-semibold md:hidden">
@@ -375,6 +453,18 @@ export function ReservationsList({
               <Button
                 type="button"
                 size="sm"
+                variant={showAdvanced || advActive ? "default" : "ghost"}
+                onClick={() => setShowAdvanced((value) => !value)}
+              >
+                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                {labels.advanced.title}
+                {advActive ? (
+                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-current" />
+                ) : null}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
                 variant="ghost"
                 onClick={() => {
                   setTab("all");
@@ -383,12 +473,96 @@ export function ReservationsList({
                   setRoomFilter("");
                   setGuestFilter("");
                   setStatusFilter("");
+                  setAdv({
+                    arrivalFrom: "",
+                    arrivalTo: "",
+                    departureFrom: "",
+                    departureTo: "",
+                    stayOn: "",
+                    nationality: "",
+                  });
                 }}
               >
                 {labels.reset}
               </Button>
             </div>
           </details>
+
+          {showAdvanced ? (
+            <div className="grid gap-3 rounded-xl border bg-slate-50/60 p-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <AdvField label={labels.advanced.arrivalFrom}>
+                  <input
+                    type="date"
+                    value={adv.arrivalFrom}
+                    onChange={(event) =>
+                      setAdv((prev) => ({ ...prev, arrivalFrom: event.target.value }))
+                    }
+                    className="h-9 w-full rounded-lg border px-2 text-sm"
+                  />
+                </AdvField>
+                <AdvField label={labels.advanced.arrivalTo}>
+                  <input
+                    type="date"
+                    value={adv.arrivalTo}
+                    onChange={(event) =>
+                      setAdv((prev) => ({ ...prev, arrivalTo: event.target.value }))
+                    }
+                    className="h-9 w-full rounded-lg border px-2 text-sm"
+                  />
+                </AdvField>
+                <AdvField label={labels.advanced.departureFrom}>
+                  <input
+                    type="date"
+                    value={adv.departureFrom}
+                    onChange={(event) =>
+                      setAdv((prev) => ({ ...prev, departureFrom: event.target.value }))
+                    }
+                    className="h-9 w-full rounded-lg border px-2 text-sm"
+                  />
+                </AdvField>
+                <AdvField label={labels.advanced.departureTo}>
+                  <input
+                    type="date"
+                    value={adv.departureTo}
+                    onChange={(event) =>
+                      setAdv((prev) => ({ ...prev, departureTo: event.target.value }))
+                    }
+                    className="h-9 w-full rounded-lg border px-2 text-sm"
+                  />
+                </AdvField>
+                <AdvField label={labels.advanced.stayOn}>
+                  <input
+                    type="date"
+                    value={adv.stayOn}
+                    onChange={(event) =>
+                      setAdv((prev) => ({ ...prev, stayOn: event.target.value }))
+                    }
+                    className="h-9 w-full rounded-lg border px-2 text-sm"
+                  />
+                </AdvField>
+                <AdvField label={labels.advanced.nationality}>
+                  <input
+                    value={adv.nationality}
+                    onChange={(event) =>
+                      setAdv((prev) => ({ ...prev, nationality: event.target.value }))
+                    }
+                    className="h-9 w-full rounded-lg border px-2 text-sm"
+                  />
+                </AdvField>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.7rem] text-muted-foreground">
+            <span className="font-semibold uppercase tracking-wide">
+              {labels.legend.title}:
+            </span>
+            <LegendDot className="bg-emerald-200" label={labels.legend.vip} />
+            <LegendDot className="bg-amber-200" label={labels.legend.repeat} />
+            <LegendDot className="bg-rose-300" label={labels.legend.warning} />
+            <LegendDot className="bg-slate-700" label={labels.legend.blacklist} />
+          </div>
         </CardContent>
       </Card>
 
@@ -397,6 +571,7 @@ export function ReservationsList({
           <MobileCard
             key={reservation.id}
             reservation={reservation}
+            accent={reservationAccent(reservation, repeatCounts)}
             labels={labels}
             selected={reservation.id === selectedId}
             onOpen={() => openReservation(reservation.id)}
@@ -477,6 +652,7 @@ export function ReservationsList({
                 <Row
                   key={reservation.id}
                   reservation={reservation}
+                  accent={reservationAccent(reservation, repeatCounts)}
                   columns={visible}
                   labels={labels}
                   selected={reservation.id === selectedId}
@@ -544,6 +720,7 @@ export function ReservationsList({
 
 function Row({
   reservation,
+  accent,
   columns,
   labels,
   selected,
@@ -552,6 +729,7 @@ function Row({
   onMenu,
 }: {
   reservation: FrontOfficeReservation;
+  accent: ReservationAccent;
   columns: ColumnDef[];
   labels: ReservationListLabels;
   selected: boolean;
@@ -573,11 +751,11 @@ function Row({
           onOpen();
         }
       }}
-      className={`touch-manipulation select-none cursor-pointer border-b transition hover:bg-blue-50/60 ${selected ? "bg-blue-50" : ""}`}
+      className={`touch-manipulation select-none cursor-pointer border-b transition ${selected ? "bg-blue-50" : accent.rowClass || "hover:bg-blue-50/60"}`}
     >
       {columns.map((column) => (
         <td key={column.key} className="px-3 py-2.5 align-top">
-          {renderCell(reservation, column.key, labels)}
+          {renderCell(reservation, column.key, labels, accent)}
         </td>
       ))}
     </tr>
@@ -586,6 +764,7 @@ function Row({
 
 function MobileCard({
   reservation,
+  accent,
   labels,
   selected,
   onOpen,
@@ -593,6 +772,7 @@ function MobileCard({
   onMenu,
 }: {
   reservation: FrontOfficeReservation;
+  accent: ReservationAccent;
   labels: ReservationListLabels;
   selected: boolean;
   onOpen: () => void;
@@ -613,12 +793,12 @@ function MobileCard({
           onOpen();
         }
       }}
-      className={`touch-callout-none select-none touch-manipulation rounded-2xl border bg-white p-4 shadow-sm ${selected ? "ring-2 ring-blue-500" : ""}`}
+      className={`touch-callout-none select-none touch-manipulation rounded-2xl border p-4 shadow-sm ${accent.rowClass ? accent.rowClass.split(" ")[0] : "bg-white"} ${selected ? "ring-2 ring-blue-500" : ""}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="flex min-w-0 items-center gap-1.5 truncate text-base font-semibold text-blue-700">
+            <p className={`flex min-w-0 items-center gap-1.5 truncate text-base font-semibold ${accent.guestNameClass}`}>
               <User className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
               <span className="truncate">{guestDisplayName(reservation.guests)}</span>
             </p>
@@ -716,10 +896,37 @@ function InfoMini({ label, value }: { label: string; value: string }) {
   );
 }
 
+function AdvField({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="grid gap-1">
+      <span className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+function LegendDot({ className, label }: { className: string; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className={`inline-block h-2.5 w-2.5 rounded-full ${className}`} />
+      {label}
+    </span>
+  );
+}
+
 function renderCell(
   reservation: FrontOfficeReservation,
   key: ColumnKey,
   labels: ReservationListLabels,
+  accent?: ReservationAccent,
 ) {
   switch (key) {
     case "status":
@@ -744,7 +951,7 @@ function renderCell(
       return (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 font-medium text-blue-700">
+            <span className={`inline-flex items-center gap-1 font-medium ${accent?.guestNameClass ?? "text-blue-700"}`}>
               <User className="h-4 w-4 text-slate-500" aria-hidden="true" />
               {guestDisplayName(reservation.guests)}
             </span>
