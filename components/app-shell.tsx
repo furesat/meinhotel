@@ -17,7 +17,6 @@ const navItems: { href: string; key: keyof NavStrings }[] = [
   { href: "/reservations", key: "reservations" },
   { href: "/calendar", key: "calendar" },
   { href: "/room-rack", key: "roomRack" },
-  { href: "/rooms", key: "rooms" },
   { href: "/guests", key: "guests" },
   { href: "/housekeeping", key: "housekeeping" },
   { href: "/settings", key: "settings" },

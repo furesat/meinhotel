@@ -1,58 +1,65 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from "next/link";
 import { CreateHotelForm } from "@/components/create-hotel-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentHotel } from "@/lib/auth";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { Button } from "@/components/ui/button";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage, getDictionary } from "@/lib/i18n";
+import { getSettingsStrings } from "@/lib/settings-i18n";
+import { createRoomAction, deleteRoomAction, updateRoomAction } from "@/server/actions/rooms";
+import { createRoomCategoryAction, deleteRoomCategoryAction, updateRoomCategoryAction } from "@/server/actions/room-categories";
+import { createTaxRateAction, deleteTaxRateAction, removeMemberAction, updateBillingSettingsAction, updateMemberRoleAction, updateOperationalSettingsAction, updatePropertySettingsAction, updateTaxRateAction } from "@/server/actions/settings";
 
-type SettingsPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-};
+const sections = ["property", "billing", "categories", "rooms", "team", "operations"] as const;
+type Section = (typeof sections)[number];
+function param(params: Record<string, string | string[] | undefined> | undefined, key: string) { const v = params?.[key]; return typeof v === "string" ? v : undefined; }
+function activeSection(value?: string): Section { return sections.includes(value as Section) ? value as Section : "property"; }
+function txt(v: unknown, fallback = "") { return typeof v === "string" ? v : fallback; }
+function settingsObj(v: unknown) { return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}; }
 
-function getParam(params: Record<string, string | string[] | undefined> | undefined, key: string) {
-  const value = params?.[key];
-  return typeof value === "string" ? value : undefined;
-}
-
-export default async function SettingsPage({ searchParams }: SettingsPageProps) {
+export default async function SettingsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  const error = getParam(params, "error");
-  const message = getParam(params, "message");
-  const hotel = await getCurrentHotel();
+  const section = activeSection(param(params, "section"));
+  const error = param(params, "error");
+  const message = param(params, "message");
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
   const language = await getAppLanguage();
   const t = getDictionary(language);
+  const s = getSettingsStrings(language);
+  if (!hotel) return <CreateHotelForm />;
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t.settings.title}</h1>
-        <p className="text-sm text-muted-foreground">{t.settings.subtitle}</p>
-      </div>
+  const supabase = await createClient();
+  const [{ data: categories }, { data: rooms }, { data: taxRates }, { data: members }] = await Promise.all([
+    supabase.from("room_categories").select("*, rooms(id)").eq("hotel_id", hotel.id).order("name"),
+    supabase.from("rooms").select("*, room_categories(name), reservations(id)").eq("hotel_id", hotel.id).order("number"),
+    supabase.from("tax_rates").select("*").eq("hotel_id", hotel.id).order("name"),
+    supabase.from("hotel_members").select("*").eq("hotel_id", hotel.id).order("created_at"),
+  ]);
+  const h = hotel as typeof hotel & Record<string, unknown>;
+  const ops = settingsObj(h.settings);
 
-      {error ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
-      ) : null}
-      {message ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{message}</div>
-      ) : null}
-
-      <Card><CardHeader><CardTitle>{t.shell.language}</CardTitle><CardDescription>{t.settings.languageDesc}</CardDescription></CardHeader><CardContent><LanguageSwitcher language={language} label={t.shell.language} /></CardContent></Card>
-
-      {hotel ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{hotel.name}</CardTitle>
-            <CardDescription>{t.settings.activeTenant}</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
-            <p>{t.settings.country}: {hotel.country ?? t.settings.notSet}</p>
-            <p>{t.settings.timezone}: {hotel.timezone}</p>
-            <p>{t.settings.currency}: {hotel.currency}</p>
-            <p>{t.settings.legalName}: {hotel.legal_name ?? t.settings.notSet}</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <CreateHotelForm />
-      )}
-    </div>
-  );
+  return <div className="space-y-4"><div><h1 className="text-2xl font-semibold tracking-tight">{t.settings.title}</h1><p className="text-sm text-muted-foreground">{s.hub}</p></div>
+    {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div> : null}{message ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{s.saved}</div> : null}
+    <div className="grid gap-4 lg:grid-cols-[260px_1fr]"><nav className="flex gap-2 overflow-x-auto rounded-2xl border bg-card p-2 lg:block lg:space-y-1 lg:overflow-visible">{sections.map((key) => <Link key={key} href={`/settings?section=${key}`} className={`block min-w-max rounded-xl px-3 py-2 text-sm font-medium ${section===key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{s.sections[key]}</Link>)}<div className="mt-3 hidden rounded-xl bg-muted p-3 text-xs text-muted-foreground lg:block">{s.future}</div></nav>
+    <div className="min-w-0 space-y-4">
+      {section === "property" && <Card><CardHeader><CardTitle>{s.sections.property}</CardTitle></CardHeader><CardContent><form action={updatePropertySettingsAction} className="grid gap-3 sm:grid-cols-2"><Field name="name" label={s.fields.name} defaultValue={hotel.name} required/><Field name="address_street" label={s.fields.street} defaultValue={txt(h.address_street)}/><Field name="address_zip" label={s.fields.zip} defaultValue={txt(h.address_zip)}/><Field name="address_city" label={s.fields.city} defaultValue={txt(h.address_city)}/><Field name="country" label={s.fields.country} defaultValue={hotel.country ?? ""}/><Field name="contact_phone" label={s.fields.phone} defaultValue={txt(h.contact_phone)}/><Field name="contact_email" type="email" label={s.fields.email} defaultValue={txt(h.contact_email)}/><Field name="website" label={s.fields.website} defaultValue={txt(h.website)}/><Field name="timezone" label={s.fields.timezone} defaultValue={hotel.timezone} required/><Field name="currency" label={s.fields.currency} defaultValue={hotel.currency} required/><Select name="default_language" label={s.fields.language} defaultValue={txt(h.default_language,"de")} options={[["de","Deutsch"],["tr","Türkçe"]]}/><Field name="checkin_time" type="time" label={s.fields.checkin} defaultValue={txt(h.checkin_time,"15:00").slice(0,5)}/><Field name="checkout_time" type="time" label={s.fields.checkout} defaultValue={txt(h.checkout_time,"11:00").slice(0,5)}/><Button className="sm:col-span-2 sm:w-fit">{s.actions.save}</Button></form></CardContent></Card>}
+      {section === "billing" && <Card><CardHeader><CardTitle>{s.sections.billing}</CardTitle><CardDescription>{s.invoiceNote}</CardDescription></CardHeader><CardContent className="space-y-5"><form action={updateBillingSettingsAction} className="grid gap-3 sm:grid-cols-2"><Field name="legal_name" label={s.fields.legalName} defaultValue={hotel.legal_name ?? ""}/><Field name="tax_id" label={s.fields.taxId} defaultValue={hotel.tax_id ?? ""}/><Field name="commercial_register" label={s.fields.register} defaultValue={txt(h.commercial_register)}/><Field name="legal_address" label={s.fields.legalAddress} defaultValue={hotel.legal_address ?? ""}/><Field name="iban" label={s.fields.iban} defaultValue={hotel.iban ?? ""}/><Field name="bic" label={s.fields.bic} defaultValue={hotel.bic ?? ""}/><Field name="city_tax_cents" type="number" label={s.fields.cityTax} defaultValue={Number(h.city_tax_cents ?? 0)}/><Field name="invoice_footer" label={s.fields.footer} defaultValue={hotel.invoice_footer ?? ""}/><Button className="sm:col-span-2 sm:w-fit">{s.actions.save}</Button></form><TaxRates rates={taxRates ?? []} hotelId={hotel.id} s={s}/></CardContent></Card>}
+      {section === "categories" && <Categories categories={categories ?? []} hotelId={hotel.id} s={s} t={t}/>}      
+      {section === "rooms" && <Rooms rooms={rooms ?? []} categories={categories ?? []} hotelId={hotel.id} s={s}/>}      
+      {section === "team" && <Team members={members ?? []} s={s}/>}      
+      {section === "operations" && <Card><CardHeader><CardTitle>{s.sections.operations}</CardTitle></CardHeader><CardContent><form action={updateOperationalSettingsAction} className="space-y-4"><Check name="auto_dirty_on_checkout" label={s.ops.autoDirty} defaultChecked={ops.auto_dirty_on_checkout !== false}/><Check name="require_inspection_before_sellable" label={s.ops.inspect} defaultChecked={ops.require_inspection_before_sellable === true}/><Select name="default_reservation_status" label={s.fields.defaultStatus} defaultValue={txt(ops.default_reservation_status,"confirmed")} options={[["confirmed",s.ops.defaultConfirmed],["inquiry",s.ops.defaultInquiry]]}/><Button>{s.actions.save}</Button></form></CardContent></Card>}
+      <Card className="opacity-70"><CardHeader><CardTitle>{s.later}</CardTitle><CardDescription>{s.future}</CardDescription></CardHeader></Card>
+    </div></div></div>;
 }
+function Field(p:{name:string;label:string;type?:string;defaultValue?:string|number;required?:boolean}){return <div><Label htmlFor={p.name}>{p.label}</Label><Input id={p.name} {...p}/></div>}
+function Select(p:{name:string;label:string;defaultValue?:string;options:[string,string][]}){return <div><Label htmlFor={p.name}>{p.label}</Label><select id={p.name} name={p.name} defaultValue={p.defaultValue} className="h-10 w-full rounded-xl border bg-white px-3 text-sm">{p.options.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>}
+function Check(p:{name:string;label:string;defaultChecked?:boolean}){return <label className="flex min-h-11 items-center gap-3 rounded-xl border p-3 text-sm"><input type="checkbox" name={p.name} defaultChecked={p.defaultChecked}/>{p.label}</label>}
+function TaxRates({rates,hotelId,s}:any){return <div className="space-y-3"><form action={createTaxRateAction} className="grid gap-2 sm:grid-cols-5"><input type="hidden" name="hotel_id" value={hotelId}/><Field name="name" label={s.fields.taxName}/><Field name="rate_percent" type="number" label={s.fields.rate}/><Select name="kind" label={s.fields.kind} options={[["accommodation","Accommodation"],["food","Food"],["other","Other"],["city_tax","City tax"]]}/><Check name="is_active" label={s.fields.active} defaultChecked/><Button className="self-end">{s.actions.addTax}</Button></form>{rates.map((r:any)=><form key={r.id} action={updateTaxRateAction} className="grid gap-2 rounded-xl border p-3 sm:grid-cols-6"><input type="hidden" name="id" value={r.id}/><input type="hidden" name="hotel_id" value={hotelId}/><Field name="name" label={s.fields.taxName} defaultValue={r.name}/><Field name="rate_percent" type="number" label={s.fields.rate} defaultValue={r.rate_percent}/><Select name="kind" label={s.fields.kind} defaultValue={r.kind} options={[["accommodation","Accommodation"],["food","Food"],["other","Other"],["city_tax","City tax"]]}/><Check name="is_active" label={s.fields.active} defaultChecked={r.is_active}/><Button>{s.actions.save}</Button><form action={deleteTaxRateAction}><input type="hidden" name="id" value={r.id}/><input type="hidden" name="hotel_id" value={hotelId}/><ConfirmSubmit variant="secondary" message={s.confirms.deleteTax}>{s.actions.remove}</ConfirmSubmit></form></form>)}{!rates.length&&<p className="text-sm text-muted-foreground">{s.empty.tax}</p>}</div>}
+function Categories({categories,hotelId,s,t}:any){return <Card><CardHeader><CardTitle>{s.sections.categories}</CardTitle></CardHeader><CardContent className="space-y-3"><form action={createRoomCategoryAction} className="grid gap-2 sm:grid-cols-5"><input type="hidden" name="hotel_id" value={hotelId}/><Field name="name" label={s.fields.name}/><Field name="code" label="Code"/><Field name="max_occupancy" type="number" label={t.categories.maxOccupancy} defaultValue="2"/><Field name="base_price_cents" type="number" label={t.categories.basePriceCents}/><Button className="self-end">{s.actions.addCategory}</Button><div className="sm:col-span-5"><Field name="description" label={t.categories.description}/></div></form>{categories.map((c:any)=><form key={c.id} action={updateRoomCategoryAction} className="grid gap-2 rounded-xl border p-3 sm:grid-cols-7"><input type="hidden" name="id" value={c.id}/><input type="hidden" name="hotel_id" value={hotelId}/><Field name="name" label={s.fields.name} defaultValue={c.name}/><Field name="code" label="Code" defaultValue={c.code??""}/><Field name="max_occupancy" type="number" label={t.categories.occupancy} defaultValue={c.max_occupancy}/><Field name="base_price_cents" type="number" label={t.categories.priceCents} defaultValue={c.base_price_cents??""}/><Field name="description" label={t.categories.description} defaultValue={c.description??""}/><div className="text-sm text-muted-foreground">{c.rooms?.length??0} {s.table.uses}</div><Button>{s.actions.save}</Button><form action={deleteRoomCategoryAction}><input type="hidden" name="id" value={c.id}/><input type="hidden" name="hotel_id" value={hotelId}/><ConfirmSubmit variant="secondary" message={s.confirms.deleteCategory}>{t.common.delete}</ConfirmSubmit></form></form>)}{!categories.length&&<p className="text-sm text-muted-foreground">{s.empty.cats}</p>}</CardContent></Card>}
+function Rooms({rooms,categories,hotelId,s}:any){return <Card><CardHeader><CardTitle>{s.sections.rooms}</CardTitle></CardHeader><CardContent className="space-y-3"><form action={createRoomAction} className="grid gap-2 sm:grid-cols-6"><input type="hidden" name="hotel_id" value={hotelId}/><Field name="number" label={s.fields.number}/><Field name="floor" label={s.fields.floor}/><Select name="category_id" label={s.fields.category} options={categories.map((c:any)=>[c.id,c.name])}/><Check name="is_active" label={s.fields.active} defaultChecked/><Field name="notes" label={s.fields.notes}/><Button className="self-end">{s.actions.addRoom}</Button></form><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><tbody>{rooms.map((r:any)=><tr key={r.id} className="border-t align-top"><td className="p-2 font-medium">{r.number}</td><td className="p-2">{r.floor??"—"}</td><td className="p-2">{r.room_categories?.name}</td><td className="p-2">{r.is_active?"✓":"—"}</td><td className="p-2">{r.reservations?.length? s.table.history:"—"}</td><td className="p-2"><form action={updateRoomAction} className="grid gap-2 sm:grid-cols-6"><input type="hidden" name="id" value={r.id}/><input type="hidden" name="hotel_id" value={hotelId}/><Field name="number" label={s.fields.number} defaultValue={r.number}/><Field name="floor" label={s.fields.floor} defaultValue={r.floor??""}/><Select name="category_id" label={s.fields.category} defaultValue={r.category_id} options={categories.map((c:any)=>[c.id,c.name])}/><Check name="is_active" label={s.fields.active} defaultChecked={r.is_active}/><Field name="notes" label={s.fields.notes} defaultValue={r.notes??""}/><Button>{s.actions.save}</Button></form></td><td className="p-2"><form action={deleteRoomAction}><input type="hidden" name="id" value={r.id}/><input type="hidden" name="hotel_id" value={hotelId}/><ConfirmSubmit variant="secondary" message={s.confirms.deleteRoom}>{s.actions.remove}</ConfirmSubmit></form></td></tr>)}</tbody></table></div>{!rooms.length&&<p className="text-sm text-muted-foreground">{s.empty.rooms}</p>}</CardContent></Card>}
+function Team({members,s}:any){return <Card><CardHeader><CardTitle>{s.sections.team}</CardTitle><CardDescription>{s.inviteTodo}</CardDescription></CardHeader><CardContent className="space-y-2">{members.map((m:any)=><div key={m.id} className="grid gap-2 rounded-xl border p-3 sm:grid-cols-[1fr_220px_auto]"><div><div className="font-medium">{m.user_id}</div><div className="text-xs text-muted-foreground">{m.role}</div></div><form action={updateMemberRoleAction} className="flex gap-2"><input type="hidden" name="member_id" value={m.id}/><Select name="role" label={s.fields.role} defaultValue={m.role} options={[["owner","owner"],["staff","staff"]]}/><Button className="self-end">{s.actions.save}</Button></form><form action={removeMemberAction} className="self-end"><input type="hidden" name="member_id" value={m.id}/><ConfirmSubmit variant="secondary" message={s.confirms.removeMember}>{s.actions.remove}</ConfirmSubmit></form></div>)}{!members.length&&<p className="text-sm text-muted-foreground">{s.empty.team}</p>}</CardContent></Card>}

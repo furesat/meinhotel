@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { housekeepingStatuses } from "@/types/domain";
 
 const nullableTrimmed = z.string().trim().optional().transform((value) => value || null);
 const uuid = z.string().uuid("Invalid record id.");
+const checkbox = z.union([z.literal("on"), z.literal("true"), z.literal("1"), z.literal(""), z.boolean()]).optional().transform((value) => value === "on" || value === "true" || value === "1" || value === true);
 
 export const roomCategorySchema = z.object({
   hotel_id: uuid,
@@ -20,14 +20,13 @@ export const roomSchema = z.object({
   category_id: uuid,
   number: z.string().trim().min(1, "Room number is required.").max(40),
   floor: nullableTrimmed,
-  housekeeping_status: z.enum(housekeepingStatuses).default("clean"),
   notes: nullableTrimmed,
+  is_active: checkbox.default(true),
 });
 
 export const updateRoomSchema = roomSchema.extend({ id: uuid });
 
 const dateOnly = z.string().optional().transform((value) => value || null);
-const checkbox = z.union([z.literal("on"), z.literal("true"), z.literal("1"), z.literal(""), z.boolean()]).optional().transform((value) => value === "on" || value === "true" || value === "1" || value === true);
 
 export const guestSchema = z.object({
   hotel_id: uuid,
