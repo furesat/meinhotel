@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guestSchema, updateGuestSchema } from "@/lib/validations/phase2";
-import { actionError, describeDbError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString, safeRedirectPath } from "@/server/actions/helpers";
 
 const path = "/guests";
 
@@ -15,6 +15,26 @@ function values(formData: FormData) {
     hotel_id: formString(formData, "hotel_id"),
     first_name: formString(formData, "first_name"),
     last_name: formString(formData, "last_name"),
+    gender: formString(formData, "gender"),
+    language: formString(formData, "language"),
+    vip: formString(formData, "vip"),
+    blacklist: formString(formData, "blacklist"),
+    marketing_consent: formString(formData, "marketing_consent"),
+    secondary_phone: formString(formData, "secondary_phone"),
+    document_type: formString(formData, "document_type"),
+    document_number: formString(formData, "document_number"),
+    document_issued_by: formString(formData, "document_issued_by"),
+    document_expiry_date: formString(formData, "document_expiry_date"),
+    place_of_birth: formString(formData, "place_of_birth"),
+    company_name: formString(formData, "company_name"),
+    tax_id: formString(formData, "tax_id"),
+    billing_address: formString(formData, "billing_address"),
+    room_preference: formString(formData, "room_preference"),
+    bed_preference: formString(formData, "bed_preference"),
+    smoking_preference: formString(formData, "smoking_preference"),
+    allergy_notes: formString(formData, "allergy_notes"),
+    special_requests: formString(formData, "special_requests"),
+    internal_warning: formString(formData, "internal_warning"),
     email: formString(formData, "email"),
     phone: formString(formData, "phone"),
     address_line: formString(formData, "address_line"),
@@ -35,6 +55,8 @@ export async function createGuestAction(formData: FormData) {
   const { error } = await supabase.from("guests").insert(parsed.data);
   if (error) actionError(path, error.message);
   revalidatePath(path);
+  revalidatePath("/reservations");
+  revalidatePath("/dashboard");
   redirect(path);
 }
 
@@ -47,6 +69,8 @@ export async function updateGuestAction(formData: FormData) {
   const { error } = await supabase.from("guests").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
   if (error) actionError(path, error.message);
   revalidatePath(path);
+  revalidatePath("/reservations");
+  revalidatePath("/dashboard");
   redirect(path);
 }
 
@@ -61,4 +85,18 @@ export async function deleteGuestAction(formData: FormData) {
   if (error) actionError(path, describeDbError(error, "Could not delete this guest."));
   revalidatePath(path);
   redirect(path);
+}
+
+
+export async function createGuestFromReservationAction(formData: FormData) {
+  await requireUser();
+  const parsed = guestSchema.safeParse(values(formData));
+  const redirectTo = safeRedirectPath(formString(formData, "redirect_to"), "/reservations?selected=new");
+  if (!parsed.success) actionError(redirectTo, parsed.error.issues[0]?.message ?? "Invalid guest data.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("guests").insert(parsed.data).select("id").single();
+  if (error) actionError(redirectTo, error.message);
+  revalidatePath("/guests");
+  revalidatePath("/reservations");
+  redirect(`${redirectTo}&guest=${data.id}`);
 }

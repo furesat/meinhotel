@@ -18,6 +18,11 @@ export type FrontOfficeGuest = {
   phone: string | null;
   date_of_birth?: string | null;
   nationality?: string | null;
+  vip?: boolean | null;
+  blacklist?: boolean | null;
+  internal_warning?: string | null;
+  document_number?: string | null;
+  company_name?: string | null;
   notes?: string | null;
 };
 
