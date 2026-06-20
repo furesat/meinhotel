@@ -100,6 +100,7 @@ export default async function ReservationsPage({
   // Load the folio context (payments + invoices) for the open reservation so the
   // detail drawer shows the real account card, not a placeholder.
   let selectedPayments: Payment[] = [];
+  let selectedFolioEntries: import("@/lib/payments/folio").FolioEntry[] = [];
   let selectedInvoices: Pick<
     Invoice,
     | "id"
@@ -112,7 +113,7 @@ export default async function ReservationsPage({
     | "created_at"
   >[] = [];
   if (selected) {
-    const [paymentsResult, invoicesResult] = await Promise.all([
+    const [paymentsResult, invoicesResult, folioEntriesResult] = await Promise.all([
       supabase
         .from("payments")
         .select("*")
@@ -127,9 +128,15 @@ export default async function ReservationsPage({
         .eq("hotel_id", hotel.id)
         .eq("reservation_id", selected.id)
         .order("created_at", { ascending: false }),
+      (supabase.from("folio_entries" as never) as any)
+        .select("id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window")
+        .eq("hotel_id", hotel.id)
+        .eq("reservation_id", selected.id)
+        .order("posting_date", { ascending: false }),
     ]);
     selectedPayments = (paymentsResult.data ?? []) as Payment[];
     selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
+    selectedFolioEntries = (folioEntriesResult.data ?? []) as typeof selectedFolioEntries;
   }
   const language = await getAppLanguage();
   const ps = getPaymentStrings(language);
@@ -137,6 +144,7 @@ export default async function ReservationsPage({
     ? buildFolio({
         invoices: selectedInvoices,
         payments: selectedPayments,
+        folioEntries: selectedFolioEntries,
         currency: hotel.currency,
       })
     : undefined;
@@ -233,6 +241,30 @@ export default async function ReservationsPage({
             agencies={agencies}
           />
         </Modal>
+      ) : selected && params.workspace === "rooms" ? (
+        <Modal
+          title="Freie Zimmer / Boş odalar"
+          subtitle={`${formatGuestName(selected.guests)} · ${selected.check_in} → ${selected.check_out}`}
+          closeHref={`/reservations?selected=${selected.id}`}
+          closeLabel={t.common.close}
+          size="workspace"
+        >
+          <ReservationDetail
+            reservation={selected}
+            rooms={rooms}
+            guests={guests}
+            t={t}
+            payments={selectedPayments}
+            invoices={selectedInvoices}
+            folioEntries={selectedFolioEntries}
+            language={language}
+            hotelCurrency={hotel.currency}
+            cashSettings={hotel.settings}
+            boardTypes={boardTypes}
+            rateTypes={rateTypes}
+            agencies={agencies}
+          />
+        </Modal>
       ) : selected && params.workspace === "folio" && selectedFolio ? (
         <Modal
           title={`${ps.folio} · ${formatGuestName(selected.guests)}`}
@@ -273,6 +305,7 @@ export default async function ReservationsPage({
             t={t}
             payments={selectedPayments}
             invoices={selectedInvoices}
+            folioEntries={selectedFolioEntries}
             language={language}
             hotelCurrency={hotel.currency}
             cashSettings={hotel.settings}

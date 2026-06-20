@@ -11,7 +11,7 @@ function ensureCheckoutAfterCheckin<T extends { check_in: string; check_out: str
 }
 
 const reservationFields = z.object({
-  room_id: uuid,
+  room_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   primary_guest_id: uuid,
   status: z.enum(reservationStatuses).default("confirmed"),
   check_in: z.string().trim().min(1, "Check-in is required."),
@@ -22,6 +22,7 @@ const reservationFields = z.object({
   board_type_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   rate_type_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   agency_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
+  reservation_type: z.enum(["overnight", "day_use"]).default("overnight"),
 });
 
 export const createReservationSchema = reservationFields.superRefine(ensureCheckoutAfterCheckin);

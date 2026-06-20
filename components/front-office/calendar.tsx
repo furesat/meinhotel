@@ -675,10 +675,12 @@ function groupRoomsByCategory(rooms: FrontOfficeRoom[]) {
 function groupReservationsByRoom(reservations: FrontOfficeReservation[]) {
   const grouped = new Map<string, FrontOfficeReservation[]>();
   for (const reservation of reservations)
-    grouped.set(reservation.room_id, [
-      ...(grouped.get(reservation.room_id) ?? []),
-      reservation,
-    ]);
+    if (reservation.room_id) {
+      grouped.set(reservation.room_id, [
+        ...(grouped.get(reservation.room_id) ?? []),
+        reservation,
+      ]);
+    }
   return grouped;
 }
 

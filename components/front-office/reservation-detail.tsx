@@ -1,11 +1,13 @@
 import {
   addReservationGuest,
+  assignReservationRoom,
   changeReservationStatus,
   deleteReservation,
   removeReservationGuest,
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
+import { postFolioCharge, postFolioCorrection } from "@/server/actions/folio";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { buildFolio } from "@/lib/payments/folio";
@@ -27,6 +29,7 @@ import type {
   FrontOfficeReservation,
 } from "@/lib/front-office/metrics";
 import type { Dictionary } from "@/lib/i18n";
+import type { FolioEntry } from "@/lib/payments/folio";
 import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
@@ -47,6 +50,7 @@ export function ReservationDetail({
   t,
   payments = [],
   invoices = [],
+  folioEntries = [],
   language,
   hotelCurrency,
   cashSettings,
@@ -59,6 +63,7 @@ export function ReservationDetail({
   guests: FrontOfficeGuest[];
   t: Dictionary;
   payments?: Payment[];
+  folioEntries?: FolioEntry[];
   invoices?: Pick<
     Invoice,
     | "id"
@@ -82,7 +87,7 @@ export function ReservationDetail({
   const methods = (["cash", "card", "bank_transfer", "online"] as const).filter(
     (m) => m !== "cash" || fs.cash_handling_enabled,
   );
-  const folio = buildFolio({ invoices, payments, currency: hotelCurrency });
+  const folio = buildFolio({ invoices, payments, folioEntries, currency: hotelCurrency });
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
@@ -136,6 +141,7 @@ export function ReservationDetail({
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={reservation.status} />
+            {!reservation.room_id ? <Badge danger>Zimmer zuweisen / Oda ata</Badge> : null}
             {reservation.guests?.vip ? (
               <Badge>{t.guests.vipGuest}</Badge>
             ) : null}
@@ -150,55 +156,48 @@ export function ReservationDetail({
             ) ? (
               <Badge>{t.guests.birthdayDuringStay}</Badge>
             ) : null}
-            <StatusActions reservation={reservation} t={t} />
+            <StatusActions reservation={reservation} t={t} folioBalanceCents={folio.openBalanceCents} />
           </div>
           <div className="flex flex-wrap gap-2 rounded-2xl border bg-white p-3">
-            <Button type="button" size="sm">
-              {t.reservations.save}
+            <Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=rooms`}>
+              Zimmer zuweisen / Oda ata
             </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&workspace=folio`}
-            >
+            <form action={changeReservationStatus}>
+              <input type="hidden" name="id" value={reservation.id} />
+              <input type="hidden" name="status" value="checked_in" />
+              <Button type="submit" size="sm" disabled={reservation.status !== "confirmed" || !reservation.room_id}>
+                Einchecken / Check-in yap
+              </Button>
+            </form>
+            <form action={changeReservationStatus}>
+              <input type="hidden" name="id" value={reservation.id} />
+              <input type="hidden" name="status" value="checked_out" />
+              <input type="hidden" name="confirm_open_balance" value="yes" />
+              <Button type="submit" size="sm" variant="secondary" disabled={reservation.status !== "checked_in"}>
+                Auschecken / Check-out yap
+              </Button>
+            </form>
+            <Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=folio`}>
               {ps.folio}
             </Button>
-            <Button
-              asChild
-              size="sm"
-              variant="secondary"
-              href={`/reservations?selected=${reservation.id}&workspace=article`}
-            >
-              Add charge
+            <Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=article`}>
+              Leistung buchen / Harcama gir
+            </Button>
+            <Button asChild size="sm" variant="secondary" href="#payment-form">
+              Zahlung erfassen / Ödeme al
             </Button>
             <form action={createInvoiceFromReservation}>
-              <input
-                type="hidden"
-                name="reservation_id"
-                value={reservation.id}
-              />
+              <input type="hidden" name="reservation_id" value={reservation.id} />
               <Button type="submit" size="sm" variant="secondary">
                 {ps.createInvoice}
               </Button>
             </form>
-            <Button type="button" size="sm" variant="ghost">
-              Print
-            </Button>
-            <Button type="button" size="sm" variant="ghost">
-              Email
-            </Button>
-            <Button type="button" size="sm" variant="ghost">
-              Duplicate
-            </Button>
-            <Button type="button" size="sm" variant="ghost">
-              Move room
-            </Button>
-            <Button type="button" size="sm" variant="ghost">
-              Change dates
-            </Button>
+            <Button type="button" size="sm" variant="ghost">Bestätigungsformular</Button>
+            <Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/registration`}>Meldeformular</Button>
+            <Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/folio`}>Folio-Ausdruck</Button>
           </div>
           <WorkspaceTabs />
+          {!reservation.room_id ? <AvailableRooms rooms={rooms} reservation={reservation} /> : null}
           <ReservationLines reservation={reservation} t={t} />
           <ReservationForm
             compact
@@ -214,6 +213,7 @@ export function ReservationDetail({
           />
           <AdditionalGuests reservation={reservation} guests={guests} t={t} />
           <div className="space-y-3">
+            <FolioActions reservationId={reservation.id} today={reservation.check_in} />
             <FolioCard
               folio={folio}
               strings={ps}
@@ -298,10 +298,12 @@ export function ReservationDetail({
 function WorkspaceTabs() {
   const tabs = [
     "Overview",
-    "Guest",
-    "Rooms / Stay",
-    "Prices",
+    "Guests",
+    "Stay / Rooms",
+    "Pricing",
     "Folio",
+    "Invoices",
+    "Payments",
     "Notes",
     "History",
   ];
@@ -461,9 +463,11 @@ export function CreateDrawer({
 function StatusActions({
   reservation,
   t,
+  folioBalanceCents,
 }: {
   reservation: FrontOfficeReservation;
   t: Dictionary;
+  folioBalanceCents: number;
 }) {
   const allowed = transitions[reservation.status];
   if (!allowed.length)
@@ -487,11 +491,72 @@ function StatusActions({
                 : "default"
             }
           >
-            {t.reservations.actions[status]}
+            {status === "checked_in" && !reservation.room_id ? "Zimmer fehlt" : t.reservations.actions[status]}
           </Button>
+          {status === "checked_out" && folioBalanceCents > 0 ? (
+            <input type="hidden" name="confirm_open_balance" value="yes" />
+          ) : null}
         </form>
       ))}
     </>
+  );
+}
+
+
+function AvailableRooms({ rooms, reservation }: { rooms: RoomOption[]; reservation: FrontOfficeReservation }) {
+  return (
+    <details open className="rounded-2xl border border-blue-200 bg-blue-50 p-3">
+      <summary className="cursor-pointer font-semibold">Freie Zimmer / Boş odalar</summary>
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {rooms.map((room) => (
+          <form key={room.id} action={assignReservationRoom} className="rounded-xl border bg-white p-3">
+            <input type="hidden" name="id" value={reservation.id} />
+            <input type="hidden" name="room_id" value={room.id} />
+            <input type="hidden" name="return_to" value={`/reservations?selected=${reservation.id}`} />
+            <p className="text-lg font-bold">{room.number}</p>
+            <p className="text-xs text-muted-foreground">Etage/Kategorie nach Zimmerstamm · {room.housekeeping_status}</p>
+            {reservation.adults + reservation.children > 2 ? <p className="mt-1 text-xs text-amber-700">Belegungswarnung prüfen</p> : null}
+            <Button className="mt-2 w-full" size="sm" type="submit">Zimmer zuweisen / Oda ata</Button>
+          </form>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function FolioActions({ reservationId, today }: { reservationId: string; today: string }) {
+  return (
+    <div className="grid gap-3 rounded-xl border p-3 md:grid-cols-2">
+      <form action={postFolioCharge} className="grid gap-2">
+        <input type="hidden" name="reservation_id" value={reservationId} />
+        <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}`} />
+        <h3 className="font-semibold">Leistung buchen / Harcama gir</h3>
+        <input name="description" required placeholder="Beschreibung / Açıklama" className="h-10 rounded-xl border px-3 text-sm" />
+        <div className="grid grid-cols-3 gap-2">
+          <input name="quantity" type="number" step="0.01" defaultValue="1" className="h-10 rounded-xl border px-3 text-sm" />
+          <input name="unit_price_display" placeholder="150,00 €" className="h-10 rounded-xl border px-3 text-sm" />
+          <input name="tax_rate_percent" type="number" step="0.01" defaultValue="10" className="h-10 rounded-xl border px-3 text-sm" />
+        </div>
+        <input name="posting_date" type="date" defaultValue={today} className="h-10 rounded-xl border px-3 text-sm" />
+        <input name="target_window" defaultValue="main" className="h-10 rounded-xl border px-3 text-sm" />
+        <Button type="submit" size="sm">Harcama gir</Button>
+      </form>
+      <form action={postFolioCorrection} className="grid gap-2">
+        <input type="hidden" name="reservation_id" value={reservationId} />
+        <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}`} />
+        <h3 className="font-semibold">Korrektur / Düzeltme</h3>
+        <select name="entry_type" className="h-10 rounded-xl border px-3 text-sm" defaultValue="refund">
+          <option value="refund">Rückerstattung / İade</option>
+          <option value="discount">Rabatt / İndirim</option>
+          <option value="transfer">Transfer</option>
+          <option value="split">Teilen / Böl</option>
+        </select>
+        <input name="description" required placeholder="Audit note" className="h-10 rounded-xl border px-3 text-sm" />
+        <input name="amount_display" placeholder="25,00 €" className="h-10 rounded-xl border px-3 text-sm" />
+        <input name="posting_date" type="date" defaultValue={today} className="h-10 rounded-xl border px-3 text-sm" />
+        <Button type="submit" size="sm" variant="secondary">Append-only buchen</Button>
+      </form>
+    </div>
   );
 }
 

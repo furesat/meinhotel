@@ -28,7 +28,7 @@ export type FrontOfficeGuest = {
 
 export type FrontOfficeReservation = {
   id: string;
-  room_id: string;
+  room_id: string | null;
   primary_guest_id: string;
   status: ReservationStatus;
   check_in: string;
