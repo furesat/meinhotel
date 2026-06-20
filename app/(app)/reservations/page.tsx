@@ -18,10 +18,6 @@ import {
 } from "@/components/front-office/reservation-detail";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
-import { FolioCard } from "@/components/payments/folio-card";
-import { ArticlePickerWindow } from "@/components/payments/article-picker-window";
-import { buildFolio } from "@/lib/payments/folio";
-import { getPaymentStrings } from "@/lib/payments/i18n";
 import {
   hotelToday,
   type FrontOfficeGuest,
@@ -36,20 +32,28 @@ const reservationSelectBase =
 
 function isMissingDefinitionSchemaError(error?: { message?: string } | null) {
   const message = error?.message ?? "";
-  const mentionsDefinitionTable = /\b(?:board_types|rate_types|agencies)\b/i.test(message);
+  const mentionsDefinitionTable =
+    /\b(?:board_types|rate_types|agencies)\b/i.test(message);
   return (
-    /column .*\.(?:board_type_id|rate_type_id|agency_id) does not exist/i.test(message) ||
-    (mentionsDefinitionTable && /(?:does not exist|schema cache|could not find)/i.test(message))
+    /column .*\.(?:board_type_id|rate_type_id|agency_id) does not exist/i.test(
+      message,
+    ) ||
+    (mentionsDefinitionTable &&
+      /(?:does not exist|schema cache|could not find)/i.test(message))
   );
 }
 
-async function loadReservations(supabase: Awaited<ReturnType<typeof createClient>>, hotelId: string) {
+async function loadReservations(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  hotelId: string,
+) {
   const withDefinitions = await (supabase.from("reservations") as any)
     .select(reservationSelectWithDefinitions)
     .eq("hotel_id", hotelId)
     .order("check_in", { ascending: false })
     .limit(2000);
-  if (!isMissingDefinitionSchemaError(withDefinitions.error)) return withDefinitions;
+  if (!isMissingDefinitionSchemaError(withDefinitions.error))
+    return withDefinitions;
   return (supabase.from("reservations") as any)
     .select(reservationSelectBase)
     .eq("hotel_id", hotelId)
@@ -57,13 +61,19 @@ async function loadReservations(supabase: Awaited<ReturnType<typeof createClient
     .limit(2000);
 }
 
-async function loadDefinitionOptions(supabase: Awaited<ReturnType<typeof createClient>>, table: "board_types" | "rate_types" | "agencies", hotelId: string) {
+async function loadDefinitionOptions(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  table: "board_types" | "rate_types" | "agencies",
+  hotelId: string,
+) {
   const result = await (supabase.from(table as never) as any)
     .select("id, code, name")
     .eq("hotel_id", hotelId)
     .eq("is_active", true)
     .order("code");
-  return isMissingDefinitionSchemaError(result.error) ? { data: [], error: null } : result;
+  return isMissingDefinitionSchemaError(result.error)
+    ? { data: [], error: null }
+    : result;
 }
 
 type Params = {
@@ -71,7 +81,7 @@ type Params = {
   selected?: string;
   guest?: string;
   filter?: string;
-  workspace?: string;
+  tab?: string;
 };
 
 export default async function ReservationsPage({
@@ -94,7 +104,14 @@ export default async function ReservationsPage({
     );
 
   const supabase = await createClient();
-  const [roomsResult, guestsResult, reservationsResult, boardTypesResult, rateTypesResult, agenciesResult] = await Promise.all([
+  const [
+    roomsResult,
+    guestsResult,
+    reservationsResult,
+    boardTypesResult,
+    rateTypesResult,
+    agenciesResult,
+  ] = await Promise.all([
     supabase
       .from("rooms")
       .select("id, number, housekeeping_status")
@@ -113,11 +130,16 @@ export default async function ReservationsPage({
     loadDefinitionOptions(supabase, "agencies", hotel.id),
   ]);
   const queryError =
-    roomsResult.error ?? guestsResult.error ?? reservationsResult.error ?? boardTypesResult.error ?? rateTypesResult.error ?? agenciesResult.error;
+    roomsResult.error ??
+    guestsResult.error ??
+    reservationsResult.error ??
+    boardTypesResult.error ??
+    rateTypesResult.error ??
+    agenciesResult.error;
   const rooms = roomsResult.data ?? [];
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
-  const reservations = ((reservationsResult.data ??
-    []) as unknown) as FrontOfficeReservation[];
+  const reservations = (reservationsResult.data ??
+    []) as unknown as FrontOfficeReservation[];
   const today = hotelToday(hotel.timezone);
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
@@ -143,41 +165,36 @@ export default async function ReservationsPage({
     | "created_at"
   >[] = [];
   if (selected) {
-    const [paymentsResult, invoicesResult, folioEntriesResult] = await Promise.all([
-      supabase
-        .from("payments")
-        .select("*")
-        .eq("hotel_id", hotel.id)
-        .eq("reservation_id", selected.id)
-        .order("paid_at", { ascending: false }),
-      supabase
-        .from("invoices")
-        .select(
-          "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
-        )
-        .eq("hotel_id", hotel.id)
-        .eq("reservation_id", selected.id)
-        .order("created_at", { ascending: false }),
-      (supabase.from("folio_entries" as never) as any)
-        .select("id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window")
-        .eq("hotel_id", hotel.id)
-        .eq("reservation_id", selected.id)
-        .order("posting_date", { ascending: false }),
-    ]);
+    const [paymentsResult, invoicesResult, folioEntriesResult] =
+      await Promise.all([
+        supabase
+          .from("payments")
+          .select("*")
+          .eq("hotel_id", hotel.id)
+          .eq("reservation_id", selected.id)
+          .order("paid_at", { ascending: false }),
+        supabase
+          .from("invoices")
+          .select(
+            "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
+          )
+          .eq("hotel_id", hotel.id)
+          .eq("reservation_id", selected.id)
+          .order("created_at", { ascending: false }),
+        (supabase.from("folio_entries" as never) as any)
+          .select(
+            "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window",
+          )
+          .eq("hotel_id", hotel.id)
+          .eq("reservation_id", selected.id)
+          .order("posting_date", { ascending: false }),
+      ]);
     selectedPayments = (paymentsResult.data ?? []) as Payment[];
     selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
-    selectedFolioEntries = (folioEntriesResult.data ?? []) as typeof selectedFolioEntries;
+    selectedFolioEntries = (folioEntriesResult.data ??
+      []) as typeof selectedFolioEntries;
   }
   const language = await getAppLanguage();
-  const ps = getPaymentStrings(language);
-  const selectedFolio = selected
-    ? buildFolio({
-        invoices: selectedInvoices,
-        payments: selectedPayments,
-        folioEntries: selectedFolioEntries,
-        currency: hotel.currency,
-      })
-    : undefined;
 
   const labels: ReservationListLabels = {
     status: t.status,
@@ -271,55 +288,6 @@ export default async function ReservationsPage({
             agencies={agencies}
           />
         </Modal>
-      ) : selected && params.workspace === "rooms" ? (
-        <Modal
-          title="Freie Zimmer / Boş odalar"
-          subtitle={`${formatGuestName(selected.guests)} · ${selected.check_in} → ${selected.check_out}`}
-          closeHref={`/reservations?selected=${selected.id}`}
-          closeLabel={t.common.close}
-          size="workspace"
-        >
-          <ReservationDetail
-            reservation={selected}
-            rooms={rooms}
-            guests={guests}
-            t={t}
-            payments={selectedPayments}
-            invoices={selectedInvoices}
-            folioEntries={selectedFolioEntries}
-            language={language}
-            hotelCurrency={hotel.currency}
-            cashSettings={hotel.settings}
-            boardTypes={boardTypes}
-            rateTypes={rateTypes}
-            agencies={agencies}
-          />
-        </Modal>
-      ) : selected && params.workspace === "folio" && selectedFolio ? (
-        <Modal
-          title={`${ps.folio} · ${formatGuestName(selected.guests)}`}
-          subtitle={`${t.reservationForm.room} ${selected.rooms?.number ?? "—"} · ${selected.check_in} → ${selected.check_out}`}
-          closeHref={`/reservations?selected=${selected.id}`}
-          closeLabel={t.common.close}
-          size="workspace"
-        >
-          <FolioCard
-            folio={selectedFolio}
-            strings={ps}
-            pdfHref={`/reservations/${selected.id}/folio`}
-            variant="ledger"
-          />
-        </Modal>
-      ) : selected && params.workspace === "article" ? (
-        <Modal
-          title="Article / charge picker"
-          subtitle={`${formatGuestName(selected.guests)} · ${ps.record}`}
-          closeHref={`/reservations?selected=${selected.id}`}
-          closeLabel={t.common.close}
-          size="workspace"
-        >
-          <ArticlePickerWindow strings={ps} />
-        </Modal>
       ) : selected ? (
         <Modal
           title={formatGuestName(selected.guests)}
@@ -342,6 +310,7 @@ export default async function ReservationsPage({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            activeTab={params.tab}
           />
         </Modal>
       ) : null}

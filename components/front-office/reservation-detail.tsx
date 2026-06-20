@@ -35,6 +35,27 @@ import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
+type ReservationWorkspaceTab =
+  | "info"
+  | "guest"
+  | "folio"
+  | "pricing"
+  | "invoices"
+  | "payments"
+  | "notes"
+  | "history";
+
+const workspaceTabs: { id: ReservationWorkspaceTab; label: string }[] = [
+  { id: "info", label: "Reservation Info" },
+  { id: "guest", label: "Guest Info" },
+  { id: "folio", label: "Folio" },
+  { id: "pricing", label: "Pricing" },
+  { id: "invoices", label: "Invoices" },
+  { id: "payments", label: "Payments" },
+  { id: "notes", label: "Notes" },
+  { id: "history", label: "History" },
+];
+
 const transitions: Record<ReservationStatus, ReservationStatus[]> = {
   inquiry: ["confirmed", "cancelled"],
   confirmed: ["checked_in", "cancelled", "no_show"],
@@ -58,6 +79,7 @@ export function ReservationDetail({
   boardTypes = [],
   rateTypes = [],
   agencies = [],
+  activeTab,
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -82,13 +104,20 @@ export function ReservationDetail({
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
+  activeTab?: string;
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
   const methods = (["cash", "card", "bank_transfer", "online"] as const).filter(
     (m) => m !== "cash" || fs.cash_handling_enabled,
   );
-  const folio = buildFolio({ invoices, payments, folioEntries, currency: hotelCurrency });
+  const tab = normalizeWorkspaceTab(activeTab);
+  const folio = buildFolio({
+    invoices,
+    payments,
+    folioEntries,
+    currency: hotelCurrency,
+  });
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
@@ -142,7 +171,9 @@ export function ReservationDetail({
         <section className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={reservation.status} />
-            {!reservation.room_id ? <Badge danger>Zimmer zuweisen / Oda ata</Badge> : null}
+            {!reservation.room_id ? (
+              <Badge danger>Zimmer zuweisen / Oda ata</Badge>
+            ) : null}
             {reservation.guests?.vip ? (
               <Badge>{t.guests.vipGuest}</Badge>
             ) : null}
@@ -157,16 +188,31 @@ export function ReservationDetail({
             ) ? (
               <Badge>{t.guests.birthdayDuringStay}</Badge>
             ) : null}
-            <StatusActions reservation={reservation} t={t} folioBalanceCents={folio.openBalanceCents} />
+            <StatusActions
+              reservation={reservation}
+              t={t}
+              folioBalanceCents={folio.openBalanceCents}
+            />
           </div>
           <div className="flex flex-wrap gap-2 rounded-2xl border bg-white p-3">
-            <Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=rooms`}>
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=info`}
+            >
               Zimmer zuweisen / Oda ata
             </Button>
             <form action={changeReservationStatus}>
               <input type="hidden" name="id" value={reservation.id} />
               <input type="hidden" name="status" value="checked_in" />
-              <Button type="submit" size="sm" disabled={reservation.status !== "confirmed" || !reservation.room_id}>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={
+                  reservation.status !== "confirmed" || !reservation.room_id
+                }
+              >
                 Einchecken / Check-in yap
               </Button>
             </form>
@@ -174,107 +220,85 @@ export function ReservationDetail({
               <input type="hidden" name="id" value={reservation.id} />
               <input type="hidden" name="status" value="checked_out" />
               <input type="hidden" name="confirm_open_balance" value="yes" />
-              <Button type="submit" size="sm" variant="secondary" disabled={reservation.status !== "checked_in"}>
+              <Button
+                type="submit"
+                size="sm"
+                variant="secondary"
+                disabled={reservation.status !== "checked_in"}
+              >
                 Auschecken / Check-out yap
               </Button>
             </form>
-            <Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=folio`}>
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=folio`}
+            >
               {ps.folio}
             </Button>
-            <Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=article`}>
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=folio#add-charge`}
+            >
               Leistung buchen / Harcama gir
             </Button>
-            <Button asChild size="sm" variant="secondary" href="#payment-form">
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
+            >
               Zahlung erfassen / Ödeme al
             </Button>
             <form action={createInvoiceFromReservation}>
-              <input type="hidden" name="reservation_id" value={reservation.id} />
+              <input
+                type="hidden"
+                name="reservation_id"
+                value={reservation.id}
+              />
               <Button type="submit" size="sm" variant="secondary">
                 {ps.createInvoice}
               </Button>
             </form>
-            <Button type="button" size="sm" variant="ghost">Bestätigungsformular</Button>
-            <Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/registration`}>Meldeformular</Button>
-            <Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/folio`}>Folio-Ausdruck</Button>
+            <Button type="button" size="sm" variant="ghost">
+              Bestätigungsformular
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              href={`/reservations/${reservation.id}/registration`}
+            >
+              Meldeformular
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              href={`/reservations/${reservation.id}/folio`}
+            >
+              Folio-Ausdruck
+            </Button>
           </div>
-          <ReservationCardTabs reservation={reservation} folioBalance={folio.openBalanceCents} currency={hotelCurrency} />
-          {!reservation.room_id ? <AvailableRooms rooms={rooms} reservation={reservation} /> : null}
-          <ReservationLines reservation={reservation} t={t} />
-          <ReservationForm
-            compact
-            id={`reservation-form-${reservation.id}`}
+          <ReservationWorkspaceTabs
+            activeTab={tab}
+            reservation={reservation}
             rooms={rooms}
             guests={guests}
-            reservation={reservation}
-            submitLabel={t.reservations.save}
             t={t}
+            folio={folio}
+            ps={ps}
+            invoices={invoices}
+            payments={payments}
+            methods={methods}
+            fiscalWarning={fs.cash_handling_enabled}
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
           />
-          <AdditionalGuests reservation={reservation} guests={guests} t={t} />
-          <div className="space-y-3">
-            <FolioActions reservationId={reservation.id} today={reservation.check_in} />
-            <FolioCard
-              folio={folio}
-              strings={ps}
-              pdfHref={`/reservations/${reservation.id}/folio`}
-            />
-            {fs.cash_handling_enabled ? (
-              <details className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                <summary className="cursor-pointer font-semibold">
-                  {ps.fiscalWarningTitle}
-                </summary>
-                <p className="mt-1">
-                  {ps.notOfficial} {ps.fiscalDetails}
-                </p>
-              </details>
-            ) : null}
-            <div id="payment-form" className="rounded-xl border p-3">
-              <h3 className="font-semibold">
-                {ps.recordDeposit} / {ps.recordRefund}
-              </h3>
-              <PaymentForm
-                action={recordPayment}
-                strings={ps}
-                currency={hotelCurrency}
-                methods={methods}
-                returnTo={`/reservations?selected=${reservation.id}`}
-                defaultReservationId={reservation.id}
-                compact
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                asChild
-                variant="secondary"
-                href={`/reservations?selected=${reservation.id}&workspace=folio`}
-              >
-                {ps.folio}
-              </Button>
-              <Button
-                asChild
-                variant="secondary"
-                href={`/reservations?selected=${reservation.id}&workspace=article`}
-              >
-                {ps.record}
-              </Button>
-            </div>
-            <div className="grid gap-2">
-              {invoices.map((invoice) => (
-                <Button
-                  key={invoice.id}
-                  asChild
-                  variant="ghost"
-                  size="sm"
-                  href={`/invoices/${invoice.id}`}
-                >
-                  {ps.openInvoice}:{" "}
-                  {invoice.invoice_number ?? invoice.id.slice(0, 8)}
-                </Button>
-              ))}
-            </div>
-          </div>
           <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground">
             <span>
               {t.reservations.detailsBody(reservation.id.slice(0, 8))}
@@ -296,22 +320,591 @@ export function ReservationDetail({
   );
 }
 
-function ReservationCardTabs({ reservation, folioBalance, currency }: { reservation: FrontOfficeReservation; folioBalance: number; currency: string }) {
-  const tabs = ["Guests", "Pricing", "Folio", "Other"];
-  const days = Array.from({ length: Math.max(1, nights(reservation.check_in, reservation.check_out)) }, (_, i) => addDaysLocal(reservation.check_in, i));
-  return <div className="space-y-3 rounded-2xl border bg-white p-3">
-    <div className="flex gap-2 overflow-x-auto rounded-xl bg-slate-50 p-2">{tabs.map((tab, index) => <button key={tab} type="button" className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${index === 0 ? "bg-white shadow-sm" : "text-muted-foreground hover:bg-white"}`}>{tab}</button>)}</div>
-    <section className="grid gap-3 lg:grid-cols-2">
-      <div className="rounded-xl border p-3"><h3 className="font-semibold">Reservierungskarte / Rezervasyon Kartı</h3><dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2"><Info label="Agency / Acente" value={(reservation as any).agencies?.name ?? "—"}/><Info label="Voucher no" value="TODO"/><Info label="Board type" value={(reservation as any).board_types?.name ?? "—"}/><Info label="Nationality" value={reservation.guests?.nationality ?? "—"}/><Info label="Room type" value={reservation.rooms?.room_categories?.name ?? "—"}/><Info label="Assigned room type" value={reservation.rooms?.room_categories?.code ?? "—"}/><Info label="Room count" value="1"/><Info label="Adults / children" value={`${reservation.adults} / ${reservation.children}`}/><Info label="Contract / rate code" value={(reservation as any).rate_types?.code ?? "—"}/><Info label="Rate type" value={(reservation as any).rate_types?.name ?? "—"}/><Info label="Availability icon" value={reservation.room_id ? "✓" : "⚠"}/><Info label="Occupancy icon" value="👤"/><Info label="Guest special requests" value={reservation.notes ?? "—"}/></dl></div>
-      <div className="rounded-xl border p-3"><h3 className="font-semibold">Guests</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm" variant="secondary">Select repeat guest</Button><Button type="button" size="sm" variant="secondary">Quick create guest</Button><Button asChild size="sm" variant="secondary" href={`/guests?selected=${reservation.primary_guest_id}`}>Open guest card</Button><Button type="button" size="sm" variant="ghost">Print confirmation</Button><Button asChild size="sm" variant="ghost" href={`/reservations/${reservation.id}/registration`}>Print registration form</Button><Button type="button" size="sm" variant="ghost">Payment link TODO</Button></div><p className="mt-2 text-xs text-muted-foreground">Simple/detailed guest table view is persisted by the client grid; credit-card guarantees remain TODO and no card data is stored.</p></div>
-    </section>
-    <section className="rounded-xl border p-3"><h3 className="font-semibold">Preisberechnung / Fiyatlandır</h3><div className="mt-2 flex flex-wrap gap-2"><Button type="button" size="sm">Tagespreise berechnen / Günlük fiyatları hesapla</Button><Button type="button" size="sm" variant="secondary">Manueller Preis / Manuel fiyat</Button><Button type="button" size="sm" variant="secondary">Rabatt / İndirim</Button><Button type="button" size="sm" variant="secondary">Fiyat sabitle / Preis fixieren</Button><Button asChild size="sm" variant="secondary" href={`/reservations?selected=${reservation.id}&workspace=article`}>Post full room price to folio</Button><Button asChild size="sm" variant="secondary" href="#payment-form">Take payment immediately</Button></div><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[760px] text-sm"><thead><tr className="border-b text-left text-xs uppercase text-muted-foreground"><th className="p-2">Date</th><th className="p-2">Room type</th><th className="p-2">Board</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Discount</th><th className="p-2">Fixed</th><th className="p-2 text-right">Total</th></tr></thead><tbody>{days.map((day) => <tr key={day} className="border-b"><td className="p-2">{day}</td><td className="p-2">{reservation.rooms?.room_categories?.code ?? "—"}</td><td className="p-2">—</td><td className="p-2 text-right">—</td><td className="p-2 text-right">—</td><td className="p-2">Unlocked foundation</td><td className="p-2 text-right">—</td></tr>)}</tbody></table></div><p className="mt-2 text-xs text-muted-foreground">Locked online/channel prices are shown as non-editable in future; channel sync is not implemented.</p></section>
-    <section className="rounded-xl border p-3"><h3 className="font-semibold">Folio</h3><div className="grid gap-2 text-sm sm:grid-cols-3"><Info label="Guest/person window" value="Main"/><Info label="Agency window" value="TODO"/><Info label="Folyo Bakiyesi / Folio-Saldo" value={formatMoneyCents(folioBalance, currency)}/></div><div className="mt-2 flex flex-wrap gap-2"><Button asChild size="sm" href={`/reservations?selected=${reservation.id}&workspace=article`}>Add charge</Button><Button asChild size="sm" variant="secondary" href="#payment-form">Record payment</Button><Button type="button" size="sm" variant="secondary">Create invoice</Button><Button asChild size="sm" variant="secondary" href={`/reservations/${reservation.id}/folio`}>Folio drucken / Folyo yazdır</Button><Button type="button" size="sm" variant="ghost">Refund</Button><Button type="button" size="sm" variant="ghost">Discount</Button><Button type="button" size="sm" variant="ghost">Transfer</Button><Button type="button" size="sm" variant="ghost">Split</Button></div></section>
-    <section className="rounded-xl border p-3 text-sm text-muted-foreground"><h3 className="font-semibold text-foreground">Other</h3>Credit-card guarantee, channel locks, KBS and e-invoice integrations remain intentionally TODO.</section>
-  </div>;
+function normalizeWorkspaceTab(
+  tab: string | undefined,
+): ReservationWorkspaceTab {
+  return workspaceTabs.some((item) => item.id === tab)
+    ? (tab as ReservationWorkspaceTab)
+    : "info";
 }
 
-function addDaysLocal(date: string, days: number) { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+function ReservationWorkspaceTabs({
+  activeTab,
+  reservation,
+  rooms,
+  guests,
+  t,
+  folio,
+  ps,
+  invoices,
+  payments,
+  methods,
+  fiscalWarning,
+  boardTypes,
+  rateTypes,
+  agencies,
+}: {
+  activeTab: ReservationWorkspaceTab;
+  reservation: FrontOfficeReservation;
+  rooms: RoomOption[];
+  guests: FrontOfficeGuest[];
+  t: Dictionary;
+  folio: ReturnType<typeof buildFolio>;
+  ps: ReturnType<typeof getPaymentStrings>;
+  invoices: Pick<
+    Invoice,
+    | "id"
+    | "invoice_number"
+    | "type"
+    | "status"
+    | "total_gross_cents"
+    | "currency"
+    | "issued_at"
+    | "created_at"
+  >[];
+  payments: Payment[];
+  methods: ("cash" | "card" | "bank_transfer" | "online")[];
+  fiscalWarning: boolean;
+  boardTypes: DefinitionOption[];
+  rateTypes: DefinitionOption[];
+  agencies: DefinitionOption[];
+}) {
+  return (
+    <div className="rounded-2xl border bg-white">
+      <nav
+        className="flex gap-2 overflow-x-auto border-b bg-slate-50 p-2"
+        aria-label="Reservation workspace tabs"
+      >
+        {workspaceTabs.map((tab) => (
+          <Button
+            key={tab.id}
+            asChild
+            size="sm"
+            variant={activeTab === tab.id ? "default" : "ghost"}
+            href={`/reservations?selected=${reservation.id}&tab=${tab.id}`}
+          >
+            {tab.label}
+          </Button>
+        ))}
+      </nav>
+      <div className="p-3 sm:p-4">
+        {activeTab === "info" ? (
+          <ReservationInfoTab
+            reservation={reservation}
+            rooms={rooms}
+            guests={guests}
+            t={t}
+            boardTypes={boardTypes}
+            rateTypes={rateTypes}
+            agencies={agencies}
+          />
+        ) : null}
+        {activeTab === "guest" ? (
+          <GuestInfoTab reservation={reservation} guests={guests} t={t} />
+        ) : null}
+        {activeTab === "folio" ? (
+          <FolioTab reservation={reservation} folio={folio} ps={ps} />
+        ) : null}
+        {activeTab === "pricing" ? (
+          <PricingTab reservation={reservation} />
+        ) : null}
+        {activeTab === "invoices" ? (
+          <InvoicesTab
+            reservation={reservation}
+            invoices={invoices}
+            ps={ps}
+            currency={folio.currency}
+          />
+        ) : null}
+        {activeTab === "payments" ? (
+          <PaymentsTab
+            reservation={reservation}
+            payments={payments}
+            ps={ps}
+            currency={folio.currency}
+            methods={methods}
+          />
+        ) : null}
+        {activeTab === "notes" ? <NotesTab reservation={reservation} /> : null}
+        {activeTab === "history" ? (
+          <HistoryTab reservation={reservation} t={t} />
+        ) : null}
+        {fiscalWarning && activeTab === "payments" ? (
+          <details className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <summary className="cursor-pointer font-semibold">
+              {ps.fiscalWarningTitle}
+            </summary>
+            <p className="mt-1">
+              {ps.notOfficial} {ps.fiscalDetails}
+            </p>
+          </details>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ReservationInfoTab({
+  reservation,
+  rooms,
+  guests,
+  t,
+  boardTypes,
+  rateTypes,
+  agencies,
+}: {
+  reservation: FrontOfficeReservation;
+  rooms: RoomOption[];
+  guests: FrontOfficeGuest[];
+  t: Dictionary;
+  boardTypes: DefinitionOption[];
+  rateTypes: DefinitionOption[];
+  agencies: DefinitionOption[];
+}) {
+  return (
+    <div className="space-y-4">
+      <section className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-xl border p-3">
+          <h3 className="font-semibold">Reservation Info</h3>
+          <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+            <Info label="Arrival" value={reservation.check_in} />
+            <Info label="Departure" value={reservation.check_out} />
+            <Info label="Room" value={reservation.rooms?.number ?? "—"} />
+            <Info label="Status" value={reservation.status} />
+            <Info
+              label="Adults / children"
+              value={`${reservation.adults} / ${reservation.children}`}
+            />
+            <Info
+              label="Agency"
+              value={definitionName(agencies, (reservation as any).agency_id)}
+            />
+            <Info
+              label="Board type"
+              value={definitionName(
+                boardTypes,
+                (reservation as any).board_type_id,
+              )}
+            />
+            <Info
+              label="Rate type"
+              value={definitionName(
+                rateTypes,
+                (reservation as any).rate_type_id,
+              )}
+            />
+          </dl>
+        </div>
+        <div className="rounded-xl border p-3">
+          <h3 className="font-semibold">Quick actions</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=folio#add-charge`}
+            >
+              Add charge
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
+            >
+              Record payment
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              href={`/reservations?selected=${reservation.id}&tab=invoices`}
+            >
+              Create invoice
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              href={`/reservations/${reservation.id}/registration`}
+            >
+              Registration form
+            </Button>
+          </div>
+        </div>
+      </section>
+      {!reservation.room_id ? (
+        <AvailableRooms rooms={rooms} reservation={reservation} />
+      ) : null}
+      <ReservationLines reservation={reservation} t={t} />
+      <ReservationForm
+        compact
+        id={`reservation-form-${reservation.id}`}
+        rooms={rooms}
+        guests={guests}
+        reservation={reservation}
+        submitLabel={t.reservations.save}
+        t={t}
+        boardTypes={boardTypes}
+        rateTypes={rateTypes}
+        agencies={agencies}
+      />
+    </div>
+  );
+}
+
+function GuestInfoTab({
+  reservation,
+  guests,
+  t,
+}: {
+  reservation: FrontOfficeReservation;
+  guests: FrontOfficeGuest[];
+  t: Dictionary;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border p-3">
+        <h3 className="font-semibold">Guest Info</h3>
+        <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+          <Info label="Guest" value={formatGuestName(reservation.guests)} />
+          <Info label="Email" value={reservation.guests?.email ?? "—"} />
+          <Info label="Phone" value={reservation.guests?.phone ?? "—"} />
+          <Info
+            label="Nationality"
+            value={reservation.guests?.nationality ?? "—"}
+          />
+          <Info
+            label="Company"
+            value={reservation.guests?.company_name ?? "—"}
+          />
+          <Info
+            label="Document"
+            value={reservation.guests?.document_number ?? "—"}
+          />
+        </dl>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            asChild
+            size="sm"
+            variant="secondary"
+            href={`/guests?selected=${reservation.primary_guest_id}`}
+          >
+            Open guest card
+          </Button>
+          <Button
+            asChild
+            size="sm"
+            variant="ghost"
+            href={`/reservations/${reservation.id}/registration`}
+          >
+            Print registration form
+          </Button>
+        </div>
+      </div>
+      <AdditionalGuests reservation={reservation} guests={guests} t={t} />
+    </div>
+  );
+}
+
+function FolioTab({
+  reservation,
+  folio,
+  ps,
+}: {
+  reservation: FrontOfficeReservation;
+  folio: ReturnType<typeof buildFolio>;
+  ps: ReturnType<typeof getPaymentStrings>;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-2 text-sm sm:grid-cols-4">
+        <Info
+          label="Charges"
+          value={formatMoneyCents(folio.totalChargesCents, folio.currency)}
+        />
+        <Info
+          label="Payments"
+          value={formatMoneyCents(folio.totalPaymentsCents, folio.currency)}
+        />
+        <Info
+          label="Balance"
+          value={formatMoneyCents(folio.openBalanceCents, folio.currency)}
+        />
+        <Info label={ps.status} value={ps.statuses[folio.status]} />
+      </div>
+      <div id="add-charge">
+        <FolioActions
+          reservationId={reservation.id}
+          today={reservation.check_in}
+        />
+      </div>
+      <FolioCard
+        folio={folio}
+        strings={ps}
+        pdfHref={`/reservations/${reservation.id}/folio`}
+        variant="ledger"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button
+          asChild
+          size="sm"
+          variant="secondary"
+          href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
+        >
+          Record payment
+        </Button>
+        <form action={createInvoiceFromReservation}>
+          <input type="hidden" name="reservation_id" value={reservation.id} />
+          <Button type="submit" size="sm" variant="secondary">
+            {ps.createInvoice}
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function PricingTab({ reservation }: { reservation: FrontOfficeReservation }) {
+  const days = Array.from(
+    {
+      length: Math.max(1, nights(reservation.check_in, reservation.check_out)),
+    },
+    (_, i) => addDaysLocal(reservation.check_in, i),
+  );
+  return (
+    <section className="rounded-xl border p-3">
+      <h3 className="font-semibold">Pricing</h3>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button type="button" size="sm">
+          Daily prices
+        </Button>
+        <Button type="button" size="sm" variant="secondary">
+          Manual price
+        </Button>
+        <Button type="button" size="sm" variant="secondary">
+          Discount
+        </Button>
+        <Button type="button" size="sm" variant="secondary">
+          Total
+        </Button>
+      </div>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead>
+            <tr className="border-b text-left text-xs uppercase text-muted-foreground">
+              <th className="p-2">Date</th>
+              <th className="p-2">Room type</th>
+              <th className="p-2">Board</th>
+              <th className="p-2 text-right">Gross</th>
+              <th className="p-2 text-right">Discount</th>
+              <th className="p-2">Manual</th>
+              <th className="p-2 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((day) => (
+              <tr key={day} className="border-b">
+                <td className="p-2">{day}</td>
+                <td className="p-2">{reservation.rooms?.number ?? "—"}</td>
+                <td className="p-2">—</td>
+                <td className="p-2 text-right">—</td>
+                <td className="p-2 text-right">—</td>
+                <td className="p-2">—</td>
+                <td className="p-2 text-right">—</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function InvoicesTab({
+  reservation,
+  invoices,
+  ps,
+  currency,
+}: {
+  reservation: FrontOfficeReservation;
+  invoices: Pick<
+    Invoice,
+    | "id"
+    | "invoice_number"
+    | "type"
+    | "status"
+    | "total_gross_cents"
+    | "currency"
+    | "issued_at"
+    | "created_at"
+  >[];
+  ps: ReturnType<typeof getPaymentStrings>;
+  currency: string;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <form action={createInvoiceFromReservation}>
+          <input type="hidden" name="reservation_id" value={reservation.id} />
+          <Button type="submit" size="sm">
+            {ps.createInvoice}
+          </Button>
+        </form>
+        <Button
+          asChild
+          size="sm"
+          variant="secondary"
+          href={`/reservations/${reservation.id}/folio`}
+        >
+          Download PDF
+        </Button>
+        <Button type="button" size="sm" variant="ghost">
+          Storno
+        </Button>
+      </div>
+      <div className="grid gap-2">
+        {invoices.map((invoice) => (
+          <div
+            key={invoice.id}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm"
+          >
+            <div>
+              <p className="font-semibold">
+                {invoice.invoice_number ?? invoice.id.slice(0, 8)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {invoice.type} · {invoice.status} ·{" "}
+                {invoice.issued_at ?? invoice.created_at}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">
+                {formatMoneyCents(
+                  invoice.total_gross_cents,
+                  invoice.currency ?? currency,
+                )}
+              </span>
+              <Button
+                asChild
+                size="sm"
+                variant="secondary"
+                href={`/invoices/${invoice.id}`}
+              >
+                {ps.openInvoice}
+              </Button>
+            </div>
+          </div>
+        ))}
+        {!invoices.length ? (
+          <p className="rounded-xl border p-4 text-sm text-muted-foreground">
+            No invoices yet.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function PaymentsTab({
+  reservation,
+  payments,
+  ps,
+  currency,
+  methods,
+}: {
+  reservation: FrontOfficeReservation;
+  payments: Payment[];
+  ps: ReturnType<typeof getPaymentStrings>;
+  currency: string;
+  methods: ("cash" | "card" | "bank_transfer" | "online")[];
+}) {
+  const paid = payments.reduce((sum, payment) => sum + payment.amount_cents, 0);
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <Info label="Payments" value={formatMoneyCents(paid, currency)} />
+        <Info label="Deposits" value={formatMoneyCents(paid, currency)} />
+        <Info label="Open balance" value="See Folio tab" />
+      </div>
+      <div id="payment-form" className="rounded-xl border p-3">
+        <h3 className="font-semibold">
+          {ps.recordDeposit} / {ps.recordRefund}
+        </h3>
+        <PaymentForm
+          action={recordPayment}
+          strings={ps}
+          currency={currency}
+          methods={methods}
+          returnTo={`/reservations?selected=${reservation.id}&tab=payments`}
+          defaultReservationId={reservation.id}
+          compact
+        />
+      </div>
+      <div className="grid gap-2">
+        {payments.map((payment) => (
+          <div key={payment.id} className="rounded-xl border p-3 text-sm">
+            <p className="font-semibold">
+              {formatMoneyCents(payment.amount_cents, payment.currency)}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {payment.method} ·{" "}
+              {String(payment.paid_at).slice(0, 16).replace("T", " ")}
+            </p>
+          </div>
+        ))}
+        {!payments.length ? (
+          <p className="rounded-xl border p-4 text-sm text-muted-foreground">
+            No payments yet.
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function NotesTab({ reservation }: { reservation: FrontOfficeReservation }) {
+  return (
+    <div className="rounded-xl border p-3">
+      <h3 className="font-semibold">Notes</h3>
+      <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
+        {reservation.notes || "No reservation notes yet."}
+      </p>
+    </div>
+  );
+}
+
+function HistoryTab({
+  reservation,
+  t,
+}: {
+  reservation: FrontOfficeReservation;
+  t: Dictionary;
+}) {
+  return (
+    <div className="space-y-3">
+      <h3 className="font-semibold">History</h3>
+      <ReservationLines reservation={reservation} t={t} />
+      <p className="text-sm text-muted-foreground">
+        Status and audit history will appear here when history storage is
+        available.
+      </p>
+    </div>
+  );
+}
+
+function definitionName(
+  options: DefinitionOption[],
+  id: string | null | undefined,
+) {
+  return options.find((option) => option.id === id)?.name ?? "—";
+}
+
+function addDaysLocal(date: string, days: number) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 function ReservationLines({
   reservation,
@@ -482,7 +1075,9 @@ function StatusActions({
                 : "default"
             }
           >
-            {status === "checked_in" && !reservation.room_id ? "Zimmer fehlt" : t.reservations.actions[status]}
+            {status === "checked_in" && !reservation.room_id
+              ? "Zimmer fehlt"
+              : t.reservations.actions[status]}
           </Button>
           {status === "checked_out" && folioBalanceCents > 0 ? (
             <input type="hidden" name="confirm_open_balance" value="yes" />
@@ -493,21 +1088,44 @@ function StatusActions({
   );
 }
 
-
-function AvailableRooms({ rooms, reservation }: { rooms: RoomOption[]; reservation: FrontOfficeReservation }) {
+function AvailableRooms({
+  rooms,
+  reservation,
+}: {
+  rooms: RoomOption[];
+  reservation: FrontOfficeReservation;
+}) {
   return (
     <details open className="rounded-2xl border border-blue-200 bg-blue-50 p-3">
-      <summary className="cursor-pointer font-semibold">Freie Zimmer / Boş odalar</summary>
+      <summary className="cursor-pointer font-semibold">
+        Freie Zimmer / Boş odalar
+      </summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {rooms.map((room) => (
-          <form key={room.id} action={assignReservationRoom} className="rounded-xl border bg-white p-3">
+          <form
+            key={room.id}
+            action={assignReservationRoom}
+            className="rounded-xl border bg-white p-3"
+          >
             <input type="hidden" name="id" value={reservation.id} />
             <input type="hidden" name="room_id" value={room.id} />
-            <input type="hidden" name="return_to" value={`/reservations?selected=${reservation.id}`} />
+            <input
+              type="hidden"
+              name="return_to"
+              value={`/reservations?selected=${reservation.id}`}
+            />
             <p className="text-lg font-bold">{room.number}</p>
-            <p className="text-xs text-muted-foreground">Etage/Kategorie nach Zimmerstamm · {room.housekeeping_status}</p>
-            {reservation.adults + reservation.children > 2 ? <p className="mt-1 text-xs text-amber-700">Belegungswarnung prüfen</p> : null}
-            <Button className="mt-2 w-full" size="sm" type="submit">Zimmer zuweisen / Oda ata</Button>
+            <p className="text-xs text-muted-foreground">
+              Etage/Kategorie nach Zimmerstamm · {room.housekeeping_status}
+            </p>
+            {reservation.adults + reservation.children > 2 ? (
+              <p className="mt-1 text-xs text-amber-700">
+                Belegungswarnung prüfen
+              </p>
+            ) : null}
+            <Button className="mt-2 w-full" size="sm" type="submit">
+              Zimmer zuweisen / Oda ata
+            </Button>
           </form>
         ))}
       </div>
@@ -515,37 +1133,103 @@ function AvailableRooms({ rooms, reservation }: { rooms: RoomOption[]; reservati
   );
 }
 
-function FolioActions({ reservationId, today }: { reservationId: string; today: string }) {
+function FolioActions({
+  reservationId,
+  today,
+}: {
+  reservationId: string;
+  today: string;
+}) {
   return (
     <div className="grid gap-3 rounded-xl border p-3 md:grid-cols-2">
       <form action={postFolioCharge} className="grid gap-2">
         <input type="hidden" name="reservation_id" value={reservationId} />
-        <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}`} />
+        <input
+          type="hidden"
+          name="return_to"
+          value={`/reservations?selected=${reservationId}`}
+        />
         <h3 className="font-semibold">Leistung buchen / Harcama gir</h3>
-        <input name="description" required placeholder="Beschreibung / Açıklama" className="h-10 rounded-xl border px-3 text-sm" />
+        <input
+          name="description"
+          required
+          placeholder="Beschreibung / Açıklama"
+          className="h-10 rounded-xl border px-3 text-sm"
+        />
         <div className="grid grid-cols-3 gap-2">
-          <input name="quantity" type="number" step="0.01" defaultValue="1" className="h-10 rounded-xl border px-3 text-sm" />
-          <input name="unit_price_display" placeholder="150,00 €" className="h-10 rounded-xl border px-3 text-sm" />
-          <input name="tax_rate_percent" type="number" step="0.01" defaultValue="10" className="h-10 rounded-xl border px-3 text-sm" />
+          <input
+            name="quantity"
+            type="number"
+            step="0.01"
+            defaultValue="1"
+            className="h-10 rounded-xl border px-3 text-sm"
+          />
+          <input
+            name="unit_price_display"
+            placeholder="150,00 €"
+            className="h-10 rounded-xl border px-3 text-sm"
+          />
+          <input
+            name="tax_rate_percent"
+            type="number"
+            step="0.01"
+            defaultValue="10"
+            className="h-10 rounded-xl border px-3 text-sm"
+          />
         </div>
-        <input name="posting_date" type="date" defaultValue={today} className="h-10 rounded-xl border px-3 text-sm" />
-        <input name="target_window" defaultValue="main" className="h-10 rounded-xl border px-3 text-sm" />
-        <Button type="submit" size="sm">Harcama gir</Button>
+        <input
+          name="posting_date"
+          type="date"
+          defaultValue={today}
+          className="h-10 rounded-xl border px-3 text-sm"
+        />
+        <input
+          name="target_window"
+          defaultValue="main"
+          className="h-10 rounded-xl border px-3 text-sm"
+        />
+        <Button type="submit" size="sm">
+          Harcama gir
+        </Button>
       </form>
       <form action={postFolioCorrection} className="grid gap-2">
         <input type="hidden" name="reservation_id" value={reservationId} />
-        <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}`} />
+        <input
+          type="hidden"
+          name="return_to"
+          value={`/reservations?selected=${reservationId}`}
+        />
         <h3 className="font-semibold">Korrektur / Düzeltme</h3>
-        <select name="entry_type" className="h-10 rounded-xl border px-3 text-sm" defaultValue="refund">
+        <select
+          name="entry_type"
+          className="h-10 rounded-xl border px-3 text-sm"
+          defaultValue="refund"
+        >
           <option value="refund">Rückerstattung / İade</option>
           <option value="discount">Rabatt / İndirim</option>
           <option value="transfer">Transfer</option>
           <option value="split">Teilen / Böl</option>
         </select>
-        <input name="description" required placeholder="Audit note" className="h-10 rounded-xl border px-3 text-sm" />
-        <input name="amount_display" placeholder="25,00 €" className="h-10 rounded-xl border px-3 text-sm" />
-        <input name="posting_date" type="date" defaultValue={today} className="h-10 rounded-xl border px-3 text-sm" />
-        <Button type="submit" size="sm" variant="secondary">Append-only buchen</Button>
+        <input
+          name="description"
+          required
+          placeholder="Audit note"
+          className="h-10 rounded-xl border px-3 text-sm"
+        />
+        <input
+          name="amount_display"
+          placeholder="25,00 €"
+          className="h-10 rounded-xl border px-3 text-sm"
+        />
+        <input
+          name="posting_date"
+          type="date"
+          defaultValue={today}
+          className="h-10 rounded-xl border px-3 text-sm"
+        />
+        <Button type="submit" size="sm" variant="secondary">
+          Append-only buchen
+        </Button>
       </form>
     </div>
   );
