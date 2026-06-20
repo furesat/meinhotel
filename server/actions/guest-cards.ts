@@ -1,0 +1,110 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { missingGuestCardFields } from "@/lib/guest-cards/status";
+import { guestCardIdSchema, guestCardUpdateSchema } from "@/lib/validations/guest-cards";
+import { actionError, formString } from "@/server/actions/helpers";
+
+async function currentHotelId(errorPath = "/reservations") {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) actionError(errorPath, "Create a hotel first.");
+  return hotel.id;
+}
+
+function revalidateOccupantScreens(roomId?: string | null, reservationId?: string | null) {
+  revalidatePath("/room-rack");
+  revalidatePath("/reservations");
+  if (roomId) revalidatePath(`/rooms/${roomId}`);
+  if (reservationId) revalidatePath(`/reservations?selected=${reservationId}`);
+}
+
+export async function createGuestCardForStayGuest(stayGuestId: string, returnTo = "/reservations") {
+  const hotelId = await currentHotelId(returnTo);
+  const supabase = await createClient();
+  const { data: stayGuest, error } = await (supabase.from("stay_guests" as never) as any)
+    .select("id, hotel_id, reservation_id, room_stay_id, guest_id, role, age_at_checkin, arrival_date, departure_date, room_stays(room_id), guests(first_name, last_name, date_of_birth, nationality, document_type, document_number, address_line, city, zip, country, marketing_consent)")
+    .eq("hotel_id", hotelId)
+    .eq("id", stayGuestId)
+    .maybeSingle();
+  if (error) actionError(returnTo, error.message);
+  if (!stayGuest) actionError(returnTo, "Stay guest not found.");
+  const guest = stayGuest.guests;
+  const payload = {
+    hotel_id: hotelId,
+    reservation_id: stayGuest.reservation_id,
+    room_stay_id: stayGuest.room_stay_id,
+    stay_guest_id: stayGuest.id,
+    guest_profile_id: stayGuest.guest_id,
+    legal_first_name: guest?.first_name ?? null,
+    legal_last_name: guest?.last_name ?? null,
+    birth_date: guest?.date_of_birth ?? null,
+    nationality: guest?.nationality ?? null,
+    document_type: guest?.document_type ?? null,
+    document_number: guest?.document_number ?? null,
+    address_line: guest?.address_line ?? null,
+    city: guest?.city ?? null,
+    zip: guest?.zip ?? null,
+    country: guest?.country ?? null,
+    arrival_date: stayGuest.arrival_date,
+    departure_date: stayGuest.departure_date,
+    marketing_consent: Boolean(guest?.marketing_consent),
+    missing_required_fields: missingGuestCardFields({ role: stayGuest.role, age_at_checkin: stayGuest.age_at_checkin, legal_first_name: guest?.first_name, legal_last_name: guest?.last_name, birth_date: guest?.date_of_birth, nationality: guest?.nationality, document_type: guest?.document_type, document_number: guest?.document_number, arrival_date: stayGuest.arrival_date, departure_date: stayGuest.departure_date }),
+  };
+  const { error: insertError } = await (supabase.from("guest_cards" as never) as any).upsert(payload, { onConflict: "stay_guest_id" });
+  if (insertError) actionError(returnTo, insertError.message);
+  revalidateOccupantScreens(stayGuest.room_stays?.room_id, stayGuest.reservation_id);
+}
+
+export async function createGuestCardForStayGuestAction(formData: FormData) {
+  const returnTo = formString(formData, "return_to") || "/reservations";
+  await createGuestCardForStayGuest(formString(formData, "stay_guest_id"), returnTo);
+}
+
+export async function updateGuestCard(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = guestCardUpdateSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) actionError("/reservations", parsed.error.issues[0]?.message ?? "Invalid guest card.");
+  const supabase = await createClient();
+  const { data: card, error: fetchError } = await (supabase.from("guest_cards" as never) as any)
+    .select("id, room_stay_id, reservation_id, stay_guest_id, room_stays(room_id), stay_guests(role, age_at_checkin)")
+    .eq("hotel_id", hotelId)
+    .eq("id", parsed.data.id)
+    .maybeSingle();
+  if (fetchError) actionError("/reservations", fetchError.message);
+  if (!card) actionError("/reservations", "Guest card not found.");
+  const stayGuest = Array.isArray(card.stay_guests) ? card.stay_guests[0] : card.stay_guests;
+  const missing = missingGuestCardFields({ role: stayGuest?.role ?? "ACCOMPANYING", age_at_checkin: stayGuest?.age_at_checkin, ...parsed.data });
+  const { id, ...update } = parsed.data;
+  const { error } = await (supabase.from("guest_cards" as never) as any).update({ ...update, missing_required_fields: missing, completion_status: missing.length ? "DRAFT" : "COMPLETED", completed_at: missing.length ? null : new Date().toISOString() }).eq("id", id).eq("hotel_id", hotelId);
+  if (error) actionError("/reservations", error.message);
+  revalidateOccupantScreens(card.room_stays?.room_id, card.reservation_id);
+}
+
+export async function completeGuestCard(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = guestCardIdSchema.safeParse({ id: formString(formData, "id") });
+  if (!parsed.success) actionError("/reservations", "Invalid guest card.");
+  const supabase = await createClient();
+  const { data: card } = await (supabase.from("guest_cards" as never) as any).select("*, room_stays(room_id), stay_guests(role, age_at_checkin)").eq("hotel_id", hotelId).eq("id", parsed.data.id).maybeSingle();
+  if (!card) actionError("/reservations", "Guest card not found.");
+  const stayGuest = Array.isArray(card.stay_guests) ? card.stay_guests[0] : card.stay_guests;
+  const missing = missingGuestCardFields({ role: stayGuest?.role ?? "ACCOMPANYING", age_at_checkin: stayGuest?.age_at_checkin, legal_first_name: card.legal_first_name, legal_last_name: card.legal_last_name, birth_date: card.birth_date, nationality: card.nationality, document_type: card.document_type, document_number: card.document_number, arrival_date: card.arrival_date, departure_date: card.departure_date });
+  if (missing.length) actionError("/reservations", `Guest card is missing: ${missing.join(", ")}.`);
+  const { error } = await (supabase.from("guest_cards" as never) as any).update({ completion_status: "COMPLETED", police_status: "READY", missing_required_fields: [], completed_at: new Date().toISOString() }).eq("id", card.id).eq("hotel_id", hotelId);
+  if (error) actionError("/reservations", error.message);
+  revalidateOccupantScreens(card.room_stays?.room_id, card.reservation_id);
+}
+
+export async function verifyGuestCard(formData: FormData) {
+  const hotelId = await currentHotelId();
+  const parsed = guestCardIdSchema.safeParse({ id: formString(formData, "id") });
+  if (!parsed.success) actionError("/reservations", "Invalid guest card.");
+  const supabase = await createClient();
+  const { data: card, error } = await (supabase.from("guest_cards" as never) as any).update({ completion_status: "VERIFIED", verified_at: new Date().toISOString() }).eq("id", parsed.data.id).eq("hotel_id", hotelId).select("reservation_id, room_stays(room_id)").maybeSingle();
+  if (error) actionError("/reservations", error.message);
+  revalidateOccupantScreens(card?.room_stays?.room_id, card?.reservation_id);
+}

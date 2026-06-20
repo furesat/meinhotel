@@ -5,7 +5,7 @@ export type FolioInvoice = Pick<Invoice, "id" | "invoice_number" | "type" | "sta
 export type FolioInvoiceItem = Pick<InvoiceItem, "id" | "invoice_id" | "description" | "line_gross_cents">;
 export type FolioPayment = Pick<Payment, "id" | "type" | "method" | "amount_cents" | "currency" | "paid_at" | "reference" | "notes" | "invoice_id" | "reservation_id" | "fiscal_status">;
 
-export type FolioEntry = { id: string; entry_type: "charge" | "payment" | "refund" | "discount" | "transfer" | "split"; description: string; amount_cents: number; posting_date: string; invoice_id?: string | null; payment_id?: string | null; notes?: string | null; target_window?: string | null };
+export type FolioEntry = { id: string; entry_type: "charge" | "payment" | "refund" | "discount" | "transfer" | "split"; description: string; amount_cents: number; posting_date: string; invoice_id?: string | null; payment_id?: string | null; notes?: string | null; target_window?: string | null; stay_guest_id?: string | null };
 export type FolioRowType = "folio_charge" | "discount" | "transfer" | "split" | "invoice_charge" | "invoice_item" | "payment" | "deposit" | "refund" | "credit_note";
 export type FolioRow = {
   id: string;

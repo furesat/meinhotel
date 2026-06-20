@@ -1,0 +1,23 @@
+export type PricingModel = "PER_ROOM" | "PER_PERSON" | "OCCUPANCY_BASED" | "DERIVED" | "PACKAGE";
+export type ChildPricingType = "FREE" | "FIXED" | "PERCENTAGE_OF_ADULT_EXTRA" | "PERCENTAGE_OF_BASE_RATE" | "MEAL_ONLY";
+export type GuestType = "infant" | "child" | "teen" | "adult";
+export type PromotionType = "PERCENTAGE" | "FIXED" | "STAY_PAY";
+export type TaxType = "PERCENTAGE" | "FIXED_PER_ROOM_PER_NIGHT" | "FIXED_PER_PERSON_PER_NIGHT" | "FIXED_PER_STAY";
+
+export type ChildInput = { age: number };
+export type QuoteInput = { hotelId: string; roomTypeId: string; ratePlanId: string; checkIn: string; checkOut: string; adults: number; children: ChildInput[]; channel?: string; promoCode?: string | null; bookingDate?: string };
+export type AgeBand = { id: string; name: string; min_age: number; max_age: number; guest_type: GuestType; counts_as_occupant: boolean; counts_as_adult: boolean; sort_order?: number | null; active?: boolean | null };
+export type RoomType = { id: string; hotel_id: string; name: string; standard_occupancy: number; max_adults: number; max_children: number; max_total: number; max_infants: number; allows_extra_bed: boolean; extra_bed_price_cents: number; active?: boolean | null };
+export type RatePlan = { id: string; hotel_id: string; name: string; code: string; meal_plan: string; pricing_model: PricingModel; is_refundable: boolean; parent_rate_plan_id?: string | null; derivation_type?: string | null; derivation_value?: number | string | null; active?: boolean | null };
+export type RateCalendarRow = { id: string; date: string; base_price_cents: number; currency: string; min_stay: number | null; max_stay: number | null; closed_to_arrival: boolean; closed_to_departure: boolean; stop_sell: boolean; priority: number; source?: string | null };
+export type ChildPricingRule = { id: string; rate_plan_id: string; room_type_id: string | null; age_band_id: string; pricing_type: ChildPricingType; value_cents: number; percentage: number | string; free_child_limit: number; applies_per: string; active: boolean };
+export type OccupancyPricingRule = { id: string; occupancy: number; price_cents: number; active: boolean };
+export type PromotionRule = { id: string; name: string; code: string | null; promotion_type: PromotionType; value: number | string; min_nights: number | null; max_nights: number | null; booking_window_min_days: number | null; booking_window_max_days: number | null; stay_date_from: string | null; stay_date_to: string | null; stackable: boolean; priority: number; active: boolean };
+export type TaxRule = { id: string; name: string; tax_type: TaxType; value: number | string; applies_to: string; min_age: number | null; max_age: number | null; included_in_price: boolean; active: boolean };
+export type ClassifiedChild = ChildInput & { ageBand: AgeBand };
+export type GuestClassification = { adults: number; children: ClassifiedChild[]; occupants: number; adultLike: number; infants: number; chargeablePersons: number };
+export type AppliedRule = { type: string; id?: string; name: string; amountCents?: number; date?: string; details?: Record<string, unknown> };
+export type RateRestriction = { code: string; message: string; date?: string };
+export type NightBreakdown = { date: string; baseCents: number; adultExtraCents: number; childCents: number; mealCents: number; discountCents: number; taxCents: number; totalCents: number; appliedRules: AppliedRule[] };
+export type QuoteResult = { available: boolean; currency: string; subtotalCents: number; discountCents: number; taxCents: number; totalCents: number; nights: NightBreakdown[]; restrictions: RateRestriction[]; appliedRules: AppliedRule[] };
+export type CalculateQuoteConfig = { input: QuoteInput; roomType: RoomType; ratePlan: RatePlan; ageBands: AgeBand[]; rateCalendar: RateCalendarRow[]; childPricingRules?: ChildPricingRule[]; occupancyPricingRules?: OccupancyPricingRule[]; promotionRules?: PromotionRule[]; taxRules?: TaxRule[] };

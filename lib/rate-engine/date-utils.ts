@@ -1,0 +1,6 @@
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+function parseDateOnly(value: string): Date { if (!DATE_RE.test(value)) throw new Error(`Invalid date '${value}'. Use YYYY-MM-DD.`); const date = new Date(`${value}T00:00:00.000Z`); if (Number.isNaN(date.getTime()) || date.toISOString().slice(0,10) !== value) throw new Error(`Invalid calendar date '${value}'.`); return date; }
+export function validateDateRange(checkIn: string, checkOut: string): void { const start = parseDateOnly(checkIn); const end = parseDateOnly(checkOut); if (end <= start) throw new Error("Check-out must be after check-in."); }
+export function differenceInNights(checkIn: string, checkOut: string): number { validateDateRange(checkIn, checkOut); return Math.round((parseDateOnly(checkOut).getTime() - parseDateOnly(checkIn).getTime()) / 86400000); }
+export function listStayNights(checkIn: string, checkOut: string): string[] { validateDateRange(checkIn, checkOut); const nights: string[] = []; for (let d = parseDateOnly(checkIn); d < parseDateOnly(checkOut); d = new Date(d.getTime() + 86400000)) nights.push(d.toISOString().slice(0,10)); return nights; }
+export function daysBetween(from: string, to: string): number { return Math.floor((parseDateOnly(to).getTime() - parseDateOnly(from).getTime()) / 86400000); }
