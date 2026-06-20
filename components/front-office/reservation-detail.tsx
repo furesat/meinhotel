@@ -266,6 +266,7 @@ export function ReservationDetail({
               <ReservationActionsButton
                 reservationId={reservation.id}
                 status={reservation.status}
+                roomId={reservation.room_id}
                 title={formatGuestName(reservation.guests)}
                 labels={t.calendarMenu}
                 triggerLabel={`${t.calendarMenu.actionsTitle} ▾`}

@@ -46,8 +46,8 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 
 | Faz | Kapsam | Allproject.md karşılığı | Durum |
 | --- | --- | --- | --- |
-| **1** | **Önbüro Kontrol Paneli: operasyonel sekmeler, renk kodlama, gelişmiş filtreler** | Bölüm 2 (Filtreler), 3 (Sekmeler), 4 (Renkler) | 🚧 **Bu fazda** |
-| 2 | Eylem motoru + Boş Oda Listesi + Oda Tipi Müsaitlik | Bölüm 5 (Eylemler), Boş Oda, Oda Tipi Müsaitlik | ⏭️ |
+| **1** | **Önbüro Kontrol Paneli: operasyonel sekmeler, renk kodlama, gelişmiş filtreler** | Bölüm 2 (Filtreler), 3 (Sekmeler), 4 (Renkler) | ✅ **Tamamlandı** |
+| **2** | **Eylem motoru + Boş Oda Listesi + Oda Tipi Müsaitlik** | Bölüm 5 (Eylemler), Boş Oda, Oda Tipi Müsaitlik | ✅ **Tamamlandı** |
 | 3 | Folyo & faturalandırma derinleştirme (Folyo Routing, Proforma, Toplu Fatura, Kredi Kontrol, harcama/ödeme gir) | Fatura ekranları, Folyo Routing | ⏭️ |
 | 4 | Ön Ödeme, Depozit, Paketler, Grup/Share/Periyodik Rezervasyon, İsim Listesi, Satış Blokları | İlgili bölümler | ⏭️ |
 | 5 | Kat Hizmetleri tam modül (HK Oda İşlemleri, Minibar, Turn Down, Oda Değişim, Kapalı Oda, Kayıp/Bulunan, Maid) | KAT HİZMETLERİ | ⏭️ |
