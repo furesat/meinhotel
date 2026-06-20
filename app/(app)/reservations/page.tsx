@@ -6,7 +6,7 @@ import { ReservationsList, type ReservationListLabels } from "@/components/front
 import { CreateDrawer, ReservationDetail } from "@/components/front-office/reservation-detail";
 import { hotelToday, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 
-type Params = { error?: string; selected?: string };
+type Params = { error?: string; selected?: string; guest?: string };
 
 export default async function ReservationsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const user = await requireUser();
@@ -18,8 +18,8 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
   const supabase = await createClient();
   const [roomsResult, guestsResult, reservationsResult] = await Promise.all([
     supabase.from("rooms").select("id, number, housekeeping_status").eq("hotel_id", hotel.id).order("number"),
-    supabase.from("guests").select("id, first_name, last_name, email, phone").eq("hotel_id", hotel.id).order("last_name"),
-    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone))").eq("hotel_id", hotel.id).order("check_in", { ascending: false }).limit(2000),
+    supabase.from("guests").select("id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes").eq("hotel_id", hotel.id).order("last_name"),
+    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes))").eq("hotel_id", hotel.id).order("check_in", { ascending: false }).limit(2000),
   ]);
   const queryError = roomsResult.error ?? guestsResult.error ?? reservationsResult.error;
   const rooms = roomsResult.data ?? [];
@@ -53,7 +53,7 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.reservations.loadError(queryError.message)}</p> : null}
     <div className={drawerOpen ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]" : ""}>
       <div className="min-w-0"><ReservationsList reservations={reservations} today={today} selectedId={selected?.id} labels={labels} /></div>
-      {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} /> : null}
+      {create ? <CreateDrawer rooms={rooms} guests={guests} closeHref="/reservations" t={t} defaultGuestId={params.guest} hotelId={hotel.id} /> : selected ? <ReservationDetail reservation={selected} rooms={rooms} guests={guests} closeHref="/reservations" t={t} /> : null}
     </div>
   </div>;
 }

@@ -29,6 +29,8 @@ type GuestStay = {
   status: string;
   check_in: string;
   check_out: string;
+  adults: number;
+  children: number;
   rooms: { number: string } | null;
 };
 type Params = {
@@ -38,7 +40,7 @@ type Params = {
   sort?: string;
   selected?: string;
 };
-const guestFilterValues = ["", "vip", "returning", "current", "past"] as const;
+const guestFilterValues = ["", "vip", "returning", "current", "upcoming", "birthday_week", "warning"] as const;
 
 export default async function GuestsPage({
   searchParams,
@@ -71,7 +73,7 @@ export default async function GuestsPage({
     supabase
       .from("reservations")
       .select(
-        "id, primary_guest_id, status, check_in, check_out, rooms(number)",
+        "id, primary_guest_id, status, check_in, check_out, adults, children, rooms(number)",
       )
       .eq("hotel_id", hotel.id)
       .order("check_in"),
@@ -79,11 +81,11 @@ export default async function GuestsPage({
   const queryError = guestsResult.error ?? staysResult.error;
   const stays = (staysResult.data ?? []) as GuestStay[];
   const stayMap = buildStayMap(stays, today);
-  const guests = (guestsResult.data ?? []).filter(
+  const guests = sortGuests((guestsResult.data ?? []).filter(
     (guest) =>
       matchesGuestSearch(guest, stayMap.get(guest.id), q) &&
-      matchesGuestFilter(guest, stayMap, params.filter),
-  );
+      matchesGuestFilter(guest, stayMap, params.filter, today),
+  ), stayMap, params.sort);
   const selected = guests.find((guest) => guest.id === params.selected);
 
   return (
@@ -127,7 +129,10 @@ export default async function GuestsPage({
               className="h-10 rounded-xl border bg-white px-3 text-sm"
             >
               <option value="name">{t.guests.sortName}</option>
-              <option value="created">{t.guests.sortCreated}</option>
+              <option value="last_stay">{t.guests.sortLastStay}</option>
+              <option value="upcoming_stay">{t.guests.sortUpcomingStay}</option>
+              <option value="total_stays">{t.guests.sortTotalStays}</option>
+              <option value="birthday">{t.guests.sortBirthday}</option>
             </select>
             <Button type="submit">{t.common.search}</Button>
           </form>
@@ -161,10 +166,12 @@ export default async function GuestsPage({
                     t.guests.headers.nationality,
                     t.guests.headers.email,
                     t.guests.headers.phone,
+                    t.guests.headers.currentStay,
                     t.guests.headers.lastStay,
                     t.guests.headers.upcomingStay,
                     t.guests.headers.total,
                     t.guests.headers.vip,
+                    t.guests.headers.warning,
                     "",
                   ].map((heading, index) => (
                     <th
@@ -203,6 +210,7 @@ export default async function GuestsPage({
                       <td className="px-3 py-3">{guest.nationality ?? "—"}</td>
                       <td className="px-3 py-3">{guest.email ?? "—"}</td>
                       <td className="px-3 py-3">{guest.phone ?? "—"}</td>
+                      <td className="px-3 py-3">{summary.currentStay ?? "—"}</td>
                       <td className="px-3 py-3">{summary.lastStay ?? "—"}</td>
                       <td className="px-3 py-3">
                         {summary.upcomingStay ?? "—"}
@@ -219,6 +227,7 @@ export default async function GuestsPage({
                           </span>
                         )}
                       </td>
+                      <td className="px-3 py-3">{hasWarning(guest) ? <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">{t.guests.warning}</span> : "—"}</td>
                       <td className="px-3 py-3">
                         <Button
                           asChild
@@ -303,32 +312,32 @@ function GuestProfilePanel({
       </CardHeader>
       <CardContent className="space-y-4">
         <section className="grid gap-2 rounded-xl border bg-slate-50 p-3 text-sm sm:grid-cols-2">
-          <ProfileInfo label="Email" value={guest.email} />
-          <ProfileInfo label="Phone" value={guest.phone} />
-          <ProfileInfo label="Nationality" value={guest.nationality} />
-          <ProfileInfo label="Date of birth" value={guest.date_of_birth} />
+          <ProfileInfo label={t.guests.email} value={guest.email} />
+          <ProfileInfo label={t.guests.phone} value={guest.phone} />
+          <ProfileInfo label={t.guests.nationality} value={guest.nationality} />
+          <ProfileInfo label={t.guests.dateOfBirth} value={guest.date_of_birth} />
           <ProfileInfo
-            label="Address"
+            label={t.guests.address}
             value={[guest.address_line, guest.zip, guest.city, guest.country]
               .filter(Boolean)
               .join(", ")}
           />
         </section>
         <section className="grid grid-cols-2 gap-2 text-sm">
-          <ProfileMetric label="Total stays" value={String(summary.total)} />
-          <ProfileMetric label="First stay" value={summary.firstStay ?? "—"} />
-          <ProfileMetric label="Last stay" value={summary.lastStay ?? "—"} />
-          <ProfileMetric label="Upcoming" value={summary.upcomingStay ?? "—"} />
+          <ProfileMetric label={t.guests.headers.total} value={String(summary.total)} />
+          <ProfileMetric label={t.guests.firstStay} value={summary.firstStay ?? "—"} />
+          <ProfileMetric label={t.guests.headers.lastStay} value={summary.lastStay ?? "—"} />
+          <ProfileMetric label={t.guests.headers.upcomingStay} value={summary.upcomingStay ?? "—"} />
         </section>
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
-          <Indicator active={summary.total > 1} label="Returning guest" />
-          <Indicator active={isVip(guest)} label="VIP guest" />
-          <Indicator active={summary.total >= 5} label="Frequent guest" />
-          <Indicator active={summary.current} label="Current stay" />
+          <Indicator active={summary.total > 1} label={t.guests.returningGuest} />
+          <Indicator active={isVip(guest)} label={t.guests.vipGuest} />
+          <Indicator active={hasWarning(guest)} label={t.guests.warning} />
+          <Indicator active={summary.current} label={t.guests.currentStay} />
         </div>
         <section className="rounded-xl border">
           <div className="border-b px-3 py-2 text-sm font-semibold">
-            Reservation history
+            {t.guests.stayHistory}
           </div>
           <div className="max-h-64 overflow-auto">
             {summary.history.length ? (
@@ -343,7 +352,7 @@ function GuestProfilePanel({
                       {stay.check_in} → {stay.check_out}
                     </span>
                     <span className="block text-xs text-muted-foreground">
-                      Room {stay.rooms?.number ?? "—"} · {stay.status}
+                      {t.reservationForm.room} {stay.rooms?.number ?? "—"} · {t.status[stay.status as keyof typeof t.status]} · {stay.adults} / {stay.children}
                     </span>
                   </span>
                   <span className="text-xs text-muted-foreground">
@@ -355,13 +364,13 @@ function GuestProfilePanel({
                           86400000,
                       ),
                     )}{" "}
-                    nights
+                    {t.reservations.headers.nights}
                   </span>
                 </Link>
               ))
             ) : (
               <p className="px-3 py-3 text-sm text-muted-foreground">
-                No reservations yet.
+                {t.guests.noStays}
               </p>
             )}
           </div>
@@ -406,7 +415,10 @@ function matchesGuestSearch(
     guest.last_name,
     guest.email,
     guest.phone,
+    guest.document_number,
+    guest.company_name,
     guest.notes,
+    guest.internal_warning,
     ...(summary?.history.map((stay) => stay.rooms?.number) ?? []),
   ].some((value) => (value ?? "").toLowerCase().includes(q));
 }
@@ -415,12 +427,15 @@ function matchesGuestFilter(
   guest: Guest,
   stayMap: Map<string, GuestStaySummary>,
   filter: string | undefined,
+  today: string,
 ) {
   const summary = stayMap.get(guest.id) ?? emptyStaySummary();
   if (filter === "vip") return isVip(guest);
   if (filter === "returning") return summary.total > 1;
   if (filter === "current") return summary.current;
-  if (filter === "past") return summary.lastStay !== null;
+  if (filter === "upcoming") return summary.upcomingStay !== null;
+  if (filter === "birthday_week") return hasBirthdayThisWeek(guest.date_of_birth, today);
+  if (filter === "warning") return hasWarning(guest);
   return true;
 }
 
@@ -429,6 +444,7 @@ type GuestStaySummary = {
   firstStay: string | null;
   lastStay: string | null;
   upcomingStay: string | null;
+  currentStay: string | null;
   current: boolean;
   history: GuestStay[];
 };
@@ -438,6 +454,7 @@ function emptyStaySummary(): GuestStaySummary {
     firstStay: null,
     lastStay: null,
     upcomingStay: null,
+    currentStay: null,
     current: false,
     history: [],
   };
@@ -466,8 +483,10 @@ function buildStayMap(stays: GuestStay[], today: string) {
       stay.check_in <= today &&
       stay.check_out > today &&
       stay.status === "checked_in"
-    )
+    ) {
       summary.current = true;
+      summary.currentStay = stay.check_in;
+    }
     map.set(stay.primary_guest_id, summary);
   }
   for (const summary of map.values())
@@ -510,7 +529,29 @@ function Indicator({ active, label }: { active: boolean; label: string }) {
 }
 
 function isVip(guest: Guest) {
-  return guest.notes?.toLowerCase().includes("vip") ?? false;
+  return guest.vip || (guest.notes?.toLowerCase().includes("vip") ?? false);
+}
+function hasWarning(guest: Guest) {
+  return guest.blacklist || Boolean(guest.internal_warning?.trim());
+}
+function hasBirthdayThisWeek(date: string | null, today: string) {
+  if (!date) return false;
+  const year = Number(today.slice(0, 4));
+  const start = Date.parse(`${today}T00:00:00Z`);
+  const birthday = Date.parse(`${year}-${date.slice(5)}T00:00:00Z`);
+  const diff = Math.round((birthday - start) / 86400000);
+  return diff >= 0 && diff <= 7;
+}
+function sortGuests(guests: Guest[], stayMap: Map<string, GuestStaySummary>, sort = "name") {
+  return [...guests].sort((a, b) => {
+    const sa = stayMap.get(a.id) ?? emptyStaySummary();
+    const sb = stayMap.get(b.id) ?? emptyStaySummary();
+    if (sort === "last_stay") return (sb.lastStay ?? "").localeCompare(sa.lastStay ?? "");
+    if (sort === "upcoming_stay") return (sa.upcomingStay ?? "9999-12-31").localeCompare(sb.upcomingStay ?? "9999-12-31");
+    if (sort === "total_stays") return sb.total - sa.total;
+    if (sort === "birthday") return (a.date_of_birth?.slice(5) ?? "99-99").localeCompare(b.date_of_birth?.slice(5) ?? "99-99");
+    return `${a.last_name} ${a.first_name ?? ""}`.localeCompare(`${b.last_name} ${b.first_name ?? ""}`);
+  });
 }
 
 function filterHref(filter: string, q: string, sort: string | undefined) {
@@ -598,11 +639,27 @@ function GuestForm({
         type="date"
         defaultValue={guest?.date_of_birth ?? ""}
       />
-      <Field
-        name="nationality"
-        label={t.guests.nationality}
-        defaultValue={guest?.nationality ?? ""}
-      />
+      <Field name="nationality" label={t.guests.nationality} defaultValue={guest?.nationality ?? ""} />
+      <Field name="language" label={t.guests.language} defaultValue={guest?.language ?? ""} />
+      <Field name="gender" label={t.guests.gender} defaultValue={guest?.gender ?? ""} />
+      <Field name="secondary_phone" label={t.guests.secondaryPhone} defaultValue={guest?.secondary_phone ?? ""} />
+      <Field name="document_type" label={t.guests.documentType} defaultValue={guest?.document_type ?? ""} />
+      <Field name="document_number" label={t.guests.documentNumber} defaultValue={guest?.document_number ?? ""} />
+      <Field name="document_issued_by" label={t.guests.documentIssuedBy} defaultValue={guest?.document_issued_by ?? ""} />
+      <Field name="document_expiry_date" label={t.guests.documentExpiryDate} type="date" defaultValue={guest?.document_expiry_date ?? ""} />
+      <Field name="place_of_birth" label={t.guests.placeOfBirth} defaultValue={guest?.place_of_birth ?? ""} />
+      <Field name="company_name" label={t.guests.companyName} defaultValue={guest?.company_name ?? ""} />
+      <Field name="tax_id" label={t.guests.taxId} defaultValue={guest?.tax_id ?? ""} />
+      <Field name="billing_address" label={t.guests.billingAddress} defaultValue={guest?.billing_address ?? ""} />
+      <Field name="room_preference" label={t.guests.roomPreference} defaultValue={guest?.room_preference ?? ""} />
+      <Field name="bed_preference" label={t.guests.bedPreference} defaultValue={guest?.bed_preference ?? ""} />
+      <Field name="smoking_preference" label={t.guests.smokingPreference} defaultValue={guest?.smoking_preference ?? ""} />
+      <Field name="allergy_notes" label={t.guests.allergyNotes} defaultValue={guest?.allergy_notes ?? ""} />
+      <Field name="special_requests" label={t.guests.specialRequests} defaultValue={guest?.special_requests ?? ""} />
+      <Field name="internal_warning" label={t.guests.internalWarning} defaultValue={guest?.internal_warning ?? ""} />
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="vip" defaultChecked={guest?.vip ?? false} /> {t.guests.vipGuest}</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="blacklist" defaultChecked={guest?.blacklist ?? false} /> {t.guests.blacklist}</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="marketing_consent" defaultChecked={guest?.marketing_consent ?? false} /> {t.guests.marketingConsent}</label>
       <div className="md:col-span-2">
         <Label htmlFor={id ? `${id}-notes` : "guest-notes"}>
           {t.guests.notes}

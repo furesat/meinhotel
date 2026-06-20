@@ -23,7 +23,7 @@ export function ReservationForm({
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
   reservation?: FrontOfficeReservation;
-  defaults?: Partial<Pick<FrontOfficeReservation, "room_id" | "check_in" | "check_out" | "adults" | "children" | "status">>;
+  defaults?: Partial<Pick<FrontOfficeReservation, "room_id" | "primary_guest_id" | "check_in" | "check_out" | "adults" | "children" | "status">>;
   id?: string;
   submitLabel: string;
   compact?: boolean;
@@ -42,9 +42,9 @@ export function ReservationForm({
       <option value="">{f.selectRoom}</option>
       {rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? f.outOfOrder : ""}</option>)}
     </Select>
-    <Select name="primary_guest_id" label={f.primaryGuest} defaultValue={reservation?.primary_guest_id} required>
+    <Select name="primary_guest_id" label={f.primaryGuest} defaultValue={reservation?.primary_guest_id ?? defaults?.primary_guest_id} required>
       <option value="">{f.selectGuest}</option>
-      {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}</option>)}
+      {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}{guest.phone ? ` · ${guest.phone}` : ""}{guest.vip ? " · VIP" : ""}{guest.blacklist || guest.internal_warning ? " · ⚠" : ""}</option>)}
     </Select>
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} />
@@ -54,7 +54,7 @@ export function ReservationForm({
       {reservationStatuses.map((status) => <option key={status} value={status}>{t.status[status]}</option>)}
     </Select>
     <div className={compact ? "" : "md:col-span-2"}><Label htmlFor={id ? `${id}-notes` : "res-notes"}>{f.notes}</Label><Input id={id ? `${id}-notes` : "res-notes"} name="notes" defaultValue={reservation?.notes ?? ""} placeholder={f.notesPlaceholder} /></div>
-    <Button type="submit" className="md:w-fit" disabled={disabled}>{submitLabel}</Button>
+    <div className="flex flex-wrap items-center gap-2"><Button type="submit" className="md:w-fit" disabled={disabled}>{submitLabel}</Button><Button asChild variant="secondary" href="/guests#new-guest">{t.reservationForm.quickCreateGuest}</Button></div>
   </form>;
 }
 
