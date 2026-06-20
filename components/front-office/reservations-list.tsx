@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowUpDown, ChevronLeft, ChevronRight, SlidersHorizontal, Search, User, Mail, Phone, DoorOpen, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
@@ -235,13 +236,14 @@ export function ReservationsList({
       <Card>
         <CardContent className="space-y-3 p-3 sm:p-6">
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-1 items-center gap-2">
+            <div className="relative flex flex-1 items-center gap-2">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
               <input
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
                 placeholder={labels.searchPlaceholder}
                 aria-label={labels.search}
-                className="h-10 w-full max-w-md rounded-xl border px-3 text-sm"
+                className="h-10 w-full max-w-md rounded-xl border px-9 text-sm"
               />
             </div>
             <div className="flex items-center gap-2">
@@ -252,7 +254,7 @@ export function ReservationsList({
                   variant="secondary"
                   onClick={() => setShowCols((value) => !value)}
                 >
-                  {labels.columns} ▾
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> {labels.columns} ▾
                 </Button>
                 {showCols ? (
                   <>
@@ -418,7 +420,7 @@ export function ReservationsList({
                       className={`border-b px-3 py-2.5 font-semibold ${sortKey ? "cursor-pointer select-none hover:text-slate-800" : ""}`}
                       onClick={() => applySort(column.key)}
                     >
-                      {column.header}
+                      <span className="inline-flex items-center gap-1">{column.header}{sortKey ? <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" /> : null}</span>
                       {active ? (
                         <span className="ml-1">
                           {sort.dir === 1 ? "▲" : "▼"}
@@ -501,7 +503,7 @@ export function ReservationsList({
               disabled={safePage <= 1}
               onClick={() => setPage(safePage - 1)}
             >
-              {labels.previous}
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />{labels.previous}
             </Button>
             <Button
               type="button"
@@ -510,7 +512,7 @@ export function ReservationsList({
               disabled={safePage >= pageCount}
               onClick={() => setPage(safePage + 1)}
             >
-              {labels.next}
+              {labels.next}<ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -616,8 +618,9 @@ function MobileCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className="truncate text-base font-semibold text-blue-700">
-              {guestDisplayName(reservation.guests)}
+            <p className="flex min-w-0 items-center gap-1.5 truncate text-base font-semibold text-blue-700">
+              <User className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+              <span className="truncate">{guestDisplayName(reservation.guests)}</span>
             </p>
             <GuestFlags guest={reservation.guests} />
           </div>
@@ -627,10 +630,9 @@ function MobileCard({
             {labels.headers.nights}
           </p>
           {reservation.guests?.email || reservation.guests?.phone ? (
-            <p className="truncate text-xs text-muted-foreground">
-              {[reservation.guests?.email, reservation.guests?.phone]
-                .filter(Boolean)
-                .join(" · ")}
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 truncate text-xs text-muted-foreground">
+              {reservation.guests?.email ? <span className="inline-flex items-center gap-1"><Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />{reservation.guests.email}</span> : null}
+              {reservation.guests?.phone ? <span className="inline-flex items-center gap-1"><Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />{reservation.guests.phone}</span> : null}
             </p>
           ) : null}
         </div>
@@ -733,7 +735,8 @@ function renderCell(
       return <span className="whitespace-nowrap">{reservation.check_out}</span>;
     case "room":
       return (
-        <span className="font-semibold">
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <DoorOpen className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
           {reservation.rooms?.number ?? "—"}
         </span>
       );
@@ -741,15 +744,15 @@ function renderCell(
       return (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-medium text-blue-700">
+            <span className="inline-flex items-center gap-1 font-medium text-blue-700">
+              <User className="h-4 w-4 text-slate-500" aria-hidden="true" />
               {guestDisplayName(reservation.guests)}
             </span>
             <GuestFlags guest={reservation.guests} />
           </div>
-          <div className="truncate text-xs text-muted-foreground">
-            {reservation.guests?.email ??
-              reservation.guests?.phone ??
-              `ID ${reservation.id.slice(0, 8)}`}
+          <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+            {reservation.guests?.email ? <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> : reservation.guests?.phone ? <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> : <AlertCircle className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+            <span className="truncate">{reservation.guests?.email ?? reservation.guests?.phone ?? `ID ${reservation.id.slice(0, 8)}`}</span>
           </div>
         </div>
       );
