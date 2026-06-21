@@ -88,6 +88,16 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 > sonradan ayrı `pos_tables` tablosuna çıkarılabilir; harici POS terminalleri
 > aynı server action / folyo dikişinden (`source='pos'`) yazabilir; walk-in
 > nakit satışları ileride gelir raporuna union edilebilir.
+>
+> **Harici POS API (2026-06-21):** `POST /api/pos/charge` harici bir terminalin
+> satışları doğrudan misafir folyosuna yazmasını sağlar. Kimlik: `Authorization:
+> Bearer <supabase_access_token>` (terminal Supabase Auth ile giriş yapar) veya
+> uygulama oturum çerezi — **RLS personel kullanıcısı olarak uygulanır, service-role
+> gerekmez**, çok kiracılı güvenlik korunur. Gövde:
+> `{ reservationId, items:[{ productId, quantity }], externalRef?, source?='pos', postingDate? }`.
+> Fiyat/vergi/gelir yönlendirmesi sunucuda üründen çözülür (`buildPosFolioEntries`,
+> saf + testli); satırlar `folio_entries`'e `source='pos'` ile yazılır → gelir
+> raporuna düşer. Yanıt: `{ posted, totalCents, currency, postingDate }`.
 
 ---
 
