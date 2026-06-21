@@ -243,6 +243,31 @@ export function WalletCards(props: IconProps) {
   );
 }
 
+export function Minus(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12h14" />
+    </Icon>
+  );
+}
+
+export function Square(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect width="16" height="16" x="4" y="4" rx="2" />
+    </Icon>
+  );
+}
+
+export function X(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M18 6 6 18" />
+      <path d="M6 6l12 12" />
+    </Icon>
+  );
+}
+
 export function BarChart3(props: IconProps) {
   return (
     <Icon {...props}>

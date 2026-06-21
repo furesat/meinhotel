@@ -1,4 +1,6 @@
 import { AppShell } from "@/components/app-shell";
+import { WindowProvider } from "@/components/windows/window-context";
+import { WindowHost } from "@/components/windows/window-host";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { getAppLanguage, getDictionary } from "@/lib/i18n";
 
@@ -9,8 +11,11 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   const dictionary = getDictionary(language);
 
   return (
-    <AppShell userEmail={user.email ?? ""} hotelName={currentHotel?.name ?? null} language={language} nav={dictionary.nav} shell={dictionary.shell}>
-      {children}
-    </AppShell>
+    <WindowProvider>
+      <AppShell userEmail={user.email ?? ""} hotelName={currentHotel?.name ?? null} language={language} nav={dictionary.nav} shell={dictionary.shell}>
+        {children}
+      </AppShell>
+      <WindowHost language={language} />
+    </WindowProvider>
   );
 }
