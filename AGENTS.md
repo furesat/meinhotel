@@ -569,3 +569,10 @@ Run before committing:
 ## Reservation Center table header visual-overlap fix (2026-06-21)
 - Reservation Center desktop table headers must not use viewport-offset sticky positioning inside the card. A `sticky top-14` table header created an empty/overlapping visual band where filtered reservation rows appeared hidden under the menu/header even though filtering was correct. Keep this table header in normal table flow unless a future pass introduces a dedicated scroll container with `top-0`.
 - Sitemap review for this visual fix: only protected PMS Reservation Center component markup changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception calendar responsive geometry fix notes (2026-06-21)
+- Reception timeline bars now derive their left/width from the active `dates` array and the measured lane width via `ResizeObserver` + window resize listener in `components/front-office/reception-screen.tsx`; keep future PMS bar geometry mapped to timeline date indexes rather than static pixel math.
+- Reception standalone chevrons move the start date by exactly one day; `±1 ay` month buttons remain full-month jumps, and duration buttons continue to drive the exact `dates.length` for 5/10/15/30/45/50-day views.
+- The app-shell `meinhotel:new-reservation` top-bar event is handled inside Reception to open the inline new-reservation workspace for the current timeline context instead of navigating away.
+- Reservation bars can show compact Casablanca smart badges (payment/note/VIP/group) only when their measured width is large enough; keep badges non-wrapping and truncate-safe.
+- Dark-mode operational cards/selects were harmonized for housekeeping and global select controls with readable muted text, subtle neutral borders, and dark elevated surfaces. Sitemap review: only protected PMS UI changed; `app/sitemap.ts` remains unchanged.

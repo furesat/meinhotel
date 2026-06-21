@@ -194,6 +194,20 @@ export function ReceptionScreen({
     setSelectedId(id);
   }
 
+  useEffect(() => {
+    function onGlobalNewReservation() {
+      if (process.env.NODE_ENV === "development")
+        performance.mark("pms-new-reservation-open");
+      setNewDraft({ checkIn: startDate, checkOut: addDays(startDate, 1) });
+    }
+    window.addEventListener("meinhotel:new-reservation", onGlobalNewReservation);
+    return () =>
+      window.removeEventListener(
+        "meinhotel:new-reservation",
+        onGlobalNewReservation,
+      );
+  }, [startDate]);
+
   const visibleReservations = useMemo(
     () =>
       reservations.filter(
@@ -404,7 +418,7 @@ export function ReceptionScreen({
             <div className="flex flex-wrap items-center gap-3 border-b border-[var(--pms-border)] px-4 py-2.5">
               <button
                 type="button"
-                onClick={() => setStartDate(addDays(startDate, -daysInView))}
+                onClick={() => setStartDate(addDays(startDate, -1))}
                 className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
               >
                 ‹
@@ -429,7 +443,7 @@ export function ReceptionScreen({
               </button>
               <button
                 type="button"
-                onClick={() => setStartDate(addDays(startDate, daysInView))}
+                onClick={() => setStartDate(addDays(startDate, 1))}
                 className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
               >
                 ›
@@ -853,18 +867,19 @@ function Timeline({
   const timelineDayMinWidth = Math.round(
     (dates.length >= 45 ? 30 : dates.length >= 30 ? 38 : 52) * zoom,
   );
+  const timelineGridStyle = {
+    gridTemplateColumns: `repeat(${dates.length}, minmax(${timelineDayMinWidth}px, 1fr))`,
+  };
 
   return (
     <div className="min-w-[880px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
-      <div className="sticky top-0 z-10 flex bg-[var(--pms-card)]">
-        <div className="w-[108px] shrink-0 border-r border-[var(--pms-border-strong)] p-2 text-xs text-[var(--pms-text-dim)]">
+      <div className="sticky top-0 z-10 grid bg-[var(--pms-card)]" style={{ gridTemplateColumns: "108px minmax(0, 1fr)" }}>
+        <div className="border-r border-[var(--pms-border-strong)] p-2 text-xs text-[var(--pms-text-dim)]">
           Oda
         </div>
         <div
-          className="grid flex-1"
-          style={{
-            gridTemplateColumns: `repeat(${dates.length}, minmax(${timelineDayMinWidth}px, 1fr))`,
-          }}
+          className="grid min-w-0"
+          style={timelineGridStyle}
         >
           {dates.map((date) => (
             <div
@@ -899,12 +914,13 @@ function Timeline({
         <div
           key={room.id}
           data-room-row
-          className="flex border-t border-[var(--pms-border)]"
-          style={
-            dragState?.currentRoomId === room.id
+          className="grid border-t border-[var(--pms-border)]"
+          style={{
+            gridTemplateColumns: "108px minmax(0, 1fr)",
+            ...(dragState?.currentRoomId === room.id
               ? { background: "var(--pms-accent-soft)" }
-              : undefined
-          }
+              : {}),
+          }}
         >
           <div
             data-room-label
@@ -916,7 +932,7 @@ function Timeline({
                 roomId: room.id,
               });
             }}
-            className="flex w-[108px] shrink-0 items-center gap-2 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
+            className="flex min-w-0 items-center gap-2 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
           >
             <span className="font-semibold tabular-nums">{room.number}</span>
             <span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">
@@ -924,7 +940,7 @@ function Timeline({
             </span>
           </div>
           <div
-            className="relative flex-1 bg-[linear-gradient(90deg,var(--pms-border)_0_1px,transparent_1px)]"
+            className="relative min-w-0 bg-[linear-gradient(90deg,var(--pms-border)_0_1px,transparent_1px)]"
             style={{
               height: `${Math.round(42 * zoom)}px`,
               backgroundSize: `calc(100% / ${dates.length}) 100%`,
@@ -1038,6 +1054,59 @@ function Timeline({
   );
 }
 
+
+function reservationTimelineMetrics(
+  reservation: FrontOfficeReservation,
+  timelineDates: string[],
+  laneWidth: number,
+) {
+  const visibleStart = timelineDates[0];
+  const visibleEnd = addDays(timelineDates[timelineDates.length - 1], 1);
+  const rawStartIndex = timelineDates.indexOf(reservation.check_in);
+  const rawEndIndex = timelineDates.indexOf(reservation.check_out);
+  const startIndex =
+    rawStartIndex >= 0
+      ? rawStartIndex
+      : reservation.check_in < visibleStart
+        ? 0
+        : timelineDates.length;
+  const endIndex =
+    rawEndIndex >= 0
+      ? rawEndIndex
+      : reservation.check_out >= visibleEnd
+        ? timelineDates.length
+        : 0;
+  const clampedStart = Math.max(0, Math.min(startIndex, timelineDates.length));
+  const clampedEnd = Math.max(clampedStart + 0.5, Math.min(endIndex, timelineDates.length));
+  const cellWidth = laneWidth > 0 ? laneWidth / timelineDates.length : 0;
+
+  return {
+    startIndex: clampedStart,
+    endIndex: clampedEnd,
+    left: clampedStart * cellWidth + cellWidth / 2,
+    width: Math.max((clampedEnd - clampedStart) * cellWidth, cellWidth / 2),
+  };
+}
+
+function reservationSmartBadges(reservation: FrontOfficeReservation) {
+  const guests = [
+    reservation.guests,
+    ...(reservation.reservation_guests?.map((guest) => guest.guests) ?? []),
+  ].filter(Boolean) as FrontOfficeGuest[];
+  return [
+    reservation.notes?.toLowerCase().includes("balance") ||
+    reservation.notes?.toLowerCase().includes("payment") ||
+    reservation.notes?.toLowerCase().includes("bakiye")
+      ? { icon: "💳", label: "Payment pending" }
+      : null,
+    guests.some((guest) => guest.vip) ? { icon: "⭐", label: "VIP" } : null,
+    reservation.notes ? { icon: "📝", label: "Special note" } : null,
+    guests.length > 1 || reservation.adults + reservation.children >= 4
+      ? { icon: "👥", label: "Group booking" }
+      : null,
+  ].filter(Boolean) as { icon: string; label: string }[];
+}
+
 function ReservationBar({
   reservation,
   dates,
@@ -1061,18 +1130,33 @@ function ReservationBar({
   onLockedInteraction: () => void;
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
 }) {
+  const laneRef = useRef<HTMLButtonElement>(null);
+  const [laneWidth, setLaneWidth] = useState(0);
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
-  const start = Math.max(diffDays(visibleStart, reservation.check_in), 0);
-  const end = Math.min(
-    diffDays(visibleStart, reservation.check_out),
-    dates.length,
-  );
-  const widthDays = Math.max(end - start, 0.5);
+  const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
   const tone = toneFor(reservation, colorMode);
   const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
+  const smartBadges = reservationSmartBadges(reservation);
+  const showSmartBadges = metrics.width >= 132 && smartBadges.length > 0;
+
+  useEffect(() => {
+    const lane = laneRef.current?.parentElement;
+    if (!lane) return;
+    const update = () => setLaneWidth(lane.getBoundingClientRect().width);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(lane);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [dates.length]);
+
   return (
     <button
+      ref={laneRef}
       title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
       onMouseDown={(event) => {
         if (event.button !== 0) return;
@@ -1110,8 +1194,8 @@ function ReservationBar({
       }}
       className="absolute bottom-2 top-2 z-[2] flex items-center gap-1 overflow-hidden rounded-lg border border-[var(--pms-border-strong)] px-2 text-left text-xs text-[var(--pms-text)] shadow-sm hover:brightness-110"
       style={{
-        left: `calc(${((start + 0.5) / dates.length) * 100}% + 2px)`,
-        width: `calc(${(widthDays / dates.length) * 100}% - 4px)`,
+        left: `${metrics.left + 2}px`,
+        width: `${Math.max(metrics.width - 4, 12)}px`,
         background: `var(--pms-${tone}-soft)`,
         borderLeft: `3px solid var(--pms-${tone})`,
         opacity:
@@ -1150,8 +1234,17 @@ function ReservationBar({
         }}
         className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-white/10"
       />
-      <span className="truncate px-2">
-        {formatGuestName(reservation.guests)}
+      <span className="flex min-w-0 flex-1 items-center gap-1 px-2">
+        <span className="truncate">{formatGuestName(reservation.guests)}</span>
+        {showSmartBadges ? (
+          <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+            {smartBadges.map((badge) => (
+              <span key={badge.label} title={badge.label} className="leading-none">
+                {badge.icon}
+              </span>
+            ))}
+          </span>
+        ) : null}
       </span>
       <span
         onMouseDown={(event) => {
