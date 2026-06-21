@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, getDateRange } from "@/lib/calendar/date-range";
 import { cn } from "@/lib/utils";
 import {
@@ -59,6 +59,32 @@ type DragDraft = {
   checkIn: string;
   checkOut: string;
 };
+type TimelineGeometry = {
+  cellWidth: number;
+  rowHeight: number;
+  roomColWidth: number;
+};
+type TimelineDragState =
+  | {
+      type: "drag-to-create";
+      initialDate: string;
+      currentDate: string;
+      currentRoomId: string;
+      startClientX: number;
+      startClientY: number;
+      originalReservation?: never;
+      geometry: TimelineGeometry;
+    }
+  | {
+      type: "move" | "resize-start" | "resize-end";
+      initialDate: string;
+      currentDate: string;
+      currentRoomId: string;
+      startClientX: number;
+      startClientY: number;
+      originalReservation: FrontOfficeReservation;
+      geometry: TimelineGeometry;
+    };
 
 const DAYS_IN_VIEW = 14;
 const blockingStatuses: ReservationStatus[] = ["confirmed", "checked_in"];
@@ -544,15 +570,71 @@ function Timeline({
   zoom: number;
   onPlacementMessage: (message: string | null) => void;
 }) {
-  const allReservations = Array.from(reservationsByRoom.values()).flat();
+  const baseReservations = useMemo(
+    () => Array.from(reservationsByRoom.values()).flat(),
+    [reservationsByRoom],
+  );
+  const [placements, setPlacements] = useState<
+    Record<string, { roomId: string; checkIn: string; checkOut: string }>
+  >({});
+  const [dragState, setDragState] = useState<TimelineDragState | null>(null);
+  const dragStateRef = useRef<TimelineDragState | null>(null);
+  const effectiveReservations = useMemo(
+    () =>
+      baseReservations.map((reservation) => {
+        const placement = placements[reservation.id];
+        return placement
+          ? {
+              ...reservation,
+              room_id: placement.roomId,
+              check_in: placement.checkIn,
+              check_out: placement.checkOut,
+            }
+          : reservation;
+      }),
+    [baseReservations, placements],
+  );
+  const effectiveReservationsByRoom = useMemo(
+    () => groupByRoom(effectiveReservations),
+    [effectiveReservations],
+  );
+
+  useEffect(() => {
+    dragStateRef.current = dragState;
+  }, [dragState]);
+
+  function laneGeometry(element: HTMLElement): TimelineGeometry {
+    const row = element.closest("[data-room-row]") as HTMLElement | null;
+    const roomColWidth =
+      row?.querySelector<HTMLElement>("[data-room-label]")?.offsetWidth ?? 108;
+    return {
+      cellWidth: element.getBoundingClientRect().width / dates.length,
+      rowHeight: element.getBoundingClientRect().height,
+      roomColWidth,
+    };
+  }
+  function cellIndexFromDelta(
+    initialIndex: number,
+    deltaX: number,
+    geometry: TimelineGeometry,
+  ) {
+    return clampIndex(
+      initialIndex + Math.round(deltaX / geometry.cellWidth),
+      dates.length,
+    );
+  }
   function cellIndexFromPointer(element: HTMLElement, clientX: number) {
     const rect = element.getBoundingClientRect();
-    return Math.max(
-      0,
-      Math.min(
-        dates.length - 1,
-        Math.floor(((clientX - rect.left) / rect.width) * dates.length),
-      ),
+    return clampIndex(
+      Math.floor(((clientX - rect.left) / rect.width) * dates.length),
+      dates.length,
+    );
+  }
+  function roomIdFromPointer(clientY: number, fallbackRoomId: string) {
+    const element = document.elementFromPoint(window.innerWidth / 2, clientY);
+    return (
+      element?.closest<HTMLElement>("[data-room-id]")?.dataset.roomId ??
+      fallbackRoomId
     );
   }
   function draftFromIndexes(
@@ -570,38 +652,165 @@ function Timeline({
       checkOut: addDays(dates[last], 1),
     };
   }
-  function hasConflict(roomId: string, checkIn: string, checkOut: string) {
-    return (reservationsByRoom.get(roomId) ?? []).some(
+  function nextPlacementFromDrag(state: TimelineDragState) {
+    const initialIndex = dateIndex(dates, state.initialDate);
+    const currentIndex = dateIndex(dates, state.currentDate);
+    if (state.type === "drag-to-create") {
+      const draft = draftFromIndexes(
+        state.currentRoomId,
+        initialIndex,
+        currentIndex,
+      );
+      return {
+        roomId: draft.roomId,
+        checkIn: draft.checkIn,
+        checkOut: draft.checkOut,
+      };
+    }
+    const original = state.originalReservation;
+    const duration = Math.max(
+      1,
+      diffDays(original.check_in, original.check_out),
+    );
+    if (state.type === "move") {
+      return {
+        roomId: state.currentRoomId,
+        checkIn: state.currentDate,
+        checkOut: addDays(state.currentDate, duration),
+      };
+    }
+    if (state.type === "resize-start") {
+      const latestStart = addDays(original.check_out, -1);
+      const checkIn =
+        state.currentDate > latestStart ? latestStart : state.currentDate;
+      return {
+        roomId: original.room_id ?? state.currentRoomId,
+        checkIn,
+        checkOut: original.check_out,
+      };
+    }
+    const earliestEnd = addDays(original.check_in, 1);
+    const checkOut =
+      addDays(state.currentDate, 1) < earliestEnd
+        ? earliestEnd
+        : addDays(state.currentDate, 1);
+    return {
+      roomId: original.room_id ?? state.currentRoomId,
+      checkIn: original.check_in,
+      checkOut,
+    };
+  }
+  function hasConflict(
+    roomId: string,
+    checkIn: string,
+    checkOut: string,
+    ignoreId?: string,
+  ) {
+    return effectiveReservations.some(
       (reservation) =>
+        reservation.id !== ignoreId &&
+        reservation.room_id === roomId &&
         blockingStatuses.includes(reservation.status) &&
         reservation.check_in < checkOut &&
         reservation.check_out > checkIn,
     );
   }
-  async function moveDroppedReservation(
-    reservationId: string,
+  async function savePlacement(
+    reservation: FrontOfficeReservation,
     roomId: string,
     checkIn: string,
+    checkOut: string,
   ) {
-    const reservation = allReservations.find(
-      (item) => item.id === reservationId,
-    );
-    if (!reservation) return;
-    const nights = Math.max(
-      1,
-      diffDays(reservation.check_in, reservation.check_out),
-    );
+    if (hasConflict(roomId, checkIn, checkOut, reservation.id)) {
+      onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
+      setTimeout(() => onPlacementMessage(null), 2200);
+      return false;
+    }
     const form = new FormData();
     form.set("id", reservation.id);
     form.set("room_id", roomId);
     form.set("check_in", checkIn);
-    form.set("check_out", addDays(checkIn, nights));
+    form.set("check_out", checkOut);
     const result = await updateReceptionReservationPlacement(form);
-    onPlacementMessage(
-      result.ok ? "Rezervasyon taşındı" : (result.error ?? "Taşıma başarısız"),
-    );
+    if (result.ok) {
+      setPlacements((current) => ({
+        ...current,
+        [reservation.id]: { roomId, checkIn, checkOut },
+      }));
+      onPlacementMessage("Rezervasyon güncellendi");
+    } else {
+      onPlacementMessage(result.error ?? "Güncelleme başarısız");
+    }
     setTimeout(() => onPlacementMessage(null), 2200);
+    return result.ok;
   }
+
+  useEffect(() => {
+    if (!dragState) return;
+    function onMove(event: MouseEvent) {
+      const state = dragStateRef.current;
+      if (!state) return;
+      const nextIndex = cellIndexFromDelta(
+        dateIndex(dates, state.initialDate),
+        event.clientX - state.startClientX,
+        state.geometry,
+      );
+      const nextRoomId =
+        state.type === "move"
+          ? roomIdFromPointer(event.clientY, state.currentRoomId)
+          : state.currentRoomId;
+      const nextState = {
+        ...state,
+        currentDate: dates[nextIndex],
+        currentRoomId: nextRoomId,
+      };
+      setDragState(nextState);
+      if (nextState.type === "drag-to-create") {
+        setDragDraft(
+          draftFromIndexes(
+            nextState.currentRoomId,
+            dateIndex(dates, nextState.initialDate),
+            nextIndex,
+          ),
+        );
+      }
+    }
+    function onUp() {
+      const state = dragStateRef.current;
+      if (!state) return;
+      const next = nextPlacementFromDrag(state);
+      if (state.type === "drag-to-create") {
+        if (hasConflict(next.roomId, next.checkIn, next.checkOut)) {
+          onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
+          setTimeout(() => onPlacementMessage(null), 2200);
+        } else {
+          onNew({
+            roomId: next.roomId,
+            checkIn: next.checkIn,
+            checkOut: next.checkOut,
+          });
+        }
+      } else {
+        void savePlacement(
+          state.originalReservation,
+          next.roomId,
+          next.checkIn,
+          next.checkOut,
+        );
+      }
+      setDragState(null);
+      setDragDraft(null);
+    }
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp, { once: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    // Drag helpers intentionally live in render scope so they always read the current
+    // timeline geometry, reservations and optimistic placements during a gesture.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dates, dragState, onNew, setDragDraft]);
   return (
     <div className="min-w-[880px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
       <div className="sticky top-0 z-10 flex bg-[var(--pms-card)]">
@@ -634,8 +843,13 @@ function Timeline({
         </div>
       </div>
       {rooms.map((room) => (
-        <div key={room.id} className="flex border-t border-[var(--pms-border)]">
+        <div
+          key={room.id}
+          data-room-row
+          className="flex border-t border-[var(--pms-border)]"
+        >
           <div
+            data-room-label
             onContextMenu={(event) => {
               event.preventDefault();
               onContext({
@@ -657,55 +871,27 @@ function Timeline({
               height: `${Math.round(42 * zoom)}px`,
               backgroundSize: `calc(100% / ${dates.length}) 100%`,
             }}
-            onPointerDown={(event) => {
-              if (event.target !== event.currentTarget) return;
-              if (event.pointerType === "mouse" && event.button !== 0) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
+            data-room-id={room.id}
+            onMouseDown={(event) => {
+              if (event.target !== event.currentTarget || event.button !== 0)
+                return;
               const idx = cellIndexFromPointer(
                 event.currentTarget,
                 event.clientX,
               );
-              setDragDraft(draftFromIndexes(room.id, idx, idx));
+              const draft = draftFromIndexes(room.id, idx, idx);
+              setDragDraft(draft);
+              setDragState({
+                type: "drag-to-create",
+                initialDate: dates[idx],
+                currentDate: dates[idx],
+                currentRoomId: room.id,
+                startClientX: event.clientX,
+                startClientY: event.clientY,
+                geometry: laneGeometry(event.currentTarget),
+              });
               if (process.env.NODE_ENV === "development")
                 performance.mark("pms-timeline-drag-start");
-            }}
-            onPointerMove={(event) => {
-              if (!dragDraft || dragDraft.roomId !== room.id) return;
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              if (idx !== dragDraft.endIndex)
-                setDragDraft(
-                  draftFromIndexes(room.id, dragDraft.startIndex, idx),
-                );
-            }}
-            onPointerUp={(event) => {
-              if (event.target !== event.currentTarget) return;
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              const draft = dragDraft
-                ? draftFromIndexes(room.id, dragDraft.startIndex, idx)
-                : draftFromIndexes(room.id, idx, idx);
-              onNew({
-                roomId: room.id,
-                checkIn: draft.checkIn,
-                checkOut: draft.checkOut,
-              });
-              setDragDraft(null);
-            }}
-            onPointerCancel={() => setDragDraft(null)}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              const reservationId = event.dataTransfer.getData("text/plain");
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              void moveDroppedReservation(reservationId, room.id, dates[idx]);
             }}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -736,18 +922,22 @@ function Timeline({
                 }}
               />
             ) : null}
-            {(reservationsByRoom.get(room.id) ?? []).map((reservation) => (
-              <ReservationBar
-                key={reservation.id}
-                reservation={reservation}
-                dates={dates}
-                colorMode={colorMode}
-                onSelect={onSelect}
-                onContext={onContext}
-                targetRoomId={room.id}
-                onPlacementMessage={onPlacementMessage}
-              />
-            ))}
+            {(effectiveReservationsByRoom.get(room.id) ?? []).map(
+              (reservation) => (
+                <ReservationBar
+                  key={reservation.id}
+                  reservation={reservation}
+                  dates={dates}
+                  colorMode={colorMode}
+                  onSelect={onSelect}
+                  onContext={onContext}
+                  targetRoomId={room.id}
+                  dragState={dragState}
+                  startDrag={(nextDragState) => setDragState(nextDragState)}
+                  laneGeometry={laneGeometry}
+                />
+              ),
+            )}
           </div>
         </div>
       ))}
@@ -762,7 +952,9 @@ function ReservationBar({
   onSelect,
   onContext,
   targetRoomId,
-  onPlacementMessage,
+  dragState,
+  startDrag,
+  laneGeometry,
 }: {
   reservation: FrontOfficeReservation;
   dates: string[];
@@ -770,7 +962,9 @@ function ReservationBar({
   onSelect: (id: string) => void;
   onContext: (ctx: ContextState) => void;
   targetRoomId: string;
-  onPlacementMessage: (message: string | null) => void;
+  dragState: TimelineDragState | null;
+  startDrag: (dragState: TimelineDragState) => void;
+  laneGeometry: (element: HTMLElement) => TimelineGeometry;
 }) {
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
@@ -781,47 +975,25 @@ function ReservationBar({
   );
   const widthDays = Math.max(end - start, 0.5);
   const tone = toneFor(reservation, colorMode);
-  async function savePlacement(nextCheckIn: string, nextCheckOut: string) {
-    const form = new FormData();
-    form.set("id", reservation.id);
-    form.set("room_id", targetRoomId);
-    form.set("check_in", nextCheckIn);
-    form.set("check_out", nextCheckOut);
-    const result = await updateReceptionReservationPlacement(form);
-    onPlacementMessage(
-      result.ok
-        ? "Rezervasyon güncellendi"
-        : (result.error ?? "Güncelleme başarısız"),
-    );
-    setTimeout(() => onPlacementMessage(null), 2200);
-  }
   return (
     <button
-      draggable
       title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
-      onDragStart={(event) => {
-        event.dataTransfer.setData("text/plain", reservation.id);
+      onMouseDown={(event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        const lane = event.currentTarget.parentElement as HTMLElement;
+        startDrag({
+          type: "move",
+          initialDate: reservation.check_in,
+          currentDate: reservation.check_in,
+          currentRoomId: targetRoomId,
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          originalReservation: reservation,
+          geometry: laneGeometry(lane),
+        });
         if (process.env.NODE_ENV === "development")
           performance.mark("pms-reservation-drag-start");
-      }}
-      onDragEnd={(event) => {
-        const rect = (
-          event.currentTarget.parentElement as HTMLElement
-        ).getBoundingClientRect();
-        const idx = Math.max(
-          0,
-          Math.min(
-            dates.length - 1,
-            Math.floor(
-              ((event.clientX - rect.left) / rect.width) * dates.length,
-            ),
-          ),
-        );
-        const nights = Math.max(
-          1,
-          diffDays(reservation.check_in, reservation.check_out),
-        );
-        void savePlacement(dates[idx], addDays(dates[idx], nights));
       }}
       onClick={(event) => {
         event.stopPropagation();
@@ -843,9 +1015,12 @@ function ReservationBar({
         background: `var(--pms-${tone}-soft)`,
         borderLeft: `3px solid var(--pms-${tone})`,
         opacity:
-          reservation.status === "cancelled" || reservation.status === "no_show"
-            ? 0.48
-            : 1,
+          dragState?.originalReservation?.id === reservation.id
+            ? 0.35
+            : reservation.status === "cancelled" ||
+                reservation.status === "no_show"
+              ? 0.48
+              : 1,
       }}
       disabled={
         reservation.check_in >= visibleEnd ||
@@ -854,12 +1029,20 @@ function ReservationBar({
     >
       <span
         onMouseDown={(event) => {
+          if (event.button !== 0) return;
           event.stopPropagation();
-        }}
-        onMouseUp={(event) => {
-          event.stopPropagation();
-          const prev = addDays(reservation.check_in, -1);
-          void savePlacement(prev, reservation.check_out);
+          const lane = event.currentTarget.parentElement
+            ?.parentElement as HTMLElement;
+          startDrag({
+            type: "resize-start",
+            initialDate: reservation.check_in,
+            currentDate: reservation.check_in,
+            currentRoomId: targetRoomId,
+            startClientX: event.clientX,
+            startClientY: event.clientY,
+            originalReservation: reservation,
+            geometry: laneGeometry(lane),
+          });
         }}
         className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-white/10"
       />
@@ -868,14 +1051,20 @@ function ReservationBar({
       </span>
       <span
         onMouseDown={(event) => {
+          if (event.button !== 0) return;
           event.stopPropagation();
-        }}
-        onMouseUp={(event) => {
-          event.stopPropagation();
-          void savePlacement(
-            reservation.check_in,
-            addDays(reservation.check_out, 1),
-          );
+          const lane = event.currentTarget.parentElement
+            ?.parentElement as HTMLElement;
+          startDrag({
+            type: "resize-end",
+            initialDate: addDays(reservation.check_out, -1),
+            currentDate: addDays(reservation.check_out, -1),
+            currentRoomId: targetRoomId,
+            startClientX: event.clientX,
+            startClientY: event.clientY,
+            originalReservation: reservation,
+            geometry: laneGeometry(lane),
+          });
         }}
         className="absolute right-0 top-0 h-full w-2 cursor-ew-resize bg-white/10"
       />
@@ -1406,6 +1595,20 @@ function NewReservationWorkspace({
           </button>
         </header>
         <form action={action} className="flex min-h-0 flex-1 flex-col">
+          {tab !== "reservation" ? (
+            <>
+              <input type="hidden" name="room_id" value={draft.roomId ?? ""} />
+              <input type="hidden" name="status" value="inquiry" />
+              <input type="hidden" name="check_in" value={draft.checkIn} />
+              <input type="hidden" name="check_out" value={draft.checkOut} />
+            </>
+          ) : null}
+          {tab !== "stay" ? (
+            <>
+              <input type="hidden" name="adults" value="1" />
+              <input type="hidden" name="children" value="0" />
+            </>
+          ) : null}
           <nav className="flex gap-1 border-b border-[var(--pms-border)] p-2">
             {["reservation", "guests", "stay", "pricing", "notes"].map(
               (item) => (
@@ -1813,6 +2016,15 @@ function matchesSearch(reservation: FrontOfficeReservation, search: string) {
     .join(" ")
     .toLocaleLowerCase("tr")
     .includes(q);
+}
+function clampIndex(index: number, length: number) {
+  return Math.max(0, Math.min(length - 1, index));
+}
+function dateIndex(dates: string[], date: string) {
+  const index = dates.indexOf(date);
+  return index >= 0
+    ? index
+    : clampIndex(diffDays(dates[0], date), dates.length);
 }
 function diffDays(start: string, end: string) {
   return Math.round(
