@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   Settings,
+  ShoppingCart,
   Sparkles,
   Users,
   WalletCards,
@@ -38,6 +39,7 @@ const navItems: {
   { href: "/housekeeping", key: "housekeeping", icon: Sparkles },
   { href: "/invoices", key: "invoices", icon: WalletCards },
   { href: "/payments", key: "payments", icon: WalletCards },
+  { href: "/pos", key: "pos", icon: ShoppingCart },
   { href: "/reports/revenue", key: "reports", icon: BarChart3 },
   { href: "/settings", key: "settings", icon: Settings },
 ];

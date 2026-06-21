@@ -75,6 +75,19 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 > (saf `aggregateRevenue` + birim testler). Folyo ürün satış formuna anlık
 > brüt/vergi önizlemesi (client `ProductChargePicker`) eklendi. Navigasyona
 > "Raporlar" sekmesi.
+>
+> **POS (2026-06-21):** Tam çalışan, geliştirilebilir satış noktası modülü.
+> Tablolar: `pos_outlets` (bar/restoran/oda servisi + gelir kodu/departman
+> varsayılanları), `pos_checks` (adisyon: açık/kapandı/iptal, oda bağlama),
+> `pos_check_items` — hepsi RLS'li. Akış: çek aç → ürün/serbest kalem ekle →
+> kapat. Kapanış: **odaya** (folyoya `source='pos'`, `external_ref=check`,
+> kalem başına gelir yönlendirmeli → gelir raporuna düşer), **nakit** veya
+> **kart** (walk-in). Saf `posCheckTotals`/`canSettlePosCheck` + birim testler.
+> `/pos` (satış noktaları, açık çekler, bugünkü satış özeti) ve
+> `/pos/checks/[id]` sayfaları; DE/EN/TR. **Genişletme noktaları:** `table_label`
+> sonradan ayrı `pos_tables` tablosuna çıkarılabilir; harici POS terminalleri
+> aynı server action / folyo dikişinden (`source='pos'`) yazabilir; walk-in
+> nakit satışları ileride gelir raporuna union edilebilir.
 
 ---
 
@@ -88,7 +101,7 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 | 4 | Ön Ödeme, Depozit, Paketler, Grup/Share/Periyodik Rezervasyon, İsim Listesi, Satış Blokları | İlgili bölümler | ⏳ **Başladı: grup rezervasyonları** |
 | 5 | Kat Hizmetleri tam modül (HK Oda İşlemleri, Minibar, Turn Down, Oda Değişim, Kapalı Oda, Kayıp/Bulunan, Maid) | KAT HİZMETLERİ | ⏭️ |
 | 6 | Operasyon (İşler/Görev, Otel/Havaalanı Transfer, Uyandırma, Hatırlatmalar, Misafir Bonus, Planlı Oda Değişimi) | Operasyon Yönetimi | ⏭️ |
-| 7 | F&B / Restoran (Misafir kontrolü, Pansiyon Forecast, Restoran Rez., Alerjen, Online sipariş/etkinlik, Adisyon) | Restoran bölümleri | ⏭️ |
+| 7 | F&B / Restoran (Misafir kontrolü, Pansiyon Forecast, Restoran Rez., Alerjen, Online sipariş/etkinlik, Adisyon) | Restoran bölümleri | ⏳ POS temeli yapıldı |
 | 8 | Stok / Satınalma (Stoklar, Satıcılar, İrsaliye, Fatura, Fiş, Talep, Tüketim, Depo) | Stok bölümü | ⏭️ |
 | 9 | Muhasebe / Finans (Hesap Planı, Fiş, Mizan, Yaşlandırma, Beyanname, Mali Tablo, Bütçe) | Muhasebe bölümü | ⏭️ |
 | 10 | Online / Temassız misafir, CRM, Kanal Yöneticisi, Booking Engine | Temassız/online bölümler | ⏭️ |
