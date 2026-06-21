@@ -8,7 +8,7 @@ import {
   nights,
 } from "@/components/front-office-utils";
 import { Button } from "@/components/ui/button";
-import { RoomRackCardMenu } from "@/components/front-office/calendar-interactions";
+import { ReservationBarMenu, RoomRackCardMenu } from "@/components/front-office/calendar-interactions";
 import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -214,13 +214,7 @@ function RoomRackCard({
   const arrivalToday = stay ? isArrivalToday(stay, today) : false;
   const departureToday = stay ? isDepartureToday(stay, today) : false;
   const occupied = stay ? isOccupiedOn(stay, today) : false;
-  return (
-    <RoomRackCardMenu
-      roomId={room.id}
-      hotelId={hotelId}
-      createDate={today}
-      labels={t.calendarMenu}
-    >
+  const card = (
       <Card className="overflow-hidden border-slate-200">
         <CardContent className="p-0">
           <div className="border-b bg-slate-50 p-4">
@@ -341,6 +335,24 @@ function RoomRackCard({
           </div>
         </CardContent>
       </Card>
+  );
+  // Occupied rooms expose the standardized reservation menu (right-click /
+  // long-press); vacant rooms keep the room-status menu. Single shared source.
+  if (stay) {
+    return (
+      <ReservationBarMenu
+        reservationId={stay.id}
+        status={stay.status}
+        guestName={formatGuestName(stay.guests)}
+        labels={t.calendarMenu}
+      >
+        {card}
+      </ReservationBarMenu>
+    );
+  }
+  return (
+    <RoomRackCardMenu roomId={room.id} hotelId={hotelId} createDate={today} labels={t.calendarMenu}>
+      {card}
     </RoomRackCardMenu>
   );
 }
