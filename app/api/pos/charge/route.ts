@@ -4,6 +4,7 @@ import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createClient as createCookieClient } from "@/lib/supabase/server";
 import { buildPosFolioEntries, type PosChargeProduct } from "@/lib/pos/charge";
+import { hotelToday } from "@/lib/front-office/metrics";
 
 const schema = z.object({
   reservationId: z.string().uuid(),
@@ -46,15 +47,19 @@ export async function POST(request: Request) {
     // RLS scopes this to reservations the caller may access.
     const { data: reservation, error: reservationError } = await supabase
       .from("reservations")
-      .select("id, hotel_id, folio_locked, hotels(currency)")
+      .select("id, hotel_id, status, folio_locked, hotels(currency, timezone)")
       .eq("id", body.reservationId)
       .maybeSingle();
     if (reservationError) return NextResponse.json({ error: reservationError.message }, { status: 400 });
     if (!reservation) return NextResponse.json({ error: "Reservation not found or access denied" }, { status: 404 });
     if ((reservation as any).folio_locked) return NextResponse.json({ error: "Guest folio is locked" }, { status: 409 });
+    if (["cancelled", "no_show"].includes((reservation as any).status)) {
+      return NextResponse.json({ error: "Cannot charge a cancelled or no-show reservation" }, { status: 409 });
+    }
 
     const hotelId = (reservation as any).hotel_id as string;
     const currency = (reservation as any).hotels?.currency ?? "EUR";
+    const timezone = (reservation as any).hotels?.timezone ?? "UTC";
     const productIds = [...new Set(body.items.map((i) => i.productId))];
     const { data: productRows, error: productsError } = await supabase
       .from("products")
@@ -74,7 +79,7 @@ export async function POST(request: Request) {
       tax_rate_percent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
     }));
 
-    const postingDate = body.postingDate ?? new Date().toISOString().slice(0, 10);
+    const postingDate = body.postingDate ?? hotelToday(timezone);
     const { entries, totalCents, missingProductIds } = buildPosFolioEntries({
       reservationId: body.reservationId,
       hotelId,

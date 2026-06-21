@@ -51,6 +51,14 @@ export default async function PosCheckPage({ params }: { params: Promise<{ id: s
   const isOpen = check.status === "open";
   const linkedReservationId = check.reservations?.id ?? check.reservation_id ?? null;
   const productPrice = (p: any) => Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0);
+  const openedAtStr = new Intl.DateTimeFormat(language, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: hotel.timezone,
+  }).format(new Date(check.opened_at));
 
   return (
     <div className="space-y-4">
@@ -66,7 +74,7 @@ export default async function PosCheckPage({ params }: { params: Promise<{ id: s
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{s.check}</p>
         <h1 className="text-2xl font-semibold">{check.pos_outlets?.name ?? "—"}{check.table_label ? ` · ${check.table_label}` : ""}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {check.reservations ? `${check.reservations.rooms?.number ?? ""} ${guestName(check.reservations.guests)}` : s.walkIn} · {s.openedAt} {String(check.opened_at).slice(0, 16).replace("T", " ")}
+          {check.reservations ? `${check.reservations.rooms?.number ?? ""} ${guestName(check.reservations.guests)}` : s.walkIn} · {s.openedAt} {openedAtStr}
         </p>
       </header>
 

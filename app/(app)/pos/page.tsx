@@ -33,13 +33,20 @@ export default async function PosPage() {
   const s = getPosStrings(language);
   const supabase = await createClient();
   const today = hotelToday(hotel.timezone);
+  // settled_at is timestamptz; "today" must be resolved in the hotel timezone.
+  // Fetch a safe UTC window (±1 day) and filter precisely by the hotel-local date.
+  const noonUtc = new Date(`${today}T12:00:00Z`).getTime();
+  const settledFrom = new Date(noonUtc - 86400000).toISOString();
+  const settledTo = new Date(noonUtc + 86400000).toISOString();
+  const localDate = (iso: string) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: hotel.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
 
   const [outletsRes, departmentsRes, revenueCodesRes, openRes, settledRes, reservationsRes] = await Promise.all([
     (supabase.from("pos_outlets" as never) as any).select("*, departments(name), revenue_codes(code,name)").eq("hotel_id", hotel.id).order("code"),
     (supabase.from("departments" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).order("code"),
     (supabase.from("revenue_codes" as never) as any).select("id, code, name").eq("hotel_id", hotel.id).order("code"),
     (supabase.from("pos_checks" as never) as any).select("*, pos_outlets(name), reservations(rooms(number), guests(first_name,last_name,company_name)), pos_check_items(quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents)").eq("hotel_id", hotel.id).eq("status", "open").order("opened_at", { ascending: false }),
-    (supabase.from("pos_checks" as never) as any).select("settlement_method, pos_check_items(line_gross_cents, unit_price_gross_cents, quantity, tax_rate_percent)").eq("hotel_id", hotel.id).eq("status", "settled").gte("settled_at", `${today}T00:00:00`),
+    (supabase.from("pos_checks" as never) as any).select("settlement_method, settled_at, pos_check_items(line_gross_cents, unit_price_gross_cents, quantity, tax_rate_percent)").eq("hotel_id", hotel.id).eq("status", "settled").gte("settled_at", settledFrom).lte("settled_at", settledTo),
     supabase.from("reservations").select("id, status, rooms(number), guests(first_name,last_name,company_name)").eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).order("check_in", { ascending: false }).limit(300),
   ]);
 
@@ -49,7 +56,7 @@ export default async function PosPage() {
   const openChecks = (openRes.data ?? []) as any[];
   const inHouse = (reservationsRes.data ?? []) as any[];
 
-  const settled = (settledRes.data ?? []) as any[];
+  const settled = ((settledRes.data ?? []) as any[]).filter((c) => c.settled_at && localDate(c.settled_at) === today);
   const byMethod = new Map<string, number>();
   let todayTotal = 0;
   for (const c of settled) {

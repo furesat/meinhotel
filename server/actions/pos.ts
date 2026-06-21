@@ -86,7 +86,7 @@ export async function deletePosOutletAction(formData: FormData) {
   const { error } = await (supabase.from("pos_outlets" as never) as any).delete().eq("id", id).eq("hotel_id", hotel.id);
   if (error) {
     const { error: deactivateError } = await (supabase.from("pos_outlets" as never) as any).update({ active: false }).eq("id", id).eq("hotel_id", hotel.id);
-    if (deactivateError) actionError(listPath, describeDbError(error, "Could not remove outlet."));
+    if (deactivateError) actionError(listPath, describeDbError(deactivateError, "Could not remove outlet."));
   }
   revalidatePos();
   redirect(listPath);
@@ -127,13 +127,14 @@ export async function openPosCheckAction(formData: FormData) {
 
 export async function addPosItemFromProductAction(formData: FormData) {
   const hotel = await currentHotel();
+  const checkId = f(formData, "check_id");
+  const path = checkId ? checkPath(checkId) : listPath;
   const parsed = addPosItemFromProductSchema.safeParse({
-    check_id: f(formData, "check_id"),
+    check_id: checkId,
     product_id: f(formData, "product_id"),
     quantity: f(formData, "quantity") || "1",
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid item.");
-  const path = checkPath(parsed.data.check_id);
+  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid item.");
   await loadOpenCheck(hotel.id, parsed.data.check_id, path);
   const supabase = await createClient();
   const { data: product, error: productError } = await (supabase.from("products") as any)
@@ -166,15 +167,16 @@ export async function addPosItemFromProductAction(formData: FormData) {
 
 export async function addPosItemManualAction(formData: FormData) {
   const hotel = await currentHotel();
+  const checkId = f(formData, "check_id");
+  const path = checkId ? checkPath(checkId) : listPath;
   const parsed = addPosItemManualSchema.safeParse({
-    check_id: f(formData, "check_id"),
+    check_id: checkId,
     description: f(formData, "description"),
     quantity: f(formData, "quantity") || "1",
     unit_price: f(formData, "unit_price"),
     tax_rate_percent: f(formData, "tax_rate_percent") || "0",
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid item.");
-  const path = checkPath(parsed.data.check_id);
+  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid item.");
   await loadOpenCheck(hotel.id, parsed.data.check_id, path);
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_check_items" as never) as any).insert({
@@ -220,13 +222,14 @@ export async function voidPosCheckAction(formData: FormData) {
 
 export async function settlePosCheckAction(formData: FormData) {
   const hotel = await currentHotel();
+  const checkId = f(formData, "check_id");
+  const path = checkId ? checkPath(checkId) : listPath;
   const parsed = settlePosCheckSchema.safeParse({
-    check_id: f(formData, "check_id"),
+    check_id: checkId,
     method: f(formData, "method"),
     reservation_id: f(formData, "reservation_id"),
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid settlement.");
-  const path = checkPath(parsed.data.check_id);
+  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid settlement.");
   const check = await loadOpenCheck(hotel.id, parsed.data.check_id, path);
   const supabase = await createClient();
   const { data: items, error: itemsError } = await (supabase.from("pos_check_items" as never) as any)
