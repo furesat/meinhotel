@@ -2,8 +2,11 @@
 import type { createClient } from "@/lib/supabase/server";
 import {
   DEFAULT_BOARD_TYPES,
+  DEFAULT_CURRENCIES,
   DEFAULT_DEPARTMENTS,
+  DEFAULT_PAYMENT_METHODS,
   DEFAULT_POS_OUTLETS,
+  DEFAULT_POS_TABLES,
   DEFAULT_PRODUCTS,
   DEFAULT_RATE_TYPES,
   DEFAULT_REVENUE_CODES,
@@ -39,6 +42,18 @@ export async function seedHotelDefaults(supabase: SupabaseClient, hotelId: strin
     // Independent definitions first (failures here must not abort the rest).
     await insertReturning("board_types", DEFAULT_BOARD_TYPES.map((b) => ({ code: b.code, name: b.name }))).catch(() => []);
     await insertReturning("rate_types", DEFAULT_RATE_TYPES.map((r) => ({ code: r.code, name: r.name, currency, is_default: r.is_default }))).catch(() => []);
+    // Guarantee the hotel's primary currency is present and the single default.
+    const currencyRows = DEFAULT_CURRENCIES.some((c) => c.code === currency)
+      ? DEFAULT_CURRENCIES
+      : [{ code: currency, symbol: "", decimals: 2, exchange_rate: 1, auto_update: true }, ...DEFAULT_CURRENCIES];
+    await insertReturning(
+      "currencies",
+      currencyRows.map((c) => ({ code: c.code, symbol: c.symbol, decimals: c.decimals, exchange_rate: c.exchange_rate, auto_update: c.auto_update, is_default: c.code === currency })),
+    ).catch(() => []);
+    await insertReturning(
+      "payment_methods",
+      DEFAULT_PAYMENT_METHODS.map((m, i) => ({ code: m.code, name: m.name, kind: m.kind, is_active: true, sort_order: i })),
+    ).catch(() => []);
 
     // Taxes → map by name.
     const taxRows = await insertReturning(
@@ -93,7 +108,7 @@ export async function seedHotelDefaults(supabase: SupabaseClient, hotelId: strin
     ).catch(() => []);
 
     // POS outlets → link default department + revenue code.
-    await insertReturning(
+    const outletRows = await insertReturning(
       "pos_outlets",
       DEFAULT_POS_OUTLETS.map((o) => ({
         code: o.code,
@@ -102,6 +117,13 @@ export async function seedHotelDefaults(supabase: SupabaseClient, hotelId: strin
         default_revenue_code_id: revIdByCode.get(o.revenueCode) ?? null,
         active: true,
       })),
+    ).catch(() => [] as any[]);
+
+    // POS tables → attached to the first outlet (e.g. Restaurant).
+    const firstOutletId = outletRows[0]?.id ?? null;
+    await insertReturning(
+      "pos_tables",
+      DEFAULT_POS_TABLES.map((t, i) => ({ outlet_id: firstOutletId, name: t.name, capacity: t.capacity, active: true, sort_order: i })),
     ).catch(() => []);
   } catch {
     // Seeding is best-effort; the hotel is already created. Leave partial data

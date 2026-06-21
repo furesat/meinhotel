@@ -130,3 +130,40 @@ export const DEFAULT_RATE_TYPES: DefaultRateType[] = [
   { code: "NREF", name: "Non-Refundable", is_default: false },
   { code: "CORP", name: "Corporate Rate", is_default: false },
 ];
+
+export type DefaultCurrency = { code: string; symbol: string; decimals: number; exchange_rate: number; auto_update: boolean };
+
+// is_default is assigned at seed time to the hotel's primary currency; every
+// other currency starts disabled-rate 1 until the first exchange-rate sync.
+export const DEFAULT_CURRENCIES: DefaultCurrency[] = [
+  { code: "EUR", symbol: "€", decimals: 2, exchange_rate: 1, auto_update: true },
+  { code: "USD", symbol: "$", decimals: 2, exchange_rate: 1, auto_update: true },
+  { code: "GBP", symbol: "£", decimals: 2, exchange_rate: 1, auto_update: true },
+  { code: "TRY", symbol: "₺", decimals: 2, exchange_rate: 1, auto_update: true },
+  { code: "CHF", symbol: "CHF", decimals: 2, exchange_rate: 1, auto_update: true },
+];
+
+export type PaymentMethodKind = "cash" | "card" | "bank_transfer" | "online";
+export type DefaultPaymentMethod = { code: string; name: string; kind: PaymentMethodKind };
+
+// `kind` maps onto the existing payments.method enum so recorded payments stay
+// on a single source; the catalog is what the UI offers.
+export const DEFAULT_PAYMENT_METHODS: DefaultPaymentMethod[] = [
+  { code: "CASH", name: "Cash", kind: "cash" },
+  { code: "VISA", name: "Visa", kind: "card" },
+  { code: "MASTERCARD", name: "Mastercard", kind: "card" },
+  { code: "AMEX", name: "Amex", kind: "card" },
+  { code: "DEBIT", name: "Debit Card", kind: "card" },
+  { code: "BANK_TRANSFER", name: "Bank Transfer", kind: "bank_transfer" },
+  { code: "ONLINE", name: "Online Payment", kind: "online" },
+  { code: "INVOICE", name: "Invoice", kind: "bank_transfer" },
+  { code: "VOUCHER", name: "Voucher", kind: "online" },
+  { code: "COMPANY", name: "Company Account", kind: "bank_transfer" },
+];
+
+export type DefaultPosTable = { name: string; capacity: number };
+
+export const DEFAULT_POS_TABLES: DefaultPosTable[] = Array.from({ length: 10 }, (_, i) => ({
+  name: `Table ${i + 1}`,
+  capacity: 4,
+}));
