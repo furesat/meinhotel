@@ -37,6 +37,7 @@ type NavItem = {
 function buildNav(nav: NavStrings): NavItem[] {
   return [
     { href: "/dashboard", label: nav.dashboard, icon: LayoutDashboard, section: "Operasyon" },
+    { href: "/reception", label: "Resepsiyon", icon: Calendar, section: "Operasyon" },
     { href: "/reservations", label: nav.reservations, icon: ClipboardList, section: "Operasyon" },
     { href: "/calendar", label: nav.calendar, icon: Calendar, section: "Operasyon" },
     { href: "/room-rack", label: nav.roomRack, icon: Home, section: "Operasyon" },

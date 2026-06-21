@@ -8,7 +8,7 @@ const __dirname = dirname(__filename);
 const compat = new FlatCompat({ baseDirectory: __dirname });
 
 const eslintConfig = [
-  { ignores: [".next/**", "node_modules/**", "next-env.d.ts", "newdesign/**"] },
+  { ignores: [".next/**", "node_modules/**", "next-env.d.ts", "newdesign/**", "public/newdesign/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
 

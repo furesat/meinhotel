@@ -488,3 +488,8 @@ Run before committing:
 - Dark-mode parity requires both `--pms-*` tokens and the legacy Tailwind/shadcn HSL tokens (`--background`, `--card`, `--muted`, etc.) to be dark under `html[data-pms-theme="dark"]`; this prevents older screens that still use `bg-white`, `bg-card`, `bg-slate-*`, or form defaults from showing white panels inside the new dark design.
 - `app/globals.css` contains scoped dark-mode compatibility overrides for common hardcoded legacy classes. Prefer migrating individual screens to `--pms-*`/semantic tokens over adding more one-off white backgrounds.
 - Sitemap review for this parity fix: only protected shell/theme styling changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Newdesign reception route notes (2026-06-21)
+- `/reception` is a new protected PMS route directly under the app shell menu after Dashboard. It embeds the uploaded `Resepsiyon.dc.html` reference from `/public/newdesign/Resepsiyon.dc.html` in an iframe so reception can use the provided screen exactly, including right-click context menus, drawers, command palette, timeline/grid/list modes, and demo interactions from the uploaded design.
+- The public copy of `Resepsiyon.dc.html` patches timeline reservation bar geometry to start at the middle of the arrival date cell (`start + 0.5`) while preserving the stay-width calculation. This gives the room-plan block the requested half-cell check-in/check-out visual behavior.
+- Keep `/reception` protected and out of `app/sitemap.ts`; it is an internal PMS screen, not a public crawlable route.

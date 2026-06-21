@@ -696,7 +696,7 @@ class Component extends DCLogic {
         if(filterActive && !this.matchesFilter(r,S.filter)) opacity=Math.min(opacity,0.22);
         if(searchActive && !this.matchesSearch(r)) opacity=Math.min(opacity,0.12);
         return {
-          left:'calc('+(r.start/this.N*100)+'% + 2px)',
+          left:'calc('+((r.start+0.5)/this.N*100)+'% + 2px)',
           width:'calc('+(r.nights/this.N*100)+'% - 4px)',
           fill:'var(--'+tok+'-soft)', accent:'var(--'+tok+')',
           borderStyle: r.status==='reserved'?'dashed':'solid',
