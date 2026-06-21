@@ -482,3 +482,9 @@ Run before committing:
 - Global design tokens for this shell live in `app/globals.css` under `--pms-*` variables and support both `html[data-pms-theme="dark"]` and `html[data-pms-theme="light"]`; extend these variables instead of hardcoding duplicate colors.
 - `newdesign/**` is excluded from ESLint because it contains generated reference/runtime JavaScript, not application source. Do not import the generated runtime into the Next.js app; port needed patterns into React/Tailwind components.
 - Sitemap review for this design pass: only protected PMS shell/navigation styling changed and no public/crawlable routes were added, so `app/sitemap.ts` remains unchanged.
+
+## Newdesign dark-mode parity fix notes (2026-06-21)
+- The protected shell now includes the newdesign command palette (`⌘`) and status legend from `Resepsiyon.dc.html` in `components/app-shell.tsx`; keep any future reception-shell interaction ports inside this React shell instead of importing the generated `.dc.html` runtime.
+- Dark-mode parity requires both `--pms-*` tokens and the legacy Tailwind/shadcn HSL tokens (`--background`, `--card`, `--muted`, etc.) to be dark under `html[data-pms-theme="dark"]`; this prevents older screens that still use `bg-white`, `bg-card`, `bg-slate-*`, or form defaults from showing white panels inside the new dark design.
+- `app/globals.css` contains scoped dark-mode compatibility overrides for common hardcoded legacy classes. Prefer migrating individual screens to `--pms-*`/semantic tokens over adding more one-off white backgrounds.
+- Sitemap review for this parity fix: only protected shell/theme styling changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

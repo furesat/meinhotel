@@ -88,6 +88,7 @@ export function AppShell({
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [query, setQuery] = useState("");
   const [clock, setClock] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const navItems = useMemo(() => buildNav(nav), [nav]);
 
   useEffect(() => {
@@ -155,6 +156,7 @@ export function AppShell({
             <Link href="/reservations?selected=new" className="hidden h-9 items-center rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold text-white sm:flex">＋ Yeni Rezervasyon</Link>
             <button type="button" title="Tema değiştir" onClick={() => setTheme((v) => (v === "dark" ? "light" : "dark"))} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{theme === "dark" ? "☀" : "☾"}</button>
             <button type="button" title="Yoğunluk" onClick={() => setDensity((v) => (v === "comfortable" ? "compact" : "comfortable"))} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{density === "comfortable" ? "▤" : "▦"}</button>
+            <button type="button" title="Komut paleti" onClick={() => setPaletteOpen((value) => !value)} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">⌘</button>
             <WindowLauncher language={language} />
             <form action={logoutAction}>
               <button type="submit" className="flex h-9 items-center gap-2 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-xs font-semibold text-[var(--pms-text)]"><LogOut className="h-4 w-4 text-rose-400" />{shell.logout}</button>
@@ -194,7 +196,21 @@ export function AppShell({
               </div>
             );
           })}
-          <div className="mt-auto rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3">
+          <div className="mt-auto space-y-2 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]"><span>Lejant</span><span className="normal-case tracking-normal text-[var(--pms-text-dim)]">Durum</span></div>
+            {[
+              ["Konaklayan", "var(--pms-blue-soft)", "var(--pms-blue)"],
+              ["Bekleyen Giriş", "var(--pms-green-soft)", "var(--pms-green)"],
+              ["Bekleyen Çıkış", "var(--pms-amber-soft)", "var(--pms-amber)"],
+              ["Açık Bakiye", "var(--pms-red-soft)", "var(--pms-red)"],
+              ["VIP", "var(--pms-purple-soft)", "var(--pms-purple)"],
+            ].map(([label, fill, accent]) => (
+              <div key={label} className="flex items-center gap-2.5 px-0.5 py-0.5 text-xs text-[var(--pms-text-dim)]">
+                <span className="h-3.5 w-3.5 rounded" style={{ background: fill, borderLeft: `3px solid ${accent}` }} />
+                {label}
+              </div>
+            ))}
+            <div className="h-px bg-[var(--pms-border)]" />
             <div className="mb-2 text-[11px] text-[var(--pms-text-dim)]">Housekeeping</div>
             <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]"><span className="rounded-lg bg-[var(--pms-green-soft)] py-1.5 font-bold text-[var(--pms-green)]">—<br/>Temiz</span><span className="rounded-lg bg-[var(--pms-amber-soft)] py-1.5 font-bold text-[var(--pms-amber)]">—<br/>Kirli</span><span className="rounded-lg bg-[var(--pms-blue-soft)] py-1.5 font-bold text-[var(--pms-blue)]">—<br/>Kontrol</span></div>
           </div>
@@ -203,6 +219,30 @@ export function AppShell({
         </aside>
 
         <main className="min-w-0 flex-1 overflow-auto bg-[var(--pms-bg)] p-3 text-[length:var(--pms-fs)] sm:p-4">
+          {paletteOpen ? (
+            <button aria-label="Komut paletini kapat" className="fixed inset-0 z-40 bg-black/45" onClick={() => setPaletteOpen(false)}>
+              <div className="mx-auto mt-24 w-[min(560px,calc(100vw-2rem))] animate-[popIn_.12s_ease-out] rounded-2xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-3 text-left shadow-[var(--pms-shadow)]" onClick={(event) => event.stopPropagation()}>
+                <div className="mb-2 px-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">Komut Paleti</div>
+                <div className="grid gap-1">
+                  {[
+                    ["＋", "Yeni Rezervasyon", "/reservations?selected=new"],
+                    ["⌕", "Misafir / Oda Ara", "/reservations"],
+                    ["→", "Check-in işlemi başlat", "/reservations?filter=arrivals"],
+                    ["←", "Check-out işlemi başlat", "/reservations?filter=departures"],
+                    ["▦", "Oda Planı — Zaman Çizelgesi", "/calendar"],
+                    ["▣", "Yoğunluk Izgarası", "/room-rack"],
+                    ["≣", "Liste Görünümü", "/reservations"],
+                    ["₺", "Ön Kasa / POS", "/front-cash"],
+                  ].map(([glyph, label, href]) => (
+                    <Link key={label} href={href} onClick={() => setPaletteOpen(false)} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-[var(--pms-text)] hover:bg-[var(--pms-card)]">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--pms-card2)] text-[var(--pms-text-dim)]">{glyph}</span>
+                      <span className="flex-1">{label}</span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </button>
+          ) : null}
           <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-[var(--pms-border)] pb-3 lg:hidden">
             {navItems.filter((item) => item.section === activeSection).map((item) => <Link key={item.href} href={item.href} className="rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-1.5 text-xs">{item.label}</Link>)}
           </div>

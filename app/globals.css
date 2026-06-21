@@ -122,3 +122,69 @@ html[data-pms-density="compact"] {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+html[data-pms-theme="dark"] {
+  --background: 222 38% 6%;
+  --foreground: 218 48% 94%;
+  --card: 222 31% 13%;
+  --card-foreground: 218 48% 94%;
+  --muted: 219 28% 18%;
+  --muted-foreground: 218 17% 65%;
+  --border: 219 28% 20%;
+  --primary: 236 84% 69%;
+  --primary-foreground: 0 0% 100%;
+  --destructive: 354 86% 70%;
+  --destructive-foreground: 0 0% 100%;
+}
+
+html[data-pms-theme="dark"] body {
+  background: var(--pms-bg);
+  color: var(--pms-text);
+}
+
+html[data-pms-theme="dark"] .bg-white,
+html[data-pms-theme="dark"] .bg-slate-50,
+html[data-pms-theme="dark"] .bg-slate-50\/50,
+html[data-pms-theme="dark"] .even\:bg-slate-50\/60:nth-child(even),
+html[data-pms-theme="dark"] .odd\:bg-white:nth-child(odd) {
+  background-color: var(--pms-card) !important;
+}
+
+html[data-pms-theme="dark"] .hover\:bg-slate-50:hover,
+html[data-pms-theme="dark"] .hover\:bg-blue-50:hover,
+html[data-pms-theme="dark"] .hover\:bg-muted:hover {
+  background-color: var(--pms-card2) !important;
+}
+
+html[data-pms-theme="dark"] .text-slate-700,
+html[data-pms-theme="dark"] .text-slate-600,
+html[data-pms-theme="dark"] .text-slate-500,
+html[data-pms-theme="dark"] .text-muted-foreground {
+  color: var(--pms-text-dim) !important;
+}
+
+html[data-pms-theme="dark"] .border-slate-100,
+html[data-pms-theme="dark"] .border-slate-200,
+html[data-pms-theme="dark"] .border-slate-300,
+html[data-pms-theme="dark"] .border {
+  border-color: var(--pms-border) !important;
+}
+
+html[data-pms-theme="dark"] input,
+html[data-pms-theme="dark"] select,
+html[data-pms-theme="dark"] textarea {
+  background-color: var(--pms-card2);
+  color: var(--pms-text);
+  border-color: var(--pms-border-strong);
+}
