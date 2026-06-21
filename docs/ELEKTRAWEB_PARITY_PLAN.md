@@ -48,9 +48,15 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 > engine** (`rate_calendar`/`calculateQuote`, kategori `room_categories.room_type_id`
 > ile oda tipine bağlıysa) → **kategori `base_price_cents`** (yedek). Rezervasyonda
 > `rate_plan_id` yoksa otelin ilk aktif rate planı kullanılır. Kategori→oda tipi
-> bağlama Settings → Kategoriler'de yapılır. Promosyon ve rate-engine vergi
-> kuralları faturaya henüz yansıtılmıyor (sonraki adım); fatura kendi
-> `tax_rate_percent` + ayrı şehir vergisi modelini korur.
+> bağlama Settings → Kategoriler'de yapılır.
+>
+> **Rate engine kolunda promosyon + vergi (2026-06-21):** Rate engine fiyatladığında
+> promosyon indirimi negatif konaklama kalemi, motorun *eklenen* (non `included_in_price`)
+> vergileri ayrı vergi kalemi olur; `included_in_price` vergiler gecelik brütün içinde
+> kalır. Motor vergisi ürettiğinde otelin düz `city_tax_cents` kalemi bastırılır
+> (çift vergi yok). Sonuç: fatura `total_gross` = rate engine teklif toplamı
+> (`subtotal − discount + tax`). Manuel/yedek kolda fatura kendi `tax_rate_percent`
+> + ayrı şehir vergisi modelini korur.
 
 ---
 

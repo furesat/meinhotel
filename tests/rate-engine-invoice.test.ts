@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { resolveStayAccommodation } from "../lib/rate-engine/resolveStayAccommodation";
-import type { RateCalendarRow, RatePlan, RoomType } from "../lib/rate-engine/types";
+import type { PromotionRule, RateCalendarRow, RatePlan, RoomType, TaxRule } from "../lib/rate-engine/types";
 
 const roomType: RoomType = {
   id: "rt-1",
@@ -83,6 +83,55 @@ test("resolveStayAccommodation returns null when a stay night has no configured 
     input: { checkIn: "2026-06-20", checkOut: "2026-06-22", adults: 2 },
   });
   assert.equal(result, null);
+});
+
+function promo(overrides: Partial<PromotionRule>): PromotionRule {
+  return { id: "promo-1", name: "Promo", code: null, promotion_type: "PERCENTAGE", value: 10, min_nights: null, max_nights: null, booking_window_min_days: null, booking_window_max_days: null, stay_date_from: null, stay_date_to: null, stackable: false, priority: 10, active: true, ...overrides };
+}
+
+test("resolveStayAccommodation applies a percentage promotion as discount, total stays consistent", () => {
+  const result = resolveStayAccommodation({
+    roomType,
+    ratePlan,
+    rateCalendar: [rate("2026-06-20", 10000)],
+    promotionRules: [promo({ promotion_type: "PERCENTAGE", value: 10 })],
+    input: { checkIn: "2026-06-20", checkOut: "2026-06-21", adults: 2 },
+  });
+  assert.ok(result);
+  assert.equal(result!.subtotalCents, 10000);
+  assert.equal(result!.discountCents, 1000);
+  assert.equal(result!.taxCents, 0);
+  assert.equal(result!.totalCents, 9000);
+  assert.equal(result!.totalCents, result!.subtotalCents - result!.discountCents + result!.taxCents);
+});
+
+test("resolveStayAccommodation surfaces added (non-included) taxes in taxCents", () => {
+  const tax: TaxRule = { id: "tax-1", name: "City tax", tax_type: "FIXED_PER_PERSON_PER_NIGHT", value: 300, applies_to: "TOTAL", min_age: null, max_age: null, included_in_price: false, active: true };
+  const result = resolveStayAccommodation({
+    roomType,
+    ratePlan,
+    rateCalendar: [rate("2026-06-20", 10000)],
+    taxRules: [tax],
+    input: { checkIn: "2026-06-20", checkOut: "2026-06-21", adults: 2 },
+  });
+  assert.ok(result);
+  assert.equal(result!.subtotalCents, 10000);
+  assert.equal(result!.taxCents, 600); // 300 * 2 persons * 1 night
+  assert.equal(result!.totalCents, 10600);
+});
+
+test("resolveStayAccommodation keeps included taxes inside the nightly gross (taxCents 0)", () => {
+  const tax: TaxRule = { id: "tax-2", name: "VAT", tax_type: "PERCENTAGE", value: 10, applies_to: "TOTAL", min_age: null, max_age: null, included_in_price: true, active: true };
+  const result = resolveStayAccommodation({
+    roomType,
+    ratePlan,
+    rateCalendar: [rate("2026-06-20", 10000)],
+    taxRules: [tax],
+    input: { checkIn: "2026-06-20", checkOut: "2026-06-21", adults: 2 },
+  });
+  assert.ok(result);
+  assert.equal(result!.taxCents, 0);
+  assert.equal(result!.totalCents, 10000);
 });
 
 test("resolveStayAccommodation returns null for unsupported pricing models", () => {

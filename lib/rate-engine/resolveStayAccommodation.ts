@@ -1,8 +1,19 @@
 import { calculateQuote } from "./calculateQuote";
-import type { AgeBand, ChildInput, ChildPricingRule, RateCalendarRow, RatePlan, RoomType } from "./types";
+import type { AgeBand, ChildInput, ChildPricingRule, PromotionRule, RateCalendarRow, RatePlan, RoomType, TaxRule } from "./types";
 
 export type StayAccommodationNight = { date: string; grossCents: number };
-export type StayAccommodation = { currency: string; nights: StayAccommodationNight[]; totalCents: number };
+export type StayAccommodation = {
+  currency: string;
+  nights: StayAccommodationNight[];
+  /** Sum of nightly accommodation gross before promotions and added taxes. */
+  subtotalCents: number;
+  /** Positive magnitude of the promotion discount (0 when none applies). */
+  discountCents: number;
+  /** Added-on-top rate-engine taxes (non `included_in_price`), 0 when none. */
+  taxCents: number;
+  /** subtotal - discount + tax (equals the rate engine quote total). */
+  totalCents: number;
+};
 
 export type ResolveStayAccommodationConfig = {
   roomType: RoomType | null | undefined;
@@ -10,19 +21,23 @@ export type ResolveStayAccommodationConfig = {
   rateCalendar: RateCalendarRow[];
   ageBands?: AgeBand[];
   childPricingRules?: ChildPricingRule[];
+  promotionRules?: PromotionRule[];
+  taxRules?: TaxRule[];
   input: { checkIn: string; checkOut: string; adults: number; children?: ChildInput[] };
 };
 
 /**
- * Derive the nightly accommodation gross (room + extra adults + child charges)
- * from the configurable rate engine for a stay. Returns null whenever the rate
- * engine is not usable for this reservation (no room type / rate plan linked, no
- * calendar rows, unsupported pricing model, capacity overflow, or a gap night
- * with no configured rate) so callers can fall back to the static category price.
+ * Derive the accommodation pricing for a stay from the configurable rate engine:
+ * nightly room gross plus promotion discount and added (non-included) taxes.
+ * Returns null whenever the rate engine is not usable for this reservation (no
+ * room type / rate plan linked, no calendar rows, unsupported pricing model,
+ * capacity overflow, or a gap night with no configured rate) so callers can fall
+ * back to the static category price.
  *
- * Promotions and rate-engine tax rules are intentionally excluded here: the
- * invoice keeps its own gross-inclusive tax_rate_percent and separate city-tax
- * line, so this resolver only replaces the *price source* of the room line.
+ * The invoice total built from {subtotal - discount + tax} equals the engine
+ * quote total. Taxes flagged `included_in_price` stay inside the nightly gross
+ * (mirroring the invoice's gross-inclusive line model); only added-on-top taxes
+ * surface in `taxCents`.
  */
 export function resolveStayAccommodation(config: ResolveStayAccommodationConfig): StayAccommodation | null {
   const { roomType, ratePlan, rateCalendar } = config;
@@ -44,16 +59,18 @@ export function resolveStayAccommodation(config: ResolveStayAccommodationConfig)
       ageBands: config.ageBands ?? [],
       rateCalendar,
       childPricingRules: config.childPricingRules ?? [],
-      promotionRules: [],
-      taxRules: [],
+      promotionRules: config.promotionRules ?? [],
+      taxRules: config.taxRules ?? [],
     });
     const nights = quote.nights.map((night) => ({
       date: night.date,
       grossCents: night.baseCents + night.adultExtraCents + night.childCents + night.mealCents,
     }));
     if (nights.length === 0 || nights.some((night) => night.grossCents <= 0)) return null;
-    const totalCents = nights.reduce((sum, night) => sum + night.grossCents, 0);
-    return { currency: quote.currency, nights, totalCents };
+    const subtotalCents = nights.reduce((sum, night) => sum + night.grossCents, 0);
+    const discountCents = Math.max(0, -quote.discountCents);
+    const taxCents = Math.max(0, quote.taxCents);
+    return { currency: quote.currency, nights, subtotalCents, discountCents, taxCents, totalCents: subtotalCents - discountCents + taxCents };
   } catch {
     return null;
   }

@@ -73,11 +73,13 @@ async function loadStayAccommodation(
   const { data: ratePlan } = await ratePlanQuery;
   if (!ratePlan) return null;
   const ratePlanId = ratePlan.id as string;
-  const [{ data: roomType }, { data: rateCalendar }, { data: ageBands }, { data: childRules }] = await Promise.all([
+  const [{ data: roomType }, { data: rateCalendar }, { data: ageBands }, { data: childRules }, { data: promotionRules }, { data: taxRules }] = await Promise.all([
     db.from("room_types").select("*").eq("hotel_id", hotelId).eq("id", roomTypeId).maybeSingle(),
     db.from("rate_calendar").select("*").eq("hotel_id", hotelId).eq("room_type_id", roomTypeId).eq("rate_plan_id", ratePlanId).gte("date", reservation.check_in).lt("date", reservation.check_out).order("priority", { ascending: false }),
     db.from("age_bands").select("*").eq("hotel_id", hotelId).order("sort_order"),
     db.from("child_pricing_rules").select("*").eq("hotel_id", hotelId).eq("rate_plan_id", ratePlanId).eq("active", true),
+    db.from("promotion_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
+    db.from("tax_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
   ]);
   return resolveStayAccommodation({
     roomType,
@@ -85,6 +87,8 @@ async function loadStayAccommodation(
     rateCalendar: rateCalendar ?? [],
     ageBands: ageBands ?? [],
     childPricingRules: childRules ?? [],
+    promotionRules: promotionRules ?? [],
+    taxRules: taxRules ?? [],
     input: { checkIn: reservation.check_in, checkOut: reservation.check_out, adults: reservation.adults ?? 1, children: [] },
   });
 }
@@ -227,6 +231,34 @@ export async function createInvoiceFromReservation(formData: FormData) {
         sort_order: index,
       });
     });
+    if (stayAccommodation.discountCents > 0) {
+      // Promotion discount as a negative accommodation line (net/tax reduce proportionally).
+      items.push({
+        invoice_id: invoice.id,
+        hotel_id: hotel.id,
+        description: labels.promotionDiscount,
+        kind: "accommodation",
+        quantity: 1,
+        unit_price_gross_cents: -stayAccommodation.discountCents,
+        tax_rate_percent: accommodationRate,
+        line_gross_cents: lineGrossCents(1, -stayAccommodation.discountCents),
+        sort_order: items.length,
+      });
+    }
+    if (stayAccommodation.taxCents > 0) {
+      // Added-on-top rate-engine taxes; these replace the flat city-tax line below.
+      items.push({
+        invoice_id: invoice.id,
+        hotel_id: hotel.id,
+        description: labels.kinds.city_tax,
+        kind: "city_tax",
+        quantity: 1,
+        unit_price_gross_cents: stayAccommodation.taxCents,
+        tax_rate_percent: rateFor("city_tax", rates),
+        line_gross_cents: lineGrossCents(1, stayAccommodation.taxCents),
+        sort_order: items.length,
+      });
+    }
   } else {
     // Fallback: static room-category base price across the whole stay.
     const unitGross = category?.base_price_cents ?? 0;
@@ -243,8 +275,10 @@ export async function createInvoiceFromReservation(formData: FormData) {
     });
   }
 
+  // The rate engine already added its own taxes above; don't also add the flat city tax.
+  const engineTaxApplied = Boolean(stayAccommodation && stayAccommodation.taxCents > 0);
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
-  if (cityTaxUnit > 0 && persons > 0 && nights > 0) {
+  if (!engineTaxApplied && cityTaxUnit > 0 && persons > 0 && nights > 0) {
     const cityTaxRate = rateFor("city_tax", rates);
     const qty = persons * nights;
     items.push({
