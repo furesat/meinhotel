@@ -537,3 +537,8 @@ Run before committing:
 - During move drag, the active `currentRoomId` row is lightly highlighted from `dragState`, so vertical room targeting is visible while the reservation duration remains fixed.
 - Keep this logic state-driven: original reservation props are not mutated during drag; `placements` is updated only after mouseup validation and a successful `updateReceptionReservationPlacement(...)` call.
 - Sitemap review for this advanced PMS interaction pass: only protected reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception timeline QA follow-up notes (2026-06-21)
+- Timeline move targeting now resolves the room under the actual mouse coordinates (`clientX`, `clientY`) instead of probing a fixed viewport X position, so horizontal scroll/viewport layout changes do not desync vertical room targeting.
+- Mouseup no-op guard: clicking a reservation bar without changing room/date no longer calls `updateReceptionReservationPlacement(...)`; placement saves happen only when room, check-in, or check-out actually changed.
+- Sitemap review for this QA pass: no public/crawlable route was added; `app/sitemap.ts` remains unchanged.

@@ -630,8 +630,12 @@ function Timeline({
       dates.length,
     );
   }
-  function roomIdFromPointer(clientY: number, fallbackRoomId: string) {
-    const element = document.elementFromPoint(window.innerWidth / 2, clientY);
+  function roomIdFromPointer(
+    clientX: number,
+    clientY: number,
+    fallbackRoomId: string,
+  ) {
+    const element = document.elementFromPoint(clientX, clientY);
     return (
       element?.closest<HTMLElement>("[data-room-id]")?.dataset.roomId ??
       fallbackRoomId
@@ -770,7 +774,7 @@ function Timeline({
       );
       const nextRoomId =
         state.type === "move"
-          ? roomIdFromPointer(event.clientY, state.currentRoomId)
+          ? roomIdFromPointer(event.clientX, event.clientY, state.currentRoomId)
           : state.currentRoomId;
       const nextState = {
         ...state,
@@ -803,7 +807,11 @@ function Timeline({
             checkOut: next.checkOut,
           });
         }
-      } else {
+      } else if (
+        next.roomId !== state.originalReservation.room_id ||
+        next.checkIn !== state.originalReservation.check_in ||
+        next.checkOut !== state.originalReservation.check_out
+      ) {
         void savePlacement(
           state.originalReservation,
           next.roomId,
