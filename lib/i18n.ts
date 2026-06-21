@@ -55,6 +55,7 @@ const de = {
     closeMenu: "Menü schließen",
   },
   reservationGroups: {
+    eyebrow: "Front Office",
     title: "Gruppenreservierungen",
     subtitle:
       "Gruppenakten bündeln zusammengehörige Reservierungen für Gruppenfolio, Namensliste und spätere Share-Workflows.",
@@ -794,6 +795,7 @@ const en: Dictionary = {
     closeMenu: "Close menu",
   },
   reservationGroups: {
+    eyebrow: "Front Office",
     title: "Group reservations",
     subtitle:
       "Group files bundle related reservations for group folio, name-list, and future share workflows.",
@@ -1515,6 +1517,7 @@ const tr: Dictionary = {
     closeMenu: "Menüyü kapat",
   },
   reservationGroups: {
+    eyebrow: "Ön Büro",
     title: "Grup rezervasyonları",
     subtitle:
       "Grup kartları bağlantılı rezervasyonları grup folyosu, isim listesi ve ilerideki share iş akışları için bir araya getirir.",
