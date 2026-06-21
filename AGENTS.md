@@ -496,3 +496,10 @@ Run before committing:
 - Timeline reservation bars intentionally start at `start + 0.5` day and use stay-width calculations so check-in/check-out occupy half cells visually while preserving half-open stay semantics. Keep this behavior when changing reception timeline geometry.
 - Do not reintroduce iframe/public generated runtime copies for `/reception`; keep the uploaded `newdesign/Resepsiyon.dc.html` as reference only and port behavior into typed React components that use live tenant data.
 - Sitemap review for this data-backed reception pass: `/reception` remains protected/internal and is not added to `app/sitemap.ts`.
+
+## Reception instant-UX/data-flow refinement notes (2026-06-21)
+- `AppShell` now receives real KPI counts from `app/(app)/layout.tsx` using hotel-local `today` and `calculateDashboard(...)`; keep shell KPI queries bounded and tenant-scoped.
+- Shell navigation uses optimistic active state on mouse down/click plus development-only `performance.mark/measure` for menu click-to-active latency. Preserve instant visual feedback instead of waiting for the route payload.
+- `/reception` intentionally omits the duplicated inner search/new-reservation controls from the uploaded design because the protected shell already owns those controls. The shell `+ Yeni Rezervasyon` button dispatches `meinhotel:new-reservation` while on `/reception`, opening the local workspace instead of navigating away.
+- Reception right-click and empty-cell click flows open UI immediately: reservation bars open the summary drawer/context menu; empty timeline cells and vacant room cards open the new-reservation workspace with room/check-in/check-out defaults. The form still posts through the existing `createReservation` Server Action and redirects back to `/reception` after save.
+- Reception visible reservation grouping/filtering is memoized; hidden heavy workspace tabs are not fetched on `/reception`. Detailed Folio/Invoice/Payments/Pricing workflows remain linked to existing dedicated routes/workspaces.

@@ -188,3 +188,33 @@ html[data-pms-theme="dark"] textarea {
   color: var(--pms-text);
   border-color: var(--pms-border-strong);
 }
+
+html[data-pms-theme="dark"] .shadow-soft,
+html[data-pms-theme="dark"] .shadow-xl,
+html[data-pms-theme="dark"] .shadow-2xl {
+  --tw-shadow-color: rgba(0, 0, 0, 0.45);
+}
+
+html[data-pms-theme="dark"] .bg-blue-50,
+html[data-pms-theme="dark"] .bg-amber-50,
+html[data-pms-theme="dark"] .bg-red-50,
+html[data-pms-theme="dark"] .bg-green-50 {
+  background-color: var(--pms-card2) !important;
+}
+
+html[data-pms-theme="dark"] .text-blue-700,
+html[data-pms-theme="dark"] .text-amber-700,
+html[data-pms-theme="dark"] .text-red-700,
+html[data-pms-theme="dark"] .text-green-700 {
+  color: var(--pms-accent) !important;
+}
+
+html[data-pms-theme="dark"] [role="dialog"],
+html[data-pms-theme="dark"] dialog,
+html[data-pms-theme="dark"] table,
+html[data-pms-theme="dark"] thead,
+html[data-pms-theme="dark"] tbody,
+html[data-pms-theme="dark"] tr {
+  background-color: transparent;
+  color: var(--pms-text);
+}

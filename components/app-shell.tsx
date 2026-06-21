@@ -26,6 +26,8 @@ import type { AppLanguage, Dictionary } from "@/lib/i18n";
 type NavStrings = Dictionary["nav"];
 type ShellStrings = Dictionary["shell"];
 
+export type ShellKpis = { arrivals: number; departures: number; inHouse: number; freeRooms: number; dirtyRooms: number; outOfOrder: number };
+
 type NavItem = {
   href: string;
   label: string;
@@ -75,6 +77,7 @@ export function AppShell({
   language,
   nav,
   shell,
+  kpis,
 }: {
   children: React.ReactNode;
   userEmail: string;
@@ -82,6 +85,7 @@ export function AppShell({
   language: AppLanguage;
   nav: NavStrings;
   shell: ShellStrings;
+  kpis?: ShellKpis;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -90,6 +94,7 @@ export function AppShell({
   const [query, setQuery] = useState("");
   const [clock, setClock] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
   const navItems = useMemo(() => buildNav(nav), [nav]);
 
   useEffect(() => {
@@ -110,8 +115,22 @@ export function AppShell({
     window.localStorage.setItem(DENSITY_KEY, density);
   }, [theme, density]);
 
+  useEffect(() => {
+    setOptimisticPath(null);
+    if (process.env.NODE_ENV === "development") {
+      performance.mark("pms-menu-active");
+      try { performance.measure("pms:menu-click-to-active", "pms-menu-click", "pms-menu-active"); } catch {}
+    }
+  }, [pathname]);
+
+  function markNavigation(href: string) {
+    setOptimisticPath(href);
+    if (process.env.NODE_ENV === "development") performance.mark("pms-menu-click");
+  }
+
   const today = new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "short" }).format(new Date());
-  const activeSection = navItems.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))?.section ?? "Operasyon";
+  const effectivePath = optimisticPath ?? pathname;
+  const activeSection = navItems.find((item) => effectivePath === item.href || effectivePath.startsWith(`${item.href}/`))?.section ?? "Operasyon";
   const filteredNav = query.trim()
     ? navItems.filter((item) => item.label.toLocaleLowerCase("tr").includes(query.toLocaleLowerCase("tr")))
     : navItems;
@@ -154,7 +173,7 @@ export function AppShell({
           </form>
 
           <div className="ml-auto flex items-center gap-2">
-            <Link href="/reservations?selected=new" className="hidden h-9 items-center rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold text-white sm:flex">＋ Yeni Rezervasyon</Link>
+            <button type="button" onClick={() => { if (effectivePath.startsWith("/reception")) window.dispatchEvent(new CustomEvent("meinhotel:new-reservation")); else router.push("/reservations?selected=new"); }} className="hidden h-9 items-center rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold text-white sm:flex">＋ Yeni Rezervasyon</button>
             <button type="button" title="Tema değiştir" onClick={() => setTheme((v) => (v === "dark" ? "light" : "dark"))} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{theme === "dark" ? "☀" : "☾"}</button>
             <button type="button" title="Yoğunluk" onClick={() => setDensity((v) => (v === "comfortable" ? "compact" : "comfortable"))} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{density === "comfortable" ? "▤" : "▦"}</button>
             <button type="button" title="Komut paleti" onClick={() => setPaletteOpen((value) => !value)} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">⌘</button>
@@ -166,10 +185,17 @@ export function AppShell({
         </div>
 
         <div className="flex gap-2 overflow-x-auto px-4 pb-3">
-          {["Bekleyen Giriş", "Gerçekleşen Giriş", "Bekleyen Çıkış", "Konaklayan", "Boş Oda", "Açık Bakiye"].map((label, index) => (
-            <Link key={label} href={index < 3 ? "/reservations" : index === 4 ? "/room-rack" : "/payments"} className="flex min-w-[132px] items-center gap-3 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card)] px-3.5 py-2 hover:border-[var(--pms-border-strong)]">
-              <span className={cn("h-2.5 w-2.5 rounded-full shadow-[0_0_0_3px_var(--dot-soft)]", index < 2 ? "bg-[var(--pms-green)] [--dot-soft:var(--pms-green-soft)]" : index === 2 ? "bg-[var(--pms-amber)] [--dot-soft:var(--pms-amber-soft)]" : index === 3 ? "bg-[var(--pms-blue)] [--dot-soft:var(--pms-blue-soft)]" : index === 4 ? "bg-[var(--pms-gray)] [--dot-soft:var(--pms-gray-soft)]" : "bg-[var(--pms-red)] [--dot-soft:var(--pms-red-soft)]")} />
-              <span><span className="block text-lg font-bold leading-none tabular-nums">—</span><span className="mt-0.5 block whitespace-nowrap text-[10.5px] text-[var(--pms-text-dim)]">{label}</span></span>
+          {[
+            { label: "Bekleyen Giriş", value: kpis?.arrivals ?? 0, href: "/reservations?filter=arrivals", tone: "green" },
+            { label: "Bekleyen Çıkış", value: kpis?.departures ?? 0, href: "/reservations?filter=departures", tone: "amber" },
+            { label: "Konaklayan", value: kpis?.inHouse ?? 0, href: "/reservations?filter=in_house", tone: "blue" },
+            { label: "Boş Oda", value: kpis?.freeRooms ?? 0, href: "/room-rack", tone: "gray" },
+            { label: "Kirli Oda", value: kpis?.dirtyRooms ?? 0, href: "/housekeeping?status=dirty", tone: "amber" },
+            { label: "Kullanım dışı", value: kpis?.outOfOrder ?? 0, href: "/room-rack?status=out_of_order", tone: "red" },
+          ].map((item) => (
+            <Link key={item.label} href={item.href} onMouseDown={() => markNavigation(item.href)} onClick={() => markNavigation(item.href)} className="flex min-w-[132px] items-center gap-3 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card)] px-3.5 py-2 hover:border-[var(--pms-border-strong)]">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ background: `var(--pms-${item.tone})`, boxShadow: `0 0 0 3px var(--pms-${item.tone}-soft)` }} />
+              <span><span className="block text-lg font-bold leading-none tabular-nums">{item.value}</span><span className="mt-0.5 block whitespace-nowrap text-[10.5px] text-[var(--pms-text-dim)]">{item.label}</span></span>
             </Link>
           ))}
         </div>
@@ -184,10 +210,10 @@ export function AppShell({
               <div key={section} className="mb-2">
                 <div className="px-2 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">{section}</div>
                 {items.map((item) => {
-                  const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+                  const active = effectivePath === item.href || effectivePath.startsWith(`${item.href}/`);
                   const Icon = item.icon;
                   return (
-                    <Link key={item.href} href={item.href} className={cn("flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13px] font-medium transition hover:bg-[var(--pms-card)]", active ? "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]" : "text-[var(--pms-text)]")}>
+                    <Link key={item.href} href={item.href} onMouseDown={() => markNavigation(item.href)} onClick={() => markNavigation(item.href)} className={cn("flex items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-[13px] font-medium transition hover:bg-[var(--pms-card)]", active ? "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]" : "text-[var(--pms-text)]")}>
                       <Icon className="h-4 w-4 shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {active ? <span className="h-1.5 w-1.5 rounded-sm bg-[var(--pms-accent)]" /> : null}
@@ -245,7 +271,7 @@ export function AppShell({
             </button>
           ) : null}
           <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-[var(--pms-border)] pb-3 lg:hidden">
-            {navItems.filter((item) => item.section === activeSection).map((item) => <Link key={item.href} href={item.href} className="rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-1.5 text-xs">{item.label}</Link>)}
+            {navItems.filter((item) => item.section === activeSection).map((item) => <Link key={item.href} href={item.href} onMouseDown={() => markNavigation(item.href)} onClick={() => markNavigation(item.href)} className="rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-1.5 text-xs">{item.label}</Link>)}
           </div>
           {children}
         </main>
