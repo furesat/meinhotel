@@ -52,15 +52,20 @@ alter table public.pos_outlets enable row level security;
 alter table public.pos_checks enable row level security;
 alter table public.pos_check_items enable row level security;
 
+drop policy if exists "hotel members manage pos outlets" on public.pos_outlets;
 create policy "hotel members manage pos outlets" on public.pos_outlets for all
   using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
+drop policy if exists "hotel members manage pos checks" on public.pos_checks;
 create policy "hotel members manage pos checks" on public.pos_checks for all
   using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
+drop policy if exists "hotel members manage pos check items" on public.pos_check_items;
 create policy "hotel members manage pos check items" on public.pos_check_items for all
   using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
 
+drop trigger if exists pos_outlets_set_updated_at on public.pos_outlets;
 create trigger pos_outlets_set_updated_at before update on public.pos_outlets
   for each row execute function public.set_updated_at();
+drop trigger if exists pos_checks_set_updated_at on public.pos_checks;
 create trigger pos_checks_set_updated_at before update on public.pos_checks
   for each row execute function public.set_updated_at();
 
