@@ -146,20 +146,7 @@ export default async function ReservationsPage({
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
-  // Sellable extras (bar, restaurant, late check-out…) for posting onto the folio.
-  const productsResult = await (supabase.from("products") as any)
-    .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active, revenue_codes(tax_rates(rate_percent))")
-    .eq("hotel_id", hotel.id)
-    .eq("is_active", true)
-    .order("name");
-  const products = (productsResult.error ? [] : (productsResult.data ?? []) as any[]).map((p: any) => ({
-    id: p.id,
-    code: p.code,
-    name: p.name,
-    price_gross_cents: p.price_gross_cents ?? p.unit_price_gross_cents ?? 0,
-    unit_price_gross_cents: p.unit_price_gross_cents ?? 0,
-    tax_rate_percent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
-  }));
+  const activeTab = normalizeReservationTab(params.tab);
 
   const create = params.selected === "new";
   const selected = create
@@ -184,41 +171,70 @@ export default async function ReservationsPage({
     | "issued_at"
     | "created_at"
   >[] = [];
+  let products: any[] = [];
   if (selected) {
-    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult] =
+    const needsPayments = activeTab === "folio" || activeTab === "payments";
+    const needsInvoices = activeTab === "folio" || activeTab === "invoices";
+    const needsFolioEntries = activeTab === "folio";
+    const needsRoomStays = activeTab === "guest";
+    const needsProducts = activeTab === "folio";
+    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult, productsResult] =
       await Promise.all([
-        supabase
-          .from("payments")
-          .select("*")
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("paid_at", { ascending: false }),
-        supabase
-          .from("invoices")
-          .select(
-            "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
-          )
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("created_at", { ascending: false }),
-        (supabase.from("folio_entries" as never) as any)
-          .select(
-            "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window",
-          )
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("posting_date", { ascending: false }),
-        (supabase.from("room_stays" as never) as any)
-          .select("id, room_id, check_in, check_out, status, rooms(id, number), stay_guests(id, guest_id, role, occupant_status, age_at_checkin, arrival_date, departure_date, folio_window, guests(id, first_name, last_name, email), guest_cards(id, completion_status, missing_required_fields))")
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("check_in"),
+        needsPayments
+          ? supabase
+              .from("payments")
+              .select("*")
+              .eq("hotel_id", hotel.id)
+              .eq("reservation_id", selected.id)
+              .order("paid_at", { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        needsInvoices
+          ? supabase
+              .from("invoices")
+              .select(
+                "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
+              )
+              .eq("hotel_id", hotel.id)
+              .eq("reservation_id", selected.id)
+              .order("created_at", { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        needsFolioEntries
+          ? (supabase.from("folio_entries" as never) as any)
+              .select(
+                "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window",
+              )
+              .eq("hotel_id", hotel.id)
+              .eq("reservation_id", selected.id)
+              .order("posting_date", { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+        needsRoomStays
+          ? (supabase.from("room_stays" as never) as any)
+              .select("id, room_id, check_in, check_out, status, rooms(id, number), stay_guests(id, guest_id, role, occupant_status, age_at_checkin, arrival_date, departure_date, folio_window, guests(id, first_name, last_name, email), guest_cards(id, completion_status, missing_required_fields))")
+              .eq("hotel_id", hotel.id)
+              .eq("reservation_id", selected.id)
+              .order("check_in")
+          : Promise.resolve({ data: [], error: null }),
+        needsProducts
+          ? (supabase.from("products") as any)
+              .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active, revenue_codes(tax_rates(rate_percent))")
+              .eq("hotel_id", hotel.id)
+              .eq("is_active", true)
+              .order("name")
+          : Promise.resolve({ data: [], error: null }),
       ]);
     selectedPayments = (paymentsResult.data ?? []) as Payment[];
     selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
     selectedFolioEntries = (folioEntriesResult.data ??
       []) as typeof selectedFolioEntries;
     selectedRoomStays = roomStaysResult.data ?? [];
+    products = ((productsResult as any).error ? [] : (((productsResult as any).data ?? []) as any[])).map((p: any) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      price_gross_cents: p.price_gross_cents ?? p.unit_price_gross_cents ?? 0,
+      unit_price_gross_cents: p.unit_price_gross_cents ?? 0,
+      tax_rate_percent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
+    }));
   }
   const language = await getAppLanguage();
 
@@ -338,7 +354,7 @@ export default async function ReservationsPage({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
-            activeTab={params.tab}
+            activeTab={activeTab}
             roomStays={selectedRoomStays}
             products={products}
           />
@@ -380,4 +396,9 @@ function toReservationFilter(value: string | undefined) {
   return filters.includes(value as (typeof filters)[number])
     ? (value as (typeof filters)[number])
     : "all";
+}
+
+function normalizeReservationTab(value: string | undefined) {
+  const tabs = ["info", "guest", "folio", "pricing", "invoices", "payments", "notes", "history"] as const;
+  return tabs.includes(value as (typeof tabs)[number]) ? (value as (typeof tabs)[number]) : "info";
 }

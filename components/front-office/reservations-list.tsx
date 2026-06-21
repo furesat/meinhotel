@@ -189,6 +189,7 @@ export function ReservationsList({
   const [page, setPage] = useState(1);
   const [hidden, setHidden] = useState<Set<ColumnKey>>(new Set());
   const [showCols, setShowCols] = useState(false);
+  const [optimisticOpen, setOptimisticOpen] = useState<FrontOfficeReservation | null>(null);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(HIDDEN_COLS_KEY);
@@ -300,8 +301,9 @@ export function ReservationsList({
   const visible = columns.filter((column) => !hidden.has(column.key));
 
   const hrefFor = (id: string) => `/reservations?selected=${id}`;
-  const openReservation = (id: string) => {
-    startTransition(() => router.push(hrefFor(id)));
+  const openReservation = (reservation: FrontOfficeReservation) => {
+    setOptimisticOpen(reservation);
+    startTransition(() => router.push(hrefFor(reservation.id)));
   };
   const prefetchReservation = (id: string) => {
     router.prefetch(hrefFor(id));
@@ -615,8 +617,8 @@ export function ReservationsList({
             reservation={reservation}
             accent={reservationAccent(reservation, repeatCounts)}
             labels={labels}
-            selected={reservation.id === selectedId}
-            onOpen={() => openReservation(reservation.id)}
+            selected={reservation.id === selectedId || reservation.id === optimisticOpen?.id}
+            onOpen={() => openReservation(reservation)}
             onPrefetch={() => prefetchReservation(reservation.id)}
             onMenu={(event) => openMenu(event, reservation)}
           />
@@ -705,8 +707,8 @@ export function ReservationsList({
                   accent={reservationAccent(reservation, repeatCounts)}
                   columns={visible}
                   labels={labels}
-                  selected={reservation.id === selectedId}
-                  onOpen={() => openReservation(reservation.id)}
+                  selected={reservation.id === selectedId || reservation.id === optimisticOpen?.id}
+                  onOpen={() => openReservation(reservation)}
                   onPrefetch={() => prefetchReservation(reservation.id)}
                   onMenu={(event) => openMenu(event, reservation)}
                 />
@@ -747,7 +749,10 @@ export function ReservationsList({
       </Card>
 
       {isPending ? (
-        <div className="fixed inset-x-0 top-0 z-[60] h-1 animate-pulse bg-blue-600" />
+        <>
+          <div className="fixed inset-x-0 top-0 z-[60] h-1 animate-pulse bg-blue-600" />
+          {optimisticOpen ? <OptimisticWorkspace reservation={optimisticOpen} labels={labels} /> : null}
+        </>
       ) : null}
 
       {menu ? (
@@ -770,6 +775,55 @@ export function ReservationsList({
       ) : null}
     </div>
   );
+}
+
+function OptimisticWorkspace({
+  reservation,
+  labels,
+}: {
+  reservation: FrontOfficeReservation;
+  labels: ReservationListLabels;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-slate-950/20 backdrop-blur-[1px] sm:items-center sm:justify-center">
+      <div className="max-h-[92dvh] w-full overflow-hidden rounded-t-3xl border bg-white shadow-2xl sm:max-w-5xl sm:rounded-3xl">
+        <div className="flex items-center justify-between border-b px-4 py-3">
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold">{guestDisplayName(reservation.guests)}</p>
+            <p className="text-xs text-muted-foreground">
+              {labels.headers.room} {reservation.rooms?.number ?? "—"} · {reservation.check_in} → {reservation.check_out}
+            </p>
+          </div>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Loading…</span>
+        </div>
+        <div className="grid gap-4 p-4 lg:grid-cols-[18rem_1fr]">
+          <div className="hidden space-y-3 rounded-2xl border bg-slate-50 p-4 lg:block">
+            <SkeletonLine className="h-4 w-28" />
+            <SkeletonLine className="h-3 w-full" />
+            <SkeletonLine className="h-3 w-5/6" />
+            <SkeletonLine className="h-3 w-2/3" />
+          </div>
+          <div className="space-y-4">
+            <div className="flex gap-2 overflow-hidden border-b pb-2">
+              {Array.from({ length: 6 }).map((_, index) => (
+                <SkeletonLine key={index} className="h-8 w-24 shrink-0" />
+              ))}
+            </div>
+            <SkeletonLine className="h-12 w-full" />
+            <SkeletonLine className="h-28 w-full" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SkeletonLine className="h-20 w-full" />
+              <SkeletonLine className="h-20 w-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SkeletonLine({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-xl bg-slate-200 ${className}`} />;
 }
 
 function Row({
