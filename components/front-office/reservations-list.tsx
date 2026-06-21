@@ -143,7 +143,7 @@ const sortableColumns: Record<ColumnKey, ReservationSort | null> = {
   children: null,
   housekeeping: null,
 };
-const HIDDEN_COLS_KEY = "meinhotel_res_cols";
+const HIDDEN_COLS_KEY = "meinhotel_res_hidden_cols_v2";
 
 export function ReservationsList({
   reservations,
@@ -189,7 +189,8 @@ export function ReservationsList({
   const [page, setPage] = useState(1);
   const [hidden, setHidden] = useState<Set<ColumnKey>>(new Set());
   const [showCols, setShowCols] = useState(false);
-  const [optimisticOpen, setOptimisticOpen] = useState<FrontOfficeReservation | null>(null);
+  const [optimisticOpen, setOptimisticOpen] =
+    useState<FrontOfficeReservation | null>(null);
 
   useEffect(() => {
     const stored = window.localStorage.getItem(HIDDEN_COLS_KEY);
@@ -381,21 +382,52 @@ export function ReservationsList({
           </div>
           <div className="grid grid-cols-5 gap-1 overflow-x-auto sm:gap-2">
             {[
-              { label: labels.stats.total, value: stats.total },
-              { label: labels.stats.arrivals, value: stats.arrivals },
-              { label: labels.stats.departures, value: stats.departures },
-              { label: labels.stats.inHouse, value: stats.inHouse },
-              { label: labels.stats.vip, value: stats.vip },
+              {
+                label: labels.stats.total,
+                value: stats.total,
+                tab: "all" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.arrivals,
+                value: stats.arrivals,
+                tab: "arrivals" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.departures,
+                value: stats.departures,
+                tab: "departures" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.inHouse,
+                value: stats.inHouse,
+                tab: "in_house" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.vip,
+                value: stats.vip,
+                tab: "all" as ReservationFilter,
+                quick: "vip" as typeof quick,
+              },
             ].map((item) => (
-              <div
+              <button
                 key={item.label}
-                className="min-w-20 rounded-xl border bg-slate-50 px-2 py-1.5 sm:px-3 sm:py-2"
+                type="button"
+                onClick={() => {
+                  setTab(item.tab);
+                  setQuick(item.quick);
+                  setStatusFilter("");
+                }}
+                className="min-w-20 rounded-xl border bg-slate-50 px-2 py-1.5 text-left sm:px-3 sm:py-2"
               >
                 <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
                   {item.label}
                 </p>
                 <p className="text-base font-bold sm:text-xl">{item.value}</p>
-              </div>
+              </button>
             ))}
           </div>
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
@@ -617,7 +649,10 @@ export function ReservationsList({
             reservation={reservation}
             accent={reservationAccent(reservation, repeatCounts)}
             labels={labels}
-            selected={reservation.id === selectedId || reservation.id === optimisticOpen?.id}
+            selected={
+              reservation.id === selectedId ||
+              reservation.id === optimisticOpen?.id
+            }
             onOpen={() => openReservation(reservation)}
             onPrefetch={() => prefetchReservation(reservation.id)}
             onMenu={(event) => openMenu(event, reservation)}
@@ -628,7 +663,7 @@ export function ReservationsList({
       <Card className="hidden overflow-hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[56rem] text-sm">
-            <thead className="sticky top-14 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-sm">
               <tr>
                 {visible.map((column) => {
                   const sortKey = sortableColumns[column.key];
@@ -707,7 +742,10 @@ export function ReservationsList({
                   accent={reservationAccent(reservation, repeatCounts)}
                   columns={visible}
                   labels={labels}
-                  selected={reservation.id === selectedId || reservation.id === optimisticOpen?.id}
+                  selected={
+                    reservation.id === selectedId ||
+                    reservation.id === optimisticOpen?.id
+                  }
                   onOpen={() => openReservation(reservation)}
                   onPrefetch={() => prefetchReservation(reservation.id)}
                   onMenu={(event) => openMenu(event, reservation)}
@@ -751,7 +789,9 @@ export function ReservationsList({
       {isPending ? (
         <>
           <div className="fixed inset-x-0 top-0 z-[60] h-1 animate-pulse bg-blue-600" />
-          {optimisticOpen ? <OptimisticWorkspace reservation={optimisticOpen} labels={labels} /> : null}
+          {optimisticOpen ? (
+            <OptimisticWorkspace reservation={optimisticOpen} labels={labels} />
+          ) : null}
         </>
       ) : null}
 
@@ -789,12 +829,17 @@ function OptimisticWorkspace({
       <div className="max-h-[92dvh] w-full overflow-hidden rounded-t-3xl border bg-white shadow-2xl sm:max-w-5xl sm:rounded-3xl">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div className="min-w-0">
-            <p className="truncate text-base font-semibold">{guestDisplayName(reservation.guests)}</p>
+            <p className="truncate text-base font-semibold">
+              {guestDisplayName(reservation.guests)}
+            </p>
             <p className="text-xs text-muted-foreground">
-              {labels.headers.room} {reservation.rooms?.number ?? "—"} · {reservation.check_in} → {reservation.check_out}
+              {labels.headers.room} {reservation.rooms?.number ?? "—"} ·{" "}
+              {reservation.check_in} → {reservation.check_out}
             </p>
           </div>
-          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">Loading…</span>
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+            Loading…
+          </span>
         </div>
         <div className="grid gap-4 p-4 lg:grid-cols-[18rem_1fr]">
           <div className="hidden space-y-3 rounded-2xl border bg-slate-50 p-4 lg:block">
@@ -823,7 +868,9 @@ function OptimisticWorkspace({
 }
 
 function SkeletonLine({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-xl bg-slate-200 ${className}`} />;
+  return (
+    <div className={`animate-pulse rounded-xl bg-slate-200 ${className}`} />
+  );
 }
 
 function Row({
@@ -847,23 +894,21 @@ function Row({
 }) {
   return (
     <tr
-      role="link"
-      tabIndex={0}
       aria-current={selected ? "true" : undefined}
-      onClick={onOpen}
       onMouseEnter={onPrefetch}
       onContextMenu={onMenu}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
-      className={`touch-manipulation select-none cursor-pointer border-b transition ${selected ? "bg-blue-50" : accent.rowClass || "hover:bg-blue-50/60"}`}
+      className={`touch-manipulation select-none border-b transition ${selected ? "bg-blue-50" : accent.rowClass || "hover:bg-blue-50/60"}`}
     >
       {columns.map((column) => (
-        <td key={column.key} className="px-3 py-2.5 align-top">
-          {renderCell(reservation, column.key, labels, accent)}
+        <td key={column.key} className="p-0 align-top">
+          <button
+            type="button"
+            onClick={onOpen}
+            onFocus={onPrefetch}
+            className="block h-full w-full cursor-pointer px-3 py-2.5 text-left text-inherit"
+          >
+            {renderCell(reservation, column.key, labels, accent)}
+          </button>
         </td>
       ))}
     </tr>

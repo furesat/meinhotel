@@ -516,3 +516,56 @@ Run before committing:
 - Reception timeline now has start-date controls, custom PMS-styled date popover, 5/10/15/30/45 day periods, zoom controls, empty-cell drag-create, reservation drag-move, and simple edge resize handlers backed by `updateReceptionReservationPlacement(...)` with conflict checks for blocking reservations.
 - Manual daily price is accepted in the reception modal and persisted into reservation notes when no rate is selected; it intentionally does not block reservation creation.
 - Reception legend/KPI filters stay internal to `/reception`; do not turn them back into navigation links.
+
+## Reception UX cleanup + drag-create pass notes (2026-06-21)
+- Reception is now treated strictly as an operational workspace, not a dashboard. The `/reception` body header duplicate (hotel initials/name/date) and body KPI strip were removed; the single global app header remains the source for hotel identity, clock/date/shift affordance, menu search, new reservation, theme/density, command palette, window launcher, and user actions.
+- `components/app-shell.tsx` now owns a persistent collapsible sidebar state in `localStorage` under `pms.sidebar` (`expanded` / `collapsed`). Desktop sidebar animates between 240px and 72px with 250ms ease-in-out transitions, keeps active items highlighted, hides labels while preserving icons, and exposes hover tooltips in collapsed mode. Mobile uses an off-canvas drawer with backdrop outside-click close and closes after menu selection. Sidebar state is pure UI state and must not trigger route changes or data refetches.
+- `components/front-office/reception-screen.tsx` keeps the receptionist focus on filters, legend, date/zoom/view controls, room rows, timeline, reservation bars, room rack/list modes, and right-side reservation/new-reservation workspaces.
+- Empty reception timeline cells support pointer drag-create for mouse and touch: press an empty room/date lane, drag left-to-right or right-to-left across dates, see a translucent snapped selection bar, and release to open the existing New Reservation workspace in-place with room, arrival, departure (`drag end + 1`), and room type context from the selected room. Blocking overlaps (`confirmed` / `checked_in`) tint the live selection with warning color. Existing reservation body drag remains reservation move, and edge controls remain resize-style date changes.
+- Sitemap review for this pass: only protected PMS UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception timeline interaction hardening notes (2026-06-21)
+- The reception new-reservation modal now keeps hidden fallback `room_id`, `status`, `check_in`, `check_out`, `adults`, and `children` inputs mounted when users switch tabs, so submitting from Misafirler/Konaklama/Fiyatlandırma/Notlar no longer drops required stay fields.
+- Reception timeline drag/move/resize logic is centralized in `components/front-office/reception-screen.tsx` around `TimelineDragState` (`drag-to-create`, `move`, `resize-start`, `resize-end`) and dynamic geometry (`cellWidth`, `rowHeight`, `roomColWidth`) derived from the active row/lane. Mousemove and mouseup are handled at `window` level; database writes happen only on mouseup after local conflict checks.
+- PMS half-cell geometry is preserved for reservation bars: check-in begins at the middle of the arrival date cell and check-out ends at the middle of the departure date cell. Empty-cell drag-create uses a ghost draft only and does not mutate reservation data or navigate away.
+- Move keeps duration fixed while changing both dates and the target room under the pointer; left-edge resize changes only `check_in`; right-edge resize changes only `check_out`; invalid overlaps revert locally and show a toast-style placement message.
+- Sitemap review for this hardening pass: only protected reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception timeline advanced PMS interaction notes (2026-06-21)
+- Reception reservations now expose a frontend `isLocked` flag derived from `reservations.folio_locked` in `/reception`; locked reservations must not start body move or edge resize. Attempting to drag/resize a locked bar shows the placement toast and leaves state unchanged.
+- Timeline drag previews now include dynamic collision warning: drag-to-create and move/resize preview bands use red warning styling when `hasConflict(...)` would reject the drop, and safe target ranges keep the existing accent preview.
+- During move drag, the active `currentRoomId` row is lightly highlighted from `dragState`, so vertical room targeting is visible while the reservation duration remains fixed.
+- Keep this logic state-driven: original reservation props are not mutated during drag; `placements` is updated only after mouseup validation and a successful `updateReceptionReservationPlacement(...)` call.
+- Sitemap review for this advanced PMS interaction pass: only protected reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception timeline QA follow-up notes (2026-06-21)
+- Timeline move targeting now resolves the room under the actual mouse coordinates (`clientX`, `clientY`) instead of probing a fixed viewport X position, so horizontal scroll/viewport layout changes do not desync vertical room targeting.
+- Mouseup no-op guard: clicking a reservation bar without changing room/date no longer calls `updateReceptionReservationPlacement(...)`; placement saves happen only when room, check-in, or check-out actually changed.
+- Sitemap review for this QA pass: no public/crawlable route was added; `app/sitemap.ts` remains unchanged.
+
+## Dashboard/reservation filters and reception date controls QA notes (2026-06-21)
+- Reservation Center column persistence now uses `meinhotel_res_hidden_cols_v2`; do not reuse the old `meinhotel_res_cols` key because older builds stored a different visible-column shape there and could hide primary columns after upgrades.
+- Reservation operational filters were aligned so `reservation` includes confirmed stays that have not checked out yet (`check_out >= today`) and `expected_departures` uses the same confirmed/checked-in departure semantics as dashboard departure counts.
+- Reception timeline long-range controls now include 50-day view, explicit visible range text, month labels in date cells, and `±1 ay` month navigation using date-only UTC helpers. Keep future timeline date controls date-only and sitemap-neutral.
+- Sitemap review for this QA pass: only protected PMS screens changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reservation in-house filter QA notes (2026-06-21)
+- Front-office `in_house` now follows operational status semantics: any `checked_in` reservation is shown as in-house until staff explicitly changes it to `checked_out`, even on the scheduled checkout date. Occupancy/double-booking still uses half-open date occupancy via `isBlockingOn(...)`.
+- Reservation Center top KPI cards are now filter buttons: Total → all, Arrivals → arrivals, Departures → departures, In House → in_house, VIP → VIP quick filter. Keep future KPI cards interactive when they imply a filtered list.
+- `tests/front-office.test.ts` covers the in-house filter including a checked-in reservation whose checkout date is today.
+- Sitemap review for this QA pass: only protected PMS filtering behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception overlap blocking QA notes (2026-06-21)
+- Reception timeline placement conflicts now use active visible reservation statuses (`inquiry`, `confirmed`, `checked_in`) instead of only availability-blocking statuses, so users cannot drag/create a reception bar on top of another active bar in the same room/date range.
+- `server/actions/reception.ts` mirrors the UI guard for both quick create and placement updates via `roomHasReceptionConflict(...)`; same-day checkout/check-in remains allowed through half-open overlap (`check_in < newCheckOut` and `check_out > newCheckIn`).
+- This stricter active-bar rule is intentionally scoped to reception workspace interactions and does not change the Phase 3 database double-booking definition for general availability.
+- Sitemap review for this QA pass: only protected PMS reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase 4.11 reservation center visibility and reception timeline date-fit notes (2026-06-21)
+- Reservation Center table rows must use valid table markup: keep `<tr>` structural/non-focusable and put the interactive open action inside per-cell buttons. This avoids browser-specific blank row rendering when preset filters such as `checked_in` / `in_house` return exactly one matching reservation.
+- Reception timeline date headers now use dynamic minimum day widths. 45/50-day views switch to a compact Casablanca-style header (`month` above `day number`) so the visible date range fits more reliably without repeating oversized weekday/month labels in every cell.
+- Sitemap review for this pass: only protected PMS front-office screens/components changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reservation Center table header visual-overlap fix (2026-06-21)
+- Reservation Center desktop table headers must not use viewport-offset sticky positioning inside the card. A `sticky top-14` table header created an empty/overlapping visual band where filtered reservation rows appeared hidden under the menu/header even though filtering was correct. Keep this table header in normal table flow unless a future pass introduces a dedicated scroll container with `top-0`.
+- Sitemap review for this visual fix: only protected PMS Reservation Center component markup changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
