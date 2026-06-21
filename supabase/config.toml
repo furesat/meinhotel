@@ -1,0 +1,39 @@
+# Supabase project configuration.
+# Required by the Supabase GitHub integration and the Supabase CLI so that
+# migrations under supabase/migrations/ can be applied to the linked project.
+# The remote project is linked from the Supabase dashboard (Integrations →
+# GitHub) or via `supabase link --project-ref <your-project-ref>`.
+
+project_id = "meinhotel"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[db.migrations]
+# Apply every SQL file in supabase/migrations in lexicographic (timestamp) order.
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+# Set to your deployed site URL in production.
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["https://localhost:3000"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false

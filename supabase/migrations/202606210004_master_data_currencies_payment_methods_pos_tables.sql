@@ -52,17 +52,23 @@ alter table public.currencies enable row level security;
 alter table public.payment_methods enable row level security;
 alter table public.pos_tables enable row level security;
 
+drop policy if exists "hotel members manage currencies" on public.currencies;
 create policy "hotel members manage currencies" on public.currencies for all
   using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
+drop policy if exists "hotel members manage payment methods" on public.payment_methods;
 create policy "hotel members manage payment methods" on public.payment_methods for all
   using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
+drop policy if exists "hotel members manage pos tables" on public.pos_tables;
 create policy "hotel members manage pos tables" on public.pos_tables for all
   using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
 
+drop trigger if exists currencies_set_updated_at on public.currencies;
 create trigger currencies_set_updated_at before update on public.currencies
   for each row execute function public.set_updated_at();
+drop trigger if exists payment_methods_set_updated_at on public.payment_methods;
 create trigger payment_methods_set_updated_at before update on public.payment_methods
   for each row execute function public.set_updated_at();
+drop trigger if exists pos_tables_set_updated_at on public.pos_tables;
 create trigger pos_tables_set_updated_at before update on public.pos_tables
   for each row execute function public.set_updated_at();
 
