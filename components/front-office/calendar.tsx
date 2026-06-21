@@ -90,6 +90,7 @@ export function CalendarWorkspace(props: CalendarProps) {
             reservations={shownReservations}
             dates={props.dates}
             today={props.today}
+            t={t}
           />
         ) : null}
         {props.query.find === "1" ? (
@@ -235,16 +236,16 @@ function CalendarToolbar({
           defaultValue={String(query.status ?? "all")}
           className="h-10 rounded-xl border bg-white px-3 text-sm"
         >
-          <option value="all">All / Alle</option>
-          <option value="inquiry">Pending</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="checked_in">In House</option>
-          <option value="checked_out">Checked Out</option>
-          <option value="arrivals">Arrivals Today</option>
-          <option value="departures">Departures Today</option>
+          <option value="all">{t.calendar.filters.all}</option>
+          <option value="inquiry">{t.calendar.filters.inquiry}</option>
+          <option value="confirmed">{t.calendar.filters.confirmed}</option>
+          <option value="checked_in">{t.calendar.filters.checked_in}</option>
+          <option value="checked_out">{t.calendar.filters.checked_out}</option>
+          <option value="arrivals">{t.calendar.filters.arrivals}</option>
+          <option value="departures">{t.calendar.filters.departures}</option>
         </select>
         <Button type="submit" variant="secondary">
-          Refresh
+          {t.calendar.refresh}
         </Button>
       </form>
       <div className="flex flex-wrap gap-2 text-xs">
@@ -256,7 +257,7 @@ function CalendarToolbar({
           <Link
             href={`/calendar?start=${visibleStart}&view=${daysInView}&forecast=${query.forecast === "1" ? "0" : "1"}`}
           >
-            Forecast
+            {t.calendar.forecast}
           </Link>
         </Button>
         <Button
@@ -267,7 +268,7 @@ function CalendarToolbar({
           <Link
             href={`/calendar?start=${visibleStart}&view=${daysInView}&group=${query.group === "type" ? "room" : "type"}`}
           >
-            Group by room type
+            {t.calendar.groupByRoomType}
           </Link>
         </Button>
         <Button
@@ -278,7 +279,7 @@ function CalendarToolbar({
           <Link
             href={`/calendar?start=${visibleStart}&view=${daysInView}&unassigned=${query.unassigned === "1" ? "0" : "1"}`}
           >
-            Nicht zugewiesene anzeigen / Blokajsızları göster
+            {t.calendar.showUnassigned}
           </Link>
         </Button>
         <Button
@@ -289,38 +290,22 @@ function CalendarToolbar({
           <Link
             href={`/calendar?start=${visibleStart}&view=${daysInView}&find=${query.find === "1" ? "0" : "1"}`}
           >
-            Freie Zimmer suchen / Boş odaları bul
+            {t.calendar.findAvailableRooms}
           </Link>
         </Button>
         <details className="rounded-xl border bg-white px-3 py-2">
           <summary className="cursor-pointer font-semibold">
-            Room Plan Menu
+            {t.calendar.roomPlanMenu}
           </summary>
           <div className="mt-2 grid gap-2 text-sm">
-            <Link href="/reservations?selected=new">New Reservation</Link>
-            <span>
-              Special Days / Besondere Tage / Özel Günler: staged highlighted
-              columns
-            </span>
-            <span>
-              Color Legend / Renk Açıklamaları: status colors and balance colors
-            </span>
-            <span>
-              Icon Legend / İkon Açıklamaları: ★ VIP, ⚠ warning, 🧹
-              housekeeping, 💶 folio
-            </span>
-            <span>
-              Room Plan Settings: default period, balances, icons, grouping,
-              compact mode saved in future
-            </span>
-            <Link href="/reports/folio-operations">
-              Daily Management Report
-            </Link>
-            <span>
-              Quick Posting opens on reservation bars; direct sale TODO until
-              standalone fiscal cash flow is ready.
-            </span>
-            <Link href="/front-cash">Frontkasse / Ön Kasa</Link>
+            <Link href="/reservations?selected=new">{t.reservations.newReservation}</Link>
+            <span>{t.calendar.specialDays}</span>
+            <span>{t.calendar.colorLegend}</span>
+            <span>{t.calendar.iconLegend}</span>
+            <span>{t.calendar.roomPlanSettings}</span>
+            <Link href="/reports/folio-operations">{t.calendar.dailyManagementReport}</Link>
+            <span>{t.calendar.quickPostingHint}</span>
+            <Link href="/front-cash">{t.calendar.frontCash}</Link>
           </div>
         </details>
       </div>
@@ -929,11 +914,13 @@ function ForecastPanel({
   reservations,
   dates,
   today,
+  t,
 }: {
   rooms: FrontOfficeRoom[];
   reservations: FrontOfficeReservation[];
   dates: string[];
   today: string;
+  t: Dictionary;
 }) {
   const sellable = rooms.filter(
     (r) => r.housekeeping_status !== "out_of_order",
@@ -970,13 +957,13 @@ function ForecastPanel({
           >
             <summary className="cursor-pointer font-semibold">{date}</summary>
             <dl className="mt-2 grid gap-1 text-xs">
-              <div>Occupied: {occ}</div>
-              <div>Available: {Math.max(0, sellable - occ)}</div>
-              <div>Arrivals: {arrivals}</div>
-              <div>Departures: {departures}</div>
-              <div>In-house: {inHouse}</div>
+              <div>{t.calendar.occupied}: {occ}</div>
+              <div>{t.calendar.available}: {Math.max(0, sellable - occ)}</div>
+              <div>{t.calendar.arrivals}: {arrivals}</div>
+              <div>{t.calendar.departures}: {departures}</div>
+              <div>{t.calendar.inHouse}: {inHouse}</div>
               <div>
-                Occupancy: {sellable ? Math.round((occ / sellable) * 100) : 0}%
+                {t.calendar.occupancyPercent}: {sellable ? Math.round((occ / sellable) * 100) : 0}%
               </div>
             </dl>
           </details>
@@ -991,6 +978,7 @@ function FindAvailableRooms({
   reservations,
   visibleStart,
   visibleEnd,
+  t,
 }: {
   rooms: FrontOfficeRoom[];
   reservations: FrontOfficeReservation[];
@@ -1012,7 +1000,7 @@ function FindAvailableRooms({
   return (
     <details open className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
       <summary className="cursor-pointer font-semibold">
-        Freie Zimmer suchen / Boş odaları bul
+        {t.calendar.findAvailableRooms}
       </summary>
       <form className="mt-3 grid gap-2 md:grid-cols-5">
         <input
@@ -1026,16 +1014,16 @@ function FindAvailableRooms({
           className="h-10 rounded-xl border px-3"
         />
         <select className="h-10 rounded-xl border bg-white px-3">
-          <option>Room type optional</option>
+          <option>{t.calendar.roomTypeOptional}</option>
         </select>
         <input
           type="number"
-          placeholder="Adults"
+          placeholder={t.calendar.adultsPlaceholder}
           className="h-10 rounded-xl border px-3"
         />
         <input
           type="number"
-          placeholder="Children"
+          placeholder={t.calendar.childrenPlaceholder}
           className="h-10 rounded-xl border px-3"
         />
       </form>
@@ -1052,7 +1040,7 @@ function FindAvailableRooms({
               {room.housekeeping_status}
             </p>
             {room.housekeeping_status !== "clean" ? (
-              <p className="text-xs text-amber-700">Housekeeping warning</p>
+              <p className="text-xs text-amber-700">{t.calendar.housekeepingWarning}</p>
             ) : null}
           </Link>
         ))}
@@ -1080,8 +1068,7 @@ function UnassignedReservations({
       className="rounded-2xl border border-amber-200 bg-amber-50 p-4"
     >
       <summary className="cursor-pointer font-semibold">
-        Nicht zugewiesene anzeigen / Blokajsızları göster ({reservations.length}
-        )
+        {t.calendar.showUnassigned} ({reservations.length})
       </summary>
       <div className="mt-3 grid gap-2 md:grid-cols-2">
         {reservations.map((reservation) => (
@@ -1106,7 +1093,7 @@ function UnassignedReservations({
               required
               className="h-10 rounded-xl border bg-white px-3"
             >
-              <option value="">Assign room / Zimmer zuweisen / Oda ata</option>
+              <option value="">{t.calendar.assignRoom}</option>
               {rooms.map((room) => (
                 <option key={room.id} value={room.id}>
                   {room.number} ·{" "}
@@ -1117,11 +1104,10 @@ function UnassignedReservations({
               ))}
             </select>
             <Button type="submit" size="sm">
-              Assign
+              {t.calendar.assignRoom}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Drag to room/date is represented by this safe assignment selector
-              until browser drag persistence is hardened.
+              {t.calendar.safeAssignHint}
             </p>
           </form>
         ))}
@@ -1133,7 +1119,7 @@ function UnassignedReservations({
 function groupRoomsIndividually(rooms: FrontOfficeRoom[]) {
   return rooms.map((room) => ({
     key: room.id,
-    label: `Room ${room.number}`,
+    label: room.number,
     rooms: [room],
   }));
 }

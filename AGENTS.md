@@ -464,3 +464,9 @@ Run before committing:
 - `/room-rack` now prefers `room_stays` + `stay_guests` + `guest_cards` for the current stay/occupant/card summary and falls back to legacy reservation data for older records that have not been fully backfilled.
 - `components/ui/icons.tsx` provides local SVG icons used by the app shell, reservation list, and room availability screens so builds do not depend on a missing `lucide-react` install in constrained environments. Keep future icon usage on this local wrapper unless the package installation state is fixed.
 - No public/crawlable routes were added; protected PMS route changes only, so `app/sitemap.ts` remains unchanged.
+
+## Translation/i18n terminology polish notes (2026-06-21)
+- This pass focused on correcting translation gaps and mixed-language labels on the protected calendar/room-plan surface and shared `lib/i18n.ts` dictionary. The calendar toolbar/status filter, room-plan menu, forecast metrics, unassigned-reservation panel, available-room finder, and room assignment copy now use dictionary strings instead of hardcoded English/German/Turkish blends.
+- Terminology cleanup: German navigation uses hotelier-facing terms such as `Zimmerstatus` for room rack and `Etage` for housekeeping; Turkish uses `Oda Durumu`, `Kat Hizmetleri`, `Ön rezervasyon`, `Check-in yapıldı`, `Check-out yapıldı`, `Kullanım dışı`, and `Müsait` consistently where appropriate.
+- Keep future translations complete across DE/EN/TR in `lib/i18n.ts`; avoid mixed labels like `German / Turkish` in UI text. Prefer common hotel/PMS terminology per language rather than literal word-for-word translations.
+- Sitemap review for this translation pass: only protected PMS UI text changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
