@@ -5,7 +5,7 @@ import { getTranslations } from "@/lib/i18n";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { buildTypeAvailabilityMatrix } from "@/lib/front-office/availability";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/ui/icons";
 import {
   Card,
   CardDescription,
@@ -22,7 +22,12 @@ function cellStyle(available: number, total: number): string {
 
 function dayLabel(date: string): { short: string; isWeekend: boolean } {
   const d = new Date(`${date}T00:00:00Z`);
-  const short = d.toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" });
+  const short = d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "numeric",
+    day: "numeric",
+    timeZone: "UTC",
+  });
   const dow = d.getUTCDay();
   return { short, isWeekend: dow === 0 || dow === 6 };
 }
@@ -45,26 +50,41 @@ export default async function TypeAvailabilityPage() {
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
 
-  const [categoriesResult, roomsResult, reservationsResult] = await Promise.all([
-    (supabase.from("room_categories") as any)
-      .select("id, name, code")
-      .eq("hotel_id", hotel.id)
-      .order("code"),
-    (supabase.from("rooms") as any)
-      .select("id, category_id, housekeeping_status")
-      .eq("hotel_id", hotel.id),
-    supabase
-      .from("reservations")
-      .select("room_id, status, check_in, check_out")
-      .eq("hotel_id", hotel.id)
-      .in("status", ["confirmed", "checked_in"]),
-  ]);
+  const [categoriesResult, roomsResult, reservationsResult] = await Promise.all(
+    [
+      (supabase.from("room_categories") as any)
+        .select("id, name, code")
+        .eq("hotel_id", hotel.id)
+        .order("code"),
+      (supabase.from("rooms") as any)
+        .select("id, category_id, housekeeping_status")
+        .eq("hotel_id", hotel.id),
+      supabase
+        .from("reservations")
+        .select("room_id, status, check_in, check_out")
+        .eq("hotel_id", hotel.id)
+        .in("status", ["confirmed", "checked_in"]),
+    ],
+  );
 
   const queryError =
     categoriesResult.error ?? roomsResult.error ?? reservationsResult.error;
-  const categories = (categoriesResult.data ?? []) as { id: string; name: string; code: string | null }[];
-  const rooms = (roomsResult.data ?? []) as { id: string; category_id: string | null; housekeeping_status: string }[];
-  const reservations = (reservationsResult.data ?? []) as { room_id: string | null; status: string; check_in: string; check_out: string }[];
+  const categories = (categoriesResult.data ?? []) as {
+    id: string;
+    name: string;
+    code: string | null;
+  }[];
+  const rooms = (roomsResult.data ?? []) as {
+    id: string;
+    category_id: string | null;
+    housekeeping_status: string;
+  }[];
+  const reservations = (reservationsResult.data ?? []) as {
+    room_id: string | null;
+    status: string;
+    check_in: string;
+    check_out: string;
+  }[];
 
   const matrix = buildTypeAvailabilityMatrix(
     rooms as any,
@@ -88,8 +108,12 @@ export default async function TypeAvailabilityPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
             {t.typeAvailability.eyebrow}
           </p>
-          <h1 className="text-2xl font-bold sm:text-3xl">{t.typeAvailability.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t.typeAvailability.subtitle}</p>
+          <h1 className="text-2xl font-bold sm:text-3xl">
+            {t.typeAvailability.title}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t.typeAvailability.subtitle}
+          </p>
         </div>
       </header>
 
@@ -146,7 +170,9 @@ export default async function TypeAvailabilityPage() {
                 {matrix.map((row, rowIndex) => (
                   <tr
                     key={row.category_id}
-                    className={rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50/50"}
+                    className={
+                      rowIndex % 2 === 0 ? "bg-white" : "bg-slate-50/50"
+                    }
                   >
                     <td className="sticky left-0 z-10 border-r border-b bg-inherit px-4 py-3 font-medium text-slate-900">
                       <span>{row.category_name}</span>
@@ -175,7 +201,9 @@ export default async function TypeAvailabilityPage() {
                             {t.typeAvailability.lastRooms(available)}
                           </span>
                         ) : (
-                          <span>{t.typeAvailability.available(available, total)}</span>
+                          <span>
+                            {t.typeAvailability.available(available, total)}
+                          </span>
                         )}
                       </td>
                     ))}
@@ -192,25 +220,34 @@ export default async function TypeAvailabilityPage() {
             </span>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded-sm bg-emerald-50 border border-emerald-200" />
-              <span className="text-xs text-slate-600">{t.typeAvailability.legend.available}</span>
+              <span className="text-xs text-slate-600">
+                {t.typeAvailability.legend.available}
+              </span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded-sm bg-amber-50 border border-amber-200" />
-              <span className="text-xs text-slate-600">{t.typeAvailability.legend.limited}</span>
+              <span className="text-xs text-slate-600">
+                {t.typeAvailability.legend.limited}
+              </span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded-sm bg-red-50 border border-red-200" />
-              <span className="text-xs text-slate-600">{t.typeAvailability.legend.soldOut}</span>
+              <span className="text-xs text-slate-600">
+                {t.typeAvailability.legend.soldOut}
+              </span>
             </div>
           </div>
 
           {/* Quick link to available rooms */}
           <div className="rounded-xl border bg-blue-50/60 px-4 py-3">
             <p className="text-sm text-blue-700">
-              <Link href="/rooms/available" className="font-semibold underline underline-offset-2 hover:no-underline">
+              <Link
+                href="/rooms/available"
+                className="font-semibold underline underline-offset-2 hover:no-underline"
+              >
                 {t.availableRooms.title}
-              </Link>
-              {" "}— {t.availableRooms.subtitle}
+              </Link>{" "}
+              — {t.availableRooms.subtitle}
             </p>
           </div>
         </>

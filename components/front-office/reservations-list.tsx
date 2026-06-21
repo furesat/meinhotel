@@ -2,7 +2,18 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowUpDown, ChevronLeft, ChevronRight, SlidersHorizontal, Search, User, Mail, Phone, DoorOpen, AlertCircle } from "lucide-react";
+import {
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+  Search,
+  User,
+  Mail,
+  Phone,
+  DoorOpen,
+  AlertCircle,
+} from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingPill, StatusPill } from "@/components/front-office/badges";
@@ -240,7 +251,8 @@ export function ReservationsList({
           .includes(guestFilter.trim().toLowerCase()),
       );
     if (statusFilter) list = list.filter((r) => r.status === statusFilter);
-    if (adv.arrivalFrom) list = list.filter((r) => r.check_in >= adv.arrivalFrom);
+    if (adv.arrivalFrom)
+      list = list.filter((r) => r.check_in >= adv.arrivalFrom);
     if (adv.arrivalTo) list = list.filter((r) => r.check_in <= adv.arrivalTo);
     if (adv.departureFrom)
       list = list.filter((r) => r.check_out >= adv.departureFrom);
@@ -294,7 +306,10 @@ export function ReservationsList({
   const prefetchReservation = (id: string) => {
     router.prefetch(hrefFor(id));
   };
-  const openMenu = (event: React.MouseEvent, reservation: FrontOfficeReservation) => {
+  const openMenu = (
+    event: React.MouseEvent,
+    reservation: FrontOfficeReservation,
+  ) => {
     event.preventDefault();
     setMenu({ x: event.clientX, y: event.clientY, reservation });
   };
@@ -305,7 +320,10 @@ export function ReservationsList({
         <CardContent className="space-y-3 p-3 sm:p-6">
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative flex flex-1 items-center gap-2">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+              <Search
+                className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
               <input
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
@@ -322,7 +340,8 @@ export function ReservationsList({
                   variant="secondary"
                   onClick={() => setShowCols((value) => !value)}
                 >
-                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" /> {labels.columns} ▾
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />{" "}
+                  {labels.columns} ▾
                 </Button>
                 {showCols ? (
                   <>
@@ -393,7 +412,9 @@ export function ReservationsList({
                   }}
                   className="shrink-0"
                 >
-                  <span className="whitespace-nowrap">{labels.filters[value]}</span>
+                  <span className="whitespace-nowrap">
+                    {labels.filters[value]}
+                  </span>
                   <span
                     className={`ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full px-1 text-[0.65rem] font-bold ${active ? "bg-white/25 text-white" : "bg-slate-200 text-slate-600"}`}
                   >
@@ -496,7 +517,10 @@ export function ReservationsList({
                     type="date"
                     value={adv.arrivalFrom}
                     onChange={(event) =>
-                      setAdv((prev) => ({ ...prev, arrivalFrom: event.target.value }))
+                      setAdv((prev) => ({
+                        ...prev,
+                        arrivalFrom: event.target.value,
+                      }))
                     }
                     className="h-9 w-full rounded-lg border px-2 text-sm"
                   />
@@ -506,7 +530,10 @@ export function ReservationsList({
                     type="date"
                     value={adv.arrivalTo}
                     onChange={(event) =>
-                      setAdv((prev) => ({ ...prev, arrivalTo: event.target.value }))
+                      setAdv((prev) => ({
+                        ...prev,
+                        arrivalTo: event.target.value,
+                      }))
                     }
                     className="h-9 w-full rounded-lg border px-2 text-sm"
                   />
@@ -516,7 +543,10 @@ export function ReservationsList({
                     type="date"
                     value={adv.departureFrom}
                     onChange={(event) =>
-                      setAdv((prev) => ({ ...prev, departureFrom: event.target.value }))
+                      setAdv((prev) => ({
+                        ...prev,
+                        departureFrom: event.target.value,
+                      }))
                     }
                     className="h-9 w-full rounded-lg border px-2 text-sm"
                   />
@@ -526,7 +556,10 @@ export function ReservationsList({
                     type="date"
                     value={adv.departureTo}
                     onChange={(event) =>
-                      setAdv((prev) => ({ ...prev, departureTo: event.target.value }))
+                      setAdv((prev) => ({
+                        ...prev,
+                        departureTo: event.target.value,
+                      }))
                     }
                     className="h-9 w-full rounded-lg border px-2 text-sm"
                   />
@@ -536,7 +569,10 @@ export function ReservationsList({
                     type="date"
                     value={adv.stayOn}
                     onChange={(event) =>
-                      setAdv((prev) => ({ ...prev, stayOn: event.target.value }))
+                      setAdv((prev) => ({
+                        ...prev,
+                        stayOn: event.target.value,
+                      }))
                     }
                     className="h-9 w-full rounded-lg border px-2 text-sm"
                   />
@@ -545,7 +581,10 @@ export function ReservationsList({
                   <input
                     value={adv.nationality}
                     onChange={(event) =>
-                      setAdv((prev) => ({ ...prev, nationality: event.target.value }))
+                      setAdv((prev) => ({
+                        ...prev,
+                        nationality: event.target.value,
+                      }))
                     }
                     className="h-9 w-full rounded-lg border px-2 text-sm"
                   />
@@ -561,7 +600,10 @@ export function ReservationsList({
             <LegendDot className="bg-emerald-200" label={labels.legend.vip} />
             <LegendDot className="bg-amber-200" label={labels.legend.repeat} />
             <LegendDot className="bg-rose-300" label={labels.legend.warning} />
-            <LegendDot className="bg-slate-700" label={labels.legend.blacklist} />
+            <LegendDot
+              className="bg-slate-700"
+              label={labels.legend.blacklist}
+            />
           </div>
         </CardContent>
       </Card>
@@ -595,7 +637,15 @@ export function ReservationsList({
                       className={`border-b px-3 py-2.5 font-semibold ${sortKey ? "cursor-pointer select-none hover:text-slate-800" : ""}`}
                       onClick={() => applySort(column.key)}
                     >
-                      <span className="inline-flex items-center gap-1">{column.header}{sortKey ? <ArrowUpDown className="h-3.5 w-3.5" aria-hidden="true" /> : null}</span>
+                      <span className="inline-flex items-center gap-1">
+                        {column.header}
+                        {sortKey ? (
+                          <ArrowUpDown
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </span>
                       {active ? (
                         <span className="ml-1">
                           {sort.dir === 1 ? "▲" : "▼"}
@@ -679,7 +729,8 @@ export function ReservationsList({
               disabled={safePage <= 1}
               onClick={() => setPage(safePage - 1)}
             >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />{labels.previous}
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              {labels.previous}
             </Button>
             <Button
               type="button"
@@ -688,7 +739,8 @@ export function ReservationsList({
               disabled={safePage >= pageCount}
               onClick={() => setPage(safePage + 1)}
             >
-              {labels.next}<ChevronRight className="h-4 w-4" aria-hidden="true" />
+              {labels.next}
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -800,9 +852,16 @@ function MobileCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <p className={`flex min-w-0 items-center gap-1.5 truncate text-base font-semibold ${accent.guestNameClass}`}>
-              <User className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-              <span className="truncate">{guestDisplayName(reservation.guests)}</span>
+            <p
+              className={`flex min-w-0 items-center gap-1.5 truncate text-base font-semibold ${accent.guestNameClass}`}
+            >
+              <User
+                className="h-4 w-4 shrink-0 text-slate-500"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {guestDisplayName(reservation.guests)}
+              </span>
             </p>
             <GuestFlags guest={reservation.guests} />
           </div>
@@ -813,8 +872,24 @@ function MobileCard({
           </p>
           {reservation.guests?.email || reservation.guests?.phone ? (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 truncate text-xs text-muted-foreground">
-              {reservation.guests?.email ? <span className="inline-flex items-center gap-1"><Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />{reservation.guests.email}</span> : null}
-              {reservation.guests?.phone ? <span className="inline-flex items-center gap-1"><Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />{reservation.guests.phone}</span> : null}
+              {reservation.guests?.email ? (
+                <span className="inline-flex items-center gap-1">
+                  <Mail
+                    className="h-3.5 w-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  {reservation.guests.email}
+                </span>
+              ) : null}
+              {reservation.guests?.phone ? (
+                <span className="inline-flex items-center gap-1">
+                  <Phone
+                    className="h-3.5 w-3.5 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  {reservation.guests.phone}
+                </span>
+              ) : null}
             </p>
           ) : null}
         </div>
@@ -955,15 +1030,33 @@ function renderCell(
       return (
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`inline-flex items-center gap-1 font-medium ${accent?.guestNameClass ?? "text-blue-700"}`}>
+            <span
+              className={`inline-flex items-center gap-1 font-medium ${accent?.guestNameClass ?? "text-blue-700"}`}
+            >
               <User className="h-4 w-4 text-slate-500" aria-hidden="true" />
               {guestDisplayName(reservation.guests)}
             </span>
             <GuestFlags guest={reservation.guests} />
           </div>
           <div className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-            {reservation.guests?.email ? <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> : reservation.guests?.phone ? <Phone className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" /> : <AlertCircle className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
-            <span className="truncate">{reservation.guests?.email ?? reservation.guests?.phone ?? `ID ${reservation.id.slice(0, 8)}`}</span>
+            {reservation.guests?.email ? (
+              <Mail className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            ) : reservation.guests?.phone ? (
+              <Phone
+                className="h-3.5 w-3.5 text-slate-400"
+                aria-hidden="true"
+              />
+            ) : (
+              <AlertCircle
+                className="h-3.5 w-3.5 text-slate-400"
+                aria-hidden="true"
+              />
+            )}
+            <span className="truncate">
+              {reservation.guests?.email ??
+                reservation.guests?.phone ??
+                `ID ${reservation.id.slice(0, 8)}`}
+            </span>
           </div>
         </div>
       );
