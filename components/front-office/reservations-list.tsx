@@ -382,21 +382,52 @@ export function ReservationsList({
           </div>
           <div className="grid grid-cols-5 gap-1 overflow-x-auto sm:gap-2">
             {[
-              { label: labels.stats.total, value: stats.total },
-              { label: labels.stats.arrivals, value: stats.arrivals },
-              { label: labels.stats.departures, value: stats.departures },
-              { label: labels.stats.inHouse, value: stats.inHouse },
-              { label: labels.stats.vip, value: stats.vip },
+              {
+                label: labels.stats.total,
+                value: stats.total,
+                tab: "all" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.arrivals,
+                value: stats.arrivals,
+                tab: "arrivals" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.departures,
+                value: stats.departures,
+                tab: "departures" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.inHouse,
+                value: stats.inHouse,
+                tab: "in_house" as ReservationFilter,
+                quick: "" as typeof quick,
+              },
+              {
+                label: labels.stats.vip,
+                value: stats.vip,
+                tab: "all" as ReservationFilter,
+                quick: "vip" as typeof quick,
+              },
             ].map((item) => (
-              <div
+              <button
                 key={item.label}
-                className="min-w-20 rounded-xl border bg-slate-50 px-2 py-1.5 sm:px-3 sm:py-2"
+                type="button"
+                onClick={() => {
+                  setTab(item.tab);
+                  setQuick(item.quick);
+                  setStatusFilter("");
+                }}
+                className="min-w-20 rounded-xl border bg-slate-50 px-2 py-1.5 text-left sm:px-3 sm:py-2"
               >
                 <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
                   {item.label}
                 </p>
                 <p className="text-base font-bold sm:text-xl">{item.value}</p>
-              </div>
+              </button>
             ))}
           </div>
           <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">

@@ -548,3 +548,9 @@ Run before committing:
 - Reservation operational filters were aligned so `reservation` includes confirmed stays that have not checked out yet (`check_out >= today`) and `expected_departures` uses the same confirmed/checked-in departure semantics as dashboard departure counts.
 - Reception timeline long-range controls now include 50-day view, explicit visible range text, month labels in date cells, and `±1 ay` month navigation using date-only UTC helpers. Keep future timeline date controls date-only and sitemap-neutral.
 - Sitemap review for this QA pass: only protected PMS screens changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reservation in-house filter QA notes (2026-06-21)
+- Front-office `in_house` now follows operational status semantics: any `checked_in` reservation is shown as in-house until staff explicitly changes it to `checked_out`, even on the scheduled checkout date. Occupancy/double-booking still uses half-open date occupancy via `isBlockingOn(...)`.
+- Reservation Center top KPI cards are now filter buttons: Total → all, Arrivals → arrivals, Departures → departures, In House → in_house, VIP → VIP quick filter. Keep future KPI cards interactive when they imply a filtered list.
+- `tests/front-office.test.ts` covers the in-house filter including a checked-in reservation whose checkout date is today.
+- Sitemap review for this QA pass: only protected PMS filtering behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

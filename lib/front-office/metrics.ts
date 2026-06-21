@@ -131,17 +131,9 @@ export function isBlockingOn(
 }
 
 export function isInHouseOn(
-  reservation: Pick<
-    FrontOfficeReservation,
-    "check_in" | "check_out" | "status"
-  >,
-  day: string,
+  reservation: Pick<FrontOfficeReservation, "status">,
 ) {
-  return (
-    reservation.status === "checked_in" &&
-    reservation.check_in <= day &&
-    reservation.check_out > day
-  );
+  return reservation.status === "checked_in";
 }
 
 export function isOccupiedOn(
@@ -190,7 +182,7 @@ export function filterReservations(
     const status = reservation.status;
     if (filter === "arrivals") return isArrivalToday(reservation, today);
     if (filter === "departures") return isDepartureToday(reservation, today);
-    if (filter === "in_house") return isInHouseOn(reservation, today);
+    if (filter === "in_house") return isInHouseOn(reservation);
     if (filter === "future")
       return reservation.check_in > today && status === "confirmed";
     if (filter === "checked_out") return status === "checked_out";
@@ -360,7 +352,7 @@ export function calculateDashboard(
     isDepartureToday(reservation, today),
   );
   const inHouse = reservations.filter((reservation) =>
-    isInHouseOn(reservation, today),
+    isInHouseOn(reservation),
   );
   const occupiedTonight = reservations.filter((reservation) =>
     isBlockingOn(reservation, today),
