@@ -56,6 +56,11 @@ const de = {
   confirmVoid: "Diesen Check stornieren?",
   openedAt: "Geöffnet",
   walkIn: "Laufkunde",
+  tables: "Tische",
+  tablesHint: "POS-Tische verwalten (Name, Kapazität, Outlet).",
+  tableName: "Tischname",
+  capacity: "Kapazität",
+  noTables: "Noch keine Tische.",
 };
 
 type PosStrings = typeof de;
@@ -116,6 +121,11 @@ const en: PosStrings = {
   confirmVoid: "Void this check?",
   openedAt: "Opened",
   walkIn: "Walk-in",
+  tables: "Tables",
+  tablesHint: "Manage POS tables (name, capacity, outlet).",
+  tableName: "Table name",
+  capacity: "Capacity",
+  noTables: "No tables yet.",
 };
 
 const tr: PosStrings = {
@@ -174,6 +184,11 @@ const tr: PosStrings = {
   confirmVoid: "Bu çek iptal edilsin mi?",
   openedAt: "Açılış",
   walkIn: "Dış müşteri",
+  tables: "Masalar",
+  tablesHint: "POS masalarını yönet (ad, kapasite, satış noktası).",
+  tableName: "Masa adı",
+  capacity: "Kapasite",
+  noTables: "Henüz masa yok.",
 };
 
 const dictionaries: Record<AppLanguage, PosStrings> = { de, en, tr };

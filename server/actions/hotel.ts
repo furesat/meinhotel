@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createHotelSchema } from "@/lib/validations/hotel";
+import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -56,6 +57,9 @@ export async function createHotelAction(formData: FormData) {
   if (!hotelId) {
     settingsError("Hotel creation did not return an id.");
   }
+
+  // Seed editable default master data so the property is operational immediately.
+  await seedHotelDefaults(supabase, hotelId as string, parsed.data.currency);
 
   revalidatePath("/", "layout");
   redirect("/dashboard");

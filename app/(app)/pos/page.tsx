@@ -16,6 +16,7 @@ import {
   openPosCheckAction,
   updatePosOutletAction,
 } from "@/server/actions/pos";
+import { createPosTableAction, deletePosTableAction, updatePosTableAction } from "@/server/actions/master-data";
 
 function guestName(g: any): string {
   if (!g) return "—";
@@ -49,12 +50,14 @@ export default async function PosPage() {
     (supabase.from("pos_checks" as never) as any).select("settlement_method, settled_at, pos_check_items(line_gross_cents, unit_price_gross_cents, quantity, tax_rate_percent)").eq("hotel_id", hotel.id).eq("status", "settled").gte("settled_at", settledFrom).lte("settled_at", settledTo),
     supabase.from("reservations").select("id, status, rooms(number), guests(first_name,last_name,company_name)").eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).order("check_in", { ascending: false }).limit(300),
   ]);
+  const { data: tablesData } = await (supabase.from("pos_tables" as never) as any).select("*, pos_outlets(name)").eq("hotel_id", hotel.id).order("sort_order").order("name");
 
   const outlets = (outletsRes.data ?? []) as any[];
   const departments = (departmentsRes.data ?? []) as any[];
   const revenueCodes = (revenueCodesRes.data ?? []) as any[];
   const openChecks = (openRes.data ?? []) as any[];
   const inHouse = (reservationsRes.data ?? []) as any[];
+  const tables = (tablesData ?? []) as any[];
 
   const settled = ((settledRes.data ?? []) as any[]).filter((c) => c.settled_at && localDate(c.settled_at) === today);
   const byMethod = new Map<string, number>();
@@ -98,7 +101,16 @@ export default async function PosPage() {
                   </select>
                 </Field>
                 <Field label={s.tableLabel}>
-                  <input name="table_label" placeholder={s.tablePlaceholder} className="h-10 w-full rounded-xl border px-3 text-sm" />
+                  {tables.filter((tb) => tb.active).length > 0 ? (
+                    <input name="table_label" list="pos-table-options" placeholder={s.tablePlaceholder} className="h-10 w-full rounded-xl border px-3 text-sm" />
+                  ) : (
+                    <input name="table_label" placeholder={s.tablePlaceholder} className="h-10 w-full rounded-xl border px-3 text-sm" />
+                  )}
+                  <datalist id="pos-table-options">
+                    {tables.filter((tb) => tb.active).map((tb) => (
+                      <option key={tb.id} value={tb.name} />
+                    ))}
+                  </datalist>
                 </Field>
                 <Field label={s.linkRoom}>
                   <select name="reservation_id" defaultValue="" className="h-10 w-full rounded-xl border bg-white px-3 text-sm">
@@ -153,6 +165,57 @@ export default async function PosPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{s.tables}</CardTitle>
+          <CardDescription>{s.tablesHint}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <form action={createPosTableAction} className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr_auto] sm:items-end">
+            <input type="hidden" name="hotel_id" value={hotel.id} />
+            <Field label={s.tableName}><input name="name" required className="h-10 w-full rounded-xl border px-3 text-sm" /></Field>
+            <Field label={s.capacity}><input name="capacity" type="number" min="1" defaultValue="4" className="h-10 w-full rounded-xl border px-3 text-sm" /></Field>
+            <Field label={s.outlet}>
+              <select name="outlet_id" defaultValue="" className="h-10 w-full rounded-xl border bg-white px-3 text-sm">
+                <option value="">—</option>
+                {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </Field>
+            <Button type="submit">{s.add}</Button>
+          </form>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {tables.map((tb) => (
+              <div key={tb.id} className="rounded-xl border p-3">
+                <form action={updatePosTableAction} className="grid gap-2">
+                  <input type="hidden" name="id" value={tb.id} />
+                  <input type="hidden" name="hotel_id" value={hotel.id} />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={s.tableName}><input name="name" defaultValue={tb.name} className="h-10 w-full rounded-xl border px-3 text-sm" /></Field>
+                    <Field label={s.capacity}><input name="capacity" type="number" min="1" defaultValue={tb.capacity} className="h-10 w-full rounded-xl border px-3 text-sm" /></Field>
+                  </div>
+                  <Field label={s.outlet}>
+                    <select name="outlet_id" defaultValue={tb.outlet_id ?? ""} className="h-10 w-full rounded-xl border bg-white px-3 text-sm">
+                      <option value="">—</option>
+                      {outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                    </select>
+                  </Field>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={tb.active} />{s.active}</label>
+                  <div className="flex gap-2">
+                    <Button type="submit" size="sm">{s.save}</Button>
+                  </div>
+                </form>
+                <form action={deletePosTableAction} className="mt-2">
+                  <input type="hidden" name="id" value={tb.id} />
+                  <input type="hidden" name="hotel_id" value={hotel.id} />
+                  <ConfirmSubmit variant="secondary" message={`${s.remove}?`}>{s.remove}</ConfirmSubmit>
+                </form>
+              </div>
+            ))}
+            {tables.length === 0 ? <p className="text-sm text-muted-foreground">{s.noTables}</p> : null}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
