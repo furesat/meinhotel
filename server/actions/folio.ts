@@ -66,6 +66,8 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     posting_date: formString(formData, "posting_date"),
     target_window: formString(formData, "target_window"),
     target_guest_id: formString(formData, "target_guest_id"),
+    source: formString(formData, "source") || undefined,
+    external_ref: formString(formData, "external_ref"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid product charge.");
   await ensureReservation(hotel.id, parsed.data.reservation_id, returnTo);
@@ -101,6 +103,10 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     posting_date: parsed.data.posting_date,
     target_window: parsed.data.target_window,
     target_guest_id: parsed.data.target_guest_id,
+    // Only set when provided so the DB default ('front_desk') applies and the
+    // insert stays compatible with pre-migration schemas.
+    ...(parsed.data.source ? { source: parsed.data.source } : {}),
+    ...(parsed.data.external_ref ? { external_ref: parsed.data.external_ref } : {}),
   });
   if (error) actionError(returnTo, error.message);
   revalidateOps();

@@ -65,6 +65,16 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 > ürün + adet seçer); `folio_entries.product_id/revenue_code_id/department_id`
 > doldurulur (departman bazlı gelir raporu için). Eski çalışmayan `ArticlePickerWindow`
 > mock'u ve Settings'teki yinelenen basit ürün editörü kaldırıldı.
+>
+> **POS-ready + gelir raporu (2026-06-21):** `folio_entries`'e `source`
+> (varsayılan `front_desk`; ileride bar/restoran kasası `pos`) + `external_ref`
+> (POS adisyon no) kolonları eklendi; `postFolioChargeFromProduct` opsiyonel
+> source/external_ref kabul eder — POS gelecek hafta aynı dikişten yazar.
+> Yeni `/reports/revenue` ekranı folyo borçlarını departman + gelir koduna göre
+> gruplar, net/vergi/brüt ve **kaynak bazlı** (ön büro vs POS) döküm verir
+> (saf `aggregateRevenue` + birim testler). Folyo ürün satış formuna anlık
+> brüt/vergi önizlemesi (client `ProductChargePicker`) eklendi. Navigasyona
+> "Raporlar" sekmesi.
 
 ---
 

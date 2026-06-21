@@ -148,11 +148,18 @@ export default async function ReservationsPage({
   const agencies = agenciesResult.data ?? [];
   // Sellable extras (bar, restaurant, late check-out…) for posting onto the folio.
   const productsResult = await (supabase.from("products") as any)
-    .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active")
+    .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active, revenue_codes(tax_rates(rate_percent))")
     .eq("hotel_id", hotel.id)
     .eq("is_active", true)
     .order("name");
-  const products = (productsResult.error ? [] : (productsResult.data ?? [])) as any[];
+  const products = (productsResult.error ? [] : (productsResult.data ?? []) as any[]).map((p: any) => ({
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    price_gross_cents: p.price_gross_cents ?? p.unit_price_gross_cents ?? 0,
+    unit_price_gross_cents: p.unit_price_gross_cents ?? 0,
+    tax_rate_percent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
+  }));
 
   const create = params.selected === "new";
   const selected = create

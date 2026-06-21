@@ -43,6 +43,7 @@ const de = {
     housekeeping: "Etage",
     invoices: "Rechnungen",
     payments: "Zahlungen",
+    reports: "Berichte",
     settings: "Einstellungen",
   },
   shell: {
@@ -783,6 +784,7 @@ const en: Dictionary = {
     housekeeping: "Housekeeping",
     invoices: "Invoices",
     payments: "Payments",
+    reports: "Reports",
     settings: "Settings",
   },
   shell: {
@@ -1505,6 +1507,7 @@ const tr: Dictionary = {
     housekeeping: "Kat Hizmetleri",
     invoices: "Faturalar",
     payments: "Ödemeler",
+    reports: "Raporlar",
     settings: "Ayarlar",
   },
   shell: {

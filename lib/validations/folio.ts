@@ -41,6 +41,10 @@ export const folioChargeFromProductSchema = z.object({
   posting_date: z.string().trim().min(1),
   target_window: z.string().trim().max(80).optional().transform((v) => v || "main"),
   target_guest_id: optionalUuid,
+  // POS-ready seam: origin of the sale ('front_desk' by default, 'pos' for a
+  // bar/restaurant terminal) and the external check/ticket reference.
+  source: z.enum(["front_desk", "pos", "channel", "import"]).optional(),
+  external_ref: z.string().trim().max(120).optional().transform((v) => v || null),
 });
 
 export const folioCorrectionSchema = z.object({
