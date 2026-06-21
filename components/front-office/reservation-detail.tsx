@@ -11,7 +11,7 @@ import {
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
-import { postFolioCharge, postFolioCorrection } from "@/server/actions/folio";
+import { postFolioCharge, postFolioChargeFromProduct, postFolioCorrection } from "@/server/actions/folio";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { buildFolio } from "@/lib/payments/folio";
@@ -40,6 +40,7 @@ import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
+export type SaleProduct = { id: string; code?: string | null; name: string; price_gross_cents?: number | null; unit_price_gross_cents?: number | null };
 type ReservationWorkspaceTab =
   | "info"
   | "guest"
@@ -86,6 +87,7 @@ export function ReservationDetail({
   agencies = [],
   activeTab,
   roomStays = [],
+  products = [],
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -112,6 +114,7 @@ export function ReservationDetail({
   agencies?: DefinitionOption[];
   activeTab?: string;
   roomStays?: any[];
+  products?: SaleProduct[];
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
@@ -294,6 +297,7 @@ export function ReservationDetail({
             rateTypes={rateTypes}
             agencies={agencies}
             roomStays={roomStays}
+            products={products}
           />
           <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground">
             <span>
@@ -340,6 +344,7 @@ function ReservationWorkspaceTabs({
   rateTypes,
   agencies,
   roomStays,
+  products = [],
 }: {
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
@@ -366,6 +371,7 @@ function ReservationWorkspaceTabs({
   rateTypes: DefinitionOption[];
   agencies: DefinitionOption[];
   roomStays: any[];
+  products?: SaleProduct[];
 }) {
   return (
     <div className="rounded-2xl border bg-white">
@@ -407,7 +413,7 @@ function ReservationWorkspaceTabs({
           <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />
         ) : null}
         {activeTab === "folio" ? (
-          <FolioTab reservation={reservation} folio={folio} ps={ps} />
+          <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} />
         ) : null}
         {activeTab === "pricing" ? (
           <PricingTab reservation={reservation} />
@@ -756,10 +762,12 @@ function FolioTab({
   reservation,
   folio,
   ps,
+  products = [],
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
+  products?: SaleProduct[];
 }) {
   return (
     <div className="space-y-3">
@@ -786,6 +794,8 @@ function FolioTab({
             reservationId={reservation.id}
             today={reservation.check_in}
             ps={ps}
+            products={products}
+            currency={folio.currency}
           />
         )}
       </div>
@@ -1677,14 +1687,65 @@ function FolioActions({
   reservationId,
   today,
   ps,
+  products = [],
+  currency = "EUR",
 }: {
   reservationId: string;
   today: string;
   ps: ReturnType<typeof getPaymentStrings>;
+  products?: SaleProduct[];
+  currency?: string;
 }) {
   const ff = ps.folioForm;
+  const productPrice = (p: SaleProduct) => Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0);
   return (
     <div className="grid gap-3 rounded-xl border p-3 md:grid-cols-2">
+      <form action={postFolioChargeFromProduct} className="grid gap-2 md:col-span-2">
+        <input type="hidden" name="reservation_id" value={reservationId} />
+        <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}&tab=folio`} />
+        <h3 className="font-semibold">{ff.sellProduct}</h3>
+        {products.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{ff.noProducts}</p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-[1fr_5rem_8rem_auto]">
+            <select
+              name="product_id"
+              required
+              aria-label={ff.product}
+              defaultValue=""
+              className="h-10 rounded-xl border px-3 text-sm"
+            >
+              <option value="" disabled>
+                {ff.selectProduct}
+              </option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {[p.code, p.name].filter(Boolean).join(" · ")} — {formatMoneyCents(productPrice(p), currency)}
+                </option>
+              ))}
+            </select>
+            <input
+              name="quantity"
+              type="number"
+              step="0.01"
+              min="0.01"
+              defaultValue="1"
+              aria-label={ff.quantity}
+              className="h-10 rounded-xl border px-3 text-sm"
+            />
+            <input
+              name="posting_date"
+              type="date"
+              defaultValue={today}
+              aria-label={ff.postingDate}
+              className="h-10 rounded-xl border px-3 text-sm"
+            />
+            <Button type="submit" size="sm">
+              {ff.addProduct}
+            </Button>
+          </div>
+        )}
+      </form>
       <form action={postFolioCharge} className="grid gap-2">
         <input type="hidden" name="reservation_id" value={reservationId} />
         <input

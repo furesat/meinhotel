@@ -146,6 +146,13 @@ export default async function ReservationsPage({
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
+  // Sellable extras (bar, restaurant, late check-out…) for posting onto the folio.
+  const productsResult = await (supabase.from("products") as any)
+    .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active")
+    .eq("hotel_id", hotel.id)
+    .eq("is_active", true)
+    .order("name");
+  const products = (productsResult.error ? [] : (productsResult.data ?? [])) as any[];
 
   const create = params.selected === "new";
   const selected = create
@@ -326,6 +333,7 @@ export default async function ReservationsPage({
             agencies={agencies}
             activeTab={params.tab}
             roomStays={selectedRoomStays}
+            products={products}
           />
         </Modal>
       ) : moveDatesReservation ? (

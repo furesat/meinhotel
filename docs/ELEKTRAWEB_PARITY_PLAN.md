@@ -57,6 +57,14 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 > (çift vergi yok). Sonuç: fatura `total_gross` = rate engine teklif toplamı
 > (`subtotal − discount + tax`). Manuel/yedek kolda fatura kendi `tax_rate_percent`
 > + ayrı şehir vergisi modelini korur.
+>
+> **Ekstra satışlar — folyoya ürün işleme (2026-06-21):** Tanımlı ürünler
+> (bar, restoran, geç çıkış vb. — Settings → Ürünler, gelir kodu/departman/vergi
+> ile) artık rezervasyon folyosuna doğrudan satılabilir. `postFolioChargeFromProduct`
+> fiyatı/vergiyi/gelir yönlendirmesini **sunucuda** üründen çözer (client sadece
+> ürün + adet seçer); `folio_entries.product_id/revenue_code_id/department_id`
+> doldurulur (departman bazlı gelir raporu için). Eski çalışmayan `ArticlePickerWindow`
+> mock'u ve Settings'teki yinelenen basit ürün editörü kaldırıldı.
 
 ---
 
