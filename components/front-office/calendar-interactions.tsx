@@ -276,8 +276,8 @@ export function ReservationBarMenu({
   guestName?: string;
   children: React.ReactNode;
   labels: MenuLabels;
-  visibleStart: string;
-  daysInView: number;
+  visibleStart?: string;
+  daysInView?: number;
 }) {
   const [menu, setMenu] = useState<MenuState>(null);
   const { handlers } = useLongPress((x, y) =>
