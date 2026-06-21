@@ -530,3 +530,10 @@ Run before committing:
 - PMS half-cell geometry is preserved for reservation bars: check-in begins at the middle of the arrival date cell and check-out ends at the middle of the departure date cell. Empty-cell drag-create uses a ghost draft only and does not mutate reservation data or navigate away.
 - Move keeps duration fixed while changing both dates and the target room under the pointer; left-edge resize changes only `check_in`; right-edge resize changes only `check_out`; invalid overlaps revert locally and show a toast-style placement message.
 - Sitemap review for this hardening pass: only protected reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception timeline advanced PMS interaction notes (2026-06-21)
+- Reception reservations now expose a frontend `isLocked` flag derived from `reservations.folio_locked` in `/reception`; locked reservations must not start body move or edge resize. Attempting to drag/resize a locked bar shows the placement toast and leaves state unchanged.
+- Timeline drag previews now include dynamic collision warning: drag-to-create and move/resize preview bands use red warning styling when `hasConflict(...)` would reject the drop, and safe target ranges keep the existing accent preview.
+- During move drag, the active `currentRoomId` row is lightly highlighted from `dragState`, so vertical room targeting is visible while the reservation duration remains fixed.
+- Keep this logic state-driven: original reservation props are not mutated during drag; `placements` is updated only after mouseup validation and a successful `updateReceptionReservationPlacement(...)` call.
+- Sitemap review for this advanced PMS interaction pass: only protected reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

@@ -36,7 +36,7 @@ export default async function ReceptionPage() {
     supabase
       .from("reservations")
       .select(
-        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone, nationality, vip, blacklist, internal_warning)",
+        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, folio_locked, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone, nationality, vip, blacklist, internal_warning)",
       )
       .eq("hotel_id", hotel.id)
       .lt("check_in", visibleEnd)
@@ -60,8 +60,12 @@ export default async function ReceptionPage() {
   const queryError =
     roomsResult.error ?? reservationsResult.error ?? guestsResult.error;
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
-  const reservations = (reservationsResult.data ??
-    []) as FrontOfficeReservation[];
+  const reservations = (
+    (reservationsResult.data ?? []) as FrontOfficeReservation[]
+  ).map((reservation) => ({
+    ...reservation,
+    isLocked: Boolean(reservation.isLocked ?? reservation.folio_locked),
+  }));
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
 
   return (

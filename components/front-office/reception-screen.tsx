@@ -715,6 +715,19 @@ function Timeline({
         reservation.check_out > checkIn,
     );
   }
+  function dragPreviewPlacement() {
+    return dragState ? nextPlacementFromDrag(dragState) : null;
+  }
+  function previewMetrics(checkIn: string, checkOut: string) {
+    const visibleStart = dates[0];
+    const start = Math.max(diffDays(visibleStart, checkIn), 0);
+    const end = Math.min(diffDays(visibleStart, checkOut), dates.length);
+    return { start, widthDays: Math.max(end - start, 0.5) };
+  }
+  function lockedMessage() {
+    onPlacementMessage("Kilitli rezervasyon taşınamaz veya boyutlandırılamaz.");
+    setTimeout(() => onPlacementMessage(null), 2200);
+  }
   async function savePlacement(
     reservation: FrontOfficeReservation,
     roomId: string,
@@ -847,6 +860,11 @@ function Timeline({
           key={room.id}
           data-room-row
           className="flex border-t border-[var(--pms-border)]"
+          style={
+            dragState?.currentRoomId === room.id
+              ? { background: "var(--pms-accent-soft)" }
+              : undefined
+          }
         >
           <div
             data-room-label
@@ -913,7 +931,7 @@ function Timeline({
                 className={cn(
                   "pointer-events-none absolute bottom-2 top-2 z-[1] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75",
                   hasConflict(room.id, dragDraft.checkIn, dragDraft.checkOut)
-                    ? "border-[var(--pms-amber)] bg-[var(--pms-amber-soft)]/80"
+                    ? "border-[var(--pms-red)] bg-[var(--pms-red-soft)]/80"
                     : "border-[var(--pms-accent)] bg-[var(--pms-accent-soft)]/70",
                 )}
                 style={{
@@ -922,6 +940,40 @@ function Timeline({
                 }}
               />
             ) : null}
+            {(() => {
+              const preview = dragPreviewPlacement();
+              const activeDrag = dragState;
+              if (
+                !preview ||
+                !activeDrag ||
+                activeDrag.type === "drag-to-create" ||
+                preview.roomId !== room.id
+              )
+                return null;
+              const metrics = previewMetrics(preview.checkIn, preview.checkOut);
+              const conflict = hasConflict(
+                preview.roomId,
+                preview.checkIn,
+                preview.checkOut,
+                activeDrag.originalReservation.id,
+              );
+              return (
+                <div
+                  className="pointer-events-none absolute bottom-2 top-2 z-[3] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75"
+                  style={{
+                    left: `calc(${((metrics.start + 0.5) / dates.length) * 100}% + 2px)`,
+                    width: `calc(${(metrics.widthDays / dates.length) * 100}% - 4px)`,
+                    background: conflict
+                      ? "var(--pms-red-soft)"
+                      : "var(--pms-accent-soft)",
+                    borderColor: conflict
+                      ? "var(--pms-red)"
+                      : "var(--pms-accent)",
+                    opacity: 0.78,
+                  }}
+                />
+              );
+            })()}
             {(effectiveReservationsByRoom.get(room.id) ?? []).map(
               (reservation) => (
                 <ReservationBar
@@ -934,6 +986,7 @@ function Timeline({
                   targetRoomId={room.id}
                   dragState={dragState}
                   startDrag={(nextDragState) => setDragState(nextDragState)}
+                  onLockedInteraction={lockedMessage}
                   laneGeometry={laneGeometry}
                 />
               ),
@@ -954,6 +1007,7 @@ function ReservationBar({
   targetRoomId,
   dragState,
   startDrag,
+  onLockedInteraction,
   laneGeometry,
 }: {
   reservation: FrontOfficeReservation;
@@ -964,6 +1018,7 @@ function ReservationBar({
   targetRoomId: string;
   dragState: TimelineDragState | null;
   startDrag: (dragState: TimelineDragState) => void;
+  onLockedInteraction: () => void;
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
 }) {
   const visibleStart = dates[0];
@@ -975,12 +1030,17 @@ function ReservationBar({
   );
   const widthDays = Math.max(end - start, 0.5);
   const tone = toneFor(reservation, colorMode);
+  const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
   return (
     <button
       title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
       onMouseDown={(event) => {
         if (event.button !== 0) return;
         event.stopPropagation();
+        if (isLocked) {
+          onLockedInteraction();
+          return;
+        }
         const lane = event.currentTarget.parentElement as HTMLElement;
         startDrag({
           type: "move",
@@ -1031,6 +1091,10 @@ function ReservationBar({
         onMouseDown={(event) => {
           if (event.button !== 0) return;
           event.stopPropagation();
+          if (isLocked) {
+            onLockedInteraction();
+            return;
+          }
           const lane = event.currentTarget.parentElement
             ?.parentElement as HTMLElement;
           startDrag({
@@ -1053,6 +1117,10 @@ function ReservationBar({
         onMouseDown={(event) => {
           if (event.button !== 0) return;
           event.stopPropagation();
+          if (isLocked) {
+            onLockedInteraction();
+            return;
+          }
           const lane = event.currentTarget.parentElement
             ?.parentElement as HTMLElement;
           startDrag({
