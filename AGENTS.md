@@ -510,3 +510,9 @@ Run before committing:
 - The reception new-reservation workspace is a centered desktop modal and mobile full-screen sheet with tabs (`Rezervasyon`, `Misafirler`, `Konaklama`, `Fiyatlandırma`, `Notlar`) and a sticky footer. Do not reintroduce the narrow right-side creation panel.
 - Reception list view includes a localStorage-backed column manager and width sliders (`meinhotel_reception_cols`, `meinhotel_reception_col_widths`). Extend this instead of replacing it with a static table.
 - Reception offline mode uses browser online/offline events, displays an offline warning, caches the last loaded reception dataset to `localStorage`, and disables save while offline. Queueing writes remains intentionally unimplemented.
+
+## Reception drag/date/modal fix notes (2026-06-21)
+- Reception quick-create modal title is `Yeni Rezervasyon`; it accepts `guest_full_name` with comma-aware parsing (`First names, Last name`) in `server/actions/reception.ts` and still supports selected existing guest ids.
+- Reception timeline now has start-date controls, custom PMS-styled date popover, 5/10/15/30/45 day periods, zoom controls, empty-cell drag-create, reservation drag-move, and simple edge resize handlers backed by `updateReceptionReservationPlacement(...)` with conflict checks for blocking reservations.
+- Manual daily price is accepted in the reception modal and persisted into reservation notes when no rate is selected; it intentionally does not block reservation creation.
+- Reception legend/KPI filters stay internal to `/reception`; do not turn them back into navigation links.
