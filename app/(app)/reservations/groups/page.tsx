@@ -60,7 +60,7 @@ export default async function ReservationGroupsPage() {
     <div className="space-y-4">
       <header className="rounded-2xl border bg-card p-5">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
-          Phase 4 · Group
+          {t.reservationGroups.eyebrow}
         </p>
         <h1 className="text-3xl font-semibold">{t.reservationGroups.title}</h1>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">

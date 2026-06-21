@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const nullableTrimmed = z.string().trim().optional().transform((value) => value || null);
 const uuid = z.string().uuid("Invalid record id.");
+const optionalUuid = z.string().uuid().optional().or(z.literal("")).transform((value) => value || null);
 const checkbox = z.union([z.literal("on"), z.literal("true"), z.literal("1"), z.literal(""), z.boolean()]).optional().transform((value) => value === "on" || value === "true" || value === "1" || value === true);
 
 export const roomCategorySchema = z.object({
@@ -13,6 +14,7 @@ export const roomCategorySchema = z.object({
   max_adults: z.coerce.number().int().min(0).max(20).default(2),
   max_children: z.coerce.number().int().min(0).max(20).default(0),
   base_price_cents: z.coerce.number().int().min(0).optional().transform((value) => Number.isFinite(value) ? value : null).nullable(),
+  room_type_id: optionalUuid,
   description: nullableTrimmed,
   b2c_closed: checkbox,
   b2b_closed: checkbox,

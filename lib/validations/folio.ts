@@ -34,6 +34,19 @@ export const folioChargeSchema = z.object({
   return { ...value, unit_price_gross_cents: Math.round(unit), amount_cents: Math.round(unit * value.quantity) };
 });
 
+export const folioChargeFromProductSchema = z.object({
+  reservation_id: uuid,
+  product_id: uuid,
+  quantity: z.coerce.number().positive().default(1),
+  posting_date: z.string().trim().min(1),
+  target_window: z.string().trim().max(80).optional().transform((v) => v || "main"),
+  target_guest_id: optionalUuid,
+  // POS-ready seam: origin of the sale ('front_desk' by default, 'pos' for a
+  // bar/restaurant terminal) and the external check/ticket reference.
+  source: z.enum(["front_desk", "pos", "channel", "import"]).optional(),
+  external_ref: z.string().trim().max(120).optional().transform((v) => v || null),
+});
+
 export const folioCorrectionSchema = z.object({
   reservation_id: uuid,
   source_entry_id: optionalUuid,

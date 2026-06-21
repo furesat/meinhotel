@@ -39,6 +39,65 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 | Folyo + Ödemeler + Faturalar + fiskalizasyon dikişi | ✅ |
 | Ön büro liste (sekme/filtre/kolon/sıralama/aksiyon menüsü) | ⏳ temel var, derinleşecek |
 | Ayarlar merkezi + Tanımlar merkezi (Faz 7/9) | ✅ |
+| Fiyatlandırma → faturaya akış (rate engine + manuel) | ✅ (aşağıdaki not) |
+
+---
+
+> **Fiyat kaynağı (2026-06-21):** `createInvoiceFromReservation` konaklama
+> fiyatını şu öncelikle belirler: **manuel girilen gecelik fiyat** → **rate
+> engine** (`rate_calendar`/`calculateQuote`, kategori `room_categories.room_type_id`
+> ile oda tipine bağlıysa) → **kategori `base_price_cents`** (yedek). Rezervasyonda
+> `rate_plan_id` yoksa otelin ilk aktif rate planı kullanılır. Kategori→oda tipi
+> bağlama Settings → Kategoriler'de yapılır.
+>
+> **Rate engine kolunda promosyon + vergi (2026-06-21):** Rate engine fiyatladığında
+> promosyon indirimi negatif konaklama kalemi, motorun *eklenen* (non `included_in_price`)
+> vergileri ayrı vergi kalemi olur; `included_in_price` vergiler gecelik brütün içinde
+> kalır. Motor vergisi ürettiğinde otelin düz `city_tax_cents` kalemi bastırılır
+> (çift vergi yok). Sonuç: fatura `total_gross` = rate engine teklif toplamı
+> (`subtotal − discount + tax`). Manuel/yedek kolda fatura kendi `tax_rate_percent`
+> + ayrı şehir vergisi modelini korur.
+>
+> **Ekstra satışlar — folyoya ürün işleme (2026-06-21):** Tanımlı ürünler
+> (bar, restoran, geç çıkış vb. — Settings → Ürünler, gelir kodu/departman/vergi
+> ile) artık rezervasyon folyosuna doğrudan satılabilir. `postFolioChargeFromProduct`
+> fiyatı/vergiyi/gelir yönlendirmesini **sunucuda** üründen çözer (client sadece
+> ürün + adet seçer); `folio_entries.product_id/revenue_code_id/department_id`
+> doldurulur (departman bazlı gelir raporu için). Eski çalışmayan `ArticlePickerWindow`
+> mock'u ve Settings'teki yinelenen basit ürün editörü kaldırıldı.
+>
+> **POS-ready + gelir raporu (2026-06-21):** `folio_entries`'e `source`
+> (varsayılan `front_desk`; ileride bar/restoran kasası `pos`) + `external_ref`
+> (POS adisyon no) kolonları eklendi; `postFolioChargeFromProduct` opsiyonel
+> source/external_ref kabul eder — POS gelecek hafta aynı dikişten yazar.
+> Yeni `/reports/revenue` ekranı folyo borçlarını departman + gelir koduna göre
+> gruplar, net/vergi/brüt ve **kaynak bazlı** (ön büro vs POS) döküm verir
+> (saf `aggregateRevenue` + birim testler). Folyo ürün satış formuna anlık
+> brüt/vergi önizlemesi (client `ProductChargePicker`) eklendi. Navigasyona
+> "Raporlar" sekmesi.
+>
+> **POS (2026-06-21):** Tam çalışan, geliştirilebilir satış noktası modülü.
+> Tablolar: `pos_outlets` (bar/restoran/oda servisi + gelir kodu/departman
+> varsayılanları), `pos_checks` (adisyon: açık/kapandı/iptal, oda bağlama),
+> `pos_check_items` — hepsi RLS'li. Akış: çek aç → ürün/serbest kalem ekle →
+> kapat. Kapanış: **odaya** (folyoya `source='pos'`, `external_ref=check`,
+> kalem başına gelir yönlendirmeli → gelir raporuna düşer), **nakit** veya
+> **kart** (walk-in). Saf `posCheckTotals`/`canSettlePosCheck` + birim testler.
+> `/pos` (satış noktaları, açık çekler, bugünkü satış özeti) ve
+> `/pos/checks/[id]` sayfaları; DE/EN/TR. **Genişletme noktaları:** `table_label`
+> sonradan ayrı `pos_tables` tablosuna çıkarılabilir; harici POS terminalleri
+> aynı server action / folyo dikişinden (`source='pos'`) yazabilir; walk-in
+> nakit satışları ileride gelir raporuna union edilebilir.
+>
+> **Harici POS API (2026-06-21):** `POST /api/pos/charge` harici bir terminalin
+> satışları doğrudan misafir folyosuna yazmasını sağlar. Kimlik: `Authorization:
+> Bearer <supabase_access_token>` (terminal Supabase Auth ile giriş yapar) veya
+> uygulama oturum çerezi — **RLS personel kullanıcısı olarak uygulanır, service-role
+> gerekmez**, çok kiracılı güvenlik korunur. Gövde:
+> `{ reservationId, items:[{ productId, quantity }], externalRef?, source?='pos', postingDate? }`.
+> Fiyat/vergi/gelir yönlendirmesi sunucuda üründen çözülür (`buildPosFolioEntries`,
+> saf + testli); satırlar `folio_entries`'e `source='pos'` ile yazılır → gelir
+> raporuna düşer. Yanıt: `{ posted, totalCents, currency, postingDate }`.
 
 ---
 
@@ -52,7 +111,7 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 | 4 | Ön Ödeme, Depozit, Paketler, Grup/Share/Periyodik Rezervasyon, İsim Listesi, Satış Blokları | İlgili bölümler | ⏳ **Başladı: grup rezervasyonları** |
 | 5 | Kat Hizmetleri tam modül (HK Oda İşlemleri, Minibar, Turn Down, Oda Değişim, Kapalı Oda, Kayıp/Bulunan, Maid) | KAT HİZMETLERİ | ⏭️ |
 | 6 | Operasyon (İşler/Görev, Otel/Havaalanı Transfer, Uyandırma, Hatırlatmalar, Misafir Bonus, Planlı Oda Değişimi) | Operasyon Yönetimi | ⏭️ |
-| 7 | F&B / Restoran (Misafir kontrolü, Pansiyon Forecast, Restoran Rez., Alerjen, Online sipariş/etkinlik, Adisyon) | Restoran bölümleri | ⏭️ |
+| 7 | F&B / Restoran (Misafir kontrolü, Pansiyon Forecast, Restoran Rez., Alerjen, Online sipariş/etkinlik, Adisyon) | Restoran bölümleri | ⏳ POS temeli yapıldı |
 | 8 | Stok / Satınalma (Stoklar, Satıcılar, İrsaliye, Fatura, Fiş, Talep, Tüketim, Depo) | Stok bölümü | ⏭️ |
 | 9 | Muhasebe / Finans (Hesap Planı, Fiş, Mizan, Yaşlandırma, Beyanname, Mali Tablo, Bütçe) | Muhasebe bölümü | ⏭️ |
 | 10 | Online / Temassız misafir, CRM, Kanal Yöneticisi, Booking Engine | Temassız/online bölümler | ⏭️ |

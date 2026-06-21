@@ -19,6 +19,7 @@ import {
   updateRecipientSchema,
 } from "@/lib/validations/invoices";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
+import { resolveStayAccommodation, type StayAccommodation } from "@/lib/rate-engine/resolveStayAccommodation";
 import type { AppLanguage } from "@/lib/i18n";
 import type { InvoiceItemKind } from "@/types/domain";
 
@@ -50,6 +51,46 @@ function rateFor(kind: InvoiceItemKind, rates: TaxRateRow[]): number {
   // Snapshot of the configured rate; falls back to 0 when nothing is configured
   // (the UI surfaces a "configure in Settings" note and rates stay editable).
   return resolveTaxRatePercent(kind, rates) ?? 0;
+}
+
+/**
+ * Best-effort accommodation pricing from the configurable rate engine. Returns
+ * null (so the caller keeps the static category base price) whenever the rate
+ * engine is not set up, not linked, or its schema is not migrated yet.
+ */
+async function loadStayAccommodation(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  hotelId: string,
+  reservation: { check_in: string; check_out: string; adults?: number | null; rate_plan_id?: string | null; rooms?: { room_categories?: { room_type_id?: string | null } | null } | null },
+): Promise<StayAccommodation | null> {
+  const roomTypeId = reservation.rooms?.room_categories?.room_type_id ?? null;
+  if (!roomTypeId) return null;
+  const db = supabase as any;
+  // Rate plan: the one linked on the reservation, otherwise the hotel's first active plan.
+  const ratePlanQuery = reservation.rate_plan_id
+    ? db.from("rate_plans").select("*").eq("hotel_id", hotelId).eq("id", reservation.rate_plan_id).maybeSingle()
+    : db.from("rate_plans").select("*").eq("hotel_id", hotelId).eq("active", true).order("created_at").limit(1).maybeSingle();
+  const { data: ratePlan } = await ratePlanQuery;
+  if (!ratePlan) return null;
+  const ratePlanId = ratePlan.id as string;
+  const [{ data: roomType }, { data: rateCalendar }, { data: ageBands }, { data: childRules }, { data: promotionRules }, { data: taxRules }] = await Promise.all([
+    db.from("room_types").select("*").eq("hotel_id", hotelId).eq("id", roomTypeId).maybeSingle(),
+    db.from("rate_calendar").select("*").eq("hotel_id", hotelId).eq("room_type_id", roomTypeId).eq("rate_plan_id", ratePlanId).gte("date", reservation.check_in).lt("date", reservation.check_out).order("priority", { ascending: false }),
+    db.from("age_bands").select("*").eq("hotel_id", hotelId).order("sort_order"),
+    db.from("child_pricing_rules").select("*").eq("hotel_id", hotelId).eq("rate_plan_id", ratePlanId).eq("active", true),
+    db.from("promotion_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
+    db.from("tax_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
+  ]);
+  return resolveStayAccommodation({
+    roomType,
+    ratePlan,
+    rateCalendar: rateCalendar ?? [],
+    ageBands: ageBands ?? [],
+    childPricingRules: childRules ?? [],
+    promotionRules: promotionRules ?? [],
+    taxRules: taxRules ?? [],
+    input: { checkIn: reservation.check_in, checkOut: reservation.check_out, adults: reservation.adults ?? 1, children: [] },
+  });
 }
 
 /** Recompute and persist the draft amount snapshots after any line change. */
@@ -95,15 +136,27 @@ function recipientFromGuest(guest: Record<string, unknown> | null | undefined) {
 
 export async function createInvoiceFromReservation(formData: FormData) {
   const hotel = await currentHotel();
-  const parsed = createInvoiceFromReservationSchema.safeParse({ reservation_id: formString(formData, "reservation_id") });
+  const parsed = createInvoiceFromReservationSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), manual_unit_price: formString(formData, "manual_unit_price") });
   if (!parsed.success) actionError("/reservations", "Invalid reservation.");
+  const manualUnitCents = parsed.data.manual_unit_price_cents;
   const supabase = await createClient();
-  const { data: reservation, error } = await supabase
-    .from("reservations")
-    .select("id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)")
+  const guestSelect = "guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)";
+  const baseSelect = `id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), ${guestSelect}`;
+  const linkedSelect = `id, hotel_id, check_in, check_out, adults, children, rate_plan_id, rooms(number, room_categories(name, base_price_cents, room_type_id)), ${guestSelect}`;
+  let { data: reservation, error } = await (supabase.from("reservations") as any)
+    .select(linkedSelect)
     .eq("id", parsed.data.reservation_id)
     .eq("hotel_id", hotel.id)
     .maybeSingle();
+  if (error) {
+    // rate engine link columns not migrated yet: fall back to the static price model.
+    ({ data: reservation, error } = await supabase
+      .from("reservations")
+      .select(baseSelect)
+      .eq("id", parsed.data.reservation_id)
+      .eq("hotel_id", hotel.id)
+      .maybeSingle());
+  }
   if (error) actionError("/reservations", error.message);
   if (!reservation) actionError("/reservations", "Reservation not found.");
 
@@ -134,7 +187,9 @@ export async function createInvoiceFromReservation(formData: FormData) {
   if (insertError || !invoice) actionError("/reservations", insertError?.message ?? "Could not create invoice.");
 
   const accommodationRate = rateFor("accommodation", rates);
-  const unitGross = category?.base_price_cents ?? 0;
+  const useManual = manualUnitCents != null && manualUnitCents > 0;
+  // Price source priority: manual override > rate engine > static category base price.
+  const stayAccommodation = useManual ? null : await loadStayAccommodation(supabase, hotel.id, reservation as any);
   const items: {
     invoice_id: string;
     hotel_id: string;
@@ -145,8 +200,12 @@ export async function createInvoiceFromReservation(formData: FormData) {
     tax_rate_percent: number;
     line_gross_cents: number;
     sort_order: number;
-  }[] = [
-    {
+  }[] = [];
+
+  if (useManual) {
+    // Manual nightly gross entered by the receptionist.
+    const unitGross = manualUnitCents!;
+    items.push({
       invoice_id: invoice.id,
       hotel_id: hotel.id,
       description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, `${reservation.check_in} – ${reservation.check_out}`].filter(Boolean).join(" · "),
@@ -156,11 +215,70 @@ export async function createInvoiceFromReservation(formData: FormData) {
       tax_rate_percent: accommodationRate,
       line_gross_cents: lineGrossCents(nights, unitGross),
       sort_order: 0,
-    },
-  ];
+    });
+  } else if (stayAccommodation) {
+    // Rate engine priced the stay: one line per night so varying daily rates stay visible.
+    stayAccommodation.nights.forEach((night, index) => {
+      items.push({
+        invoice_id: invoice.id,
+        hotel_id: hotel.id,
+        description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, night.date].filter(Boolean).join(" · "),
+        kind: "accommodation",
+        quantity: 1,
+        unit_price_gross_cents: night.grossCents,
+        tax_rate_percent: accommodationRate,
+        line_gross_cents: lineGrossCents(1, night.grossCents),
+        sort_order: index,
+      });
+    });
+    if (stayAccommodation.discountCents > 0) {
+      // Promotion discount as a negative accommodation line (net/tax reduce proportionally).
+      items.push({
+        invoice_id: invoice.id,
+        hotel_id: hotel.id,
+        description: labels.promotionDiscount,
+        kind: "accommodation",
+        quantity: 1,
+        unit_price_gross_cents: -stayAccommodation.discountCents,
+        tax_rate_percent: accommodationRate,
+        line_gross_cents: lineGrossCents(1, -stayAccommodation.discountCents),
+        sort_order: items.length,
+      });
+    }
+    if (stayAccommodation.taxCents > 0) {
+      // Added-on-top rate-engine taxes; these replace the flat city-tax line below.
+      items.push({
+        invoice_id: invoice.id,
+        hotel_id: hotel.id,
+        description: labels.kinds.city_tax,
+        kind: "city_tax",
+        quantity: 1,
+        unit_price_gross_cents: stayAccommodation.taxCents,
+        tax_rate_percent: rateFor("city_tax", rates),
+        line_gross_cents: lineGrossCents(1, stayAccommodation.taxCents),
+        sort_order: items.length,
+      });
+    }
+  } else {
+    // Fallback: static room-category base price across the whole stay.
+    const unitGross = category?.base_price_cents ?? 0;
+    items.push({
+      invoice_id: invoice.id,
+      hotel_id: hotel.id,
+      description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, `${reservation.check_in} – ${reservation.check_out}`].filter(Boolean).join(" · "),
+      kind: "accommodation",
+      quantity: nights,
+      unit_price_gross_cents: unitGross,
+      tax_rate_percent: accommodationRate,
+      line_gross_cents: lineGrossCents(nights, unitGross),
+      sort_order: 0,
+    });
+  }
 
+  // The rate engine already added its own taxes above; don't also add the flat city tax.
+  const engineTaxApplied = Boolean(stayAccommodation && stayAccommodation.taxCents > 0);
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
-  if (cityTaxUnit > 0 && persons > 0 && nights > 0) {
+  if (!engineTaxApplied && cityTaxUnit > 0 && persons > 0 && nights > 0) {
     const cityTaxRate = rateFor("city_tax", rates);
     const qty = persons * nights;
     items.push({
@@ -172,7 +290,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
       unit_price_gross_cents: cityTaxUnit,
       tax_rate_percent: cityTaxRate,
       line_gross_cents: lineGrossCents(qty, cityTaxUnit),
-      sort_order: 1,
+      sort_order: items.length,
     });
   }
 

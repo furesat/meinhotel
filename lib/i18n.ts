@@ -43,6 +43,8 @@ const de = {
     housekeeping: "Etage",
     invoices: "Rechnungen",
     payments: "Zahlungen",
+    pos: "Kasse / POS",
+    reports: "Berichte",
     settings: "Einstellungen",
   },
   shell: {
@@ -55,6 +57,7 @@ const de = {
     closeMenu: "Menü schließen",
   },
   reservationGroups: {
+    eyebrow: "Front Office",
     title: "Gruppenreservierungen",
     subtitle:
       "Gruppenakten bündeln zusammengehörige Reservierungen für Gruppenfolio, Namensliste und spätere Share-Workflows.",
@@ -782,6 +785,8 @@ const en: Dictionary = {
     housekeeping: "Housekeeping",
     invoices: "Invoices",
     payments: "Payments",
+    pos: "POS",
+    reports: "Reports",
     settings: "Settings",
   },
   shell: {
@@ -794,6 +799,7 @@ const en: Dictionary = {
     closeMenu: "Close menu",
   },
   reservationGroups: {
+    eyebrow: "Front Office",
     title: "Group reservations",
     subtitle:
       "Group files bundle related reservations for group folio, name-list, and future share workflows.",
@@ -1503,6 +1509,8 @@ const tr: Dictionary = {
     housekeeping: "Kat Hizmetleri",
     invoices: "Faturalar",
     payments: "Ödemeler",
+    pos: "Satış / POS",
+    reports: "Raporlar",
     settings: "Ayarlar",
   },
   shell: {
@@ -1515,6 +1523,7 @@ const tr: Dictionary = {
     closeMenu: "Menüyü kapat",
   },
   reservationGroups: {
+    eyebrow: "Ön Büro",
     title: "Grup rezervasyonları",
     subtitle:
       "Grup kartları bağlantılı rezervasyonları grup folyosu, isim listesi ve ilerideki share iş akışları için bir araya getirir.",

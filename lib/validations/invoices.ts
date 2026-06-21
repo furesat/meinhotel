@@ -5,10 +5,25 @@ const optionalText = z.string().trim().optional().transform((value) => value || 
 
 export const invoiceItemKind = z.enum(["accommodation", "food", "extra", "city_tax"]);
 
+// Parse a localized money string ("150,00 €" / "150.00") into integer gross cents.
+function displayToCents(value: unknown): number | null {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
+  const parsed = Number.parseFloat(normalized);
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) : null;
+}
+
 // Drafts are created either from a reservation or standalone (reservation_id null).
-export const createInvoiceFromReservationSchema = z.object({
-  reservation_id: uuid,
-});
+// An optional manual nightly gross price overrides the rate engine / category price.
+export const createInvoiceFromReservationSchema = z
+  .object({
+    reservation_id: uuid,
+    manual_unit_price: z.string().optional(),
+  })
+  .transform((value) => ({
+    reservation_id: value.reservation_id,
+    manual_unit_price_cents: displayToCents(value.manual_unit_price),
+  }));
 
 export const createStandaloneInvoiceSchema = z.object({
   bill_to_name: z.string().trim().min(1, "Recipient name is required.").max(200),
