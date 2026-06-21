@@ -476,3 +476,43 @@ Run before committing:
 - `/reservations` no longer fetches heavy hidden-tab data for every selected reservation. The default Info tab skips folio/payment/invoice/room-stay/product queries; Folio loads payments, invoices, folio entries, and products only when `tab=folio`; Invoices loads invoice rows only when `tab=invoices`; Payments loads payment rows only when `tab=payments`; Guest loads room-stay/occupant rows only when `tab=guest`. Preserve this tab-scoped fetch pattern and do not reintroduce global selected-reservation refetches for hidden workspace tabs.
 - Route-level loading skeletons were added for `/reservations` and `/calendar` so navigations, tab changes, calendar clicks, and room-plan refreshes have immediate shell feedback while server data resolves.
 - Sitemap review for this performance pass: only protected PMS routes/components changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Newdesign shell integration notes (2026-06-21)
+- The uploaded `newdesign/Resepsiyon.dc.html` reference has been reflected in the protected PMS shell via `components/app-shell.tsx`: top reception bar, KPI strip, full menu sidebar grouped by operation/front-office/finance-management, persistent light/dark theme toggle (`meinhotel_design_theme`), and compact/comfortable density toggle (`meinhotel_design_density`).
+- Global design tokens for this shell live in `app/globals.css` under `--pms-*` variables and support both `html[data-pms-theme="dark"]` and `html[data-pms-theme="light"]`; extend these variables instead of hardcoding duplicate colors.
+- `newdesign/**` is excluded from ESLint because it contains generated reference/runtime JavaScript, not application source. Do not import the generated runtime into the Next.js app; port needed patterns into React/Tailwind components.
+- Sitemap review for this design pass: only protected PMS shell/navigation styling changed and no public/crawlable routes were added, so `app/sitemap.ts` remains unchanged.
+
+## Newdesign dark-mode parity fix notes (2026-06-21)
+- The protected shell now includes the newdesign command palette (`⌘`) and status legend from `Resepsiyon.dc.html` in `components/app-shell.tsx`; keep any future reception-shell interaction ports inside this React shell instead of importing the generated `.dc.html` runtime.
+- Dark-mode parity requires both `--pms-*` tokens and the legacy Tailwind/shadcn HSL tokens (`--background`, `--card`, `--muted`, etc.) to be dark under `html[data-pms-theme="dark"]`; this prevents older screens that still use `bg-white`, `bg-card`, `bg-slate-*`, or form defaults from showing white panels inside the new dark design.
+- `app/globals.css` contains scoped dark-mode compatibility overrides for common hardcoded legacy classes. Prefer migrating individual screens to `--pms-*`/semantic tokens over adding more one-off white backgrounds.
+- Sitemap review for this parity fix: only protected shell/theme styling changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+
+## Newdesign data-backed reception screen notes (2026-06-21)
+- `/reception` no longer embeds the uploaded generated HTML/runtime. It is now a data-backed protected PMS route: `app/(app)/reception/page.tsx` fetches tenant-scoped rooms and overlapping reservations with the authenticated Supabase client, then renders `components/front-office/reception-screen.tsx`.
+- `components/front-office/reception-screen.tsx` ports the `Resepsiyon.dc.html` UX into React using real MeinHotel data: KPI strip, operation filters, timeline/grid/list modes, color modes, right-click reservation/room context menu, detail drawer, search, housekeeping summary, and status/guest/housekeeping color coding.
+- Timeline reservation bars intentionally start at `start + 0.5` day and use stay-width calculations so check-in/check-out occupy half cells visually while preserving half-open stay semantics. Keep this behavior when changing reception timeline geometry.
+- Do not reintroduce iframe/public generated runtime copies for `/reception`; keep the uploaded `newdesign/Resepsiyon.dc.html` as reference only and port behavior into typed React components that use live tenant data.
+- Sitemap review for this data-backed reception pass: `/reception` remains protected/internal and is not added to `app/sitemap.ts`.
+
+## Reception instant-UX/data-flow refinement notes (2026-06-21)
+- `AppShell` now receives real KPI counts from `app/(app)/layout.tsx` using hotel-local `today` and `calculateDashboard(...)`; keep shell KPI queries bounded and tenant-scoped.
+- Shell navigation uses optimistic active state on mouse down/click plus development-only `performance.mark/measure` for menu click-to-active latency. Preserve instant visual feedback instead of waiting for the route payload.
+- `/reception` intentionally omits the duplicated inner search/new-reservation controls from the uploaded design because the protected shell already owns those controls. The shell `+ Yeni Rezervasyon` button dispatches `meinhotel:new-reservation` while on `/reception`, opening the local workspace instead of navigating away.
+- Reception right-click and empty-cell click flows open UI immediately: reservation bars open the summary drawer/context menu; empty timeline cells and vacant room cards open the new-reservation workspace with room/check-in/check-out defaults. The form still posts through the existing `createReservation` Server Action and redirects back to `/reception` after save.
+- Reception visible reservation grouping/filtering is memoized; hidden heavy workspace tabs are not fetched on `/reception`. Detailed Folio/Invoice/Payments/Pricing workflows remain linked to existing dedicated routes/workspaces.
+
+## Reception modal/power-list/offline notes (2026-06-21)
+- `server/actions/reception.ts` provides a redirect-free reception create flow that can create the primary guest from first/last name only, optionally create up to four additional guests by name, and create reservations without a room assignment. Keep this Server Action as the local `/reception` quick-create path.
+- Reception KPI cards are internal filters, not route links. Top global search is menu-only; reception has its own reservation search over loaded reservation data.
+- The reception new-reservation workspace is a centered desktop modal and mobile full-screen sheet with tabs (`Rezervasyon`, `Misafirler`, `Konaklama`, `Fiyatlandırma`, `Notlar`) and a sticky footer. Do not reintroduce the narrow right-side creation panel.
+- Reception list view includes a localStorage-backed column manager and width sliders (`meinhotel_reception_cols`, `meinhotel_reception_col_widths`). Extend this instead of replacing it with a static table.
+- Reception offline mode uses browser online/offline events, displays an offline warning, caches the last loaded reception dataset to `localStorage`, and disables save while offline. Queueing writes remains intentionally unimplemented.
+
+## Reception drag/date/modal fix notes (2026-06-21)
+- Reception quick-create modal title is `Yeni Rezervasyon`; it accepts `guest_full_name` with comma-aware parsing (`First names, Last name`) in `server/actions/reception.ts` and still supports selected existing guest ids.
+- Reception timeline now has start-date controls, custom PMS-styled date popover, 5/10/15/30/45 day periods, zoom controls, empty-cell drag-create, reservation drag-move, and simple edge resize handlers backed by `updateReceptionReservationPlacement(...)` with conflict checks for blocking reservations.
+- Manual daily price is accepted in the reception modal and persisted into reservation notes when no rate is selected; it intentionally does not block reservation creation.
+- Reception legend/KPI filters stay internal to `/reception`; do not turn them back into navigation links.
