@@ -12,7 +12,7 @@ import {
   Circle,
   Clock,
   XCircle,
-} from "lucide-react";
+} from "@/components/ui/icons";
 import {
   Card,
   CardDescription,
@@ -41,7 +41,13 @@ function AvailBadge({
   labels,
 }: {
   avail: string;
-  labels: { available: string; occupied: string; arriving: string; departing: string; outOfOrder: string };
+  labels: {
+    available: string;
+    occupied: string;
+    arriving: string;
+    departing: string;
+    outOfOrder: string;
+  };
 }) {
   if (avail === "available")
     return (
@@ -134,17 +140,22 @@ export default async function AvailableRoomsPage({
         .map((r: any) => [r.category_id, r.room_categories.name as string]),
     ).entries(),
   );
-  const floors = Array.from(new Set(allRooms.map((r: any) => r.floor as string | null).filter(Boolean))).sort();
+  const floors = Array.from(
+    new Set(allRooms.map((r: any) => r.floor as string | null).filter(Boolean)),
+  ).sort();
 
   // Apply filters
   const filtered = entries.filter((e) => {
     if (params.category && e.category_id !== params.category) return false;
     if (params.floor && e.floor !== params.floor) return false;
-    if (params.hk && params.hk !== "all" && e.housekeeping_status !== params.hk) return false;
+    if (params.hk && params.hk !== "all" && e.housekeeping_status !== params.hk)
+      return false;
     return true;
   });
 
-  const availableCount = filtered.filter((e) => e.availability === "available").length;
+  const availableCount = filtered.filter(
+    (e) => e.availability === "available",
+  ).length;
 
   return (
     <div className="space-y-5">
@@ -160,8 +171,12 @@ export default async function AvailableRoomsPage({
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
             {t.availableRooms.eyebrow}
           </p>
-          <h1 className="text-2xl font-bold sm:text-3xl">{t.availableRooms.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t.availableRooms.subtitle}</p>
+          <h1 className="text-2xl font-bold sm:text-3xl">
+            {t.availableRooms.title}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t.availableRooms.subtitle}
+          </p>
         </div>
       </header>
 
@@ -237,7 +252,11 @@ export default async function AvailableRoomsPage({
           </div>
         ) : null}
         {params.forReservation ? (
-          <input type="hidden" name="forReservation" value={params.forReservation} />
+          <input
+            type="hidden"
+            name="forReservation"
+            value={params.forReservation}
+          />
         ) : null}
         <button
           type="submit"
@@ -263,7 +282,9 @@ export default async function AvailableRoomsPage({
       {/* Room grid */}
       {filtered.length === 0 ? (
         <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {allRooms.length === 0 ? t.availableRooms.noRooms : t.availableRooms.noMatch}
+          {allRooms.length === 0
+            ? t.availableRooms.noRooms
+            : t.availableRooms.noMatch}
         </p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -296,11 +317,18 @@ export default async function AvailableRoomsPage({
                   ) : null}
                 </div>
                 <div className="flex flex-col items-end gap-1.5">
-                  <AvailBadge avail={room.availability} labels={t.availableRooms} />
+                  <AvailBadge
+                    avail={room.availability}
+                    labels={t.availableRooms}
+                  />
                   <span
                     className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${hkBadge[room.housekeeping_status] ?? "bg-slate-50 text-slate-600 border-slate-200"}`}
                   >
-                    {t.housekeepingStatus[room.housekeeping_status as keyof typeof t.housekeepingStatus]}
+                    {
+                      t.housekeepingStatus[
+                        room.housekeeping_status as keyof typeof t.housekeepingStatus
+                      ]
+                    }
                   </span>
                 </div>
               </div>
@@ -311,7 +339,11 @@ export default async function AvailableRoomsPage({
                   method="POST"
                   className="mt-3 border-t pt-3"
                 >
-                  <input type="hidden" name="reservation_id" value={params.forReservation} />
+                  <input
+                    type="hidden"
+                    name="reservation_id"
+                    value={params.forReservation}
+                  />
                   <input type="hidden" name="room_id" value={room.id} />
                   <Link
                     href={`/reservations?selected=${params.forReservation}`}

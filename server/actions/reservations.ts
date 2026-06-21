@@ -5,8 +5,19 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { createReservationSchema, reservationGuestSchema, reservationStatusChangeSchema, updateReservationSchema } from "@/lib/validations/reservations";
-import { actionError, describeDbError, formString, safeRedirectPath } from "@/server/actions/helpers";
+import {
+  createReservationSchema,
+  reservationGuestSchema,
+  reservationStatusChangeSchema,
+  updateReservationSchema,
+} from "@/lib/validations/reservations";
+import {
+  actionError,
+  describeDbError,
+  formString,
+  safeRedirectPath,
+} from "@/server/actions/helpers";
+import { createGuestCardForStayGuest } from "@/server/actions/guest-cards";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -62,7 +73,6 @@ function updateValues(formData: FormData) {
   };
 }
 
-
 function revalidateFrontOffice() {
   revalidatePath(path);
   revalidatePath("/calendar");
@@ -73,13 +83,26 @@ function revalidateFrontOffice() {
 }
 
 function reservationDbError(message: string, errorPath = path): never {
-  if (/reservations_no_double_booking|exclusion|conflicting key value/i.test(message)) {
+  if (
+    /reservations_no_double_booking|exclusion|conflicting key value/i.test(
+      message,
+    )
+  ) {
     actionError(errorPath, "Room is not available for these dates.");
   }
   actionError(errorPath, message);
 }
 
-async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn: string; checkOut: string; reservationId?: string }, errorPath = path) {
+async function ensureAvailable(
+  input: {
+    hotelId: string;
+    roomId: string;
+    checkIn: string;
+    checkOut: string;
+    reservationId?: string;
+  },
+  errorPath = path,
+) {
   const supabase = await createClient();
   const { data: room, error: roomError } = await supabase
     .from("rooms")
@@ -89,11 +112,26 @@ async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn
     .maybeSingle();
   if (roomError) actionError(errorPath, roomError.message);
   if (!room) actionError(errorPath, "Select a valid room for this hotel.");
-  if (room.is_active === false) actionError(errorPath, "Room is inactive and cannot be booked.");
-  const { data: hotelSettings } = await supabase.from("hotels").select("settings").eq("id", input.hotelId).maybeSingle();
-  const settings = (hotelSettings?.settings && typeof hotelSettings.settings === "object" && !Array.isArray(hotelSettings.settings)) ? hotelSettings.settings as Record<string, unknown> : {};
-  if (room.housekeeping_status === "out_of_order") actionError(errorPath, "Room is marked out of order and cannot be booked.");
-  if (settings.require_inspection_before_sellable === true && room.housekeeping_status !== "inspected") actionError(errorPath, "Room must be inspected before it can be sold.");
+  if (room.is_active === false)
+    actionError(errorPath, "Room is inactive and cannot be booked.");
+  const { data: hotelSettings } = await supabase
+    .from("hotels")
+    .select("settings")
+    .eq("id", input.hotelId)
+    .maybeSingle();
+  const settings =
+    hotelSettings?.settings &&
+    typeof hotelSettings.settings === "object" &&
+    !Array.isArray(hotelSettings.settings)
+      ? (hotelSettings.settings as Record<string, unknown>)
+      : {};
+  if (room.housekeeping_status === "out_of_order")
+    actionError(errorPath, "Room is marked out of order and cannot be booked.");
+  if (
+    settings.require_inspection_before_sellable === true &&
+    room.housekeeping_status !== "inspected"
+  )
+    actionError(errorPath, "Room must be inspected before it can be sold.");
 
   let query = supabase
     .from("reservations")
@@ -107,28 +145,71 @@ async function ensureAvailable(input: { hotelId: string; roomId: string; checkIn
   if (input.reservationId) query = query.neq("id", input.reservationId);
   const { data, error } = await query;
   if (error) actionError(errorPath, error.message);
-  if (data?.length) actionError(errorPath, "Room is not available for these dates.");
+  if (data?.length)
+    actionError(errorPath, "Room is not available for these dates.");
 }
 
-
-async function ensureDefaultRoomStay(input: { hotelId: string; reservationId: string; roomId: string | null; primaryGuestId: string; checkIn: string; checkOut: string; status: string }) {
+async function ensureDefaultRoomStay(input: {
+  hotelId: string;
+  reservationId: string;
+  roomId: string | null;
+  primaryGuestId: string;
+  checkIn: string;
+  checkOut: string;
+  status: string;
+}) {
   if (!input.roomId) return;
   const supabase = await createClient();
-  const roomStayStatus = input.status === "checked_in" ? "in_house" : input.status === "checked_out" ? "departed" : input.status === "cancelled" ? "cancelled" : input.status === "no_show" ? "no_show" : "reserved";
-  const { data: existingStay } = await (supabase.from("room_stays" as never) as any)
+  const roomStayStatus =
+    input.status === "checked_in"
+      ? "in_house"
+      : input.status === "checked_out"
+        ? "departed"
+        : input.status === "cancelled"
+          ? "cancelled"
+          : input.status === "no_show"
+            ? "no_show"
+            : "reserved";
+  const { data: existingStay } = await (
+    supabase.from("room_stays" as never) as any
+  )
     .select("id")
     .eq("hotel_id", input.hotelId)
     .eq("reservation_id", input.reservationId)
     .order("sort_order")
     .limit(1)
     .maybeSingle();
-  const stayPayload = { hotel_id: input.hotelId, reservation_id: input.reservationId, room_id: input.roomId, check_in: input.checkIn, check_out: input.checkOut, status: roomStayStatus };
+  const stayPayload = {
+    hotel_id: input.hotelId,
+    reservation_id: input.reservationId,
+    room_id: input.roomId,
+    check_in: input.checkIn,
+    check_out: input.checkOut,
+    status: roomStayStatus,
+  };
   const { data: roomStay, error } = existingStay?.id
-    ? await (supabase.from("room_stays" as never) as any).update(stayPayload).eq("id", existingStay.id).eq("hotel_id", input.hotelId).select("id").single()
-    : await (supabase.from("room_stays" as never) as any).insert(stayPayload).select("id").single();
+    ? await (supabase.from("room_stays" as never) as any)
+        .update(stayPayload)
+        .eq("id", existingStay.id)
+        .eq("hotel_id", input.hotelId)
+        .select("id")
+        .single()
+    : await (supabase.from("room_stays" as never) as any)
+        .insert(stayPayload)
+        .select("id")
+        .single();
   if (error) throw new Error(error.message);
-  const occupantStatus = input.status === "checked_in" ? "IN_HOUSE" : input.status === "checked_out" ? "DEPARTED" : input.status === "no_show" ? "NO_SHOW" : "EXPECTED";
-  const { data: existingGuest } = await (supabase.from("stay_guests" as never) as any)
+  const occupantStatus =
+    input.status === "checked_in"
+      ? "IN_HOUSE"
+      : input.status === "checked_out"
+        ? "DEPARTED"
+        : input.status === "no_show"
+          ? "NO_SHOW"
+          : "EXPECTED";
+  const { data: existingGuest } = await (
+    supabase.from("stay_guests" as never) as any
+  )
     .select("id")
     .eq("room_stay_id", roomStay.id)
     .eq("guest_id", input.primaryGuestId)
@@ -136,17 +217,157 @@ async function ensureDefaultRoomStay(input: { hotelId: string; reservationId: st
     .maybeSingle();
   if (existingGuest?.id) {
     await (supabase.from("stay_guests" as never) as any)
-      .update({ role: "PRIMARY", occupant_status: occupantStatus, arrival_date: input.checkIn, departure_date: input.checkOut, folio_window: "main", is_payer: true })
+      .update({
+        role: "PRIMARY",
+        occupant_status: occupantStatus,
+        arrival_date: input.checkIn,
+        departure_date: input.checkOut,
+        folio_window: "main",
+        is_payer: true,
+      })
       .eq("id", existingGuest.id);
   } else {
-    await (supabase.from("stay_guests" as never) as any)
-      .insert({ hotel_id: input.hotelId, reservation_id: input.reservationId, room_stay_id: roomStay.id, guest_id: input.primaryGuestId, role: "PRIMARY", occupant_status: occupantStatus, arrival_date: input.checkIn, departure_date: input.checkOut, folio_window: "main", is_payer: true });
+    await (supabase.from("stay_guests" as never) as any).insert({
+      hotel_id: input.hotelId,
+      reservation_id: input.reservationId,
+      room_stay_id: roomStay.id,
+      guest_id: input.primaryGuestId,
+      role: "PRIMARY",
+      occupant_status: occupantStatus,
+      arrival_date: input.checkIn,
+      departure_date: input.checkOut,
+      folio_window: "main",
+      is_payer: true,
+    });
   }
 }
 
-async function ensureGuestInHotel(hotelId: string, guestId: string, errorPath = path) {
+async function syncLegacyAdditionalGuestsToStayGuests(input: {
+  hotelId: string;
+  reservationId: string;
+}) {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("guests").select("id").eq("id", guestId).eq("hotel_id", hotelId).maybeSingle();
+  const { data: roomStay } = await (supabase.from("room_stays" as never) as any)
+    .select("id, check_in, check_out, status")
+    .eq("hotel_id", input.hotelId)
+    .eq("reservation_id", input.reservationId)
+    .order("sort_order")
+    .limit(1)
+    .maybeSingle();
+  if (!roomStay?.id) return;
+  const { data: legacyGuests, error } = await supabase
+    .from("reservation_guests")
+    .select("guest_id")
+    .eq("hotel_id", input.hotelId)
+    .eq("reservation_id", input.reservationId);
+  if (error) throw new Error(error.message);
+  const occupantStatus =
+    roomStay.status === "in_house"
+      ? "IN_HOUSE"
+      : roomStay.status === "departed"
+        ? "DEPARTED"
+        : roomStay.status === "no_show"
+          ? "NO_SHOW"
+          : "EXPECTED";
+  for (const legacy of legacyGuests ?? []) {
+    const { data: existing } = await (
+      supabase.from("stay_guests" as never) as any
+    )
+      .select("id")
+      .eq("room_stay_id", roomStay.id)
+      .eq("guest_id", legacy.guest_id)
+      .neq("occupant_status", "REMOVED")
+      .maybeSingle();
+    if (!existing?.id) {
+      const { error: insertError } = await (
+        supabase.from("stay_guests" as never) as any
+      ).insert({
+        hotel_id: input.hotelId,
+        reservation_id: input.reservationId,
+        room_stay_id: roomStay.id,
+        guest_id: legacy.guest_id,
+        role: "ACCOMPANYING",
+        occupant_status: occupantStatus,
+        arrival_date: roomStay.check_in,
+        departure_date: roomStay.check_out,
+        folio_window: "main",
+      });
+      if (insertError) throw new Error(insertError.message);
+    }
+  }
+}
+
+async function createPrimaryGuestCardIfMissing(input: {
+  hotelId: string;
+  reservationId: string;
+}) {
+  const supabase = await createClient();
+  const { data: primary } = await (supabase.from("stay_guests" as never) as any)
+    .select("id, guest_cards(id)")
+    .eq("hotel_id", input.hotelId)
+    .eq("reservation_id", input.reservationId)
+    .eq("role", "PRIMARY")
+    .neq("occupant_status", "REMOVED")
+    .limit(2);
+  if ((primary ?? []).length !== 1)
+    throw new Error("Check-in requires exactly one primary room occupant.");
+  const card = primary[0]?.guest_cards?.[0];
+  if (!card?.id) await createGuestCardForStayGuest(primary[0].id, path);
+}
+
+async function setStayStateForReservation(input: {
+  hotelId: string;
+  reservationId: string;
+  reservationStatus: string;
+}) {
+  const supabase = await createClient();
+  const roomStayStatus =
+    input.reservationStatus === "checked_in"
+      ? "in_house"
+      : input.reservationStatus === "checked_out"
+        ? "departed"
+        : input.reservationStatus === "cancelled"
+          ? "cancelled"
+          : input.reservationStatus === "no_show"
+            ? "no_show"
+            : "reserved";
+  const occupantStatus =
+    input.reservationStatus === "checked_in"
+      ? "IN_HOUSE"
+      : input.reservationStatus === "checked_out"
+        ? "DEPARTED"
+        : input.reservationStatus === "no_show"
+          ? "NO_SHOW"
+          : "EXPECTED";
+  const { error: stayError } = await (
+    supabase.from("room_stays" as never) as any
+  )
+    .update({ status: roomStayStatus })
+    .eq("hotel_id", input.hotelId)
+    .eq("reservation_id", input.reservationId);
+  if (stayError) throw new Error(stayError.message);
+  const { error: guestError } = await (
+    supabase.from("stay_guests" as never) as any
+  )
+    .update({ occupant_status: occupantStatus })
+    .eq("hotel_id", input.hotelId)
+    .eq("reservation_id", input.reservationId)
+    .neq("occupant_status", "REMOVED");
+  if (guestError) throw new Error(guestError.message);
+}
+
+async function ensureGuestInHotel(
+  hotelId: string,
+  guestId: string,
+  errorPath = path,
+) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("guests")
+    .select("id")
+    .eq("id", guestId)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
   if (error) actionError(errorPath, error.message);
   if (!data) actionError(errorPath, "Select a valid guest for this hotel.");
 }
@@ -157,21 +378,76 @@ export async function createReservation(formData: FormData) {
   const rawValues = values(formData);
   if (!rawValues.status) {
     const supabase = await createClient();
-    const { data } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
-    const settings = (data?.settings && typeof data.settings === "object" && !Array.isArray(data.settings)) ? data.settings as Record<string, unknown> : {};
-    rawValues.status = settings.default_reservation_status === "inquiry" ? "inquiry" : "confirmed";
+    const { data } = await supabase
+      .from("hotels")
+      .select("settings")
+      .eq("id", hotelId)
+      .maybeSingle();
+    const settings =
+      data?.settings &&
+      typeof data.settings === "object" &&
+      !Array.isArray(data.settings)
+        ? (data.settings as Record<string, unknown>)
+        : {};
+    rawValues.status =
+      settings.default_reservation_status === "inquiry"
+        ? "inquiry"
+        : "confirmed";
   }
   const parsed = createReservationSchema.safeParse(rawValues);
-  if (!parsed.success) actionError(origin, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
+  if (!parsed.success)
+    actionError(
+      origin,
+      parsed.error.issues[0]?.message ?? "Invalid reservation data.",
+    );
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
-  if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
-    if (!parsed.data.room_id) actionError(origin, "Assign a room before confirming this reservation.");
-    await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out }, origin);
+  if (
+    blockingStatuses.includes(
+      parsed.data.status as (typeof blockingStatuses)[number],
+    )
+  ) {
+    if (!parsed.data.room_id)
+      actionError(origin, "Assign a room before confirming this reservation.");
+    await ensureAvailable(
+      {
+        hotelId,
+        roomId: parsed.data.room_id,
+        checkIn: parsed.data.check_in,
+        checkOut: parsed.data.check_out,
+      },
+      origin,
+    );
   }
   const supabase = await createClient();
-  const { data: createdReservation, error } = await (supabase.from("reservations") as any).insert({ ...parsed.data, hotel_id: hotelId }).select("id, room_id, primary_guest_id, check_in, check_out, status").single();
+  const { data: createdReservation, error } = await (
+    supabase.from("reservations") as any
+  )
+    .insert({ ...parsed.data, hotel_id: hotelId })
+    .select("id, room_id, primary_guest_id, check_in, check_out, status")
+    .single();
   if (error) reservationDbError(error.message, origin);
-  try { await ensureDefaultRoomStay({ hotelId, reservationId: createdReservation.id, roomId: createdReservation.room_id, primaryGuestId: createdReservation.primary_guest_id, checkIn: createdReservation.check_in, checkOut: createdReservation.check_out, status: createdReservation.status }); } catch (roomStayError) { reservationDbError(roomStayError instanceof Error ? roomStayError.message : "Could not create room stay.", origin); }
+  try {
+    await ensureDefaultRoomStay({
+      hotelId,
+      reservationId: createdReservation.id,
+      roomId: createdReservation.room_id,
+      primaryGuestId: createdReservation.primary_guest_id,
+      checkIn: createdReservation.check_in,
+      checkOut: createdReservation.check_out,
+      status: createdReservation.status,
+    });
+    await syncLegacyAdditionalGuestsToStayGuests({
+      hotelId,
+      reservationId: createdReservation.id,
+    });
+  } catch (roomStayError) {
+    reservationDbError(
+      roomStayError instanceof Error
+        ? roomStayError.message
+        : "Could not create room stay.",
+      origin,
+    );
+  }
   revalidateFrontOffice();
   redirect(origin);
 }
@@ -179,20 +455,70 @@ export async function createReservation(formData: FormData) {
 export async function updateReservation(formData: FormData) {
   const hotelId = await currentHotelId();
   const parsed = updateReservationSchema.safeParse(updateValues(formData));
-  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid reservation data.");
+  if (!parsed.success)
+    actionError(
+      path,
+      parsed.error.issues[0]?.message ?? "Invalid reservation data.",
+    );
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id);
   const supabase = await createClient();
-  const { data: reservation, error: fetchError } = await supabase.from("reservations").select("id, status").eq("id", parsed.data.id).eq("hotel_id", hotelId).maybeSingle();
+  const { data: reservation, error: fetchError } = await supabase
+    .from("reservations")
+    .select("id, status")
+    .eq("id", parsed.data.id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
-  if (blockingStatuses.includes(reservation.status as (typeof blockingStatuses)[number])) {
-    if (!parsed.data.room_id) actionError(path, "Assign a room before this reservation blocks availability.");
-    await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: parsed.data.check_in, checkOut: parsed.data.check_out, reservationId: parsed.data.id });
+  if (
+    blockingStatuses.includes(
+      reservation.status as (typeof blockingStatuses)[number],
+    )
+  ) {
+    if (!parsed.data.room_id)
+      actionError(
+        path,
+        "Assign a room before this reservation blocks availability.",
+      );
+    await ensureAvailable({
+      hotelId,
+      roomId: parsed.data.room_id,
+      checkIn: parsed.data.check_in,
+      checkOut: parsed.data.check_out,
+      reservationId: parsed.data.id,
+    });
   }
   const { id, ...data } = parsed.data;
-  const { data: updatedReservation, error } = await (supabase.from("reservations") as any).update(data).eq("id", id).eq("hotel_id", hotelId).select("id, room_id, primary_guest_id, check_in, check_out, status").single();
+  const { data: updatedReservation, error } = await (
+    supabase.from("reservations") as any
+  )
+    .update(data)
+    .eq("id", id)
+    .eq("hotel_id", hotelId)
+    .select("id, room_id, primary_guest_id, check_in, check_out, status")
+    .single();
   if (error) reservationDbError(error.message);
-  try { await ensureDefaultRoomStay({ hotelId, reservationId: updatedReservation.id, roomId: updatedReservation.room_id, primaryGuestId: updatedReservation.primary_guest_id, checkIn: updatedReservation.check_in, checkOut: updatedReservation.check_out, status: updatedReservation.status }); } catch (roomStayError) { reservationDbError(roomStayError instanceof Error ? roomStayError.message : "Could not update room stay."); }
+  try {
+    await ensureDefaultRoomStay({
+      hotelId,
+      reservationId: updatedReservation.id,
+      roomId: updatedReservation.room_id,
+      primaryGuestId: updatedReservation.primary_guest_id,
+      checkIn: updatedReservation.check_in,
+      checkOut: updatedReservation.check_out,
+      status: updatedReservation.status,
+    });
+    await syncLegacyAdditionalGuestsToStayGuests({
+      hotelId,
+      reservationId: updatedReservation.id,
+    });
+  } catch (roomStayError) {
+    reservationDbError(
+      roomStayError instanceof Error
+        ? roomStayError.message
+        : "Could not update room stay.",
+    );
+  }
   revalidateFrontOffice();
   redirect(path);
 }
@@ -203,35 +529,118 @@ export async function deleteReservation(formData: FormData) {
   const parsed = updateReservationSchema.pick({ id: true }).safeParse({ id });
   if (!parsed.success) actionError(path, "Invalid reservation id.");
   const supabase = await createClient();
-  const { error } = await supabase.from("reservations").delete().eq("id", id).eq("hotel_id", hotelId);
-  if (error) actionError(path, describeDbError(error, "Could not delete this reservation."));
+  const { error } = await supabase
+    .from("reservations")
+    .delete()
+    .eq("id", id)
+    .eq("hotel_id", hotelId);
+  if (error)
+    actionError(
+      path,
+      describeDbError(error, "Could not delete this reservation."),
+    );
   revalidateFrontOffice();
 }
 
 export async function changeReservationStatus(formData: FormData) {
   const hotelId = await currentHotelId();
-  const parsed = reservationStatusChangeSchema.safeParse({ id: formString(formData, "id"), status: formString(formData, "status") });
+  const parsed = reservationStatusChangeSchema.safeParse({
+    id: formString(formData, "id"),
+    status: formString(formData, "status"),
+  });
   if (!parsed.success) actionError(path, "Invalid status change.");
   const supabase = await createClient();
-  const { data: reservation, error } = await supabase.from("reservations").select("*").eq("id", parsed.data.id).eq("hotel_id", hotelId).maybeSingle();
+  const { data: reservation, error } = await supabase
+    .from("reservations")
+    .select("*")
+    .eq("id", parsed.data.id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
   if (error) actionError(path, error.message);
   if (!reservation) actionError(path, "Reservation not found.");
   const currentStatus = reservation.status as ReservationStatus;
-  if (!transitions[currentStatus].includes(parsed.data.status)) actionError(path, "This status change is not allowed.");
-  if (blockingStatuses.includes(parsed.data.status as (typeof blockingStatuses)[number])) {
-    if (!reservation.room_id) actionError(path, "Assign a room before check-in. Open Available Rooms and select a room.");
-    await ensureAvailable({ hotelId, roomId: reservation.room_id, checkIn: reservation.check_in, checkOut: reservation.check_out, reservationId: reservation.id });
+  if (!transitions[currentStatus].includes(parsed.data.status))
+    actionError(path, "This status change is not allowed.");
+  if (
+    blockingStatuses.includes(
+      parsed.data.status as (typeof blockingStatuses)[number],
+    )
+  ) {
+    if (!reservation.room_id)
+      actionError(
+        path,
+        "Assign a room before check-in. Open Available Rooms and select a room.",
+      );
+    await ensureAvailable({
+      hotelId,
+      roomId: reservation.room_id,
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+      reservationId: reservation.id,
+    });
   }
-  const timestamp = parsed.data.status === "checked_in" ? { checked_in_at: new Date().toISOString() } : parsed.data.status === "checked_out" ? { checked_out_at: new Date().toISOString() } : {};
-  const { error: updateError } = await (supabase.from("reservations") as any).update({ status: parsed.data.status, ...timestamp }).eq("id", reservation.id).eq("hotel_id", hotelId);
+  const timestamp =
+    parsed.data.status === "checked_in"
+      ? { checked_in_at: new Date().toISOString() }
+      : parsed.data.status === "checked_out"
+        ? { checked_out_at: new Date().toISOString() }
+        : {};
+  const { error: updateError } = await (supabase.from("reservations") as any)
+    .update({ status: parsed.data.status, ...timestamp })
+    .eq("id", reservation.id)
+    .eq("hotel_id", hotelId);
   if (updateError) reservationDbError(updateError.message);
-  try { await ensureDefaultRoomStay({ hotelId, reservationId: reservation.id, roomId: reservation.room_id, primaryGuestId: reservation.primary_guest_id, checkIn: reservation.check_in, checkOut: reservation.check_out, status: parsed.data.status }); } catch (roomStayError) { reservationDbError(roomStayError instanceof Error ? roomStayError.message : "Could not update room stay status."); }
+  try {
+    await ensureDefaultRoomStay({
+      hotelId,
+      reservationId: reservation.id,
+      roomId: reservation.room_id,
+      primaryGuestId: reservation.primary_guest_id,
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+      status: parsed.data.status,
+    });
+    await syncLegacyAdditionalGuestsToStayGuests({
+      hotelId,
+      reservationId: reservation.id,
+    });
+    if (parsed.data.status === "checked_in")
+      await createPrimaryGuestCardIfMissing({
+        hotelId,
+        reservationId: reservation.id,
+      });
+    await setStayStateForReservation({
+      hotelId,
+      reservationId: reservation.id,
+      reservationStatus: parsed.data.status,
+    });
+  } catch (roomStayError) {
+    reservationDbError(
+      roomStayError instanceof Error
+        ? roomStayError.message
+        : "Could not update room stay status.",
+    );
+  }
   if (parsed.data.status === "checked_out") {
-    const { data: hotelSettings } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
-    const settings = (hotelSettings?.settings && typeof hotelSettings.settings === "object" && !Array.isArray(hotelSettings.settings)) ? hotelSettings.settings as Record<string, unknown> : {};
+    const { data: hotelSettings } = await supabase
+      .from("hotels")
+      .select("settings")
+      .eq("id", hotelId)
+      .maybeSingle();
+    const settings =
+      hotelSettings?.settings &&
+      typeof hotelSettings.settings === "object" &&
+      !Array.isArray(hotelSettings.settings)
+        ? (hotelSettings.settings as Record<string, unknown>)
+        : {};
     if (settings.auto_dirty_on_checkout !== false) {
-      if (!reservation.room_id) actionError(path, "Cannot mark an unassigned room dirty.");
-      const { error: roomError } = await supabase.from("rooms").update({ housekeeping_status: "dirty" }).eq("id", reservation.room_id).eq("hotel_id", hotelId);
+      if (!reservation.room_id)
+        actionError(path, "Cannot mark an unassigned room dirty.");
+      const { error: roomError } = await supabase
+        .from("rooms")
+        .update({ housekeeping_status: "dirty" })
+        .eq("id", reservation.room_id)
+        .eq("hotel_id", hotelId);
       if (roomError) actionError(path, roomError.message);
     }
   }
@@ -240,25 +649,57 @@ export async function changeReservationStatus(formData: FormData) {
 
 export async function addReservationGuest(formData: FormData) {
   const hotelId = await currentHotelId();
-  const parsed = reservationGuestSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), guest_id: formString(formData, "guest_id") });
+  const parsed = reservationGuestSchema.safeParse({
+    reservation_id: formString(formData, "reservation_id"),
+    guest_id: formString(formData, "guest_id"),
+  });
   if (!parsed.success) actionError(path, "Invalid reservation guest.");
   await ensureGuestInHotel(hotelId, parsed.data.guest_id);
   const supabase = await createClient();
-  const { data: reservation, error: reservationError } = await supabase.from("reservations").select("id, primary_guest_id").eq("id", parsed.data.reservation_id).eq("hotel_id", hotelId).maybeSingle();
+  const { data: reservation, error: reservationError } = await supabase
+    .from("reservations")
+    .select("id, primary_guest_id")
+    .eq("id", parsed.data.reservation_id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
   if (reservationError) actionError(path, reservationError.message);
   if (!reservation) actionError(path, "Reservation not found.");
-  if (reservation.primary_guest_id === parsed.data.guest_id) actionError(path, "Primary guest cannot be added as an additional guest.");
-  const { error } = await supabase.from("reservation_guests").insert({ ...parsed.data, hotel_id: hotelId });
+  if (reservation.primary_guest_id === parsed.data.guest_id)
+    actionError(path, "Primary guest cannot be added as an additional guest.");
+  const { error } = await supabase
+    .from("reservation_guests")
+    .insert({ ...parsed.data, hotel_id: hotelId });
   if (error) actionError(path, error.message);
+  try {
+    await syncLegacyAdditionalGuestsToStayGuests({
+      hotelId,
+      reservationId: parsed.data.reservation_id,
+    });
+  } catch (syncError) {
+    actionError(
+      path,
+      syncError instanceof Error
+        ? syncError.message
+        : "Could not sync room occupant.",
+    );
+  }
   revalidateFrontOffice();
 }
 
 export async function removeReservationGuest(formData: FormData) {
   const hotelId = await currentHotelId();
-  const parsed = reservationGuestSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), guest_id: formString(formData, "guest_id") });
+  const parsed = reservationGuestSchema.safeParse({
+    reservation_id: formString(formData, "reservation_id"),
+    guest_id: formString(formData, "guest_id"),
+  });
   if (!parsed.success) actionError(path, "Invalid reservation guest.");
   const supabase = await createClient();
-  const { error } = await supabase.from("reservation_guests").delete().eq("reservation_id", parsed.data.reservation_id).eq("guest_id", parsed.data.guest_id).eq("hotel_id", hotelId);
+  const { error } = await supabase
+    .from("reservation_guests")
+    .delete()
+    .eq("reservation_id", parsed.data.reservation_id)
+    .eq("guest_id", parsed.data.guest_id)
+    .eq("hotel_id", hotelId);
   if (error) actionError(path, error.message);
   revalidateFrontOffice();
 }
@@ -268,16 +709,56 @@ export async function assignReservationRoom(formData: FormData) {
   const id = formString(formData, "id");
   const roomId = formString(formData, "room_id");
   const returnTo = safeRedirectPath(formString(formData, "return_to"), path);
-  const parsed = updateReservationSchema.pick({ id: true, room_id: true }).safeParse({ id, room_id: roomId });
-  if (!parsed.success || !parsed.data.room_id) actionError(returnTo, "Select an available room.");
+  const parsed = updateReservationSchema
+    .pick({ id: true, room_id: true })
+    .safeParse({ id, room_id: roomId });
+  if (!parsed.success || !parsed.data.room_id)
+    actionError(returnTo, "Select an available room.");
   const supabase = await createClient();
-  const { data: reservation, error } = await supabase.from("reservations").select("id, check_in, check_out, status").eq("id", id).eq("hotel_id", hotelId).maybeSingle();
+  const { data: reservation, error } = await supabase
+    .from("reservations")
+    .select("id, check_in, check_out, status")
+    .eq("id", id)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
   if (error) actionError(returnTo, error.message);
   if (!reservation) actionError(returnTo, "Reservation not found.");
-  await ensureAvailable({ hotelId, roomId: parsed.data.room_id, checkIn: reservation.check_in, checkOut: reservation.check_out, reservationId: reservation.id }, returnTo);
-  const { data: updatedReservation, error: updateError } = await supabase.from("reservations").update({ room_id: parsed.data.room_id }).eq("id", id).eq("hotel_id", hotelId).select("id, room_id, primary_guest_id, check_in, check_out, status").single();
+  await ensureAvailable(
+    {
+      hotelId,
+      roomId: parsed.data.room_id,
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+      reservationId: reservation.id,
+    },
+    returnTo,
+  );
+  const { data: updatedReservation, error: updateError } = await supabase
+    .from("reservations")
+    .update({ room_id: parsed.data.room_id })
+    .eq("id", id)
+    .eq("hotel_id", hotelId)
+    .select("id, room_id, primary_guest_id, check_in, check_out, status")
+    .single();
   if (updateError) reservationDbError(updateError.message, returnTo);
-  try { await ensureDefaultRoomStay({ hotelId, reservationId: updatedReservation.id, roomId: updatedReservation.room_id, primaryGuestId: updatedReservation.primary_guest_id, checkIn: updatedReservation.check_in, checkOut: updatedReservation.check_out, status: updatedReservation.status }); } catch (roomStayError) { reservationDbError(roomStayError instanceof Error ? roomStayError.message : "Could not create room stay.", returnTo); }
+  try {
+    await ensureDefaultRoomStay({
+      hotelId,
+      reservationId: updatedReservation.id,
+      roomId: updatedReservation.room_id,
+      primaryGuestId: updatedReservation.primary_guest_id,
+      checkIn: updatedReservation.check_in,
+      checkOut: updatedReservation.check_out,
+      status: updatedReservation.status,
+    });
+  } catch (roomStayError) {
+    reservationDbError(
+      roomStayError instanceof Error
+        ? roomStayError.message
+        : "Could not create room stay.",
+      returnTo,
+    );
+  }
   revalidateFrontOffice();
   redirect(returnTo);
 }
@@ -288,13 +769,15 @@ export async function assignRoomAuto(formData: FormData) {
   const supabase = await createClient();
   const { data: reservation, error: fetchError } = await supabase
     .from("reservations")
-    .select("id, room_id, check_in, check_out, status")
+    .select("id, room_id, primary_guest_id, check_in, check_out, status")
     .eq("id", id)
     .eq("hotel_id", hotelId)
     .maybeSingle();
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
-  const { data: rooms, error: roomsError } = await (supabase.from("rooms") as any)
+  const { data: rooms, error: roomsError } = await (
+    supabase.from("rooms") as any
+  )
     .select("id, housekeeping_status")
     .eq("hotel_id", hotelId)
     .neq("housekeeping_status", "out_of_order")
@@ -308,8 +791,14 @@ export async function assignRoomAuto(formData: FormData) {
     .lt("check_in", reservation.check_out)
     .gt("check_out", reservation.check_in)
     .neq("id", id);
-  const blockedRoomIds = new Set((blocked ?? []).map((r: { room_id: string | null }) => r.room_id).filter(Boolean));
-  const available = (rooms ?? []).find((r: { id: string }) => !blockedRoomIds.has(r.id));
+  const blockedRoomIds = new Set(
+    (blocked ?? [])
+      .map((r: { room_id: string | null }) => r.room_id)
+      .filter(Boolean),
+  );
+  const available = (rooms ?? []).find(
+    (r: { id: string }) => !blockedRoomIds.has(r.id),
+  );
   if (!available) actionError(path, "No available rooms for these dates.");
   const { error: updateError } = await supabase
     .from("reservations")
@@ -317,6 +806,27 @@ export async function assignRoomAuto(formData: FormData) {
     .eq("id", id)
     .eq("hotel_id", hotelId);
   if (updateError) actionError(path, updateError.message);
+  try {
+    await ensureDefaultRoomStay({
+      hotelId,
+      reservationId: reservation.id,
+      roomId: available.id,
+      primaryGuestId: (reservation as any).primary_guest_id,
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+      status: reservation.status,
+    });
+    await syncLegacyAdditionalGuestsToStayGuests({
+      hotelId,
+      reservationId: reservation.id,
+    });
+  } catch (roomStayError) {
+    reservationDbError(
+      roomStayError instanceof Error
+        ? roomStayError.message
+        : "Could not create room stay.",
+    );
+  }
   revalidateFrontOffice();
 }
 
@@ -332,7 +842,10 @@ export async function clearRoomAssignment(formData: FormData) {
     .maybeSingle();
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
-  if (reservation.status === "checked_in" || reservation.status === "checked_out") {
+  if (
+    reservation.status === "checked_in" ||
+    reservation.status === "checked_out"
+  ) {
     actionError(path, "Cannot remove room from an active or departed stay.");
   }
   const { error: updateError } = await supabase
@@ -349,25 +862,56 @@ export async function moveReservationDates(formData: FormData) {
   const id = formString(formData, "id");
   const check_in = formString(formData, "check_in");
   const check_out = formString(formData, "check_out");
-  if (!check_in || !check_out) actionError(path, "Check-in and check-out dates are required.");
-  if (check_in >= check_out) actionError(path, "Check-out must be after check-in.");
+  if (!check_in || !check_out)
+    actionError(path, "Check-in and check-out dates are required.");
+  if (check_in >= check_out)
+    actionError(path, "Check-out must be after check-in.");
   const supabase = await createClient();
   const { data: reservation, error: fetchError } = await supabase
     .from("reservations")
-    .select("id, room_id, status")
+    .select("id, room_id, primary_guest_id, status")
     .eq("id", id)
     .eq("hotel_id", hotelId)
     .maybeSingle();
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
-  if (blockingStatuses.includes(reservation.status as (typeof blockingStatuses)[number]) && reservation.room_id) {
-    await ensureAvailable({ hotelId, roomId: reservation.room_id, checkIn: check_in, checkOut: check_out, reservationId: id });
+  if (
+    blockingStatuses.includes(
+      reservation.status as (typeof blockingStatuses)[number],
+    ) &&
+    reservation.room_id
+  ) {
+    await ensureAvailable({
+      hotelId,
+      roomId: reservation.room_id,
+      checkIn: check_in,
+      checkOut: check_out,
+      reservationId: id,
+    });
   }
   const { error: updateError } = await (supabase.from("reservations") as any)
     .update({ check_in, check_out })
     .eq("id", id)
     .eq("hotel_id", hotelId);
   if (updateError) reservationDbError(updateError.message);
+  try {
+    if (reservation.room_id)
+      await ensureDefaultRoomStay({
+        hotelId,
+        reservationId: id,
+        roomId: reservation.room_id,
+        primaryGuestId: (reservation as any).primary_guest_id,
+        checkIn: check_in,
+        checkOut: check_out,
+        status: reservation.status,
+      });
+  } catch (roomStayError) {
+    reservationDbError(
+      roomStayError instanceof Error
+        ? roomStayError.message
+        : "Could not update room stay dates.",
+    );
+  }
   revalidateFrontOffice();
   redirect(path);
 }
@@ -383,14 +927,21 @@ export async function unlockFolio(formData: FormData) {
 async function setFolioLocked(formData: FormData, folioLocked: boolean) {
   const hotelId = await currentHotelId();
   const id = formString(formData, "id");
-  const returnTo = safeRedirectPath(formString(formData, "return_to"), `${path}?selected=${id}&tab=folio`);
+  const returnTo = safeRedirectPath(
+    formString(formData, "return_to"),
+    `${path}?selected=${id}&tab=folio`,
+  );
   if (!id) actionError(returnTo, "Reservation not found.");
   const supabase = await createClient();
   const { error } = await (supabase.from("reservations") as any)
     .update({ folio_locked: folioLocked })
     .eq("id", id)
     .eq("hotel_id", hotelId);
-  if (error) actionError(returnTo, describeDbError(error, "Could not update folio lock."));
+  if (error)
+    actionError(
+      returnTo,
+      describeDbError(error, "Could not update folio lock."),
+    );
   revalidateFrontOffice();
   redirect(returnTo);
 }
