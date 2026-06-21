@@ -785,6 +785,7 @@ function FolioTab({
           <FolioActions
             reservationId={reservation.id}
             today={reservation.check_in}
+            ps={ps}
           />
         )}
       </div>
@@ -1668,10 +1669,13 @@ function AvailableRooms({
 function FolioActions({
   reservationId,
   today,
+  ps,
 }: {
   reservationId: string;
   today: string;
+  ps: ReturnType<typeof getPaymentStrings>;
 }) {
+  const ff = ps.folioForm;
   return (
     <div className="grid gap-3 rounded-xl border p-3 md:grid-cols-2">
       <form action={postFolioCharge} className="grid gap-2">
@@ -1681,11 +1685,12 @@ function FolioActions({
           name="return_to"
           value={`/reservations?selected=${reservationId}`}
         />
-        <h3 className="font-semibold">Leistung buchen / Harcama gir</h3>
+        <h3 className="font-semibold">{ff.bookCharge}</h3>
         <input
           name="description"
           required
-          placeholder="Beschreibung / Açıklama"
+          placeholder={ff.description}
+          aria-label={ff.description}
           className="h-10 rounded-xl border px-3 text-sm"
         />
         <div className="grid grid-cols-3 gap-2">
@@ -1694,11 +1699,13 @@ function FolioActions({
             type="number"
             step="0.01"
             defaultValue="1"
+            aria-label={ff.quantity}
             className="h-10 rounded-xl border px-3 text-sm"
           />
           <input
             name="unit_price_display"
-            placeholder="150,00 €"
+            placeholder={ff.unitPricePlaceholder}
+            aria-label={ff.unitPrice}
             className="h-10 rounded-xl border px-3 text-sm"
           />
           <input
@@ -1706,6 +1713,7 @@ function FolioActions({
             type="number"
             step="0.01"
             defaultValue="10"
+            aria-label={ff.taxRate}
             className="h-10 rounded-xl border px-3 text-sm"
           />
         </div>
@@ -1713,15 +1721,17 @@ function FolioActions({
           name="posting_date"
           type="date"
           defaultValue={today}
+          aria-label={ff.postingDate}
           className="h-10 rounded-xl border px-3 text-sm"
         />
         <input
           name="target_window"
           defaultValue="main"
+          aria-label={ff.window}
           className="h-10 rounded-xl border px-3 text-sm"
         />
         <Button type="submit" size="sm">
-          Harcama gir
+          {ff.submit}
         </Button>
       </form>
       <form action={postFolioCorrection} className="grid gap-2">
@@ -1731,36 +1741,40 @@ function FolioActions({
           name="return_to"
           value={`/reservations?selected=${reservationId}`}
         />
-        <h3 className="font-semibold">Korrektur / Düzeltme</h3>
+        <h3 className="font-semibold">{ff.correctionTitle}</h3>
         <select
           name="entry_type"
+          aria-label={ff.correctionType}
           className="h-10 rounded-xl border px-3 text-sm"
           defaultValue="refund"
         >
-          <option value="refund">Rückerstattung / İade</option>
-          <option value="discount">Rabatt / İndirim</option>
-          <option value="transfer">Transfer</option>
-          <option value="split">Teilen / Böl</option>
+          <option value="refund">{ff.refund}</option>
+          <option value="discount">{ff.discount}</option>
+          <option value="transfer">{ff.transfer}</option>
+          <option value="split">{ff.split}</option>
         </select>
         <input
           name="description"
           required
-          placeholder="Audit note"
+          placeholder={ff.description}
+          aria-label={ff.description}
           className="h-10 rounded-xl border px-3 text-sm"
         />
         <input
           name="amount_display"
-          placeholder="25,00 €"
+          placeholder={ff.unitPricePlaceholder}
+          aria-label={ps.amount}
           className="h-10 rounded-xl border px-3 text-sm"
         />
         <input
           name="posting_date"
           type="date"
           defaultValue={today}
+          aria-label={ff.postingDate}
           className="h-10 rounded-xl border px-3 text-sm"
         />
         <Button type="submit" size="sm" variant="secondary">
-          Append-only buchen
+          {ff.correctionTitle}
         </Button>
       </form>
     </div>
