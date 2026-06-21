@@ -894,23 +894,21 @@ function Row({
 }) {
   return (
     <tr
-      role="link"
-      tabIndex={0}
       aria-current={selected ? "true" : undefined}
-      onClick={onOpen}
       onMouseEnter={onPrefetch}
       onContextMenu={onMenu}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onOpen();
-        }
-      }}
-      className={`touch-manipulation select-none cursor-pointer border-b transition ${selected ? "bg-blue-50" : accent.rowClass || "hover:bg-blue-50/60"}`}
+      className={`touch-manipulation select-none border-b transition ${selected ? "bg-blue-50" : accent.rowClass || "hover:bg-blue-50/60"}`}
     >
       {columns.map((column) => (
-        <td key={column.key} className="px-3 py-2.5 align-top">
-          {renderCell(reservation, column.key, labels, accent)}
+        <td key={column.key} className="p-0 align-top">
+          <button
+            type="button"
+            onClick={onOpen}
+            onFocus={onPrefetch}
+            className="block h-full w-full cursor-pointer px-3 py-2.5 text-left text-inherit"
+          >
+            {renderCell(reservation, column.key, labels, accent)}
+          </button>
         </td>
       ))}
     </tr>

@@ -560,3 +560,8 @@ Run before committing:
 - `server/actions/reception.ts` mirrors the UI guard for both quick create and placement updates via `roomHasReceptionConflict(...)`; same-day checkout/check-in remains allowed through half-open overlap (`check_in < newCheckOut` and `check_out > newCheckIn`).
 - This stricter active-bar rule is intentionally scoped to reception workspace interactions and does not change the Phase 3 database double-booking definition for general availability.
 - Sitemap review for this QA pass: only protected PMS reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Phase 4.11 reservation center visibility and reception timeline date-fit notes (2026-06-21)
+- Reservation Center table rows must use valid table markup: keep `<tr>` structural/non-focusable and put the interactive open action inside per-cell buttons. This avoids browser-specific blank row rendering when preset filters such as `checked_in` / `in_house` return exactly one matching reservation.
+- Reception timeline date headers now use dynamic minimum day widths. 45/50-day views switch to a compact Casablanca-style header (`month` above `day number`) so the visible date range fits more reliably without repeating oversized weekday/month labels in every cell.
+- Sitemap review for this pass: only protected PMS front-office screens/components changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

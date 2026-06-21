@@ -849,6 +849,11 @@ function Timeline({
     // timeline geometry, reservations and optimistic placements during a gesture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dates, dragState, onNew, setDragDraft]);
+  const compactDateHeader = dates.length >= 45;
+  const timelineDayMinWidth = Math.round(
+    (dates.length >= 45 ? 30 : dates.length >= 30 ? 38 : 52) * zoom,
+  );
+
   return (
     <div className="min-w-[880px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
       <div className="sticky top-0 z-10 flex bg-[var(--pms-card)]">
@@ -858,7 +863,7 @@ function Timeline({
         <div
           className="grid flex-1"
           style={{
-            gridTemplateColumns: `repeat(${dates.length}, minmax(${Math.round(52 * zoom)}px, 1fr))`,
+            gridTemplateColumns: `repeat(${dates.length}, minmax(${timelineDayMinWidth}px, 1fr))`,
           }}
         >
           {dates.map((date) => (
@@ -870,15 +875,22 @@ function Timeline({
                   "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]",
               )}
             >
-              <div className="text-[10px] text-[var(--pms-text-faint)]">
-                {weekday(date)}
+              <div className="text-[9px] text-[var(--pms-text-faint)]">
+                {compactDateHeader ? monthLabel(date) : weekday(date)}
               </div>
-              <div className="text-sm font-semibold">
+              <div
+                className={cn(
+                  "font-semibold",
+                  compactDateHeader ? "text-xs" : "text-sm",
+                )}
+              >
                 {Number(date.slice(8))}
               </div>
-              <div className="text-[9px] text-[var(--pms-text-faint)]">
-                {monthLabel(date)}
-              </div>
+              {!compactDateHeader ? (
+                <div className="text-[9px] text-[var(--pms-text-faint)]">
+                  {monthLabel(date)}
+                </div>
+              ) : null}
             </div>
           ))}
         </div>
