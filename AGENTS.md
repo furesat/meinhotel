@@ -565,3 +565,7 @@ Run before committing:
 - Reservation Center table rows must use valid table markup: keep `<tr>` structural/non-focusable and put the interactive open action inside per-cell buttons. This avoids browser-specific blank row rendering when preset filters such as `checked_in` / `in_house` return exactly one matching reservation.
 - Reception timeline date headers now use dynamic minimum day widths. 45/50-day views switch to a compact Casablanca-style header (`month` above `day number`) so the visible date range fits more reliably without repeating oversized weekday/month labels in every cell.
 - Sitemap review for this pass: only protected PMS front-office screens/components changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reservation Center table header visual-overlap fix (2026-06-21)
+- Reservation Center desktop table headers must not use viewport-offset sticky positioning inside the card. A `sticky top-14` table header created an empty/overlapping visual band where filtered reservation rows appeared hidden under the menu/header even though filtering was correct. Keep this table header in normal table flow unless a future pass introduces a dedicated scroll container with `top-0`.
+- Sitemap review for this visual fix: only protected PMS Reservation Center component markup changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

@@ -663,7 +663,7 @@ export function ReservationsList({
       <Card className="hidden overflow-hidden md:block">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[56rem] text-sm">
-            <thead className="sticky top-14 z-10 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500 shadow-sm">
               <tr>
                 {visible.map((column) => {
                   const sortKey = sortableColumns[column.key];
