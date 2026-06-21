@@ -20,6 +20,7 @@ import {
 import { logoutAction } from "@/server/actions/auth";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { WindowLauncher } from "@/components/windows/window-launcher";
 import { cn } from "@/lib/utils";
 import type { AppLanguage, Dictionary } from "@/lib/i18n";
 
@@ -176,12 +177,15 @@ export function AppShell({
           <span className="line-clamp-1 text-sm font-semibold">
             {hotelName ?? shell.noHotelYet}
           </span>
-          <form action={logoutAction} className="ml-auto">
-            <Button type="submit" variant="ghost" size="sm" className="gap-2">
-              <LogOut className="h-4 w-4 text-rose-500" aria-hidden="true" />
-              {shell.logout}
-            </Button>
-          </form>
+          <div className="ml-auto flex items-center gap-2">
+            <WindowLauncher language={language} />
+            <form action={logoutAction}>
+              <Button type="submit" variant="ghost" size="sm" className="gap-2">
+                <LogOut className="h-4 w-4 text-rose-500" aria-hidden="true" />
+                {shell.logout}
+              </Button>
+            </form>
+          </div>
         </header>
 
         <main className="flex-1 px-2 py-3 sm:px-3 lg:px-4">{children}</main>
