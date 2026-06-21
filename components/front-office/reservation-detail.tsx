@@ -807,8 +807,15 @@ function FolioTab({
             {ps.quickPayment}
           </Button>
         ) : null}
-        <form action={createInvoiceFromReservation}>
+        <form action={createInvoiceFromReservation} className="flex items-center gap-2">
           <input type="hidden" name="reservation_id" value={reservation.id} />
+          <input
+            name="manual_unit_price"
+            inputMode="decimal"
+            placeholder={ps.folioForm.manualNightlyPrice}
+            aria-label={ps.folioForm.manualNightlyPrice}
+            className="h-9 w-32 rounded-xl border px-3 text-sm"
+          />
           <Button type="submit" size="sm" variant="secondary">
             {ps.createInvoice}
           </Button>

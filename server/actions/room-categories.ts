@@ -22,6 +22,7 @@ function values(formData: FormData) {
     max_adults: formString(formData, "max_adults") || "2",
     max_children: formString(formData, "max_children") || "0",
     base_price_cents: formString(formData, "base_price_cents") || null,
+    room_type_id: formString(formData, "room_type_id"),
     description: formString(formData, "description"),
     b2c_closed: formData.get("b2c_closed") ?? false,
     b2b_closed: formData.get("b2b_closed") ?? false,

@@ -39,6 +39,18 @@ ve `AGENTS.md`'ye bir not satırı eklenir.
 | Folyo + Ödemeler + Faturalar + fiskalizasyon dikişi | ✅ |
 | Ön büro liste (sekme/filtre/kolon/sıralama/aksiyon menüsü) | ⏳ temel var, derinleşecek |
 | Ayarlar merkezi + Tanımlar merkezi (Faz 7/9) | ✅ |
+| Fiyatlandırma → faturaya akış (rate engine + manuel) | ✅ (aşağıdaki not) |
+
+---
+
+> **Fiyat kaynağı (2026-06-21):** `createInvoiceFromReservation` konaklama
+> fiyatını şu öncelikle belirler: **manuel girilen gecelik fiyat** → **rate
+> engine** (`rate_calendar`/`calculateQuote`, kategori `room_categories.room_type_id`
+> ile oda tipine bağlıysa) → **kategori `base_price_cents`** (yedek). Rezervasyonda
+> `rate_plan_id` yoksa otelin ilk aktif rate planı kullanılır. Kategori→oda tipi
+> bağlama Settings → Kategoriler'de yapılır. Promosyon ve rate-engine vergi
+> kuralları faturaya henüz yansıtılmıyor (sonraki adım); fatura kendi
+> `tax_rate_percent` + ayrı şehir vergisi modelini korur.
 
 ---
 
