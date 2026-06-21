@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   BarChart3,
@@ -88,7 +88,6 @@ export function AppShell({
   kpis?: ShellKpis;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [query, setQuery] = useState("");
@@ -157,7 +156,6 @@ export function AppShell({
             className="mx-auto hidden w-full max-w-xl md:block"
             onSubmit={(event) => {
               event.preventDefault();
-              if (query.trim()) router.push(`/reservations?q=${encodeURIComponent(query.trim())}`);
             }}
           >
             <div className="relative">
@@ -165,7 +163,7 @@ export function AppShell({
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Misafir, oda veya rezervasyon ara…"
+                placeholder="Menü ara…"
                 className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] pl-10 pr-16 text-sm text-[var(--pms-text)] outline-none placeholder:text-[var(--pms-text-faint)] focus:border-[var(--pms-accent)]"
               />
               <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[var(--pms-border-strong)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pms-text-dim)]">⌘K</span>
@@ -173,7 +171,7 @@ export function AppShell({
           </form>
 
           <div className="ml-auto flex items-center gap-2">
-            <button type="button" onClick={() => { if (effectivePath.startsWith("/reception")) window.dispatchEvent(new CustomEvent("meinhotel:new-reservation")); else router.push("/reservations?selected=new"); }} className="hidden h-9 items-center rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold text-white sm:flex">＋ Yeni Rezervasyon</button>
+            <button type="button" onClick={() => { window.dispatchEvent(new CustomEvent("meinhotel:new-reservation")); }} className="hidden h-9 items-center rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold text-white sm:flex">＋ Yeni Rezervasyon</button>
             <button type="button" title="Tema değiştir" onClick={() => setTheme((v) => (v === "dark" ? "light" : "dark"))} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{theme === "dark" ? "☀" : "☾"}</button>
             <button type="button" title="Yoğunluk" onClick={() => setDensity((v) => (v === "comfortable" ? "compact" : "comfortable"))} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{density === "comfortable" ? "▤" : "▦"}</button>
             <button type="button" title="Komut paleti" onClick={() => setPaletteOpen((value) => !value)} className="h-9 w-9 rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">⌘</button>
