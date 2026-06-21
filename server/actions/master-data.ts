@@ -1,0 +1,176 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { syncHotelCurrencyRates } from "@/lib/currencies/sync";
+import {
+  currencyIdSchema,
+  currencySchema,
+  paymentMethodIdSchema,
+  paymentMethodSchema,
+  posTableIdSchema,
+  posTableSchema,
+  updateCurrencySchema,
+  updatePaymentMethodSchema,
+  updatePosTableSchema,
+} from "@/lib/validations/master-data";
+import { describeDbError, formString } from "@/server/actions/helpers";
+
+const settingsPath = "/settings";
+function f(fd: FormData, key: string) {
+  return formString(fd, key);
+}
+function ok(section: string, message = "Saved.") {
+  return `${settingsPath}?section=${section}&message=${encodeURIComponent(message)}`;
+}
+function fail(section: string, message: string): never {
+  redirect(`${settingsPath}?section=${section}&error=${encodeURIComponent(message)}`);
+}
+async function requireHotel(section: string) {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) fail(section, "Create a hotel first.");
+  return hotel!;
+}
+function revalidateAll() {
+  ["/settings", "/pos", "/dashboard", "/payments", "/reservations"].forEach((p) => revalidatePath(p));
+}
+
+// ---- Currencies ----------------------------------------------------------
+
+export async function createCurrencyAction(formData: FormData) {
+  const hotel = await requireHotel("currency");
+  const parsed = currencySchema.safeParse({ hotel_id: hotel.id, code: f(formData, "code"), symbol: f(formData, "symbol"), decimals: f(formData, "decimals") || "2", exchange_rate: f(formData, "exchange_rate") || "1", auto_update: formData.get("auto_update") ?? false });
+  if (!parsed.success) fail("currency", parsed.error.issues[0]?.message ?? "Invalid currency.");
+  const supabase = await createClient();
+  const { error } = await (supabase.from("currencies" as never) as any).insert(parsed.data);
+  if (error) fail("currency", describeDbError(error, "Could not add currency."));
+  revalidateAll();
+  redirect(ok("currency"));
+}
+
+export async function updateCurrencyAction(formData: FormData) {
+  const hotel = await requireHotel("currency");
+  const parsed = updateCurrencySchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id, code: f(formData, "code"), symbol: f(formData, "symbol"), decimals: f(formData, "decimals") || "2", exchange_rate: f(formData, "exchange_rate") || "1", auto_update: formData.get("auto_update") ?? false });
+  if (!parsed.success) fail("currency", parsed.error.issues[0]?.message ?? "Invalid currency.");
+  const { id, ...data } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await (supabase.from("currencies" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
+  if (error) fail("currency", describeDbError(error, "Could not update currency."));
+  revalidateAll();
+  redirect(ok("currency"));
+}
+
+export async function deleteCurrencyAction(formData: FormData) {
+  const hotel = await requireHotel("currency");
+  const parsed = currencyIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
+  if (!parsed.success) fail("currency", "Invalid currency.");
+  const supabase = await createClient();
+  const { data: target } = await (supabase.from("currencies" as never) as any).select("is_default").eq("id", parsed.data.id).eq("hotel_id", hotel.id).maybeSingle();
+  if (target?.is_default) fail("currency", "Cannot delete the default currency.");
+  const { error } = await (supabase.from("currencies" as never) as any).delete().eq("id", parsed.data.id).eq("hotel_id", hotel.id);
+  if (error) fail("currency", describeDbError(error, "Could not delete currency."));
+  revalidateAll();
+  redirect(ok("currency"));
+}
+
+export async function setDefaultCurrencyAction(formData: FormData) {
+  const hotel = await requireHotel("currency");
+  const parsed = currencyIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
+  if (!parsed.success) fail("currency", "Invalid currency.");
+  const supabase = await createClient();
+  // One default per hotel (enforced by a partial unique index): clear, then set.
+  await (supabase.from("currencies" as never) as any).update({ is_default: false }).eq("hotel_id", hotel.id).eq("is_default", true);
+  const { error } = await (supabase.from("currencies" as never) as any).update({ is_default: true, exchange_rate: 1 }).eq("id", parsed.data.id).eq("hotel_id", hotel.id);
+  if (error) fail("currency", describeDbError(error, "Could not set default currency."));
+  revalidateAll();
+  redirect(ok("currency"));
+}
+
+export async function syncCurrencyRatesAction() {
+  const hotel = await requireHotel("currency");
+  const supabase = await createClient();
+  const updated = await syncHotelCurrencyRates(supabase, hotel.id);
+  revalidateAll();
+  redirect(ok("currency", `Synced ${updated} currencies.`));
+}
+
+// ---- Payment methods -----------------------------------------------------
+
+export async function createPaymentMethodAction(formData: FormData) {
+  const hotel = await requireHotel("payment-methods");
+  const parsed = paymentMethodSchema.safeParse({ hotel_id: hotel.id, code: f(formData, "code"), name: f(formData, "name"), kind: f(formData, "kind"), is_active: formData.get("is_active") ?? false, sort_order: f(formData, "sort_order") || "0" });
+  if (!parsed.success) fail("payment-methods", parsed.error.issues[0]?.message ?? "Invalid payment method.");
+  const supabase = await createClient();
+  const { error } = await (supabase.from("payment_methods" as never) as any).insert(parsed.data);
+  if (error) fail("payment-methods", describeDbError(error, "Could not add payment method."));
+  revalidateAll();
+  redirect(ok("payment-methods"));
+}
+
+export async function updatePaymentMethodAction(formData: FormData) {
+  const hotel = await requireHotel("payment-methods");
+  const parsed = updatePaymentMethodSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id, code: f(formData, "code"), name: f(formData, "name"), kind: f(formData, "kind"), is_active: formData.get("is_active") ?? false, sort_order: f(formData, "sort_order") || "0" });
+  if (!parsed.success) fail("payment-methods", parsed.error.issues[0]?.message ?? "Invalid payment method.");
+  const { id, ...data } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await (supabase.from("payment_methods" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
+  if (error) fail("payment-methods", describeDbError(error, "Could not update payment method."));
+  revalidateAll();
+  redirect(ok("payment-methods"));
+}
+
+export async function deletePaymentMethodAction(formData: FormData) {
+  const hotel = await requireHotel("payment-methods");
+  const parsed = paymentMethodIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
+  if (!parsed.success) fail("payment-methods", "Invalid payment method.");
+  const supabase = await createClient();
+  const { error } = await (supabase.from("payment_methods" as never) as any).delete().eq("id", parsed.data.id).eq("hotel_id", hotel.id);
+  if (error) fail("payment-methods", describeDbError(error, "Could not delete payment method."));
+  revalidateAll();
+  redirect(ok("payment-methods"));
+}
+
+// ---- POS tables ----------------------------------------------------------
+
+const posPath = "/pos";
+function posFail(message: string): never {
+  redirect(`${posPath}?error=${encodeURIComponent(message)}`);
+}
+
+export async function createPosTableAction(formData: FormData) {
+  const hotel = await requireHotel("property");
+  const parsed = posTableSchema.safeParse({ hotel_id: hotel.id, outlet_id: f(formData, "outlet_id"), name: f(formData, "name"), capacity: f(formData, "capacity") || "4", active: formData.get("active") ?? false });
+  if (!parsed.success) posFail(parsed.error.issues[0]?.message ?? "Invalid table.");
+  const supabase = await createClient();
+  const { error } = await (supabase.from("pos_tables" as never) as any).insert(parsed.data);
+  if (error) posFail(describeDbError(error, "Could not add table."));
+  revalidatePath(posPath);
+  redirect(posPath);
+}
+
+export async function updatePosTableAction(formData: FormData) {
+  const hotel = await requireHotel("property");
+  const parsed = updatePosTableSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id, outlet_id: f(formData, "outlet_id"), name: f(formData, "name"), capacity: f(formData, "capacity") || "4", active: formData.get("active") ?? false });
+  if (!parsed.success) posFail(parsed.error.issues[0]?.message ?? "Invalid table.");
+  const { id, ...data } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await (supabase.from("pos_tables" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
+  if (error) posFail(describeDbError(error, "Could not update table."));
+  revalidatePath(posPath);
+  redirect(posPath);
+}
+
+export async function deletePosTableAction(formData: FormData) {
+  const hotel = await requireHotel("property");
+  const parsed = posTableIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
+  if (!parsed.success) posFail("Invalid table.");
+  const supabase = await createClient();
+  const { error } = await (supabase.from("pos_tables" as never) as any).delete().eq("id", parsed.data.id).eq("hotel_id", hotel.id);
+  if (error) posFail(describeDbError(error, "Could not delete table."));
+  revalidatePath(posPath);
+  redirect(posPath);
+}
