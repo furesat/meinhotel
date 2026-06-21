@@ -5,7 +5,16 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 
-type ReceptionReservationState = { ok: boolean; error?: string; reservationId?: string };
+type ReceptionReservationState = {
+  ok: boolean;
+  error?: string;
+  reservationId?: string;
+};
+const receptionConflictStatuses = [
+  "inquiry",
+  "confirmed",
+  "checked_in",
+] as const;
 
 function str(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -23,11 +32,45 @@ function parseGuestName(value: string) {
   return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
 }
 
-async function findOrCreateGuest(hotelId: string, firstName: string, lastName: string) {
+async function roomHasReceptionConflict({
+  hotelId,
+  roomId,
+  checkIn,
+  checkOut,
+  ignoreReservationId,
+}: {
+  hotelId: string;
+  roomId: string;
+  checkIn: string;
+  checkOut: string;
+  ignoreReservationId?: string;
+}) {
+  const supabase = await createClient();
+  let query = supabase
+    .from("reservations")
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .eq("room_id", roomId)
+    .in("status", [...receptionConflictStatuses])
+    .lt("check_in", checkOut)
+    .gt("check_out", checkIn)
+    .limit(1);
+  if (ignoreReservationId) query = query.neq("id", ignoreReservationId);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return Boolean(data?.length);
+}
+
+async function findOrCreateGuest(
+  hotelId: string,
+  firstName: string,
+  lastName: string,
+) {
   const supabase = await createClient();
   const first = firstName.trim();
   const last = lastName.trim();
-  if (!first && !last) throw new Error("Guest first name or last name is required.");
+  if (!first && !last)
+    throw new Error("Guest first name or last name is required.");
   const { data: existing, error: existingError } = await supabase
     .from("guests")
     .select("id")
@@ -40,20 +83,33 @@ async function findOrCreateGuest(hotelId: string, firstName: string, lastName: s
   if (existing?.id) return existing.id as string;
   const { data, error } = await supabase
     .from("guests")
-    .insert({ hotel_id: hotelId, first_name: first || "Guest", last_name: last || "" })
+    .insert({
+      hotel_id: hotelId,
+      first_name: first || "Guest",
+      last_name: last || "",
+    })
     .select("id")
     .single();
   if (error) throw new Error(error.message);
   return data.id as string;
 }
 
-export async function createReceptionReservation(_prev: ReceptionReservationState, formData: FormData): Promise<ReceptionReservationState> {
+export async function createReceptionReservation(
+  _prev: ReceptionReservationState,
+  formData: FormData,
+): Promise<ReceptionReservationState> {
   try {
     const user = await requireUser();
     const hotel = await getCurrentHotel(user.id);
     if (!hotel) return { ok: false, error: "Create a hotel first." };
     const parsedGuestName = parseGuestName(str(formData, "guest_full_name"));
-    const primaryGuestId = str(formData, "primary_guest_id") || await findOrCreateGuest(hotel.id, str(formData, "guest_first_name") || parsedGuestName.firstName, str(formData, "guest_last_name") || parsedGuestName.lastName);
+    const primaryGuestId =
+      str(formData, "primary_guest_id") ||
+      (await findOrCreateGuest(
+        hotel.id,
+        str(formData, "guest_first_name") || parsedGuestName.firstName,
+        str(formData, "guest_last_name") || parsedGuestName.lastName,
+      ));
     const raw = {
       room_id: str(formData, "room_id") || undefined,
       primary_guest_id: primaryGuestId,
@@ -62,27 +118,76 @@ export async function createReceptionReservation(_prev: ReceptionReservationStat
       check_out: str(formData, "check_out"),
       adults: str(formData, "adults") || "1",
       children: str(formData, "children") || "0",
-      notes: [str(formData, "notes"), str(formData, "manual_daily_price") ? `Manual daily price: ${str(formData, "manual_daily_price")}` : ""].filter(Boolean).join("\n"),
+      notes: [
+        str(formData, "notes"),
+        str(formData, "manual_daily_price")
+          ? `Manual daily price: ${str(formData, "manual_daily_price")}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
       reservation_type: "overnight",
     };
     const parsed = createReservationSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid reservation data." };
+    if (!parsed.success)
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Invalid reservation data.",
+      };
     const supabase = await createClient();
-    const { board_type_id: _boardTypeId, rate_type_id: _rateTypeId, agency_id: _agencyId, ...reservationInput } = parsed.data;
-    void _boardTypeId; void _rateTypeId; void _agencyId;
-    const { data: reservation, error } = await supabase.from("reservations")
+    const {
+      board_type_id: _boardTypeId,
+      rate_type_id: _rateTypeId,
+      agency_id: _agencyId,
+      ...reservationInput
+    } = parsed.data;
+    void _boardTypeId;
+    void _rateTypeId;
+    void _agencyId;
+    if (
+      reservationInput.room_id &&
+      receptionConflictStatuses.includes(
+        reservationInput.status as (typeof receptionConflictStatuses)[number],
+      ) &&
+      (await roomHasReceptionConflict({
+        hotelId: hotel.id,
+        roomId: reservationInput.room_id,
+        checkIn: reservationInput.check_in,
+        checkOut: reservationInput.check_out,
+      }))
+    ) {
+      return {
+        ok: false,
+        error: "Room already has a reception reservation in this date range.",
+      };
+    }
+    const { data: reservation, error } = await supabase
+      .from("reservations")
       .insert({ ...reservationInput, hotel_id: hotel.id })
       .select("id")
       .single();
     if (error) return { ok: false, error: error.message };
 
     for (let i = 1; i <= 4; i += 1) {
-      const parsedAdditional = parseGuestName(str(formData, `additional_${i}_full_name`));
-      const first = str(formData, `additional_${i}_first_name`) || parsedAdditional.firstName;
-      const last = str(formData, `additional_${i}_last_name`) || parsedAdditional.lastName;
+      const parsedAdditional = parseGuestName(
+        str(formData, `additional_${i}_full_name`),
+      );
+      const first =
+        str(formData, `additional_${i}_first_name`) ||
+        parsedAdditional.firstName;
+      const last =
+        str(formData, `additional_${i}_last_name`) || parsedAdditional.lastName;
       if (!first && !last) continue;
-      const guestId = str(formData, `additional_${i}_guest_id`) || await findOrCreateGuest(hotel.id, first, last);
-      await supabase.from("reservation_guests").insert({ hotel_id: hotel.id, reservation_id: reservation.id, guest_id: guestId });
+      const guestId =
+        str(formData, `additional_${i}_guest_id`) ||
+        (await findOrCreateGuest(hotel.id, first, last));
+      await supabase
+        .from("reservation_guests")
+        .insert({
+          hotel_id: hotel.id,
+          reservation_id: reservation.id,
+          guest_id: guestId,
+        });
     }
 
     revalidatePath("/reception");
@@ -92,12 +197,19 @@ export async function createReceptionReservation(_prev: ReceptionReservationStat
     revalidatePath("/room-rack");
     return { ok: true, reservationId: reservation.id };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Could not create reservation." };
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not create reservation.",
+    };
   }
 }
 
-
-export async function updateReceptionReservationPlacement(formData: FormData): Promise<{ ok: boolean; error?: string }> {
+export async function updateReceptionReservationPlacement(
+  formData: FormData,
+): Promise<{ ok: boolean; error?: string }> {
   try {
     const user = await requireUser();
     const hotel = await getCurrentHotel(user.id);
@@ -106,21 +218,26 @@ export async function updateReceptionReservationPlacement(formData: FormData): P
     const roomId = str(formData, "room_id") || null;
     const checkIn = str(formData, "check_in");
     const checkOut = str(formData, "check_out");
-    if (!id || !checkIn || !checkOut) return { ok: false, error: "Reservation, arrival and departure are required." };
+    if (!id || !checkIn || !checkOut)
+      return {
+        ok: false,
+        error: "Reservation, arrival and departure are required.",
+      };
     const supabase = await createClient();
-    if (roomId) {
-      const { data: conflicts, error: conflictError } = await supabase
-        .from("reservations")
-        .select("id")
-        .eq("hotel_id", hotel.id)
-        .eq("room_id", roomId)
-        .neq("id", id)
-        .in("status", ["confirmed", "checked_in"])
-        .lt("check_in", checkOut)
-        .gt("check_out", checkIn)
-        .limit(1);
-      if (conflictError) return { ok: false, error: conflictError.message };
-      if (conflicts?.length) return { ok: false, error: "Room is not available for these dates." };
+    if (
+      roomId &&
+      (await roomHasReceptionConflict({
+        hotelId: hotel.id,
+        roomId,
+        checkIn,
+        checkOut,
+        ignoreReservationId: id,
+      }))
+    ) {
+      return {
+        ok: false,
+        error: "Room already has a reception reservation in this date range.",
+      };
     }
     const { error } = await supabase
       .from("reservations")
@@ -135,6 +252,12 @@ export async function updateReceptionReservationPlacement(formData: FormData): P
     revalidatePath("/room-rack");
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : "Could not update reservation." };
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Could not update reservation.",
+    };
   }
 }

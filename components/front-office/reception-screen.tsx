@@ -731,7 +731,7 @@ function Timeline({
       (reservation) =>
         reservation.id !== ignoreId &&
         reservation.room_id === roomId &&
-        blockingStatuses.includes(reservation.status) &&
+        activeStatuses.includes(reservation.status) &&
         reservation.check_in < checkOut &&
         reservation.check_out > checkIn,
     );

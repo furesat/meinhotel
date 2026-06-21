@@ -554,3 +554,9 @@ Run before committing:
 - Reservation Center top KPI cards are now filter buttons: Total → all, Arrivals → arrivals, Departures → departures, In House → in_house, VIP → VIP quick filter. Keep future KPI cards interactive when they imply a filtered list.
 - `tests/front-office.test.ts` covers the in-house filter including a checked-in reservation whose checkout date is today.
 - Sitemap review for this QA pass: only protected PMS filtering behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception overlap blocking QA notes (2026-06-21)
+- Reception timeline placement conflicts now use active visible reservation statuses (`inquiry`, `confirmed`, `checked_in`) instead of only availability-blocking statuses, so users cannot drag/create a reception bar on top of another active bar in the same room/date range.
+- `server/actions/reception.ts` mirrors the UI guard for both quick create and placement updates via `roomHasReceptionConflict(...)`; same-day checkout/check-in remains allowed through half-open overlap (`check_in < newCheckOut` and `check_out > newCheckIn`).
+- This stricter active-bar rule is intentionally scoped to reception workspace interactions and does not change the Phase 3 database double-booking definition for general availability.
+- Sitemap review for this QA pass: only protected PMS reception behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
