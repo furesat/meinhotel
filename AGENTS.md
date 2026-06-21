@@ -489,7 +489,10 @@ Run before committing:
 - `app/globals.css` contains scoped dark-mode compatibility overrides for common hardcoded legacy classes. Prefer migrating individual screens to `--pms-*`/semantic tokens over adding more one-off white backgrounds.
 - Sitemap review for this parity fix: only protected shell/theme styling changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
 
-## Newdesign reception route notes (2026-06-21)
-- `/reception` is a new protected PMS route directly under the app shell menu after Dashboard. It embeds the uploaded `Resepsiyon.dc.html` reference from `/public/newdesign/Resepsiyon.dc.html` in an iframe so reception can use the provided screen exactly, including right-click context menus, drawers, command palette, timeline/grid/list modes, and demo interactions from the uploaded design.
-- The public copy of `Resepsiyon.dc.html` patches timeline reservation bar geometry to start at the middle of the arrival date cell (`start + 0.5`) while preserving the stay-width calculation. This gives the room-plan block the requested half-cell check-in/check-out visual behavior.
-- Keep `/reception` protected and out of `app/sitemap.ts`; it is an internal PMS screen, not a public crawlable route.
+
+## Newdesign data-backed reception screen notes (2026-06-21)
+- `/reception` no longer embeds the uploaded generated HTML/runtime. It is now a data-backed protected PMS route: `app/(app)/reception/page.tsx` fetches tenant-scoped rooms and overlapping reservations with the authenticated Supabase client, then renders `components/front-office/reception-screen.tsx`.
+- `components/front-office/reception-screen.tsx` ports the `Resepsiyon.dc.html` UX into React using real MeinHotel data: KPI strip, operation filters, timeline/grid/list modes, color modes, right-click reservation/room context menu, detail drawer, search, housekeeping summary, and status/guest/housekeeping color coding.
+- Timeline reservation bars intentionally start at `start + 0.5` day and use stay-width calculations so check-in/check-out occupy half cells visually while preserving half-open stay semantics. Keep this behavior when changing reception timeline geometry.
+- Do not reintroduce iframe/public generated runtime copies for `/reception`; keep the uploaded `newdesign/Resepsiyon.dc.html` as reference only and port behavior into typed React components that use live tenant data.
+- Sitemap review for this data-backed reception pass: `/reception` remains protected/internal and is not added to `app/sitemap.ts`.

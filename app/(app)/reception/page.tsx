@@ -1,16 +1,46 @@
+import { NoHotelState } from "@/components/no-hotel-state";
+import { ReceptionScreen } from "@/components/front-office/reception-screen";
+import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { addDays } from "@/lib/calendar/date-range";
+import { hotelToday, type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
+import { createClient } from "@/lib/supabase/server";
+
 export const metadata = {
   title: "Resepsiyon | MeinHotel",
 };
 
-export default function ReceptionPage() {
+export default async function ReceptionPage() {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) return <NoHotelState />;
+
+  const today = hotelToday(hotel.timezone);
+  const visibleEnd = addDays(today, 14);
+  const supabase = await createClient();
+  const [roomsResult, reservationsResult] = await Promise.all([
+    supabase
+      .from("rooms")
+      .select("id, number, floor, housekeeping_status, category_id, room_categories(id, name, code, max_occupancy, base_price_cents)")
+      .eq("hotel_id", hotel.id)
+      .order("floor", { ascending: true, nullsFirst: false })
+      .order("number", { ascending: true }),
+    supabase
+      .from("reservations")
+      .select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone, nationality, vip, blacklist, internal_warning)")
+      .eq("hotel_id", hotel.id)
+      .lt("check_in", visibleEnd)
+      .gt("check_out", today)
+      .order("check_in", { ascending: true }),
+  ]);
+
+  const queryError = roomsResult.error ?? reservationsResult.error;
+  const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
+  const reservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
+
   return (
-    <div className="h-[calc(100vh-8.5rem)] min-h-[720px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-panel)] shadow-[var(--pms-shadow)]">
-      <iframe
-        title="Resepsiyon ekranı"
-        src="/newdesign/Resepsiyon.dc.html"
-        className="h-full w-full border-0"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-      />
+    <div className="space-y-3">
+      {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">Resepsiyon verileri yüklenemedi: {queryError.message}</p> : null}
+      <ReceptionScreen hotelName={hotel.name} today={today} rooms={rooms} reservations={reservations} />
     </div>
   );
 }

@@ -1,0 +1,188 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { addDays, getDateRange } from "@/lib/calendar/date-range";
+import { cn } from "@/lib/utils";
+import { type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
+import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
+
+type ReceptionScreenProps = {
+  hotelName: string;
+  today: string;
+  rooms: FrontOfficeRoom[];
+  reservations: FrontOfficeReservation[];
+};
+
+type ViewMode = "timeline" | "grid" | "list";
+type FilterKey = "all" | "today" | "tomorrow" | "week" | "in_house" | "arrivals" | "departures" | "vip";
+type ColorMode = "status" | "housekeeping" | "guest";
+
+type ContextState = { x: number; y: number; reservationId?: string; roomId?: string } | null;
+
+const DAYS_IN_VIEW = 14;
+const blockingStatuses: ReservationStatus[] = ["confirmed", "checked_in"];
+const activeStatuses: ReservationStatus[] = ["inquiry", "confirmed", "checked_in"];
+const statusLabels: Record<ReservationStatus, string> = {
+  inquiry: "Ön rezervasyon",
+  confirmed: "Bekleyen giriş",
+  checked_in: "Konaklayan",
+  checked_out: "Çıkış yaptı",
+  cancelled: "İptal",
+  no_show: "No-show",
+};
+const housekeepingLabels: Record<HousekeepingStatus, string> = {
+  clean: "Temiz",
+  dirty: "Kirli",
+  inspected: "Kontrol edildi",
+  out_of_order: "Kullanım dışı",
+};
+const statusTone: Record<ReservationStatus, string> = {
+  inquiry: "gray",
+  confirmed: "green",
+  checked_in: "blue",
+  checked_out: "gray",
+  cancelled: "gray",
+  no_show: "red",
+};
+const hkTone: Record<HousekeepingStatus, string> = {
+  clean: "green",
+  dirty: "amber",
+  inspected: "blue",
+  out_of_order: "red",
+};
+
+export function ReceptionScreen({ hotelName, today, rooms, reservations }: ReceptionScreenProps) {
+  const [view, setView] = useState<ViewMode>("timeline");
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [colorMode, setColorMode] = useState<ColorMode>("status");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ctx, setCtx] = useState<ContextState>(null);
+  const dates = useMemo(() => getDateRange(today, DAYS_IN_VIEW), [today]);
+  const tomorrow = addDays(today, 1);
+  const weekEnd = addDays(today, 7);
+
+  const visibleReservations = useMemo(
+    () => reservations.filter((reservation) => reservation.check_in < addDays(today, DAYS_IN_VIEW) && reservation.check_out > today),
+    [reservations, today],
+  );
+  const selected = reservations.find((reservation) => reservation.id === selectedId) ?? null;
+  const filteredReservations = visibleReservations.filter((reservation) => matchesFilter(reservation, filter, today, tomorrow, weekEnd) && matchesSearch(reservation, search));
+  const reservationsByRoom = groupByRoom(filteredReservations);
+  const inHouse = reservations.filter((reservation) => reservation.status === "checked_in" && reservation.check_in <= today && reservation.check_out > today);
+  const arrivals = reservations.filter((reservation) => reservation.status === "confirmed" && reservation.check_in === today);
+  const departures = reservations.filter((reservation) => blockingStatuses.includes(reservation.status) && reservation.check_out === today);
+  const occupiedRoomIds = new Set(inHouse.map((reservation) => reservation.room_id).filter(Boolean));
+  const outOfOrder = rooms.filter((room) => room.housekeeping_status === "out_of_order");
+  const freeRooms = rooms.filter((room) => !occupiedRoomIds.has(room.id) && room.housekeeping_status !== "out_of_order");
+  const filters = [
+    ["all", "Tümü", filteredCount(visibleReservations, "all", today, tomorrow, weekEnd)],
+    ["today", "Bugün", filteredCount(visibleReservations, "today", today, tomorrow, weekEnd)],
+    ["tomorrow", "Yarın", filteredCount(visibleReservations, "tomorrow", today, tomorrow, weekEnd)],
+    ["week", "Bu Hafta", filteredCount(visibleReservations, "week", today, tomorrow, weekEnd)],
+    ["in_house", "Konaklayan", filteredCount(visibleReservations, "in_house", today, tomorrow, weekEnd)],
+    ["arrivals", "Girişler", filteredCount(visibleReservations, "arrivals", today, tomorrow, weekEnd)],
+    ["departures", "Çıkışlar", filteredCount(visibleReservations, "departures", today, tomorrow, weekEnd)],
+    ["vip", "VIP", filteredCount(visibleReservations, "vip", today, tomorrow, weekEnd)],
+  ] as const;
+
+  return (
+    <div className="h-[calc(100vh-8.5rem)] min-h-[720px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-bg)] text-[var(--pms-text)] shadow-[var(--pms-shadow)]" onClick={() => setCtx(null)}>
+      <div className="flex h-full flex-col">
+        <div className="shrink-0 border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
+          <div className="flex items-center gap-4 px-4 py-2.5">
+            <div className="flex min-w-[240px] items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-[var(--pms-accent)] text-xs font-bold text-white">{initials(hotelName)}</div>
+              <div><div className="text-sm font-semibold">{hotelName}</div><div className="mt-0.5 text-[11px] text-[var(--pms-text-dim)]">{today} · Resepsiyon ekranı</div></div>
+            </div>
+            <div className="relative mx-auto w-full max-w-xl">
+              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Misafir, oda veya rezervasyon ara…" className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-10 text-sm outline-none" />
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--pms-text-faint)]">⌕</span>
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[var(--pms-border-strong)] px-2 py-0.5 text-[10px] text-[var(--pms-text-dim)]">⌘K</span>
+            </div>
+            <Link href="/reservations?selected=new" className="rounded-[9px] bg-[var(--pms-accent)] px-4 py-2 text-sm font-semibold text-white">＋ Yeni Rezervasyon</Link>
+          </div>
+          <div className="flex gap-2 overflow-x-auto px-4 pb-3">
+            <Kpi label="Bekleyen Giriş" value={arrivals.length} tone="green" href="/reservations?filter=arrivals" />
+            <Kpi label="Bekleyen Çıkış" value={departures.length} tone="amber" href="/reservations?filter=departures" />
+            <Kpi label="Konaklayan" value={inHouse.length} tone="blue" href="/reservations?filter=in_house" />
+            <Kpi label="Boş Oda" value={freeRooms.length} tone="gray" href="/room-rack" />
+            <Kpi label="Kullanım dışı" value={outOfOrder.length} tone="red" href="/room-rack?status=out_of_order" />
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1">
+          <aside className="w-[222px] shrink-0 overflow-y-auto border-r border-[var(--pms-border)] bg-[var(--pms-panel)] p-3">
+            <div className="px-2 pb-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">Operasyon</div>
+            {filters.map(([key, label, count]) => (
+              <button key={key} onClick={(event) => { event.stopPropagation(); setFilter(key); }} className={cn("mb-1 flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left text-[13px] hover:bg-[var(--pms-card)]", filter === key ? "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]" : "text-[var(--pms-text)]")}>
+                <span className="h-2 w-2 rounded-sm bg-[var(--pms-accent)]" /><span className="flex-1">{label}</span><span className="text-[11px] text-[var(--pms-text-dim)]">{count}</span>
+              </button>
+            ))}
+            <div className="my-3 h-px bg-[var(--pms-border)]" />
+            <div className="mb-2 flex items-center justify-between px-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]"><span>Lejant</span><span className="normal-case tracking-normal">{colorMode}</span></div>
+            {["Konaklayan", "Bekleyen Giriş", "Bekleyen Çıkış", "VIP", "Kullanım dışı"].map((label, idx) => <Legend key={label} label={label} tone={["blue", "green", "amber", "purple", "red"][idx]} />)}
+            <div className="mt-4 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3"><div className="mb-2 text-[11px] text-[var(--pms-text-dim)]">Housekeeping</div><div className="grid grid-cols-3 gap-1.5 text-center text-[10px]"><HkCount status="clean" rooms={rooms} /><HkCount status="dirty" rooms={rooms} /><HkCount status="inspected" rooms={rooms} /></div></div>
+          </aside>
+
+          <section className="min-w-0 flex-1 bg-[var(--pms-bg)]">
+            <div className="flex items-center gap-3 border-b border-[var(--pms-border)] px-4 py-2.5">
+              <Segment value={view} setValue={setView} options={[["timeline", "Zaman Çizelgesi"], ["grid", "Yoğunluk Izgarası"], ["list", "Liste"]]} />
+              <div className="ml-auto flex items-center gap-2 text-xs text-[var(--pms-text-dim)]"><span>Renk kodu</span><Segment value={colorMode} setValue={setColorMode} options={[["status", "Durum"], ["housekeeping", "Kat"], ["guest", "Misafir"]]} /></div>
+            </div>
+            <div className="h-[calc(100%-3.6rem)] overflow-auto p-4">
+              {view === "timeline" ? <Timeline rooms={rooms} reservationsByRoom={reservationsByRoom} dates={dates} today={today} colorMode={colorMode} onSelect={setSelectedId} onContext={setCtx} /> : null}
+              {view === "grid" ? <RoomGrid rooms={rooms} reservations={filteredReservations} today={today} colorMode={colorMode} onSelect={setSelectedId} onContext={setCtx} /> : null}
+              {view === "list" ? <ReservationList reservations={filteredReservations} onSelect={setSelectedId} onContext={setCtx} /> : null}
+            </div>
+          </section>
+        </div>
+      </div>
+      {selected ? <ReservationDrawer reservation={selected} onClose={() => setSelectedId(null)} /> : null}
+      {ctx ? <ContextMenu ctx={ctx} reservation={ctx.reservationId ? reservations.find((r) => r.id === ctx.reservationId) : null} onClose={() => setCtx(null)} /> : null}
+    </div>
+  );
+}
+
+function Timeline({ rooms, reservationsByRoom, dates, today, colorMode, onSelect, onContext }: { rooms: FrontOfficeRoom[]; reservationsByRoom: Map<string, FrontOfficeReservation[]>; dates: string[]; today: string; colorMode: ColorMode; onSelect: (id: string) => void; onContext: (ctx: ContextState) => void }) {
+  return <div className="min-w-[880px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]"><div className="sticky top-0 z-10 flex bg-[var(--pms-card)]"><div className="w-[108px] shrink-0 border-r border-[var(--pms-border-strong)] p-2 text-xs text-[var(--pms-text-dim)]">Oda</div><div className="grid flex-1" style={{ gridTemplateColumns: `repeat(${dates.length}, minmax(0, 1fr))` }}>{dates.map((date) => <div key={date} className={cn("border-l border-[var(--pms-border)] p-1.5 text-center", date === today && "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]")}><div className="text-[10px] text-[var(--pms-text-faint)]">{weekday(date)}</div><div className="text-sm font-semibold">{Number(date.slice(8))}</div></div>)}</div></div>{rooms.map((room) => <div key={room.id} className="flex border-t border-[var(--pms-border)]"><div onContextMenu={(event) => { event.preventDefault(); onContext({ x: event.clientX, y: event.clientY, roomId: room.id }); }} className="flex h-[50px] w-[108px] shrink-0 items-center gap-2 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"><span className="font-semibold tabular-nums">{room.number}</span><span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">{room.room_categories?.code ?? "—"}</span></div><div className="relative h-[50px] flex-1 bg-[linear-gradient(90deg,var(--pms-border)_0_1px,transparent_1px)]" style={{ backgroundSize: `calc(100% / ${dates.length}) 100%` }}>{(reservationsByRoom.get(room.id) ?? []).map((reservation) => <ReservationBar key={reservation.id} reservation={reservation} dates={dates} colorMode={colorMode} onSelect={onSelect} onContext={onContext} />)}</div></div>)}</div>;
+}
+
+function ReservationBar({ reservation, dates, colorMode, onSelect, onContext }: { reservation: FrontOfficeReservation; dates: string[]; colorMode: ColorMode; onSelect: (id: string) => void; onContext: (ctx: ContextState) => void }) {
+  const visibleStart = dates[0];
+  const visibleEnd = addDays(dates[dates.length - 1], 1);
+  const start = Math.max(diffDays(visibleStart, reservation.check_in), 0);
+  const end = Math.min(diffDays(visibleStart, reservation.check_out), dates.length);
+  const widthDays = Math.max(end - start, 0.5);
+  const tone = toneFor(reservation, colorMode);
+  return <button title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`} onClick={() => onSelect(reservation.id)} onContextMenu={(event) => { event.preventDefault(); onContext({ x: event.clientX, y: event.clientY, reservationId: reservation.id }); }} className="absolute bottom-2 top-2 z-[2] flex items-center gap-1 overflow-hidden rounded-lg border border-[var(--pms-border-strong)] px-2 text-left text-xs text-[var(--pms-text)] shadow-sm hover:brightness-110" style={{ left: `calc(${((start + 0.5) / dates.length) * 100}% + 2px)`, width: `calc(${(widthDays / dates.length) * 100}% - 4px)`, background: `var(--pms-${tone}-soft)`, borderLeft: `3px solid var(--pms-${tone})`, opacity: reservation.status === "cancelled" || reservation.status === "no_show" ? 0.48 : 1 }} disabled={reservation.check_in >= visibleEnd || reservation.check_out <= visibleStart}><span className="truncate">{formatGuestName(reservation.guests)}</span></button>;
+}
+
+function RoomGrid({ rooms, reservations, today, colorMode, onSelect, onContext }: { rooms: FrontOfficeRoom[]; reservations: FrontOfficeReservation[]; today: string; colorMode: ColorMode; onSelect: (id: string) => void; onContext: (ctx: ContextState) => void }) {
+  const byFloor = new Map<string, FrontOfficeRoom[]>(); rooms.forEach((room) => { const key = room.floor == null ? "Ohne Etage" : `${room.floor}. Kat`; byFloor.set(key, [...(byFloor.get(key) ?? []), room]); });
+  return <div className="space-y-5">{Array.from(byFloor.entries()).map(([floor, floorRooms]) => <div key={floor}><div className="mb-2 text-sm font-semibold text-[var(--pms-text-dim)]">{floor}</div><div className="grid grid-cols-[repeat(auto-fill,minmax(158px,1fr))] gap-3">{floorRooms.map((room) => { const current = reservations.find((reservation) => reservation.room_id === room.id && reservation.check_in <= today && reservation.check_out > today && activeStatuses.includes(reservation.status)); const tone = current ? toneFor(current, colorMode) : hkTone[room.housekeeping_status]; return <button key={room.id} onClick={() => current ? onSelect(current.id) : undefined} onContextMenu={(event) => { event.preventDefault(); onContext({ x: event.clientX, y: event.clientY, reservationId: current?.id, roomId: room.id }); }} className="min-h-[76px] rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] p-3 text-left hover:brightness-110" style={{ borderLeft: `4px solid var(--pms-${tone})`, background: `var(--pms-${tone}-soft)` }}><div className="flex items-center justify-between"><span className="text-base font-bold">{room.number}</span><span className="rounded bg-[var(--pms-card)] px-1.5 text-[9px]">{room.room_categories?.code ?? "—"}</span></div><div className="mt-2 truncate text-sm">{current ? formatGuestName(current.guests) : "Boş"}</div><div className="text-[11px] font-semibold" style={{ color: `var(--pms-${tone})` }}>{current ? statusLabels[current.status] : housekeepingLabels[room.housekeeping_status]}</div></button>; })}</div></div>)}</div>;
+}
+
+function ReservationList({ reservations, onSelect, onContext }: { reservations: FrontOfficeReservation[]; onSelect: (id: string) => void; onContext: (ctx: ContextState) => void }) {
+  return <div className="min-w-[780px] overflow-hidden rounded-2xl border border-[var(--pms-border)]"><div className="grid grid-cols-[80px_1.5fr_110px_110px_1fr] bg-[var(--pms-card)] text-xs font-semibold text-[var(--pms-text-dim)]"><div className="p-3">Oda</div><div className="p-3">Misafir</div><div className="p-3">Giriş</div><div className="p-3">Çıkış</div><div className="p-3">Durum</div></div>{reservations.map((reservation) => <button key={reservation.id} onClick={() => onSelect(reservation.id)} onContextMenu={(event) => { event.preventDefault(); onContext({ x: event.clientX, y: event.clientY, reservationId: reservation.id }); }} className="grid w-full grid-cols-[80px_1.5fr_110px_110px_1fr] border-t border-[var(--pms-border)] bg-[var(--pms-card2)] text-left text-sm hover:bg-[var(--pms-card)]"><div className="p-3 font-semibold">{reservation.rooms?.number ?? "—"}</div><div className="truncate p-3">{formatGuestName(reservation.guests)}</div><div className="p-3 text-[var(--pms-text-dim)]">{reservation.check_in}</div><div className="p-3 text-[var(--pms-text-dim)]">{reservation.check_out}</div><div className="p-3"><span className="rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: `var(--pms-${statusTone[reservation.status]}-soft)`, color: `var(--pms-${statusTone[reservation.status]})` }}>{statusLabels[reservation.status]}</span></div></button>)}</div>;
+}
+
+function ReservationDrawer({ reservation, onClose }: { reservation: FrontOfficeReservation; onClose: () => void }) { return <aside className="fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto border-l border-[var(--pms-border)] bg-[var(--pms-panel)] p-5 shadow-[var(--pms-shadow)]"><div className="flex items-start justify-between"><div><p className="text-xs uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">Rezervasyon</p><h2 className="mt-1 text-xl font-bold">{formatGuestName(reservation.guests)}</h2></div><button onClick={onClose} className="rounded-lg border border-[var(--pms-border)] px-2 py-1">✕</button></div><div className="mt-5 grid grid-cols-2 gap-3 text-sm"><Info label="Oda" value={reservation.rooms?.number ?? "—"} /><Info label="Giriş" value={reservation.check_in} /><Info label="Çıkış" value={reservation.check_out} /><Info label="Kişi" value={`${reservation.adults} yetişkin${reservation.children ? ` · ${reservation.children} çocuk` : ""}`} /><Info label="Durum" value={statusLabels[reservation.status]} /><Info label="Telefon" value={reservation.guests?.phone ?? "—"} /></div><div className="mt-5 flex flex-wrap gap-2"><Link href={`/reservations?selected=${reservation.id}`} className="rounded-lg bg-[var(--pms-accent)] px-3 py-2 text-sm font-semibold text-white">Rezervasyonu Aç</Link><Link href={`/calendar?reservationId=${reservation.id}`} className="rounded-lg border border-[var(--pms-border)] px-3 py-2 text-sm">Takvimde Aç</Link></div>{reservation.notes ? <p className="mt-5 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3 text-sm text-[var(--pms-text-dim)]">{reservation.notes}</p> : null}</aside>; }
+function ContextMenu({ ctx, reservation, onClose }: { ctx: NonNullable<ContextState>; reservation: FrontOfficeReservation | null | undefined; onClose: () => void }) { return <div className="fixed z-[60] min-w-56 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 text-sm shadow-[var(--pms-shadow)]" style={{ left: Math.min(ctx.x, window.innerWidth - 240), top: Math.min(ctx.y, window.innerHeight - 260) }} onClick={(e) => e.stopPropagation()}><div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">{reservation ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}` : "Oda işlemleri"}</div>{reservation ? <><MenuLink href={`/reservations?selected=${reservation.id}`} label="Rezervasyonu Aç" glyph="▤" /><MenuLink href={`/guests?selected=${reservation.primary_guest_id}`} label="Misafir Kartı" glyph="☺" /><MenuLink href={`/reservations?selected=${reservation.id}&tab=folio`} label="Folyo" glyph="≣" /><MenuLink href={`/payments?reservation=${reservation.id}`} label="Ödeme Al" glyph="₺" /><MenuLink href={`/invoices?reservation=${reservation.id}`} label="Fatura" glyph="⎙" /></> : <MenuLink href={`/reservations?selected=new${ctx.roomId ? `&room_id=${ctx.roomId}` : ""}`} label="Yeni Rezervasyon" glyph="＋" />}<button onClick={onClose} className="mt-1 w-full rounded-lg px-3 py-2 text-left text-[var(--pms-red)] hover:bg-[var(--pms-card)]">✕ Kapat</button></div>; }
+
+function MenuLink({ href, label, glyph }: { href: string; label: string; glyph: string }) { return <Link href={href} className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-[var(--pms-card)]"><span className="w-5 text-[var(--pms-text-dim)]">{glyph}</span>{label}</Link>; }
+function Info({ label, value }: { label: string; value: string }) { return <div className="rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3"><div className="text-[11px] text-[var(--pms-text-dim)]">{label}</div><div className="mt-1 font-semibold">{value}</div></div>; }
+function Segment<T extends string>({ value, setValue, options }: { value: T; setValue: (value: T) => void; options: readonly (readonly [T, string])[] }) { return <div className="flex gap-1 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-1">{options.map(([key, label]) => <button key={key} onClick={() => setValue(key)} className={cn("rounded-lg px-3 py-1.5 text-xs font-semibold", value === key ? "bg-[var(--pms-accent)] text-white" : "text-[var(--pms-text-dim)]")}>{label}</button>)}</div>; }
+function Kpi({ label, value, tone, href }: { label: string; value: number; tone: string; href: string }) { return <Link href={href} className="flex min-w-[132px] items-center gap-3 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card)] px-3.5 py-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: `var(--pms-${tone})`, boxShadow: `0 0 0 3px var(--pms-${tone}-soft)` }} /><span><span className="block text-lg font-bold leading-none">{value}</span><span className="text-[10.5px] text-[var(--pms-text-dim)]">{label}</span></span></Link>; }
+function Legend({ label, tone }: { label: string; tone: string }) { return <div className="flex items-center gap-2.5 px-2 py-1 text-xs text-[var(--pms-text-dim)]"><span className="h-3.5 w-3.5 rounded" style={{ background: `var(--pms-${tone}-soft)`, borderLeft: `3px solid var(--pms-${tone})` }} />{label}</div>; }
+function HkCount({ status, rooms }: { status: HousekeepingStatus; rooms: FrontOfficeRoom[] }) { const tone = hkTone[status]; return <div className="rounded-lg py-1.5 font-bold" style={{ background: `var(--pms-${tone}-soft)`, color: `var(--pms-${tone})` }}>{rooms.filter((room) => room.housekeeping_status === status).length}<br />{housekeepingLabels[status].split(" ")[0]}</div>; }
+function toneFor(reservation: FrontOfficeReservation, colorMode: ColorMode) { if (colorMode === "housekeeping") return hkTone[reservation.rooms?.housekeeping_status ?? "clean"]; if (colorMode === "guest") return reservation.guests?.vip ? "purple" : reservation.guests?.blacklist ? "red" : "blue"; return statusTone[reservation.status]; }
+function groupByRoom(reservations: FrontOfficeReservation[]) { const map = new Map<string, FrontOfficeReservation[]>(); reservations.forEach((reservation) => { if (!reservation.room_id) return; map.set(reservation.room_id, [...(map.get(reservation.room_id) ?? []), reservation]); }); return map; }
+function matchesFilter(reservation: FrontOfficeReservation, filter: FilterKey, today: string, tomorrow: string, weekEnd: string) { if (filter === "all") return true; if (filter === "today") return reservation.check_in <= today && reservation.check_out > today; if (filter === "tomorrow") return reservation.check_in === tomorrow; if (filter === "week") return reservation.check_in >= today && reservation.check_in <= weekEnd; if (filter === "in_house") return reservation.status === "checked_in"; if (filter === "arrivals") return reservation.status === "confirmed"; if (filter === "departures") return blockingStatuses.includes(reservation.status) && reservation.check_out === today; if (filter === "vip") return Boolean(reservation.guests?.vip); return true; }
+function filteredCount(reservations: FrontOfficeReservation[], filter: FilterKey, today: string, tomorrow: string, weekEnd: string) { return reservations.filter((reservation) => matchesFilter(reservation, filter, today, tomorrow, weekEnd)).length; }
+function matchesSearch(reservation: FrontOfficeReservation, search: string) { const q = search.trim().toLocaleLowerCase("tr"); if (!q) return true; return [formatGuestName(reservation.guests), reservation.rooms?.number, reservation.check_in, reservation.check_out, reservation.guests?.email, reservation.guests?.phone].filter(Boolean).join(" ").toLocaleLowerCase("tr").includes(q); }
+function diffDays(start: string, end: string) { return Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000); }
+function weekday(date: string) { return new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(new Date(`${date}T00:00:00Z`)); }
+function formatGuestName(guest: FrontOfficeReservation["guests"] | null | undefined) { const first = guest?.first_name?.trim() ?? ""; const last = guest?.last_name?.trim() ?? ""; return `${first} ${last}`.trim() || guest?.email || "Misafir"; }
+function initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "MH"; }
