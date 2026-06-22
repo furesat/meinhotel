@@ -64,6 +64,42 @@ export async function createGuestCardForStayGuestAction(formData: FormData) {
   await createGuestCardForStayGuest(formString(formData, "stay_guest_id"), returnTo);
 }
 
+/**
+ * Ensure every active occupant of a reservation has a registration card
+ * (Meldezettel) — not just the primary guest. The second person and any other
+ * accompanying guests get their own card so they are properly registered.
+ * Existing cards are left untouched.
+ */
+export async function createGuestCardsForReservation(
+  reservationId: string,
+  returnTo = "/reservations",
+) {
+  const hotelId = await currentHotelId(returnTo);
+  const supabase = await createClient();
+  const { data: occupants, error } = await (
+    supabase.from("stay_guests" as never) as any
+  )
+    .select("id, guest_cards(id)")
+    .eq("hotel_id", hotelId)
+    .eq("reservation_id", reservationId)
+    .neq("occupant_status", "REMOVED");
+  if (error) actionError(returnTo, error.message);
+  for (const occupant of occupants ?? []) {
+    const hasCard = Array.isArray(occupant.guest_cards)
+      ? occupant.guest_cards.length > 0
+      : Boolean(occupant.guest_cards);
+    if (!hasCard) await createGuestCardForStayGuest(occupant.id, returnTo);
+  }
+}
+
+export async function createGuestCardsForReservationAction(formData: FormData) {
+  const returnTo = formString(formData, "return_to") || "/reservations";
+  await createGuestCardsForReservation(
+    formString(formData, "reservation_id"),
+    returnTo,
+  );
+}
+
 export async function updateGuestCard(formData: FormData) {
   const hotelId = await currentHotelId();
   const parsed = guestCardUpdateSchema.safeParse(Object.fromEntries(formData));

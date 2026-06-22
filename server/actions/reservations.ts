@@ -17,7 +17,10 @@ import {
   formString,
   safeRedirectPath,
 } from "@/server/actions/helpers";
-import { createGuestCardForStayGuest } from "@/server/actions/guest-cards";
+import {
+  createGuestCardForStayGuest,
+  createGuestCardsForReservation,
+} from "@/server/actions/guest-cards";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import type { ReservationStatus } from "@/types/domain";
 
@@ -660,11 +663,14 @@ export async function changeReservationStatus(formData: FormData) {
       hotelId,
       reservationId: reservation.id,
     });
-    if (parsed.data.status === "checked_in")
+    if (parsed.data.status === "checked_in") {
       await createPrimaryGuestCardIfMissing({
         hotelId,
         reservationId: reservation.id,
       });
+      // Register the second person and every other occupant too (Meldezettel).
+      await createGuestCardsForReservation(reservation.id, path);
+    }
     await setStayStateForReservation({
       hotelId,
       reservationId: reservation.id,
