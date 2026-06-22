@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
+import { parseGuestName } from "@/lib/front-office/guest-name";
 
 type ReceptionReservationState = {
   ok: boolean;
@@ -19,17 +20,6 @@ const receptionConflictStatuses = [
 function str(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
-}
-
-function parseGuestName(value: string) {
-  const raw = value.trim();
-  if (!raw) return { firstName: "", lastName: "" };
-  if (raw.includes(",")) {
-    const [first, ...rest] = raw.split(",");
-    return { firstName: first.trim(), lastName: rest.join(",").trim() };
-  }
-  const parts = raw.split(/\s+/).filter(Boolean);
-  return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
 }
 
 async function roomHasReceptionConflict({

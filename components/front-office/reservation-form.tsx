@@ -39,7 +39,10 @@ export function ReservationForm({
   agencies?: DefinitionOption[];
 }) {
   const action = reservation ? updateReservation : createReservation;
-  const disabled = !rooms.length || !guests.length;
+  // Name + surname is always enough to open a reservation: a room is optional
+  // (assign it later from anywhere) and the guest can be typed instead of picked
+  // from the list. So the form is never hard-disabled.
+  const disabled = false;
   const checkIn = normalizeDateInput(reservation?.check_in ?? defaults?.check_in);
   const checkOut = normalizeDateInput(reservation?.check_out ?? defaults?.check_out, nextDate(checkIn));
   const f = t.reservationForm;
@@ -50,10 +53,11 @@ export function ReservationForm({
       <option value="">{f.selectRoom}</option>
       {rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? f.outOfOrder : ""}</option>)}
     </Select>
-    <Select name="primary_guest_id" label={f.primaryGuest} defaultValue={reservation?.primary_guest_id ?? defaults?.primary_guest_id} required>
+    <Select name="primary_guest_id" label={f.primaryGuest} defaultValue={reservation?.primary_guest_id ?? defaults?.primary_guest_id}>
       <option value="">{f.selectGuest}</option>
       {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}{guest.phone ? ` · ${guest.phone}` : ""}{guest.vip ? " · VIP" : ""}{guest.blacklist || guest.internal_warning ? " · ⚠" : ""}</option>)}
     </Select>
+    {reservation ? null : <Field name="guest_full_name" label={f.newGuestName} placeholder={f.newGuestNamePlaceholder} />}
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
     <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? ""}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
@@ -69,8 +73,8 @@ export function ReservationForm({
   </form>;
 }
 
-function Field({ name, label, type = "text", required, defaultValue, min, step, inputMode }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string | number; step?: string | number; inputMode?: "numeric" | "decimal" | "text" }) {
-  return <div><Label htmlFor={name}>{label}</Label><Input id={name} name={name} type={type} required={required} defaultValue={defaultValue} min={min} step={step} inputMode={inputMode} /></div>;
+function Field({ name, label, type = "text", required, defaultValue, min, step, inputMode, placeholder }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string | number; step?: string | number; inputMode?: "numeric" | "decimal" | "text"; placeholder?: string }) {
+  return <div><Label htmlFor={name}>{label}</Label><Input id={name} name={name} type={type} required={required} defaultValue={defaultValue} min={min} step={step} inputMode={inputMode} placeholder={placeholder} /></div>;
 }
 
 function Select(props: { name: string; label: string; required?: boolean; defaultValue?: string; disabled?: boolean; children: React.ReactNode }) {

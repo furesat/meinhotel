@@ -18,6 +18,7 @@ import {
   safeRedirectPath,
 } from "@/server/actions/helpers";
 import { createGuestCardForStayGuest } from "@/server/actions/guest-cards";
+import { parseGuestName } from "@/lib/front-office/guest-name";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -372,10 +373,62 @@ async function ensureGuestInHotel(
   if (!data) actionError(errorPath, "Select a valid guest for this hotel.");
 }
 
+async function findOrCreateGuest(
+  hotelId: string,
+  firstName: string,
+  lastName: string,
+  errorPath = path,
+): Promise<string> {
+  const first = firstName.trim();
+  const last = lastName.trim();
+  if (!first && !last)
+    actionError(errorPath, "Enter a guest name or pick an existing guest.");
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("guests")
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .ilike("first_name", first || "%")
+    .ilike("last_name", last || "%")
+    .limit(1)
+    .maybeSingle();
+  if (existing?.id) return existing.id as string;
+  const { data, error } = await (supabase.from("guests") as any)
+    .insert({ hotel_id: hotelId, first_name: first || "Guest", last_name: last })
+    .select("id")
+    .single();
+  if (error) actionError(errorPath, error.message);
+  return data.id as string;
+}
+
+/**
+ * A reservation can be opened from anywhere with only a name. Prefer an
+ * explicitly chosen guest id; otherwise resolve (find-or-create) a guest from a
+ * typed "Ad Soyad" / first+last name so the booking never blocks on a room or a
+ * pre-existing guest record.
+ */
+async function resolvePrimaryGuestId(
+  hotelId: string,
+  formData: FormData,
+  errorPath = path,
+): Promise<string> {
+  const explicit = formString(formData, "primary_guest_id");
+  if (explicit) return explicit;
+  const parsed = parseGuestName(formString(formData, "guest_full_name"));
+  const first = formString(formData, "guest_first_name") || parsed.firstName;
+  const last = formString(formData, "guest_last_name") || parsed.lastName;
+  return findOrCreateGuest(hotelId, first, last, errorPath);
+}
+
 export async function createReservation(formData: FormData) {
   const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
   const hotelId = await currentHotelId(origin);
   const rawValues = values(formData);
+  rawValues.primary_guest_id = await resolvePrimaryGuestId(
+    hotelId,
+    formData,
+    origin,
+  );
   if (!rawValues.status) {
     const supabase = await createClient();
     const { data } = await supabase
@@ -401,13 +454,15 @@ export async function createReservation(formData: FormData) {
       parsed.error.issues[0]?.message ?? "Invalid reservation data.",
     );
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
+  // A room is optional at creation — an unassigned ("floating") reservation can
+  // be confirmed now and given a room later from anywhere. Availability is only
+  // enforced once a room is actually attached.
   if (
+    parsed.data.room_id &&
     blockingStatuses.includes(
       parsed.data.status as (typeof blockingStatuses)[number],
     )
   ) {
-    if (!parsed.data.room_id)
-      actionError(origin, "Assign a room before confirming this reservation.");
     await ensureAvailable(
       {
         hotelId,
@@ -454,7 +509,9 @@ export async function createReservation(formData: FormData) {
 
 export async function updateReservation(formData: FormData) {
   const hotelId = await currentHotelId();
-  const parsed = updateReservationSchema.safeParse(updateValues(formData));
+  const rawUpdate = updateValues(formData);
+  rawUpdate.primary_guest_id = await resolvePrimaryGuestId(hotelId, formData);
+  const parsed = updateReservationSchema.safeParse(rawUpdate);
   if (!parsed.success)
     actionError(
       path,
@@ -470,16 +527,15 @@ export async function updateReservation(formData: FormData) {
     .maybeSingle();
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
+  // Editing is always allowed, including clearing the room (back to floating).
+  // Availability is only checked when a room is attached and the reservation
+  // actually blocks inventory.
   if (
+    parsed.data.room_id &&
     blockingStatuses.includes(
       reservation.status as (typeof blockingStatuses)[number],
     )
   ) {
-    if (!parsed.data.room_id)
-      actionError(
-        path,
-        "Assign a room before this reservation blocks availability.",
-      );
     await ensureAvailable({
       hotelId,
       roomId: parsed.data.room_id,
