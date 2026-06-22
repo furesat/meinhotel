@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import {
   bulkCheckInReservations,
   bulkMarkRoomsCleanForReservations,
@@ -60,7 +61,7 @@ function hkMeta(s: string | null): { label: string; tok: Tone } {
 // ---- natural language matchers ---------------------------------------------
 type Matcher = { ph: string[]; label: string; test: (r: ReservationRow, today: string) => boolean };
 const MATCHERS: Matcher[] = [
-  { ph: ["bekleyen giriş", "bekleyen giris"], label: "Bekleyen Giriş", test: (r, t) => r.status === "confirmed" && r.checkIn === t },
+  { ph: ["bekleyen giriş", "bekleyen giris"], label: "Bekleyen Giriş", test: (r, t) => r.status === "confirmed" && r.checkIn <= t },
   { ph: ["bekleyen çıkış", "bekleyen cikis"], label: "Bekleyen Çıkış", test: (r, t) => r.status === "checked_in" && r.checkOut === t },
   { ph: ["bugün giriş", "bugun giris", "bugün gelen", "bugun gelen"], label: "Bugün Giriş", test: (r, t) => r.checkIn === t },
   { ph: ["bugün çıkış", "bugun cikis", "bugün giden", "bugun giden"], label: "Bugün Çıkış", test: (r, t) => r.checkOut === t },
@@ -139,12 +140,19 @@ export function ReservationsCenter({
   rows,
   today,
   currency = "EUR",
+  hotelId,
 }: {
   rows: ReservationRow[];
   today: string;
   currency?: string;
+  hotelId?: string;
 }) {
   const router = useRouter();
+  useRealtimeSync({
+    hotelId: hotelId ?? "",
+    enabled: Boolean(hotelId),
+    tables: ["reservations", "reservation_guests", "rooms", "payments"],
+  });
   const [, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
   const flatIdsRef = useRef<string[]>([]);
