@@ -1046,3 +1046,121 @@ async function setFolioLocked(formData: FormData, folioLocked: boolean) {
   revalidateFrontOffice();
   redirect(returnTo);
 }
+
+/**
+ * Bulk check-in: move every selected confirmed reservation that already has a
+ * room into "checked_in", creating room stays + registration cards just like a
+ * single check-in. Reservations without a room or in a non-confirmed status are
+ * skipped. Returns how many actually changed.
+ */
+export async function bulkCheckInReservations(
+  ids: string[],
+): Promise<{ ok: boolean; count: number; skipped: number; error?: string }> {
+  try {
+    const hotelId = await currentHotelId();
+    const supabase = await createClient();
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (!unique.length) return { ok: true, count: 0, skipped: 0 };
+    const { data: rows, error } = await supabase
+      .from("reservations")
+      .select("id, room_id, primary_guest_id, status, check_in, check_out")
+      .eq("hotel_id", hotelId)
+      .in("id", unique);
+    if (error) return { ok: false, count: 0, skipped: 0, error: error.message };
+    let count = 0;
+    let skipped = 0;
+    for (const r of rows ?? []) {
+      if (r.status !== "confirmed" || !r.room_id) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await ensureAvailable({
+          hotelId,
+          roomId: r.room_id,
+          checkIn: r.check_in,
+          checkOut: r.check_out,
+          reservationId: r.id,
+        });
+        const { error: updErr } = await (supabase.from("reservations") as any)
+          .update({
+            status: "checked_in",
+            checked_in_at: new Date().toISOString(),
+          })
+          .eq("id", r.id)
+          .eq("hotel_id", hotelId);
+        if (updErr) throw new Error(updErr.message);
+        await ensureDefaultRoomStay({
+          hotelId,
+          reservationId: r.id,
+          roomId: r.room_id,
+          primaryGuestId: r.primary_guest_id ?? "",
+          checkIn: r.check_in,
+          checkOut: r.check_out,
+          status: "checked_in",
+        });
+        await syncLegacyAdditionalGuestsToStayGuests({
+          hotelId,
+          reservationId: r.id,
+        });
+        await createPrimaryGuestCardIfMissing({ hotelId, reservationId: r.id });
+        await createGuestCardsForReservation(r.id, path);
+        await setStayStateForReservation({
+          hotelId,
+          reservationId: r.id,
+          reservationStatus: "checked_in",
+        });
+        count += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    revalidateFrontOffice();
+    return { ok: true, count, skipped };
+  } catch (e) {
+    return {
+      ok: false,
+      count: 0,
+      skipped: 0,
+      error: e instanceof Error ? e.message : "Bulk check-in failed.",
+    };
+  }
+}
+
+/**
+ * Bulk housekeeping: mark every room behind the selected reservations as clean.
+ */
+export async function bulkMarkRoomsCleanForReservations(
+  ids: string[],
+): Promise<{ ok: boolean; count: number; error?: string }> {
+  try {
+    const hotelId = await currentHotelId();
+    const supabase = await createClient();
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (!unique.length) return { ok: true, count: 0 };
+    const { data: rows, error } = await supabase
+      .from("reservations")
+      .select("room_id")
+      .eq("hotel_id", hotelId)
+      .in("id", unique);
+    if (error) return { ok: false, count: 0, error: error.message };
+    const roomIds = Array.from(
+      new Set((rows ?? []).map((r) => r.room_id).filter(Boolean)),
+    ) as string[];
+    if (!roomIds.length) return { ok: true, count: 0 };
+    const { error: updErr } = await supabase
+      .from("rooms")
+      .update({ housekeeping_status: "clean" })
+      .eq("hotel_id", hotelId)
+      .in("id", roomIds);
+    if (updErr) return { ok: false, count: 0, error: updErr.message };
+    revalidateFrontOffice();
+    return { ok: true, count: roomIds.length };
+  } catch (e) {
+    return {
+      ok: false,
+      count: 0,
+      error: e instanceof Error ? e.message : "Bulk housekeeping update failed.",
+    };
+  }
+}
