@@ -341,6 +341,8 @@ const de = {
     notesPlaceholder: "Interne Rezeptionsnotizen",
     outOfOrder: " (außer Betrieb)",
     quickCreateGuest: "Gast schnell anlegen",
+    newGuestName: "Neuer Gast (Vor- und Nachname)",
+    newGuestNamePlaceholder: "z. B. Anna Müller — Zimmer ist optional",
   },
   additionalGuests: {
     title: "Weitere Gäste",
@@ -1074,6 +1076,8 @@ const en: Dictionary = {
     notesPlaceholder: "Internal reception notes",
     outOfOrder: " (out of order)",
     quickCreateGuest: "Quick create guest",
+    newGuestName: "New guest (first + last name)",
+    newGuestNamePlaceholder: "e.g. Anna Müller — room is optional",
   },
   additionalGuests: {
     title: "Additional guests",
@@ -1806,6 +1810,8 @@ const tr: Dictionary = {
     notesPlaceholder: "Dahili resepsiyon notları",
     outOfOrder: " (hizmet dışı)",
     quickCreateGuest: "Hızlı misafir oluştur",
+    newGuestName: "Yeni misafir (ad soyad)",
+    newGuestNamePlaceholder: "örn. Anna Müller — oda opsiyonel",
   },
   additionalGuests: {
     title: "Ek misafirler",

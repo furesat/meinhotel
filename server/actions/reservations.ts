@@ -17,7 +17,11 @@ import {
   formString,
   safeRedirectPath,
 } from "@/server/actions/helpers";
-import { createGuestCardForStayGuest } from "@/server/actions/guest-cards";
+import {
+  createGuestCardForStayGuest,
+  createGuestCardsForReservation,
+} from "@/server/actions/guest-cards";
+import { parseGuestName } from "@/lib/front-office/guest-name";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -372,10 +376,85 @@ async function ensureGuestInHotel(
   if (!data) actionError(errorPath, "Select a valid guest for this hotel.");
 }
 
+async function findOrCreateGuest(
+  hotelId: string,
+  firstName: string,
+  lastName: string,
+  errorPath = path,
+): Promise<string> {
+  const first = firstName.trim();
+  const last = lastName.trim();
+  if (!first && !last)
+    actionError(errorPath, "Enter a guest name or pick an existing guest.");
+  const supabase = await createClient();
+  // Match exactly what we would insert below ("Guest" / "" fallbacks) so a
+  // last-name-only entry never silently attaches to an unrelated guest who
+  // happens to share that surname.
+  const { data: existing } = await supabase
+    .from("guests")
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .ilike("first_name", first || "Guest")
+    .ilike("last_name", last || "")
+    .limit(1)
+    .maybeSingle();
+  if (existing?.id) return existing.id as string;
+  const { data, error } = await (supabase.from("guests") as any)
+    .insert({ hotel_id: hotelId, first_name: first || "Guest", last_name: last })
+    .select("id")
+    .single();
+  if (error) actionError(errorPath, error.message);
+  return data.id as string;
+}
+
+/**
+ * A reservation can be opened from anywhere with only a name. Prefer an
+ * explicitly chosen guest id; otherwise resolve (find-or-create) a guest from a
+ * typed "Ad Soyad" / first+last name so the booking never blocks on a room or a
+ * pre-existing guest record.
+ */
+async function resolvePrimaryGuestId(
+  hotelId: string,
+  formData: FormData,
+  errorPath = path,
+): Promise<string> {
+  const explicit = formString(formData, "primary_guest_id");
+  if (explicit) return explicit;
+  const parsed = parseGuestName(formString(formData, "guest_full_name"));
+  const first = formString(formData, "guest_first_name") || parsed.firstName;
+  const last = formString(formData, "guest_last_name") || parsed.lastName;
+  return findOrCreateGuest(hotelId, first, last, errorPath);
+}
+
+/**
+ * Remove the room-stay rows (and, via ON DELETE CASCADE, their stay_guests and
+ * guest_cards) for a reservation when its room is cleared back to "floating".
+ * room_stays.room_id is NOT NULL, so the stay cannot simply be detached — it
+ * must be deleted, otherwise the room keeps showing as occupied in the rack and
+ * housekeeping views. Occupants are rebuilt from reservation_guests when a room
+ * is assigned again.
+ */
+async function clearRoomStaysForReservation(
+  hotelId: string,
+  reservationId: string,
+) {
+  const supabase = await createClient();
+  const { error } = await (supabase.from("room_stays" as never) as any)
+    .delete()
+    .eq("hotel_id", hotelId)
+    .eq("reservation_id", reservationId);
+  if (error) throw new Error(error.message);
+}
+
 export async function createReservation(formData: FormData) {
   const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
   const hotelId = await currentHotelId(origin);
   const rawValues = values(formData);
+  rawValues.primary_guest_id = await resolvePrimaryGuestId(
+    hotelId,
+    formData,
+    origin,
+  );
   if (!rawValues.status) {
     const supabase = await createClient();
     const { data } = await supabase
@@ -401,13 +480,15 @@ export async function createReservation(formData: FormData) {
       parsed.error.issues[0]?.message ?? "Invalid reservation data.",
     );
   await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
+  // A room is optional at creation — an unassigned ("floating") reservation can
+  // be confirmed now and given a room later from anywhere. Availability is only
+  // enforced once a room is actually attached.
   if (
+    parsed.data.room_id &&
     blockingStatuses.includes(
       parsed.data.status as (typeof blockingStatuses)[number],
     )
   ) {
-    if (!parsed.data.room_id)
-      actionError(origin, "Assign a room before confirming this reservation.");
     await ensureAvailable(
       {
         hotelId,
@@ -454,7 +535,9 @@ export async function createReservation(formData: FormData) {
 
 export async function updateReservation(formData: FormData) {
   const hotelId = await currentHotelId();
-  const parsed = updateReservationSchema.safeParse(updateValues(formData));
+  const rawUpdate = updateValues(formData);
+  rawUpdate.primary_guest_id = await resolvePrimaryGuestId(hotelId, formData);
+  const parsed = updateReservationSchema.safeParse(rawUpdate);
   if (!parsed.success)
     actionError(
       path,
@@ -470,16 +553,15 @@ export async function updateReservation(formData: FormData) {
     .maybeSingle();
   if (fetchError) actionError(path, fetchError.message);
   if (!reservation) actionError(path, "Reservation not found.");
+  // Editing is always allowed, including clearing the room (back to floating).
+  // Availability is only checked when a room is attached and the reservation
+  // actually blocks inventory.
   if (
+    parsed.data.room_id &&
     blockingStatuses.includes(
       reservation.status as (typeof blockingStatuses)[number],
     )
   ) {
-    if (!parsed.data.room_id)
-      actionError(
-        path,
-        "Assign a room before this reservation blocks availability.",
-      );
     await ensureAvailable({
       hotelId,
       roomId: parsed.data.room_id,
@@ -499,19 +581,24 @@ export async function updateReservation(formData: FormData) {
     .single();
   if (error) reservationDbError(error.message);
   try {
-    await ensureDefaultRoomStay({
-      hotelId,
-      reservationId: updatedReservation.id,
-      roomId: updatedReservation.room_id,
-      primaryGuestId: updatedReservation.primary_guest_id,
-      checkIn: updatedReservation.check_in,
-      checkOut: updatedReservation.check_out,
-      status: updatedReservation.status,
-    });
-    await syncLegacyAdditionalGuestsToStayGuests({
-      hotelId,
-      reservationId: updatedReservation.id,
-    });
+    if (updatedReservation.room_id) {
+      await ensureDefaultRoomStay({
+        hotelId,
+        reservationId: updatedReservation.id,
+        roomId: updatedReservation.room_id,
+        primaryGuestId: updatedReservation.primary_guest_id,
+        checkIn: updatedReservation.check_in,
+        checkOut: updatedReservation.check_out,
+        status: updatedReservation.status,
+      });
+      await syncLegacyAdditionalGuestsToStayGuests({
+        hotelId,
+        reservationId: updatedReservation.id,
+      });
+    } else {
+      // Room cleared → drop the now-orphaned room stay / occupants.
+      await clearRoomStaysForReservation(hotelId, updatedReservation.id);
+    }
   } catch (roomStayError) {
     reservationDbError(
       roomStayError instanceof Error
@@ -604,11 +691,14 @@ export async function changeReservationStatus(formData: FormData) {
       hotelId,
       reservationId: reservation.id,
     });
-    if (parsed.data.status === "checked_in")
+    if (parsed.data.status === "checked_in") {
       await createPrimaryGuestCardIfMissing({
         hotelId,
         reservationId: reservation.id,
       });
+      // Register the second person and every other occupant too (Meldezettel).
+      await createGuestCardsForReservation(reservation.id, path);
+    }
     await setStayStateForReservation({
       hotelId,
       reservationId: reservation.id,
@@ -854,6 +944,17 @@ export async function clearRoomAssignment(formData: FormData) {
     .eq("id", id)
     .eq("hotel_id", hotelId);
   if (updateError) actionError(path, updateError.message);
+  // Drop the orphaned room stay / occupants so the room frees up everywhere.
+  try {
+    await clearRoomStaysForReservation(hotelId, id);
+  } catch (stayError) {
+    actionError(
+      path,
+      stayError instanceof Error
+        ? stayError.message
+        : "Could not clear room stay.",
+    );
+  }
   revalidateFrontOffice();
 }
 
@@ -944,4 +1045,122 @@ async function setFolioLocked(formData: FormData, folioLocked: boolean) {
     );
   revalidateFrontOffice();
   redirect(returnTo);
+}
+
+/**
+ * Bulk check-in: move every selected confirmed reservation that already has a
+ * room into "checked_in", creating room stays + registration cards just like a
+ * single check-in. Reservations without a room or in a non-confirmed status are
+ * skipped. Returns how many actually changed.
+ */
+export async function bulkCheckInReservations(
+  ids: string[],
+): Promise<{ ok: boolean; count: number; skipped: number; error?: string }> {
+  try {
+    const hotelId = await currentHotelId();
+    const supabase = await createClient();
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (!unique.length) return { ok: true, count: 0, skipped: 0 };
+    const { data: rows, error } = await supabase
+      .from("reservations")
+      .select("id, room_id, primary_guest_id, status, check_in, check_out")
+      .eq("hotel_id", hotelId)
+      .in("id", unique);
+    if (error) return { ok: false, count: 0, skipped: 0, error: error.message };
+    let count = 0;
+    let skipped = 0;
+    for (const r of rows ?? []) {
+      if (r.status !== "confirmed" || !r.room_id) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await ensureAvailable({
+          hotelId,
+          roomId: r.room_id,
+          checkIn: r.check_in,
+          checkOut: r.check_out,
+          reservationId: r.id,
+        });
+        const { error: updErr } = await (supabase.from("reservations") as any)
+          .update({
+            status: "checked_in",
+            checked_in_at: new Date().toISOString(),
+          })
+          .eq("id", r.id)
+          .eq("hotel_id", hotelId);
+        if (updErr) throw new Error(updErr.message);
+        await ensureDefaultRoomStay({
+          hotelId,
+          reservationId: r.id,
+          roomId: r.room_id,
+          primaryGuestId: r.primary_guest_id ?? "",
+          checkIn: r.check_in,
+          checkOut: r.check_out,
+          status: "checked_in",
+        });
+        await syncLegacyAdditionalGuestsToStayGuests({
+          hotelId,
+          reservationId: r.id,
+        });
+        await createPrimaryGuestCardIfMissing({ hotelId, reservationId: r.id });
+        await createGuestCardsForReservation(r.id, path);
+        await setStayStateForReservation({
+          hotelId,
+          reservationId: r.id,
+          reservationStatus: "checked_in",
+        });
+        count += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    revalidateFrontOffice();
+    return { ok: true, count, skipped };
+  } catch (e) {
+    return {
+      ok: false,
+      count: 0,
+      skipped: 0,
+      error: e instanceof Error ? e.message : "Bulk check-in failed.",
+    };
+  }
+}
+
+/**
+ * Bulk housekeeping: mark every room behind the selected reservations as clean.
+ */
+export async function bulkMarkRoomsCleanForReservations(
+  ids: string[],
+): Promise<{ ok: boolean; count: number; error?: string }> {
+  try {
+    const hotelId = await currentHotelId();
+    const supabase = await createClient();
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (!unique.length) return { ok: true, count: 0 };
+    const { data: rows, error } = await supabase
+      .from("reservations")
+      .select("room_id")
+      .eq("hotel_id", hotelId)
+      .in("id", unique);
+    if (error) return { ok: false, count: 0, error: error.message };
+    const roomIds = Array.from(
+      new Set((rows ?? []).map((r) => r.room_id).filter(Boolean)),
+    ) as string[];
+    if (!roomIds.length) return { ok: true, count: 0 };
+    const { error: updErr } = await supabase
+      .from("rooms")
+      .update({ housekeeping_status: "clean" })
+      .eq("hotel_id", hotelId)
+      .in("id", roomIds);
+    if (updErr) return { ok: false, count: 0, error: updErr.message };
+    revalidateFrontOffice();
+    return { ok: true, count: roomIds.length };
+  } catch (e) {
+    return {
+      ok: false,
+      count: 0,
+      error: e instanceof Error ? e.message : "Bulk housekeeping update failed.",
+    };
+  }
 }

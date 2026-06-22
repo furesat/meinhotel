@@ -9,9 +9,15 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  ReservationsList,
-  type ReservationListLabels,
-} from "@/components/front-office/reservations-list";
+  ReservationsCenter,
+  type ReservationRow,
+} from "@/components/front-office/reservations-center";
+import { dateNights } from "@/lib/front-office/metrics";
+import {
+  buildReservationFolioBalances,
+  type ReservationBalanceEntry,
+  type ReservationBalancePayment,
+} from "@/lib/payments/folio";
 import {
   CreateDrawer,
   ReservationDetail,
@@ -116,7 +122,9 @@ export default async function ReservationsPage({
   ] = await Promise.all([
     supabase
       .from("rooms")
-      .select("id, number, housekeeping_status")
+      .select(
+        "id, number, floor, housekeeping_status, room_categories(code, name)",
+      )
       .eq("hotel_id", hotel.id)
       .order("number"),
     supabase
@@ -130,6 +138,15 @@ export default async function ReservationsPage({
     loadDefinitionOptions(supabase, "board_types", hotel.id),
     loadDefinitionOptions(supabase, "rate_types", hotel.id),
     loadDefinitionOptions(supabase, "agencies", hotel.id),
+  ]);
+  const [centerPaymentsResult, centerFolioResult] = await Promise.all([
+    supabase
+      .from("payments")
+      .select("reservation_id, type, amount_cents")
+      .eq("hotel_id", hotel.id),
+    (supabase.from("folio_entries" as never) as any)
+      .select("reservation_id, entry_type, amount_cents")
+      .eq("hotel_id", hotel.id),
   ]);
   const queryError =
     roomsResult.error ??
@@ -147,6 +164,64 @@ export default async function ReservationsPage({
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
   const activeTab = normalizeReservationTab(params.tab);
+
+  // Build the smart Reservation Center rows from real data.
+  const folioBalances = buildReservationFolioBalances(
+    (centerPaymentsResult.data ?? []) as ReservationBalancePayment[],
+    (centerFolioResult.data ?? []) as ReservationBalanceEntry[],
+  );
+  const roomInfo = new Map<
+    string,
+    { number: string; floor: number | null; hk: string | null; type: string | null }
+  >();
+  for (const room of rooms as any[]) {
+    const cat = Array.isArray(room.room_categories)
+      ? room.room_categories[0]
+      : room.room_categories;
+    roomInfo.set(room.id, {
+      number: String(room.number),
+      floor:
+        room.floor ??
+        (room.number != null && !Number.isNaN(Number(room.number))
+          ? Math.floor(Number(room.number) / 100)
+          : null),
+      hk: room.housekeeping_status ?? null,
+      type: cat?.code ?? cat?.name ?? null,
+    });
+  }
+  const agencyName = new Map<string, string>();
+  for (const a of agencies as any[]) agencyName.set(a.id, a.name ?? a.code ?? "");
+  const centerRows: ReservationRow[] = (reservations as any[]).map((r) => {
+    const info = r.room_id ? roomInfo.get(r.room_id) : undefined;
+    const g = r.guests;
+    const guestName = formatGuestName(g);
+    const channel = r.agency_id
+      ? `Acente · ${agencyName.get(r.agency_id) ?? "—"}`
+      : "Direkt";
+    return {
+      id: r.id,
+      status: r.status,
+      checkIn: r.check_in,
+      checkOut: r.check_out,
+      nights: dateNights(r.check_in, r.check_out),
+      roomNumber: info?.number ?? null,
+      roomType: info?.type ?? null,
+      floor: info?.floor ?? null,
+      hkStatus: info?.hk ?? null,
+      guest: guestName,
+      lastName: g?.last_name ?? guestName,
+      vip: Boolean(g?.vip),
+      blacklist: Boolean(g?.blacklist),
+      warning: Boolean(g?.internal_warning),
+      hasNote: Boolean((r.notes && r.notes.trim()) || g?.internal_warning),
+      adults: r.adults ?? 0,
+      children: r.children ?? 0,
+      balanceCents: folioBalances[r.id]?.balance ?? 0,
+      channel,
+      email: g?.email ?? "",
+      phone: g?.phone ?? "",
+    };
+  });
 
   const create = params.selected === "new";
   const selected = create
@@ -238,62 +313,8 @@ export default async function ReservationsPage({
   }
   const language = await getAppLanguage();
 
-  const labels: ReservationListLabels = {
-    status: t.status,
-    housekeeping: t.housekeepingStatus,
-    menu: t.calendarMenu,
-    headers: {
-      status: t.reservations.headers.status,
-      arrival: t.reservations.headers.arrival,
-      departure: t.reservations.headers.departure,
-      room: t.reservations.headers.room,
-      guest: t.reservations.headers.guest,
-      nights: t.reservations.headers.nights,
-      adults: t.reservations.headers.adults,
-      children: t.reservations.headers.children,
-      housekeeping: t.reservations.headers.housekeeping,
-      actions: t.reservations.headers.actions,
-    },
-    sort: t.reservations.sort,
-    filters: t.reservations.filters,
-    advanced: t.reservations.advanced,
-    legend: t.reservations.legend,
-    search: t.common.search,
-    searchPlaceholder: t.reservations.searchPlaceholder,
-    newReservation: t.reservations.newReservation,
-    noMatch: t.reservations.noMatch,
-    columns: t.reservations.columns,
-    reset: t.reservations.reset,
-    previous: t.common.previous,
-    quick: {
-      today: t.common.today,
-      tomorrow: t.reservations.quick.tomorrow,
-      thisWeek: t.reservations.quick.thisWeek,
-      vip: t.guests.vip,
-      repeat: t.reservations.quick.repeat,
-      dueOut: t.reservations.quick.dueOut,
-    },
-    stats: {
-      total: t.reservations.stats.total,
-      arrivals: t.reservations.stats.arrivals,
-      departures: t.reservations.stats.departures,
-      inHouse: t.reservations.stats.inHouse,
-      vip: t.reservations.stats.vip,
-    },
-    next: t.common.next,
-    filter: t.common.filter,
-  };
-
   return (
     <div className="space-y-4">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
-          {t.reservations.eyebrow}
-        </p>
-        <h1 className="text-2xl font-bold sm:text-3xl">
-          {t.reservations.title}
-        </h1>
-      </header>
       {params.error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {params.error}
@@ -305,13 +326,10 @@ export default async function ReservationsPage({
         </p>
       ) : null}
       <div className="min-w-0">
-        <ReservationsList
-          key={params.filter ?? "all"}
-          reservations={reservations}
+        <ReservationsCenter
+          rows={centerRows}
           today={today}
-          selectedId={selected?.id}
-          labels={labels}
-          initialFilter={toReservationFilter(params.filter)}
+          currency={hotel.currency}
         />
       </div>
       {create ? (
@@ -372,30 +390,6 @@ export default async function ReservationsPage({
       ) : null}
     </div>
   );
-}
-
-function toReservationFilter(value: string | undefined) {
-  const filters = [
-    "all",
-    "all_with_cancel",
-    "waiting",
-    "reservation",
-    "expected_arrivals",
-    "arrived_today",
-    "expected_departures",
-    "departed_today",
-    "created_today",
-    "arrivals",
-    "departures",
-    "in_house",
-    "future",
-    "checked_out",
-    "cancelled",
-    "no_show",
-  ] as const;
-  return filters.includes(value as (typeof filters)[number])
-    ? (value as (typeof filters)[number])
-    : "all";
 }
 
 function normalizeReservationTab(value: string | undefined) {

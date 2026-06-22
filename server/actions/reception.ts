@@ -1,9 +1,11 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
+import { parseGuestName } from "@/lib/front-office/guest-name";
 
 type ReceptionReservationState = {
   ok: boolean;
@@ -19,17 +21,6 @@ const receptionConflictStatuses = [
 function str(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
-}
-
-function parseGuestName(value: string) {
-  const raw = value.trim();
-  if (!raw) return { firstName: "", lastName: "" };
-  if (raw.includes(",")) {
-    const [first, ...rest] = raw.split(",");
-    return { firstName: first.trim(), lastName: rest.join(",").trim() };
-  }
-  const parts = raw.split(/\s+/).filter(Boolean);
-  return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
 }
 
 async function roomHasReceptionConflict({
@@ -75,8 +66,8 @@ async function findOrCreateGuest(
     .from("guests")
     .select("id")
     .eq("hotel_id", hotelId)
-    .ilike("first_name", first || "%")
-    .ilike("last_name", last || "%")
+    .ilike("first_name", first || "Guest")
+    .ilike("last_name", last || "")
     .limit(1)
     .maybeSingle();
   if (existingError) throw new Error(existingError.message);
@@ -245,6 +236,17 @@ export async function updateReceptionReservationPlacement(
       .eq("hotel_id", hotel.id)
       .eq("id", id);
     if (error) return { ok: false, error: error.message };
+    if (!roomId) {
+      // Dragged back to the unassigned pool — drop the orphaned room stay so
+      // the room frees up in the rack/housekeeping views.
+      const { error: stayError } = await (
+        supabase.from("room_stays" as never) as any
+      )
+        .delete()
+        .eq("hotel_id", hotel.id)
+        .eq("reservation_id", id);
+      if (stayError) return { ok: false, error: stayError.message };
+    }
     revalidatePath("/reception");
     revalidatePath("/calendar");
     revalidatePath("/reservations");
