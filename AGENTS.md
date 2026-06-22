@@ -582,3 +582,9 @@ Run before committing:
 - Reservation geometry is recalculated from the measured shared timeline day area and active `dates` array at the Timeline level, then passed to each bar. Short blocks under 75px hide text/icons and show a compact initials badge with full details in the title tooltip.
 - The Reception toolbar has start/end date pickers; changing the end date adjusts the visible day count up to 50 days. The old color-code selector was removed from the toolbar, and the Operation side rail can collapse to save grid space.
 - Weekend date columns are lightly tinted in the Reception availability timeline. Sitemap review: only protected Reception UI changed; `app/sitemap.ts` remains unchanged.
+
+## Reception hyper-productivity workspace notes (2026-06-22)
+- Reception now has a collapsible `Bekleyen Rezervasyonlar` top tray for unassigned/no-room reservations. Dragging a tray card onto a room/date lane calls the existing `updateReceptionReservationPlacement` action through `savePlacement(...)`; no new write layer was added.
+- The Reception search box is also a spotlight search for the timeline: matching bars glow and remain full-opacity while non-matches dim/grayscale in-place. Do not reintroduce timeline filtering by search, because agents need spatial context while spotlighting.
+- Reservation right-click uses the custom context menu with quick front-office operations (check-in, checkout, folio/billing, guest note, cancel). Hovering a bar for ~600ms shows a quick-peek popover with balance status, phone, source, and notes.
+- Timeline cross-browser guardrails: keep the scroll container isolated, box-border/min-width/min-height safe, sticky header/room cells in the same grid, and reservation bars positioned from the measured shared day width. Sitemap review: only protected Reception UI changed; `app/sitemap.ts` remains unchanged.
