@@ -20,6 +20,7 @@ import {
 import { logoutAction } from "@/server/actions/auth";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { WindowLauncher } from "@/components/windows/window-launcher";
+import { useWindows } from "@/components/windows/window-context";
 import { cn } from "@/lib/utils";
 import type { AppLanguage, Dictionary } from "@/lib/i18n";
 
@@ -205,6 +206,7 @@ export function AppShell({
   shell: ShellStrings;
 }) {
   const pathname = usePathname();
+  const { openWindow } = useWindows();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [density, setDensity] = useState<"comfortable" | "compact">(
     "comfortable",
@@ -382,9 +384,23 @@ export function AppShell({
             <button
               type="button"
               onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent("meinhotel:new-reservation"),
-                );
+                // On the reception screen its rich inline quick-form handles
+                // this; everywhere else open a new-reservation window so the
+                // action works from any page.
+                if (pathname === "/reception") {
+                  window.dispatchEvent(
+                    new CustomEvent("meinhotel:new-reservation"),
+                  );
+                  return;
+                }
+                openWindow({
+                  id: `win-new-reservation-${Date.now()}`,
+                  type: "route",
+                  title: "Yeni Rezervasyon",
+                  props: { url: "/reservations?selected=new" },
+                  width: 920,
+                  height: 620,
+                });
               }}
               className="hidden h-9 items-center rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold text-white sm:flex"
             >
