@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import {
   bulkCheckInReservations,
   bulkMarkRoomsCleanForReservations,
@@ -139,12 +140,19 @@ export function ReservationsCenter({
   rows,
   today,
   currency = "EUR",
+  hotelId,
 }: {
   rows: ReservationRow[];
   today: string;
   currency?: string;
+  hotelId?: string;
 }) {
   const router = useRouter();
+  useRealtimeSync({
+    hotelId: hotelId ?? "",
+    enabled: Boolean(hotelId),
+    tables: ["reservations", "reservation_guests", "rooms", "payments"],
+  });
   const [, startTransition] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
   const flatIdsRef = useRef<string[]>([]);

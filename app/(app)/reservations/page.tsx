@@ -330,6 +330,7 @@ export default async function ReservationsPage({
           rows={centerRows}
           today={today}
           currency={hotel.currency}
+          hotelId={hotel.id}
         />
       </div>
       {create ? (

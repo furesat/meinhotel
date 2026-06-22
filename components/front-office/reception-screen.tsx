@@ -16,6 +16,7 @@ import {
   updateReceptionReservationPlacement,
 } from "@/server/actions/reception";
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
+import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
 type ReceptionScreenProps = {
@@ -177,6 +178,14 @@ export function ReceptionScreen({
       window.removeEventListener("offline", update);
     };
   }, []);
+  // Keep every connected workstation in sync. When any user creates, moves or
+  // cancels a reservation (or a room/payment changes), all clients re-pull
+  // fresh server data automatically — no manual reload needed.
+  useRealtimeSync({
+    hotelId,
+    enabled: !offline,
+    tables: ["reservations", "reservation_guests", "rooms", "payments"],
+  });
   useEffect(() => {
     try {
       localStorage.setItem(
