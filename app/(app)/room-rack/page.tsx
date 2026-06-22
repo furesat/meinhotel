@@ -331,7 +331,7 @@ function RoomRackCard({
                 <Link href={`/rooms/${room.id}`}>Open room</Link>
               </Button>
             </div>
-            <RoomRackActions roomId={room.id} stay={stay} today={today} t={t} />
+            <RoomRackActions stay={stay} t={t} />
           </div>
         </CardContent>
       </Card>
@@ -351,21 +351,17 @@ function RoomRackCard({
     );
   }
   return (
-    <RoomRackCardMenu roomId={room.id} hotelId={hotelId} createDate={today} labels={t.calendarMenu}>
+    <RoomRackCardMenu roomId={room.id} hotelId={hotelId} labels={t.calendarMenu}>
       {card}
     </RoomRackCardMenu>
   );
 }
 
 function RoomRackActions({
-  roomId,
   stay,
-  today,
   t,
 }: {
-  roomId: string;
   stay?: FrontOfficeReservation;
-  today: string;
   t: Dictionary;
 }) {
   if (!stay)

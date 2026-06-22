@@ -619,7 +619,7 @@ export function AppShell({
                       "Check-out işlemi başlat",
                       "/reservations?filter=departures",
                     ],
-                    ["▦", "Oda Planı — Zaman Çizelgesi", "/calendar"],
+                    ["▦", "Oda Planı — Zaman Çizelgesi", "/reception"],
                     ["▣", "Yoğunluk Izgarası", "/room-rack"],
                     ["≣", "Liste Görünümü", "/reservations"],
                     ["₺", "Ön Kasa / POS", "/front-cash"],

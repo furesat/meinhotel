@@ -18,7 +18,7 @@ async function currentHotelId(errorPath = "/room-rack") {
 function revalidate(roomId?: string | null, reservationId?: string | null) {
   revalidatePath("/room-rack");
   revalidatePath("/reservations");
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/dashboard");
   if (roomId) revalidatePath(`/rooms/${roomId}`);
   if (reservationId) revalidatePath(`/reservations?selected=${reservationId}`);

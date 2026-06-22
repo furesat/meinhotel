@@ -20,7 +20,7 @@ async function currentHotel(errorPath = groupsPath) {
 }
 
 function revalidateGroups() {
-  [groupsPath, "/reservations", "/calendar", "/dashboard"].forEach((p) => revalidatePath(p));
+  [groupsPath, "/reservations", "/reception", "/dashboard"].forEach((p) => revalidatePath(p));
 }
 
 export async function createReservationGroup(formData: FormData) {
