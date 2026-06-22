@@ -56,12 +56,6 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: "Operasyon",
     },
     {
-      href: "/calendar",
-      label: nav.calendar,
-      icon: Calendar,
-      section: "Operasyon",
-    },
-    {
       href: "/room-rack",
       label: nav.roomRack,
       icon: Home,

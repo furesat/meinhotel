@@ -99,6 +99,7 @@ export default async function ReceptionPage() {
       ) : null}
       <ReceptionScreen
         today={today}
+        hotelId={hotel.id}
         rooms={rooms}
         guests={guests}
         reservations={reservations}

@@ -372,7 +372,7 @@ function RoomRackActions({
     return (
       <div className="flex flex-wrap gap-2">
         <Button asChild size="sm" variant="secondary">
-          <Link href={`/calendar?createRoomId=${roomId}&createDate=${today}`}>
+          <Link href="/reception">
             {t.roomRack.createStay}
           </Link>
         </Button>

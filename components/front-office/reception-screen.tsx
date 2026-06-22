@@ -14,10 +14,12 @@ import {
   createReceptionReservation,
   updateReceptionReservationPlacement,
 } from "@/server/actions/reception";
+import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 
 type ReceptionScreenProps = {
   today: string;
+  hotelId: string;
   rooms: FrontOfficeRoom[];
   guests: FrontOfficeGuest[];
   reservations: FrontOfficeReservation[];
@@ -127,6 +129,7 @@ const hkTone: Record<HousekeepingStatus, string> = {
 
 export function ReceptionScreen({
   today,
+  hotelId,
   rooms,
   guests,
   reservations,
@@ -589,6 +592,7 @@ export function ReceptionScreen({
               ? reservations.find((r) => r.id === ctx.reservationId)
               : null
           }
+          hotelId={hotelId}
           onClose={() => setCtx(null)}
           onNew={openNewReservation}
         />
@@ -1879,79 +1883,103 @@ function ReservationDrawer({
 function ContextMenu({
   ctx,
   reservation,
+  hotelId,
   onClose,
   onNew,
 }: {
   ctx: NonNullable<ContextState>;
   reservation: FrontOfficeReservation | null | undefined;
+  hotelId: string;
   onClose: () => void;
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
 }) {
+  const rid = reservation?.id ?? "";
+  const tab = (id: string) => `/reservations?selected=${rid}&tab=${id}`;
+  const left = Math.min(ctx.x, window.innerWidth - 256);
+  const top = Math.min(ctx.y, window.innerHeight - 420);
   return (
-    <div
-      className="fixed z-[60] min-w-56 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 text-sm shadow-[var(--pms-shadow)]"
-      style={{
-        left: Math.min(ctx.x, window.innerWidth - 240),
-        top: Math.min(ctx.y, window.innerHeight - 260),
-      }}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
-        {reservation
-          ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
-          : "Oda işlemleri"}
-      </div>
-      {reservation ? (
-        <>
-          <MenuLink
-            href={`/reservations?selected=${reservation.id}&action=check-in`}
-            label="Quick Check-in"
-            glyph="→"
-          />
-          <MenuLink
-            href={`/reservations?selected=${reservation.id}&action=checkout`}
-            label="Process Checkout"
-            glyph="←"
-          />
-          <MenuLink
-            href={`/reservations?selected=${reservation.id}&tab=folio`}
-            label="View Folio/Billing"
-            glyph="≣"
-          />
-          <MenuLink
-            href={`/reservations?selected=${reservation.id}&tab=notes`}
-            label="Add Guest Note"
-            glyph="✎"
-          />
-          <MenuLink
-            href={`/reservations?selected=${reservation.id}&action=cancel`}
-            label="Cancel Booking"
-            glyph="×"
-          />
-        </>
-      ) : (
-        <button
-          onClick={() => {
-            onNew({
-              roomId: ctx.roomId,
-              checkIn: ctx.date,
-              checkOut: ctx.date ? addDays(ctx.date, 1) : undefined,
-            });
-            onClose();
-          }}
-          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
-        >
-          <span className="w-5 text-[var(--pms-text-dim)]">＋</span>Yeni
-          Rezervasyon
-        </button>
-      )}
+    <>
       <button
+        aria-label="Menüyü kapat"
+        className="fixed inset-0 z-[59] cursor-default"
+        type="button"
         onClick={onClose}
-        className="mt-1 w-full rounded-lg px-3 py-2 text-left text-[var(--pms-red)] hover:bg-[var(--pms-card)]"
+      />
+      <div
+        className="fixed z-[60] min-w-56 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 text-sm shadow-[var(--pms-shadow)]"
+        style={{ left, top }}
+        onClick={(e) => e.stopPropagation()}
       >
-        ✕ Kapat
-      </button>
-    </div>
+        <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
+          {reservation
+            ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
+            : "Oda işlemleri"}
+        </div>
+        {reservation ? (
+          <>
+            <CtxLink href={tab("info")} onClose={onClose}>Ayrıntıları aç</CtxLink>
+            <CtxLink href={`${tab("info")}#reservation-form-${rid}`} onClose={onClose}>Düzenle</CtxLink>
+            <CtxLink href={tab("info")} onClose={onClose}>Oda değiştir</CtxLink>
+            <CtxLink href={tab("guest")} onClose={onClose}>Misafir ekle</CtxLink>
+            <hr className="my-1 border-[var(--pms-border)]" />
+            <CtxLink href={`${tab("folio")}#add-charge`} onClose={onClose}>Harcama gir</CtxLink>
+            <CtxLink href={`${tab("payments")}#payment-form`} onClose={onClose}>Ödeme al</CtxLink>
+            <CtxLink href={tab("folio")} onClose={onClose}>Folyoyu aç</CtxLink>
+            <CtxLink href={tab("pricing")} onClose={onClose}>Fiyatları aç</CtxLink>
+            <CtxLink href={tab("invoices")} onClose={onClose}>Faturaları aç</CtxLink>
+          </>
+        ) : (
+          <>
+            <button
+              onClick={() => {
+                onNew({
+                  roomId: ctx.roomId,
+                  checkIn: ctx.date,
+                  checkOut: ctx.date ? addDays(ctx.date, 1) : undefined,
+                });
+                onClose();
+              }}
+              className="flex w-full items-center rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
+            >
+              Yeni rezervasyon
+            </button>
+            <CtxLink href="/rooms" onClose={onClose}>Odayı aç</CtxLink>
+            <form action={updateRoomHousekeepingStatusAction}>
+              <input type="hidden" name="id" value={ctx.roomId ?? ""} />
+              <input type="hidden" name="hotel_id" value={hotelId} />
+              <input type="hidden" name="housekeeping_status" value="out_of_order" />
+              <button
+                type="submit"
+                className="flex w-full items-center rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
+              >
+                Hizmet dışı işaretle
+              </button>
+            </form>
+            <CtxLink href="/room-rack" onClose={onClose}>Oda rafını aç</CtxLink>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function CtxLink({
+  href,
+  onClose,
+  children,
+}: {
+  href: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClose}
+      className="flex w-full items-center rounded-lg px-3 py-2 hover:bg-[var(--pms-card)]"
+    >
+      {children}
+    </Link>
   );
 }
 
@@ -2310,25 +2338,6 @@ function NewReservationWorkspace({
   );
 }
 
-function MenuLink({
-  href,
-  label,
-  glyph,
-}: {
-  href: string;
-  label: string;
-  glyph: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-[var(--pms-card)]"
-    >
-      <span className="w-5 text-[var(--pms-text-dim)]">{glyph}</span>
-      {label}
-    </Link>
-  );
-}
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3">
