@@ -13,7 +13,7 @@ export function HousekeepingBulkActions({ count, labels, pending, onApply, onCle
 }) {
   if (count === 0) return null;
   return (
-    <div className="sticky bottom-3 z-20 mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-2xl border border-neutral-800/80 bg-neutral-900/95 px-3 py-2.5 text-white shadow-xl">
+    <div className="sticky bottom-3 z-20 mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 rounded-2xl border bg-slate-900 px-3 py-2.5 text-white shadow-xl">
       <span className="text-sm font-semibold">{count} {labels.selected}</span>
       <div className="flex flex-1 flex-wrap justify-end gap-2">
         {housekeepingStatusOrder.map((status) => (

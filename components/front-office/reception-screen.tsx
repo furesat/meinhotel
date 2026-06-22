@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, getDateRange } from "@/lib/calendar/date-range";
 import { cn } from "@/lib/utils";
 import {
@@ -130,7 +130,8 @@ export function ReceptionScreen({
 }: ReceptionScreenProps) {
   const [view, setView] = useState<ViewMode>("timeline");
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [colorMode, setColorMode] = useState<ColorMode>("status");
+  const colorMode: ColorMode = "status";
+  const [operationsOpen, setOperationsOpen] = useState(true);
   const [search, setSearch] = useState("");
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -359,10 +360,26 @@ export function ReceptionScreen({
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <aside className="w-[222px] shrink-0 overflow-y-auto border-r border-[var(--pms-border)] bg-[var(--pms-panel)] p-3">
-            <div className="px-2 pb-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-              Operasyon
-            </div>
+          <aside
+            className={cn(
+              "shrink-0 overflow-y-auto border-r border-[var(--pms-border)] bg-[var(--pms-panel)] p-3 transition-[width] duration-200",
+              operationsOpen ? "w-[222px]" : "w-[48px]",
+            )}
+          >
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOperationsOpen((value) => !value);
+              }}
+              className="mb-2 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)] hover:bg-[var(--pms-card)]"
+              aria-expanded={operationsOpen}
+            >
+              <span className={operationsOpen ? "" : "sr-only"}>Operasyon</span>
+              <span aria-hidden="true">{operationsOpen ? "‹" : "›"}</span>
+            </button>
+            {operationsOpen ? (
+              <>
             {filters.map(([key, label, count]) => (
               <button
                 key={key}
@@ -412,6 +429,8 @@ export function ReceptionScreen({
                 <HkCount status="inspected" rooms={rooms} />
               </div>
             </div>
+              </>
+            ) : null}
           </aside>
 
           <section className="min-w-0 flex-1 bg-[var(--pms-bg)]">
@@ -431,9 +450,13 @@ export function ReceptionScreen({
                 −1 ay
               </button>
               <PmsDatePicker value={startDate} onChange={setStartDate} />
-              <span className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs text-[var(--pms-text-dim)]">
-                {startDate} → {addDays(startDate, daysInView)}
-              </span>
+              <span className="text-xs text-[var(--pms-text-dim)]">→</span>
+              <PmsDatePicker
+                value={addDays(startDate, daysInView)}
+                onChange={(value) =>
+                  setDaysInView(Math.min(50, Math.max(1, diffDays(startDate, value))))
+                }
+              />
               <button
                 type="button"
                 onClick={() => setStartDate(addMonths(startDate, 1))}
@@ -486,18 +509,7 @@ export function ReceptionScreen({
                   ["list", "Liste"],
                 ]}
               />
-              <div className="ml-auto flex items-center gap-2 text-xs text-[var(--pms-text-dim)]">
-                <span>Renk kodu</span>
-                <Segment
-                  value={colorMode}
-                  setValue={setColorMode}
-                  options={[
-                    ["status", "Durum"],
-                    ["housekeeping", "Kat"],
-                    ["guest", "Misafir"],
-                  ]}
-                />
-              </div>
+
             </div>
             <div className="h-[calc(100%-3.6rem)] overflow-auto p-4">
               {view === "timeline" ? (
@@ -609,6 +621,8 @@ function Timeline({
     Record<string, { roomId: string; checkIn: string; checkOut: string }>
   >({});
   const [dragState, setDragState] = useState<TimelineDragState | null>(null);
+  const [timelineWidth, setTimelineWidth] = useState(0);
+  const timelineTrackRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef<TimelineDragState | null>(null);
   const effectiveReservations = useMemo(
     () =>
@@ -633,6 +647,25 @@ function Timeline({
   useEffect(() => {
     dragStateRef.current = dragState;
   }, [dragState]);
+
+  useEffect(() => {
+    const track = timelineTrackRef.current;
+    if (!track) return;
+    const update = () => {
+      const roomCol = track.querySelector<HTMLElement>("[data-room-label]");
+      setTimelineWidth(
+        Math.max(0, track.getBoundingClientRect().width - (roomCol?.offsetWidth ?? 108)),
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(track);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [dates.length, zoom, rooms.length]);
 
   function laneGeometry(element: HTMLElement): TimelineGeometry {
     const row = element.closest("[data-room-row]") as HTMLElement | null;
@@ -868,192 +901,218 @@ function Timeline({
     (dates.length >= 45 ? 30 : dates.length >= 30 ? 38 : 52) * zoom,
   );
   const timelineGridStyle = {
-    gridTemplateColumns: `repeat(${dates.length}, minmax(${timelineDayMinWidth}px, 1fr))`,
+    "--room-col-width": "108px",
+    "--total-days": dates.length,
+    "--cell-width": `${timelineDayMinWidth}px`,
+    gridTemplateColumns: `[room-col] var(--room-col-width) repeat(${dates.length}, minmax(var(--cell-width), 1fr))`,
+    minWidth: `calc(var(--room-col-width) + (${dates.length} * var(--cell-width)))`,
+  } as import("react").CSSProperties;
+  const dayGridStyle = {
+    gridTemplateColumns: `repeat(${dates.length}, minmax(0, 1fr))`,
   };
+  const measuredCellWidth = timelineWidth > 0 ? timelineWidth / dates.length : 0;
 
   return (
-    <div className="min-w-[880px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
-      <div className="sticky top-0 z-10 grid bg-[var(--pms-card)]" style={{ gridTemplateColumns: "108px minmax(0, 1fr)" }}>
-        <div className="border-r border-[var(--pms-border-strong)] p-2 text-xs text-[var(--pms-text-dim)]">
+    <div className="overflow-auto rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
+      <div ref={timelineTrackRef} className="grid" style={timelineGridStyle}>
+        <div className="sticky left-0 top-0 z-20 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-2 text-xs text-[var(--pms-text-dim)]">
           Oda
         </div>
-        <div
-          className="grid min-w-0"
-          style={timelineGridStyle}
-        >
-          {dates.map((date) => (
+        {dates.map((date) => (
+          <div
+            key={`header-${date}`}
+            className={cn(
+              "sticky top-0 z-10 border-l border-[var(--pms-border)] bg-[var(--pms-card)] p-1.5 text-center",
+              date === today &&
+                "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]",
+              isWeekend(date) && "bg-[var(--pms-panel)]/80",
+            )}
+          >
+            <div className="text-[9px] text-[var(--pms-text-faint)]">
+              {compactDateHeader ? monthLabel(date) : weekday(date)}
+            </div>
             <div
-              key={date}
               className={cn(
-                "border-l border-[var(--pms-border)] p-1.5 text-center",
-                date === today &&
-                  "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]",
+                "font-semibold",
+                compactDateHeader ? "text-xs" : "text-sm",
               )}
             >
-              <div className="text-[9px] text-[var(--pms-text-faint)]">
-                {compactDateHeader ? monthLabel(date) : weekday(date)}
-              </div>
-              <div
-                className={cn(
-                  "font-semibold",
-                  compactDateHeader ? "text-xs" : "text-sm",
-                )}
-              >
-                {Number(date.slice(8))}
-              </div>
-              {!compactDateHeader ? (
-                <div className="text-[9px] text-[var(--pms-text-faint)]">
-                  {monthLabel(date)}
-                </div>
-              ) : null}
+              {Number(date.slice(8))}
             </div>
-          ))}
-        </div>
-      </div>
-      {rooms.map((room) => (
-        <div
-          key={room.id}
-          data-room-row
-          className="grid border-t border-[var(--pms-border)]"
-          style={{
-            gridTemplateColumns: "108px minmax(0, 1fr)",
-            ...(dragState?.currentRoomId === room.id
-              ? { background: "var(--pms-accent-soft)" }
-              : {}),
-          }}
-        >
-          <div
-            data-room-label
-            onContextMenu={(event) => {
-              event.preventDefault();
-              onContext({
-                x: event.clientX,
-                y: event.clientY,
-                roomId: room.id,
-              });
-            }}
-            className="flex min-w-0 items-center gap-2 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
-          >
-            <span className="font-semibold tabular-nums">{room.number}</span>
-            <span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">
-              {room.room_categories?.code ?? "—"}
-            </span>
-          </div>
-          <div
-            className="relative min-w-0 bg-[linear-gradient(90deg,var(--pms-border)_0_1px,transparent_1px)]"
-            style={{
-              height: `${Math.round(42 * zoom)}px`,
-              backgroundSize: `calc(100% / ${dates.length}) 100%`,
-            }}
-            data-room-id={room.id}
-            onMouseDown={(event) => {
-              if (event.target !== event.currentTarget || event.button !== 0)
-                return;
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              const draft = draftFromIndexes(room.id, idx, idx);
-              setDragDraft(draft);
-              setDragState({
-                type: "drag-to-create",
-                initialDate: dates[idx],
-                currentDate: dates[idx],
-                currentRoomId: room.id,
-                startClientX: event.clientX,
-                startClientY: event.clientY,
-                geometry: laneGeometry(event.currentTarget),
-              });
-              if (process.env.NODE_ENV === "development")
-                performance.mark("pms-timeline-drag-start");
-            }}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              onContext({
-                x: event.clientX,
-                y: event.clientY,
-                roomId: room.id,
-                date: dates[idx],
-              });
-            }}
-          >
-            {dragDraft?.roomId === room.id ? (
-              <div
-                className={cn(
-                  "pointer-events-none absolute bottom-2 top-2 z-[1] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75",
-                  hasConflict(room.id, dragDraft.checkIn, dragDraft.checkOut)
-                    ? "border-[var(--pms-red)] bg-[var(--pms-red-soft)]/80"
-                    : "border-[var(--pms-accent)] bg-[var(--pms-accent-soft)]/70",
-                )}
-                style={{
-                  left: `calc(${(Math.min(dragDraft.startIndex, dragDraft.endIndex) / dates.length) * 100}% + 2px)`,
-                  width: `calc(${((Math.abs(dragDraft.endIndex - dragDraft.startIndex) + 1) / dates.length) * 100}% - 4px)`,
-                }}
-              />
+            {!compactDateHeader ? (
+              <div className="text-[9px] text-[var(--pms-text-faint)]">
+                {monthLabel(date)}
+              </div>
             ) : null}
-            {(() => {
-              const preview = dragPreviewPlacement();
-              const activeDrag = dragState;
-              if (
-                !preview ||
-                !activeDrag ||
-                activeDrag.type === "drag-to-create" ||
-                preview.roomId !== room.id
-              )
-                return null;
-              const metrics = previewMetrics(preview.checkIn, preview.checkOut);
-              const conflict = hasConflict(
-                preview.roomId,
-                preview.checkIn,
-                preview.checkOut,
-                activeDrag.originalReservation.id,
-              );
-              return (
-                <div
-                  className="pointer-events-none absolute bottom-2 top-2 z-[3] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75"
-                  style={{
-                    left: `calc(${((metrics.start + 0.5) / dates.length) * 100}% + 2px)`,
-                    width: `calc(${(metrics.widthDays / dates.length) * 100}% - 4px)`,
-                    background: conflict
-                      ? "var(--pms-red-soft)"
-                      : "var(--pms-accent-soft)",
-                    borderColor: conflict
-                      ? "var(--pms-red)"
-                      : "var(--pms-accent)",
-                    opacity: 0.78,
-                  }}
-                />
-              );
-            })()}
-            {(effectiveReservationsByRoom.get(room.id) ?? []).map(
-              (reservation) => (
-                <ReservationBar
-                  key={reservation.id}
-                  reservation={reservation}
-                  dates={dates}
-                  colorMode={colorMode}
-                  onSelect={onSelect}
-                  onContext={onContext}
-                  targetRoomId={room.id}
-                  dragState={dragState}
-                  startDrag={(nextDragState) => setDragState(nextDragState)}
-                  onLockedInteraction={lockedMessage}
-                  laneGeometry={laneGeometry}
-                />
-              ),
-            )}
           </div>
-        </div>
-      ))}
+        ))}
+        {rooms.map((room) => (
+          <Fragment key={room.id}>
+            <div
+              data-room-label
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onContext({
+                  x: event.clientX,
+                  y: event.clientY,
+                  roomId: room.id,
+                });
+              }}
+              className="sticky left-0 z-[4] flex min-w-0 items-center gap-2 border-r border-t border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
+            >
+              <span className="font-semibold tabular-nums">{room.number}</span>
+              <span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">
+                {room.room_categories?.code ?? "—"}
+              </span>
+            </div>
+            <div
+              className={cn(
+                "relative border-t border-[var(--pms-border)]",
+                dragState?.currentRoomId === room.id &&
+                  "bg-[var(--pms-accent-soft)]",
+              )}
+              style={{
+                gridColumn: `2 / span ${dates.length}`,
+                height: `${Math.round(42 * zoom)}px`,
+              }}
+              data-room-row
+              data-room-id={room.id}
+              onMouseDown={(event) => {
+                if (event.target !== event.currentTarget || event.button !== 0)
+                  return;
+                const idx = cellIndexFromPointer(
+                  event.currentTarget,
+                  event.clientX,
+                );
+                const draft = draftFromIndexes(room.id, idx, idx);
+                setDragDraft(draft);
+                setDragState({
+                  type: "drag-to-create",
+                  initialDate: dates[idx],
+                  currentDate: dates[idx],
+                  currentRoomId: room.id,
+                  startClientX: event.clientX,
+                  startClientY: event.clientY,
+                  geometry: laneGeometry(event.currentTarget),
+                });
+                if (process.env.NODE_ENV === "development")
+                  performance.mark("pms-timeline-drag-start");
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const idx = cellIndexFromPointer(
+                  event.currentTarget,
+                  event.clientX,
+                );
+                onContext({
+                  x: event.clientX,
+                  y: event.clientY,
+                  roomId: room.id,
+                  date: dates[idx],
+                });
+              }}
+            >
+              <div className="pointer-events-none absolute inset-0 grid" style={dayGridStyle}>
+                {dates.map((date) => (
+                  <div
+                    key={`${room.id}-${date}`}
+                    className={cn(
+                      "border-l border-[var(--pms-border)]",
+                      isWeekend(date) && "bg-[var(--pms-panel)]/45",
+                    )}
+                  />
+                ))}
+              </div>
+              {dragDraft?.roomId === room.id ? (
+                <div
+                  className={cn(
+                    "pointer-events-none absolute bottom-2 top-2 z-[1] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75",
+                    hasConflict(room.id, dragDraft.checkIn, dragDraft.checkOut)
+                      ? "border-[var(--pms-red)] bg-[var(--pms-red-soft)]/80"
+                      : "border-[var(--pms-accent)] bg-[var(--pms-accent-soft)]/70",
+                  )}
+                  style={dragTimelineStyle(
+                    Math.min(dragDraft.startIndex, dragDraft.endIndex),
+                    Math.abs(dragDraft.endIndex - dragDraft.startIndex) + 1,
+                    measuredCellWidth,
+                  )}
+                />
+              ) : null}
+              {(() => {
+                const preview = dragPreviewPlacement();
+                const activeDrag = dragState;
+                if (
+                  !preview ||
+                  !activeDrag ||
+                  activeDrag.type === "drag-to-create" ||
+                  preview.roomId !== room.id
+                )
+                  return null;
+                const metrics = previewMetrics(preview.checkIn, preview.checkOut);
+                const conflict = hasConflict(
+                  preview.roomId,
+                  preview.checkIn,
+                  preview.checkOut,
+                  activeDrag.originalReservation.id,
+                );
+                return (
+                  <div
+                    className="pointer-events-none absolute bottom-2 top-2 z-[3] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75"
+                    style={{
+                      ...dragTimelineStyle(metrics.start + 0.5, metrics.widthDays, measuredCellWidth),
+                      background: conflict
+                        ? "var(--pms-red-soft)"
+                        : "var(--pms-accent-soft)",
+                      borderColor: conflict
+                        ? "var(--pms-red)"
+                        : "var(--pms-accent)",
+                      opacity: 0.78,
+                    }}
+                  />
+                );
+              })()}
+              {(effectiveReservationsByRoom.get(room.id) ?? []).map(
+                (reservation) => (
+                  <ReservationBar
+                    key={reservation.id}
+                    reservation={reservation}
+                    dates={dates}
+                    laneWidth={timelineWidth}
+                    colorMode={colorMode}
+                    onSelect={onSelect}
+                    onContext={onContext}
+                    targetRoomId={room.id}
+                    dragState={dragState}
+                    startDrag={(nextDragState) => setDragState(nextDragState)}
+                    onLockedInteraction={lockedMessage}
+                    laneGeometry={laneGeometry}
+                  />
+                ),
+              )}
+            </div>
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }
 
+function dragTimelineStyle(
+  startIndex: number,
+  widthDays: number,
+  cellWidth: number,
+) {
+  return {
+    left: `${startIndex * cellWidth + 2}px`,
+    width: `${Math.max(widthDays * cellWidth - 4, 12)}px`,
+  };
+}
+
+function isWeekend(date: string) {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
 
 function reservationTimelineMetrics(
   reservation: FrontOfficeReservation,
@@ -1110,6 +1169,7 @@ function reservationSmartBadges(reservation: FrontOfficeReservation) {
 function ReservationBar({
   reservation,
   dates,
+  laneWidth,
   colorMode,
   onSelect,
   onContext,
@@ -1121,6 +1181,7 @@ function ReservationBar({
 }: {
   reservation: FrontOfficeReservation;
   dates: string[];
+  laneWidth: number;
   colorMode: ColorMode;
   onSelect: (id: string) => void;
   onContext: (ctx: ContextState) => void;
@@ -1130,34 +1191,20 @@ function ReservationBar({
   onLockedInteraction: () => void;
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
 }) {
-  const laneRef = useRef<HTMLButtonElement>(null);
-  const [laneWidth, setLaneWidth] = useState(0);
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
   const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
   const tone = toneFor(reservation, colorMode);
   const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
   const smartBadges = reservationSmartBadges(reservation);
+  const isTooShort = metrics.width < 75;
   const showSmartBadges = metrics.width >= 132 && smartBadges.length > 0;
-
-  useEffect(() => {
-    const lane = laneRef.current?.parentElement;
-    if (!lane) return;
-    const update = () => setLaneWidth(lane.getBoundingClientRect().width);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(lane);
-    window.addEventListener("resize", update);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-    };
-  }, [dates.length]);
+  const guestName = formatGuestName(reservation.guests);
+  const fallbackInitial = guestName.trim().charAt(0).toUpperCase() || "•";
 
   return (
     <button
-      ref={laneRef}
-      title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
+      title={`${guestName} · ${reservation.check_in} → ${reservation.check_out}${reservation.notes ? ` · ${reservation.notes}` : ""}`}
       onMouseDown={(event) => {
         if (event.button !== 0) return;
         event.stopPropagation();
@@ -1197,7 +1244,7 @@ function ReservationBar({
         left: `${metrics.left + 2}px`,
         width: `${Math.max(metrics.width - 4, 12)}px`,
         background: `var(--pms-${tone}-soft)`,
-        borderLeft: `3px solid var(--pms-${tone})`,
+        boxShadow: `inset 3px 0 0 var(--pms-${tone})`,
         opacity:
           dragState?.originalReservation?.id === reservation.id
             ? 0.35
@@ -1234,18 +1281,24 @@ function ReservationBar({
         }}
         className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-white/10"
       />
-      <span className="flex min-w-0 flex-1 items-center gap-1 px-2">
-        <span className="truncate">{formatGuestName(reservation.guests)}</span>
-        {showSmartBadges ? (
-          <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
-            {smartBadges.map((badge) => (
-              <span key={badge.label} title={badge.label} className="leading-none">
-                {badge.icon}
-              </span>
-            ))}
-          </span>
-        ) : null}
-      </span>
+      {isTooShort ? (
+        <span className="mx-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--pms-card)] text-[9px] font-bold leading-none">
+          {fallbackInitial}
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden whitespace-nowrap px-2">
+          <span className="min-w-0 truncate">{guestName}</span>
+          {showSmartBadges ? (
+            <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+              {smartBadges.map((badge) => (
+                <span key={badge.label} title={badge.label} className="leading-none">
+                  {badge.icon}
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </span>
+      )}
       <span
         onMouseDown={(event) => {
           if (event.button !== 0) return;
@@ -2113,7 +2166,7 @@ function Legend({ label, tone }: { label: string; tone: string }) {
         className="h-3.5 w-3.5 rounded"
         style={{
           background: `var(--pms-${tone}-soft)`,
-          borderLeft: `3px solid var(--pms-${tone})`,
+          boxShadow: `inset 3px 0 0 var(--pms-${tone})`,
         }}
       />
       {label}

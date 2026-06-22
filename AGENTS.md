@@ -575,4 +575,10 @@ Run before committing:
 - Reception standalone chevrons move the start date by exactly one day; `±1 ay` month buttons remain full-month jumps, and duration buttons continue to drive the exact `dates.length` for 5/10/15/30/45/50-day views.
 - The app-shell `meinhotel:new-reservation` top-bar event is handled inside Reception to open the inline new-reservation workspace for the current timeline context instead of navigating away.
 - Reservation bars can show compact Casablanca smart badges (payment/note/VIP/group) only when their measured width is large enough; keep badges non-wrapping and truncate-safe.
-- Dark-mode operational cards/selects were harmonized for housekeeping and global select controls with readable muted text, subtle neutral borders, and dark elevated surfaces. Sitemap review: only protected PMS UI changed; `app/sitemap.ts` remains unchanged.
+- Sitemap review for this responsive geometry pass: only protected PMS UI changed; `app/sitemap.ts` remains unchanged.
+
+## Reception unified grid follow-up notes (2026-06-21)
+- Reception timeline now uses one shared CSS Grid scroll container for the room column, date headers, and room lanes: `var(--room-col-width)` plus `repeat(days, minmax(var(--cell-width), 1fr))`. Do not split header/body into independent flex widths; that reintroduces 45/50-day sub-pixel drift.
+- Reservation geometry is recalculated from the measured shared timeline day area and active `dates` array at the Timeline level, then passed to each bar. Short blocks under 75px hide text/icons and show a compact initials badge with full details in the title tooltip.
+- The Reception toolbar has start/end date pickers; changing the end date adjusts the visible day count up to 50 days. The old color-code selector was removed from the toolbar, and the Operation side rail can collapse to save grid space.
+- Weekend date columns are lightly tinted in the Reception availability timeline. Sitemap review: only protected Reception UI changed; `app/sitemap.ts` remains unchanged.

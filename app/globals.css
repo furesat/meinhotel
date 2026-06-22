@@ -218,31 +218,3 @@ html[data-pms-theme="dark"] tr {
   background-color: transparent;
   color: var(--pms-text);
 }
-
-/* PMS dark-mode operational surface harmonization. */
-html[data-pms-theme="dark"] .text-slate-400,
-html[data-pms-theme="dark"] .text-slate-500,
-html[data-pms-theme="dark"] .text-gray-400,
-html[data-pms-theme="dark"] .text-gray-500,
-html[data-pms-theme="dark"] .text-neutral-500,
-html[data-pms-theme="dark"] .text-muted-foreground {
-  color: var(--pms-text-dim) !important;
-}
-
-html[data-pms-theme="dark"] select {
-  appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--pms-text-dim) 50%),
-    linear-gradient(135deg, var(--pms-text-dim) 50%, transparent 50%);
-  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
-  padding-right: 2.25rem;
-}
-
-html[data-pms-theme="dark"] select:focus,
-html[data-pms-theme="dark"] input:focus,
-html[data-pms-theme="dark"] textarea:focus {
-  border-color: var(--pms-accent) !important;
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(110, 123, 242, 0.18);
-}
