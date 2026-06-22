@@ -648,6 +648,14 @@ function Timeline({
   const [assigningReservationId, setAssigningReservationId] = useState<string | null>(null);
   const timelineTrackRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef<TimelineDragState | null>(null);
+  const placementMsgTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savePendingRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (placementMsgTimerRef.current) clearTimeout(placementMsgTimerRef.current);
+    };
+  }, []);
   const effectiveReservations = useMemo(
     () =>
       baseReservations.map((reservation) => {
@@ -820,9 +828,13 @@ function Timeline({
     const end = Math.min(diffDays(visibleStart, checkOut), dates.length);
     return { start, widthDays: Math.max(end - start, 0.5) };
   }
+  function scheduleClearMsg() {
+    if (placementMsgTimerRef.current) clearTimeout(placementMsgTimerRef.current);
+    placementMsgTimerRef.current = setTimeout(() => onPlacementMessage(null), 2200);
+  }
   function lockedMessage() {
     onPlacementMessage("Kilitli rezervasyon taşınamaz veya boyutlandırılamaz.");
-    setTimeout(() => onPlacementMessage(null), 2200);
+    scheduleClearMsg();
   }
   async function savePlacement(
     reservation: FrontOfficeReservation,
@@ -830,28 +842,34 @@ function Timeline({
     checkIn: string,
     checkOut: string,
   ) {
+    if (savePendingRef.current) return false;
     if (hasConflict(roomId, checkIn, checkOut, reservation.id)) {
       onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
-      setTimeout(() => onPlacementMessage(null), 2200);
+      scheduleClearMsg();
       return false;
     }
+    savePendingRef.current = true;
     const form = new FormData();
     form.set("id", reservation.id);
     form.set("room_id", roomId);
     form.set("check_in", checkIn);
     form.set("check_out", checkOut);
-    const result = await updateReceptionReservationPlacement(form);
-    if (result.ok) {
-      setPlacements((current) => ({
-        ...current,
-        [reservation.id]: { roomId, checkIn, checkOut },
-      }));
-      onPlacementMessage("Rezervasyon güncellendi");
-    } else {
-      onPlacementMessage(result.error ?? "Güncelleme başarısız");
+    try {
+      const result = await updateReceptionReservationPlacement(form);
+      if (result.ok) {
+        setPlacements((current) => ({
+          ...current,
+          [reservation.id]: { roomId, checkIn, checkOut },
+        }));
+        onPlacementMessage("Rezervasyon güncellendi");
+      } else {
+        onPlacementMessage(result.error ?? "Güncelleme başarısız");
+      }
+      scheduleClearMsg();
+      return result.ok;
+    } finally {
+      savePendingRef.current = false;
     }
-    setTimeout(() => onPlacementMessage(null), 2200);
-    return result.ok;
   }
 
   function dropUnassignedReservation(
@@ -904,7 +922,7 @@ function Timeline({
       if (state.type === "drag-to-create") {
         if (hasConflict(next.roomId, next.checkIn, next.checkOut)) {
           onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
-          setTimeout(() => onPlacementMessage(null), 2200);
+          scheduleClearMsg();
         } else {
           onNew({
             roomId: next.roomId,
@@ -931,6 +949,8 @@ function Timeline({
     window.addEventListener("mouseup", onUp, { once: true });
     return () => {
       window.removeEventListener("mousemove", onMove);
+      // mouseup uses { once: true } — auto-removed after it fires; this cleanup
+      // handles the case where the effect re-runs mid-drag (dependency change).
       window.removeEventListener("mouseup", onUp);
     };
     // Drag helpers intentionally live in render scope so they always read the current
@@ -1021,6 +1041,13 @@ function Timeline({
             ) : null}
           </div>
         ))}
+        {rooms.length === 0 ? (
+          <div
+            className="col-span-full flex items-center justify-center py-20 text-sm text-[var(--pms-text-dim)]"
+          >
+            Henüz oda eklenmemiş. Odaları yapılandırmak için Odalar sayfasına gidin.
+          </div>
+        ) : null}
         {rooms.map((room) => (
           <Fragment key={room.id}>
             <div
