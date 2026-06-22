@@ -90,6 +90,7 @@ export function ReservationDetail({
   activeTab,
   roomStays = [],
   products = [],
+  today,
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -117,6 +118,7 @@ export function ReservationDetail({
   activeTab?: string;
   roomStays?: any[];
   products?: SaleProduct[];
+  today?: string;
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
@@ -300,6 +302,7 @@ export function ReservationDetail({
             agencies={agencies}
             roomStays={roomStays}
             products={products}
+            today={today}
           />
           <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground">
             <span>
@@ -347,6 +350,7 @@ function ReservationWorkspaceTabs({
   agencies,
   roomStays,
   products = [],
+  today,
 }: {
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
@@ -374,6 +378,7 @@ function ReservationWorkspaceTabs({
   agencies: DefinitionOption[];
   roomStays: any[];
   products?: SaleProduct[];
+  today?: string;
 }) {
   return (
     <div className="rounded-2xl border bg-white">
@@ -415,7 +420,7 @@ function ReservationWorkspaceTabs({
           <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />
         ) : null}
         {activeTab === "folio" ? (
-          <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} />
+          <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} />
         ) : null}
         {activeTab === "pricing" ? (
           <PricingTab reservation={reservation} />
@@ -763,11 +768,13 @@ function FolioTab({
   folio,
   ps,
   products = [],
+  today,
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
   products?: SaleProduct[];
+  today?: string;
 }) {
   return (
     <div className="space-y-3">
@@ -792,7 +799,7 @@ function FolioTab({
         ) : (
           <FolioActions
             reservationId={reservation.id}
-            today={reservation.check_in}
+            today={today ?? reservation.check_in}
             ps={ps}
             products={products}
             currency={folio.currency}

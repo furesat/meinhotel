@@ -539,7 +539,11 @@ function hasBirthdayThisWeek(date: string | null, today: string) {
   if (!date) return false;
   const year = Number(today.slice(0, 4));
   const start = Date.parse(`${today}T00:00:00Z`);
-  const birthday = Date.parse(`${year}-${date.slice(5)}T00:00:00Z`);
+  const mmdd = date.slice(5);
+  let birthday = Date.parse(`${year}-${mmdd}T00:00:00Z`);
+  if (isNaN(birthday) || birthday < start) {
+    birthday = Date.parse(`${year + 1}-${mmdd}T00:00:00Z`);
+  }
   const diff = Math.round((birthday - start) / 86400000);
   return diff >= 0 && diff <= 7;
 }
