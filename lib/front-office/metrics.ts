@@ -45,6 +45,7 @@ export type FrontOfficeReservation = {
   created_at?: string | null;
   folio_locked?: boolean | null;
   isLocked?: boolean | null;
+  paymentStatus?: "paid" | "partial" | "unpaid" | null;
   rooms:
     | (Pick<FrontOfficeRoom, "id" | "number" | "housekeeping_status"> & {
         room_categories?: { code: string | null; name: string } | null;

@@ -218,3 +218,8 @@ html[data-pms-theme="dark"] tr {
   background-color: transparent;
   color: var(--pms-text);
 }
+
+.pms-sticky {
+  position: -webkit-sticky;
+  position: sticky;
+}

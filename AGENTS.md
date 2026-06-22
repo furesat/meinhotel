@@ -569,3 +569,27 @@ Run before committing:
 ## Reservation Center table header visual-overlap fix (2026-06-21)
 - Reservation Center desktop table headers must not use viewport-offset sticky positioning inside the card. A `sticky top-14` table header created an empty/overlapping visual band where filtered reservation rows appeared hidden under the menu/header even though filtering was correct. Keep this table header in normal table flow unless a future pass introduces a dedicated scroll container with `top-0`.
 - Sitemap review for this visual fix: only protected PMS Reservation Center component markup changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Reception calendar responsive geometry fix notes (2026-06-21)
+- Reception timeline bars now derive their left/width from the active `dates` array and the measured lane width via `ResizeObserver` + window resize listener in `components/front-office/reception-screen.tsx`; keep future PMS bar geometry mapped to timeline date indexes rather than static pixel math.
+- Reception standalone chevrons move the start date by exactly one day; `±1 ay` month buttons remain full-month jumps, and duration buttons continue to drive the exact `dates.length` for 5/10/15/30/45/50-day views.
+- The app-shell `meinhotel:new-reservation` top-bar event is handled inside Reception to open the inline new-reservation workspace for the current timeline context instead of navigating away.
+- Reservation bars can show compact Casablanca smart badges (payment/note/VIP/group) only when their measured width is large enough; keep badges non-wrapping and truncate-safe.
+- Sitemap review for this responsive geometry pass: only protected PMS UI changed; `app/sitemap.ts` remains unchanged.
+
+## Reception unified grid follow-up notes (2026-06-21)
+- Reception timeline now uses one shared CSS Grid scroll container for the room column, date headers, and room lanes: `var(--room-col-width)` plus `repeat(days, minmax(var(--cell-width), 1fr))`. Do not split header/body into independent flex widths; that reintroduces 45/50-day sub-pixel drift.
+- Reservation geometry is recalculated from the measured shared timeline day area and active `dates` array at the Timeline level, then passed to each bar. Short blocks under 75px hide text/icons and show a compact initials badge with full details in the title tooltip.
+- The Reception toolbar has start/end date pickers; changing the end date adjusts the visible day count up to 50 days. The old color-code selector was removed from the toolbar, and the Operation side rail can collapse to save grid space.
+- Weekend date columns are lightly tinted in the Reception availability timeline. Sitemap review: only protected Reception UI changed; `app/sitemap.ts` remains unchanged.
+
+## Reception hyper-productivity workspace notes (2026-06-22)
+- Reception now has a collapsible `Bekleyen Rezervasyonlar` top tray for unassigned/no-room reservations. Dragging a tray card onto a room/date lane calls the existing `updateReceptionReservationPlacement` action through `savePlacement(...)`; no new write layer was added.
+- The Reception search box is also a spotlight search for the timeline: matching bars glow and remain full-opacity while non-matches dim/grayscale in-place. Do not reintroduce timeline filtering by search, because agents need spatial context while spotlighting.
+- Reservation right-click uses the custom context menu with quick front-office operations (check-in, checkout, folio/billing, guest note, cancel). Hovering a bar for ~600ms shows a quick-peek popover with balance status, phone, source, and notes.
+- Timeline cross-browser guardrails: keep the scroll container isolated, box-border/min-width/min-height safe, sticky header/room cells in the same grid, and reservation bars positioned from the measured shared day width. Sitemap review: only protected Reception UI changed; `app/sitemap.ts` remains unchanged.
+
+## Reception reservation detail density notes (2026-06-22)
+- Reception reservation bars now show occupancy as `adults+children` when the bar has enough width, while preserving the short-stay initials fallback for tiny bars.
+- Reception quick-peek hover delay is intentionally 2 seconds. The popover uses fetched additional guests plus folio/payment balances to show all guest names, adult/child counts, total open balance, phone, source, and warnings/notes without clicking into the drawer.
+- `/reception` now fetches `reservation_guests`, `payments`, and `folio_entries` for visible/front-office context and passes `buildReservationFolioBalances(...)` into the client screen; keep this read-only and RLS-aware.

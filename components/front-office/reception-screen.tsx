@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, getDateRange } from "@/lib/calendar/date-range";
+import { formatMoneyCents } from "@/lib/invoices/money";
 import { cn } from "@/lib/utils";
 import {
   type FrontOfficeGuest,
@@ -20,6 +21,8 @@ type ReceptionScreenProps = {
   rooms: FrontOfficeRoom[];
   guests: FrontOfficeGuest[];
   reservations: FrontOfficeReservation[];
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
 };
 
 type ViewMode = "timeline" | "grid" | "list";
@@ -127,11 +130,15 @@ export function ReceptionScreen({
   rooms,
   guests,
   reservations,
+  currency,
+  folioBalances,
 }: ReceptionScreenProps) {
   const [view, setView] = useState<ViewMode>("timeline");
   const [filter, setFilter] = useState<FilterKey>("all");
-  const [colorMode, setColorMode] = useState<ColorMode>("status");
+  const colorMode: ColorMode = "status";
+  const [operationsOpen, setOperationsOpen] = useState(true);
   const [search, setSearch] = useState("");
+  const searchQuery = search.trim();
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ctx, setCtx] = useState<ContextState>(null);
@@ -194,6 +201,20 @@ export function ReceptionScreen({
     setSelectedId(id);
   }
 
+  useEffect(() => {
+    function onGlobalNewReservation() {
+      if (process.env.NODE_ENV === "development")
+        performance.mark("pms-new-reservation-open");
+      setNewDraft({ checkIn: startDate, checkOut: addDays(startDate, 1) });
+    }
+    window.addEventListener("meinhotel:new-reservation", onGlobalNewReservation);
+    return () =>
+      window.removeEventListener(
+        "meinhotel:new-reservation",
+        onGlobalNewReservation,
+      );
+  }, [startDate]);
+
   const visibleReservations = useMemo(
     () =>
       reservations.filter(
@@ -205,18 +226,20 @@ export function ReceptionScreen({
   );
   const selected =
     reservations.find((reservation) => reservation.id === selectedId) ?? null;
-  const filteredReservations = useMemo(
+  const operationalReservations = useMemo(
     () =>
-      visibleReservations.filter(
-        (reservation) =>
-          matchesFilter(reservation, filter, today, tomorrow, weekEnd) &&
-          matchesSearch(reservation, search),
+      visibleReservations.filter((reservation) =>
+        matchesFilter(reservation, filter, today, tomorrow, weekEnd),
       ),
-    [visibleReservations, filter, today, tomorrow, weekEnd, search],
+    [visibleReservations, filter, today, tomorrow, weekEnd],
+  );
+  const filteredReservations = useMemo(
+    () => operationalReservations.filter((reservation) => matchesSearch(reservation, search)),
+    [operationalReservations, search],
   );
   const reservationsByRoom = useMemo(
-    () => groupByRoom(filteredReservations),
-    [filteredReservations],
+    () => groupByRoom(operationalReservations),
+    [operationalReservations],
   );
   const inHouse = reservations.filter(
     (reservation) =>
@@ -345,10 +368,26 @@ export function ReceptionScreen({
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <aside className="w-[222px] shrink-0 overflow-y-auto border-r border-[var(--pms-border)] bg-[var(--pms-panel)] p-3">
-            <div className="px-2 pb-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-              Operasyon
-            </div>
+          <aside
+            className={cn(
+              "shrink-0 overflow-y-auto border-r border-[var(--pms-border)] bg-[var(--pms-panel)] p-3 transition-[width] duration-200",
+              operationsOpen ? "w-[222px]" : "w-[48px]",
+            )}
+          >
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOperationsOpen((value) => !value);
+              }}
+              className="mb-2 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)] hover:bg-[var(--pms-card)]"
+              aria-expanded={operationsOpen}
+            >
+              <span className={operationsOpen ? "" : "sr-only"}>Operasyon</span>
+              <span aria-hidden="true">{operationsOpen ? "‹" : "›"}</span>
+            </button>
+            {operationsOpen ? (
+              <>
             {filters.map(([key, label, count]) => (
               <button
                 key={key}
@@ -398,13 +437,15 @@ export function ReceptionScreen({
                 <HkCount status="inspected" rooms={rooms} />
               </div>
             </div>
+              </>
+            ) : null}
           </aside>
 
           <section className="min-w-0 flex-1 bg-[var(--pms-bg)]">
             <div className="flex flex-wrap items-center gap-3 border-b border-[var(--pms-border)] px-4 py-2.5">
               <button
                 type="button"
-                onClick={() => setStartDate(addDays(startDate, -daysInView))}
+                onClick={() => setStartDate(addDays(startDate, -1))}
                 className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
               >
                 ‹
@@ -417,9 +458,13 @@ export function ReceptionScreen({
                 −1 ay
               </button>
               <PmsDatePicker value={startDate} onChange={setStartDate} />
-              <span className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs text-[var(--pms-text-dim)]">
-                {startDate} → {addDays(startDate, daysInView)}
-              </span>
+              <span className="text-xs text-[var(--pms-text-dim)]">→</span>
+              <PmsDatePicker
+                value={addDays(startDate, daysInView)}
+                onChange={(value) =>
+                  setDaysInView(Math.min(50, Math.max(1, diffDays(startDate, value))))
+                }
+              />
               <button
                 type="button"
                 onClick={() => setStartDate(addMonths(startDate, 1))}
@@ -429,7 +474,7 @@ export function ReceptionScreen({
               </button>
               <button
                 type="button"
-                onClick={() => setStartDate(addDays(startDate, daysInView))}
+                onClick={() => setStartDate(addDays(startDate, 1))}
                 className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
               >
                 ›
@@ -472,18 +517,7 @@ export function ReceptionScreen({
                   ["list", "Liste"],
                 ]}
               />
-              <div className="ml-auto flex items-center gap-2 text-xs text-[var(--pms-text-dim)]">
-                <span>Renk kodu</span>
-                <Segment
-                  value={colorMode}
-                  setValue={setColorMode}
-                  options={[
-                    ["status", "Durum"],
-                    ["housekeeping", "Kat"],
-                    ["guest", "Misafir"],
-                  ]}
-                />
-              </div>
+
             </div>
             <div className="h-[calc(100%-3.6rem)] overflow-auto p-4">
               {view === "timeline" ? (
@@ -500,6 +534,9 @@ export function ReceptionScreen({
                   setDragDraft={setDragDraft}
                   zoom={zoom}
                   onPlacementMessage={setPlacementMessage}
+                  searchQuery={searchQuery}
+                  currency={currency}
+                  folioBalances={folioBalances}
                 />
               ) : null}
               {view === "grid" ? (
@@ -573,6 +610,9 @@ function Timeline({
   setDragDraft,
   zoom,
   onPlacementMessage,
+  searchQuery,
+  currency,
+  folioBalances,
 }: {
   rooms: FrontOfficeRoom[];
   reservationsByRoom: Map<string, FrontOfficeReservation[]>;
@@ -586,6 +626,9 @@ function Timeline({
   setDragDraft: (draft: DragDraft | null) => void;
   zoom: number;
   onPlacementMessage: (message: string | null) => void;
+  searchQuery: string;
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
 }) {
   const baseReservations = useMemo(
     () => Array.from(reservationsByRoom.values()).flat(),
@@ -595,6 +638,10 @@ function Timeline({
     Record<string, { roomId: string; checkIn: string; checkOut: string }>
   >({});
   const [dragState, setDragState] = useState<TimelineDragState | null>(null);
+  const [timelineWidth, setTimelineWidth] = useState(0);
+  const [isUnassignedPoolVisible, setIsUnassignedPoolVisible] = useState(true);
+  const [assigningReservationId, setAssigningReservationId] = useState<string | null>(null);
+  const timelineTrackRef = useRef<HTMLDivElement>(null);
   const dragStateRef = useRef<TimelineDragState | null>(null);
   const effectiveReservations = useMemo(
     () =>
@@ -615,10 +662,33 @@ function Timeline({
     () => groupByRoom(effectiveReservations),
     [effectiveReservations],
   );
+  const unassignedReservations = useMemo(
+    () => effectiveReservations.filter((reservation) => !reservation.room_id),
+    [effectiveReservations],
+  );
 
   useEffect(() => {
     dragStateRef.current = dragState;
   }, [dragState]);
+
+  useEffect(() => {
+    const track = timelineTrackRef.current;
+    if (!track) return;
+    const update = () => {
+      const roomCol = track.querySelector<HTMLElement>("[data-room-label]");
+      setTimelineWidth(
+        Math.max(0, track.getBoundingClientRect().width - (roomCol?.offsetWidth ?? 108)),
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(track);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [dates.length, zoom, rooms.length]);
 
   function laneGeometry(element: HTMLElement): TimelineGeometry {
     const row = element.closest("[data-room-row]") as HTMLElement | null;
@@ -779,6 +849,19 @@ function Timeline({
     return result.ok;
   }
 
+  function dropUnassignedReservation(
+    reservationId: string | null,
+    roomId: string,
+    date: string,
+  ) {
+    if (!reservationId) return;
+    const reservation = effectiveReservations.find((item) => item.id === reservationId);
+    if (!reservation) return;
+    const duration = Math.max(1, diffDays(reservation.check_in, reservation.check_out));
+    void savePlacement(reservation, roomId, date, addDays(date, duration));
+    setAssigningReservationId(null);
+  }
+
   useEffect(() => {
     if (!dragState) return;
     function onMove(event: MouseEvent) {
@@ -853,194 +936,388 @@ function Timeline({
   const timelineDayMinWidth = Math.round(
     (dates.length >= 45 ? 30 : dates.length >= 30 ? 38 : 52) * zoom,
   );
+  const timelineGridStyle = {
+    "--room-col-width": "108px",
+    "--total-days": dates.length,
+    "--cell-width": `${timelineDayMinWidth}px`,
+    gridTemplateColumns: `[room-col] var(--room-col-width) repeat(${dates.length}, minmax(var(--cell-width), 1fr))`,
+    minWidth: `calc(var(--room-col-width) + (${dates.length} * var(--cell-width)))`,
+  } as import("react").CSSProperties;
+  const dayGridStyle = {
+    gridTemplateColumns: `repeat(${dates.length}, minmax(0, 1fr))`,
+  };
+  const measuredCellWidth = timelineWidth > 0 ? timelineWidth / dates.length : 0;
 
   return (
-    <div className="min-w-[880px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
-      <div className="sticky top-0 z-10 flex bg-[var(--pms-card)]">
-        <div className="w-[108px] shrink-0 border-r border-[var(--pms-border-strong)] p-2 text-xs text-[var(--pms-text-dim)]">
-          Oda
-        </div>
-        <div
-          className="grid flex-1"
-          style={{
-            gridTemplateColumns: `repeat(${dates.length}, minmax(${timelineDayMinWidth}px, 1fr))`,
-          }}
+    <div className="box-border min-h-0 min-w-0 overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-card2)]">
+      <div className="border-b border-[var(--pms-border)] bg-[var(--pms-card)] px-3 py-2">
+        <button
+          type="button"
+          onClick={() => setIsUnassignedPoolVisible((value) => !value)}
+          className="rounded-lg border border-[var(--pms-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pms-text)] hover:bg-[var(--pms-card2)]"
+          aria-expanded={isUnassignedPoolVisible}
         >
-          {dates.map((date) => (
-            <div
-              key={date}
-              className={cn(
-                "border-l border-[var(--pms-border)] p-1.5 text-center",
-                date === today &&
-                  "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]",
-              )}
-            >
-              <div className="text-[9px] text-[var(--pms-text-faint)]">
-                {compactDateHeader ? monthLabel(date) : weekday(date)}
-              </div>
-              <div
-                className={cn(
-                  "font-semibold",
-                  compactDateHeader ? "text-xs" : "text-sm",
-                )}
-              >
-                {Number(date.slice(8))}
-              </div>
-              {!compactDateHeader ? (
-                <div className="text-[9px] text-[var(--pms-text-faint)]">
-                  {monthLabel(date)}
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      </div>
-      {rooms.map((room) => (
-        <div
-          key={room.id}
-          data-room-row
-          className="flex border-t border-[var(--pms-border)]"
-          style={
-            dragState?.currentRoomId === room.id
-              ? { background: "var(--pms-accent-soft)" }
-              : undefined
-          }
-        >
-          <div
-            data-room-label
-            onContextMenu={(event) => {
-              event.preventDefault();
-              onContext({
-                x: event.clientX,
-                y: event.clientY,
-                roomId: room.id,
-              });
-            }}
-            className="flex w-[108px] shrink-0 items-center gap-2 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
-          >
-            <span className="font-semibold tabular-nums">{room.number}</span>
-            <span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">
-              {room.room_categories?.code ?? "—"}
-            </span>
-          </div>
-          <div
-            className="relative flex-1 bg-[linear-gradient(90deg,var(--pms-border)_0_1px,transparent_1px)]"
-            style={{
-              height: `${Math.round(42 * zoom)}px`,
-              backgroundSize: `calc(100% / ${dates.length}) 100%`,
-            }}
-            data-room-id={room.id}
-            onMouseDown={(event) => {
-              if (event.target !== event.currentTarget || event.button !== 0)
-                return;
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              const draft = draftFromIndexes(room.id, idx, idx);
-              setDragDraft(draft);
-              setDragState({
-                type: "drag-to-create",
-                initialDate: dates[idx],
-                currentDate: dates[idx],
-                currentRoomId: room.id,
-                startClientX: event.clientX,
-                startClientY: event.clientY,
-                geometry: laneGeometry(event.currentTarget),
-              });
-              if (process.env.NODE_ENV === "development")
-                performance.mark("pms-timeline-drag-start");
-            }}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              const idx = cellIndexFromPointer(
-                event.currentTarget,
-                event.clientX,
-              );
-              onContext({
-                x: event.clientX,
-                y: event.clientY,
-                roomId: room.id,
-                date: dates[idx],
-              });
-            }}
-          >
-            {dragDraft?.roomId === room.id ? (
-              <div
-                className={cn(
-                  "pointer-events-none absolute bottom-2 top-2 z-[1] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75",
-                  hasConflict(room.id, dragDraft.checkIn, dragDraft.checkOut)
-                    ? "border-[var(--pms-red)] bg-[var(--pms-red-soft)]/80"
-                    : "border-[var(--pms-accent)] bg-[var(--pms-accent-soft)]/70",
-                )}
-                style={{
-                  left: `calc(${(Math.min(dragDraft.startIndex, dragDraft.endIndex) / dates.length) * 100}% + 2px)`,
-                  width: `calc(${((Math.abs(dragDraft.endIndex - dragDraft.startIndex) + 1) / dates.length) * 100}% - 4px)`,
-                }}
-              />
-            ) : null}
-            {(() => {
-              const preview = dragPreviewPlacement();
-              const activeDrag = dragState;
-              if (
-                !preview ||
-                !activeDrag ||
-                activeDrag.type === "drag-to-create" ||
-                preview.roomId !== room.id
-              )
-                return null;
-              const metrics = previewMetrics(preview.checkIn, preview.checkOut);
-              const conflict = hasConflict(
-                preview.roomId,
-                preview.checkIn,
-                preview.checkOut,
-                activeDrag.originalReservation.id,
-              );
-              return (
-                <div
-                  className="pointer-events-none absolute bottom-2 top-2 z-[3] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75"
-                  style={{
-                    left: `calc(${((metrics.start + 0.5) / dates.length) * 100}% + 2px)`,
-                    width: `calc(${(metrics.widthDays / dates.length) * 100}% - 4px)`,
-                    background: conflict
-                      ? "var(--pms-red-soft)"
-                      : "var(--pms-accent-soft)",
-                    borderColor: conflict
-                      ? "var(--pms-red)"
-                      : "var(--pms-accent)",
-                    opacity: 0.78,
-                  }}
-                />
-              );
-            })()}
-            {(effectiveReservationsByRoom.get(room.id) ?? []).map(
-              (reservation) => (
-                <ReservationBar
+          Bekleyen Rezervasyonlar ({unassignedReservations.length}) {isUnassignedPoolVisible ? "⌃" : "⌄"}
+        </button>
+        {isUnassignedPoolVisible ? (
+          <div className="mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1">
+            {unassignedReservations.length ? (
+              unassignedReservations.map((reservation) => (
+                <button
                   key={reservation.id}
-                  reservation={reservation}
-                  dates={dates}
-                  colorMode={colorMode}
-                  onSelect={onSelect}
-                  onContext={onContext}
-                  targetRoomId={room.id}
-                  dragState={dragState}
-                  startDrag={(nextDragState) => setDragState(nextDragState)}
-                  onLockedInteraction={lockedMessage}
-                  laneGeometry={laneGeometry}
-                />
-              ),
+                  type="button"
+                  draggable
+                  onDragStart={() => setAssigningReservationId(reservation.id)}
+                  onDragEnd={() => setAssigningReservationId(null)}
+                  onClick={() => onSelect(reservation.id)}
+                  className="box-border flex min-w-[190px] max-w-[240px] items-center justify-between gap-2 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] px-3 py-2 text-left text-xs shadow-sm hover:brightness-110"
+                  title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
+                >
+                  <span className="min-w-0 truncate font-semibold">{formatGuestName(reservation.guests)}</span>
+                  <span className="shrink-0 text-[var(--pms-text-dim)]">{reservation.check_in}</span>
+                </button>
+              ))
+            ) : (
+              <span className="px-1 py-2 text-xs text-[var(--pms-text-dim)]">Atanmamış rezervasyon yok</span>
             )}
           </div>
+        ) : null}
+      </div>
+      <div className="box-border min-h-0 min-w-0 overflow-auto [isolation:isolate]">
+      <div ref={timelineTrackRef} className="grid box-border min-w-0" style={timelineGridStyle}>
+        <div className="pms-sticky left-0 top-0 z-20 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-2 text-xs text-[var(--pms-text-dim)]">
+          Oda
         </div>
-      ))}
+        {dates.map((date) => (
+          <div
+            key={`header-${date}`}
+            className={cn(
+              "pms-sticky top-0 z-10 border-l border-[var(--pms-border)] bg-[var(--pms-card)] p-1.5 text-center",
+              date === today &&
+                "bg-[var(--pms-accent-soft)] text-[var(--pms-accent)]",
+              isWeekend(date) && "bg-[var(--pms-panel)]/80",
+            )}
+          >
+            <div className="text-[9px] text-[var(--pms-text-faint)]">
+              {compactDateHeader ? monthLabel(date) : weekday(date)}
+            </div>
+            <div
+              className={cn(
+                "font-semibold",
+                compactDateHeader ? "text-xs" : "text-sm",
+              )}
+            >
+              {Number(date.slice(8))}
+            </div>
+            {!compactDateHeader ? (
+              <div className="text-[9px] text-[var(--pms-text-faint)]">
+                {monthLabel(date)}
+              </div>
+            ) : null}
+          </div>
+        ))}
+        {rooms.map((room) => (
+          <Fragment key={room.id}>
+            <div
+              data-room-label
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onContext({
+                  x: event.clientX,
+                  y: event.clientY,
+                  roomId: room.id,
+                });
+              }}
+              className="pms-sticky left-0 z-[4] flex min-w-0 items-center gap-2 border-r border-t border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
+            >
+              <span className="font-semibold tabular-nums">{room.number}</span>
+              <span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">
+                {room.room_categories?.code ?? "—"}
+              </span>
+            </div>
+            <div
+              className={cn(
+                "relative border-t border-[var(--pms-border)]",
+                dragState?.currentRoomId === room.id &&
+                  "bg-[var(--pms-accent-soft)]",
+              )}
+              style={{
+                gridColumn: `2 / span ${dates.length}`,
+                height: `${Math.round(42 * zoom)}px`,
+              }}
+              data-room-row
+              data-room-id={room.id}
+              onDragOver={(event) => {
+                if (assigningReservationId) event.preventDefault();
+              }}
+              onDrop={(event) => {
+                if (!assigningReservationId) return;
+                event.preventDefault();
+                const idx = cellIndexFromPointer(event.currentTarget, event.clientX);
+                dropUnassignedReservation(assigningReservationId, room.id, dates[idx]);
+              }}
+              onMouseDown={(event) => {
+                if (event.target !== event.currentTarget || event.button !== 0)
+                  return;
+                const idx = cellIndexFromPointer(
+                  event.currentTarget,
+                  event.clientX,
+                );
+                const draft = draftFromIndexes(room.id, idx, idx);
+                setDragDraft(draft);
+                setDragState({
+                  type: "drag-to-create",
+                  initialDate: dates[idx],
+                  currentDate: dates[idx],
+                  currentRoomId: room.id,
+                  startClientX: event.clientX,
+                  startClientY: event.clientY,
+                  geometry: laneGeometry(event.currentTarget),
+                });
+                if (process.env.NODE_ENV === "development")
+                  performance.mark("pms-timeline-drag-start");
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const idx = cellIndexFromPointer(
+                  event.currentTarget,
+                  event.clientX,
+                );
+                onContext({
+                  x: event.clientX,
+                  y: event.clientY,
+                  roomId: room.id,
+                  date: dates[idx],
+                });
+              }}
+            >
+              <div className="pointer-events-none absolute inset-0 grid" style={dayGridStyle}>
+                {dates.map((date) => (
+                  <div
+                    key={`${room.id}-${date}`}
+                    className={cn(
+                      "border-l border-[var(--pms-border)]",
+                      isWeekend(date) && "bg-[var(--pms-panel)]/45",
+                    )}
+                  />
+                ))}
+              </div>
+              {dragDraft?.roomId === room.id ? (
+                <div
+                  className={cn(
+                    "pointer-events-none absolute bottom-2 top-2 z-[1] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75",
+                    hasConflict(room.id, dragDraft.checkIn, dragDraft.checkOut)
+                      ? "border-[var(--pms-red)] bg-[var(--pms-red-soft)]/80"
+                      : "border-[var(--pms-accent)] bg-[var(--pms-accent-soft)]/70",
+                  )}
+                  style={dragTimelineStyle(
+                    Math.min(dragDraft.startIndex, dragDraft.endIndex),
+                    Math.abs(dragDraft.endIndex - dragDraft.startIndex) + 1,
+                    measuredCellWidth,
+                  )}
+                />
+              ) : null}
+              {(() => {
+                const preview = dragPreviewPlacement();
+                const activeDrag = dragState;
+                if (
+                  !preview ||
+                  !activeDrag ||
+                  activeDrag.type === "drag-to-create" ||
+                  preview.roomId !== room.id
+                )
+                  return null;
+                const metrics = previewMetrics(preview.checkIn, preview.checkOut);
+                const conflict = hasConflict(
+                  preview.roomId,
+                  preview.checkIn,
+                  preview.checkOut,
+                  activeDrag.originalReservation.id,
+                );
+                return (
+                  <div
+                    className="pointer-events-none absolute bottom-2 top-2 z-[3] rounded-lg border border-dashed backdrop-blur-[1px] transition-[left,width,background-color,border-color] duration-75"
+                    style={{
+                      ...dragTimelineStyle(metrics.start + 0.5, metrics.widthDays, measuredCellWidth),
+                      background: conflict
+                        ? "var(--pms-red-soft)"
+                        : "var(--pms-accent-soft)",
+                      borderColor: conflict
+                        ? "var(--pms-red)"
+                        : "var(--pms-accent)",
+                      opacity: 0.78,
+                    }}
+                  />
+                );
+              })()}
+              {(effectiveReservationsByRoom.get(room.id) ?? []).map(
+                (reservation) => (
+                  <ReservationBar
+                    key={reservation.id}
+                    reservation={reservation}
+                    dates={dates}
+                    laneWidth={timelineWidth}
+                    searchQuery={searchQuery}
+                    currency={currency}
+                    balance={folioBalances[reservation.id]?.balance ?? 0}
+                    colorMode={colorMode}
+                    onSelect={onSelect}
+                    onContext={onContext}
+                    targetRoomId={room.id}
+                    dragState={dragState}
+                    startDrag={(nextDragState) => setDragState(nextDragState)}
+                    onLockedInteraction={lockedMessage}
+                    laneGeometry={laneGeometry}
+                  />
+                ),
+              )}
+            </div>
+          </Fragment>
+        ))}
+      </div>
+      </div>
     </div>
+  );
+}
+
+function dragTimelineStyle(
+  startIndex: number,
+  widthDays: number,
+  cellWidth: number,
+) {
+  return {
+    left: `${startIndex * cellWidth + 2}px`,
+    width: `${Math.max(widthDays * cellWidth - 4, 12)}px`,
+  };
+}
+
+function isWeekend(date: string) {
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
+}
+
+function reservationTimelineMetrics(
+  reservation: FrontOfficeReservation,
+  timelineDates: string[],
+  laneWidth: number,
+) {
+  const visibleStart = timelineDates[0];
+  const visibleEnd = addDays(timelineDates[timelineDates.length - 1], 1);
+  const rawStartIndex = timelineDates.indexOf(reservation.check_in);
+  const rawEndIndex = timelineDates.indexOf(reservation.check_out);
+  const startIndex =
+    rawStartIndex >= 0
+      ? rawStartIndex
+      : reservation.check_in < visibleStart
+        ? 0
+        : timelineDates.length;
+  const endIndex =
+    rawEndIndex >= 0
+      ? rawEndIndex
+      : reservation.check_out >= visibleEnd
+        ? timelineDates.length
+        : 0;
+  const clampedStart = Math.max(0, Math.min(startIndex, timelineDates.length));
+  const clampedEnd = Math.max(clampedStart + 0.5, Math.min(endIndex, timelineDates.length));
+  const cellWidth = laneWidth > 0 ? laneWidth / timelineDates.length : 0;
+
+  return {
+    startIndex: clampedStart,
+    endIndex: clampedEnd,
+    left: clampedStart * cellWidth + cellWidth / 2,
+    width: Math.max((clampedEnd - clampedStart) * cellWidth, cellWidth / 2),
+  };
+}
+
+function reservationSmartBadges(reservation: FrontOfficeReservation) {
+  const guests = [
+    reservation.guests,
+    ...(reservation.reservation_guests?.map((guest) => guest.guests) ?? []),
+  ].filter(Boolean) as FrontOfficeGuest[];
+  return [
+    reservation.notes?.toLowerCase().includes("balance") ||
+    reservation.notes?.toLowerCase().includes("payment") ||
+    reservation.notes?.toLowerCase().includes("bakiye")
+      ? { icon: "💳", label: "Payment pending" }
+      : null,
+    guests.some((guest) => guest.vip) ? { icon: "⭐", label: "VIP" } : null,
+    reservation.notes ? { icon: "📝", label: "Special note" } : null,
+    guests.length > 1 || reservation.adults + reservation.children >= 4
+      ? { icon: "👥", label: "Group booking" }
+      : null,
+  ].filter(Boolean) as { icon: string; label: string }[];
+}
+
+
+function reservationSpotlightMatches(
+  reservation: FrontOfficeReservation,
+  query: string,
+) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return [
+    reservation.id,
+    reservation.primary_guest_id,
+    reservation.rooms?.number,
+    formatGuestName(reservation.guests),
+    reservation.guests?.email,
+    reservation.guests?.phone,
+    reservation.notes,
+    (reservation as { agency_id?: string | null }).agency_id,
+    (reservation as { source?: string | null }).source,
+  ]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase().includes(needle));
+}
+
+function paymentStatusFor(reservation: FrontOfficeReservation) {
+  if (reservation.paymentStatus) return reservation.paymentStatus;
+  const notes = reservation.notes?.toLowerCase() ?? "";
+  if (notes.includes("paid") || notes.includes("bezahlt") || notes.includes("ödendi"))
+    return "paid";
+  if (notes.includes("partial") || notes.includes("teil") || notes.includes("kısmi"))
+    return "partial";
+  return reservation.status === "checked_out" ? "paid" : "unpaid";
+}
+
+function paymentAccent(status: "paid" | "partial" | "unpaid") {
+  if (status === "paid") return "var(--pms-green)";
+  if (status === "partial") return "var(--pms-amber)";
+  return "var(--pms-red)";
+}
+
+function balanceLabel(reservation: FrontOfficeReservation, balance: number, currency: string) {
+  if (balance > 0) return formatMoneyCents(balance, currency);
+  const status = paymentStatusFor(reservation);
+  if (status === "paid") return formatMoneyCents(0, currency);
+  if (status === "partial") return "Teilzahlung offen";
+  return "Offen";
+}
+
+function reservationGuestNames(reservation: FrontOfficeReservation) {
+  const names = [
+    formatGuestName(reservation.guests),
+    ...(reservation.reservation_guests?.map((item) => formatGuestName(item.guests)) ?? []),
+  ].filter((name, index, array) => name && array.indexOf(name) === index);
+  return names.length ? names : ["—"];
+}
+
+function sourceLabel(reservation: FrontOfficeReservation) {
+  return (
+    (reservation as { agency_id?: string | null }).agency_id ||
+    (reservation as { source?: string | null }).source ||
+    "Front Desk"
   );
 }
 
 function ReservationBar({
   reservation,
   dates,
+  laneWidth,
+  searchQuery,
+  currency,
+  balance,
   colorMode,
   onSelect,
   onContext,
@@ -1052,6 +1329,10 @@ function ReservationBar({
 }: {
   reservation: FrontOfficeReservation;
   dates: string[];
+  laneWidth: number;
+  searchQuery: string;
+  currency: string;
+  balance: number;
   colorMode: ColorMode;
   onSelect: (id: string) => void;
   onContext: (ctx: ContextState) => void;
@@ -1063,17 +1344,46 @@ function ReservationBar({
 }) {
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
-  const start = Math.max(diffDays(visibleStart, reservation.check_in), 0);
-  const end = Math.min(
-    diffDays(visibleStart, reservation.check_out),
-    dates.length,
-  );
-  const widthDays = Math.max(end - start, 0.5);
+  const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
   const tone = toneFor(reservation, colorMode);
   const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
+  const smartBadges = reservationSmartBadges(reservation);
+  const isTooShort = metrics.width < 75;
+  const showSmartBadges = metrics.width >= 132 && smartBadges.length > 0;
+  const guestName = formatGuestName(reservation.guests);
+  const occupantSummary = `${reservation.adults}+${reservation.children}`;
+  const allGuestNames = reservationGuestNames(reservation);
+  const warningText = reservation.guests?.internal_warning || reservation.notes;
+  const fallbackInitial = guestName.trim().charAt(0).toUpperCase() || "•";
+  const paymentStatus = balance > 0 ? "unpaid" : paymentStatusFor(reservation);
+  const spotlightActive = searchQuery.trim().length > 0;
+  const spotlightMatch = reservationSpotlightMatches(reservation, searchQuery);
+  const [peek, setPeek] = useState<{ x: number; y: number } | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+
+  function clearPeekTimer() {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  }
+
   return (
+    <>
     <button
-      title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
+      title={`${guestName} · ${occupantSummary} kişi · ${reservation.check_in} → ${reservation.check_out} · Bakiye: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · Uyarı: ${warningText}` : ""}`}
+      onMouseEnter={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        clearPeekTimer();
+        hoverTimerRef.current = window.setTimeout(
+          () => setPeek({ x: rect.left + rect.width / 2, y: rect.top }),
+          2000,
+        );
+      }}
+      onMouseLeave={() => {
+        clearPeekTimer();
+        setPeek(null);
+      }}
       onMouseDown={(event) => {
         if (event.button !== 0) return;
         event.stopPropagation();
@@ -1108,14 +1418,19 @@ function ReservationBar({
           reservationId: reservation.id,
         });
       }}
-      className="absolute bottom-2 top-2 z-[2] flex items-center gap-1 overflow-hidden rounded-lg border border-[var(--pms-border-strong)] px-2 text-left text-xs text-[var(--pms-text)] shadow-sm hover:brightness-110"
+      className="absolute bottom-2 top-2 z-[2] box-border flex min-w-0 items-center gap-1 overflow-hidden rounded-lg border border-[var(--pms-border-strong)] px-2 text-left text-xs text-[var(--pms-text)] shadow-sm hover:brightness-110"
       style={{
-        left: `calc(${((start + 0.5) / dates.length) * 100}% + 2px)`,
-        width: `calc(${(widthDays / dates.length) * 100}% - 4px)`,
+        left: `${metrics.left + 2}px`,
+        width: `${Math.max(metrics.width - 4, 12)}px`,
         background: `var(--pms-${tone}-soft)`,
-        borderLeft: `3px solid var(--pms-${tone})`,
-        opacity:
-          dragState?.originalReservation?.id === reservation.id
+        boxShadow: spotlightActive && spotlightMatch
+          ? `inset 4px 0 0 ${paymentAccent(paymentStatus)}, 0 0 0 1px var(--pms-accent), 0 0 22px var(--pms-accent-soft)`
+          : `inset 4px 0 0 ${paymentAccent(paymentStatus)}`,
+        zIndex: spotlightActive && spotlightMatch ? 8 : 2,
+        filter: spotlightActive && !spotlightMatch ? "grayscale(100%)" : undefined,
+        opacity: spotlightActive && !spotlightMatch
+          ? 0.2
+          : dragState?.originalReservation?.id === reservation.id
             ? 0.35
             : reservation.status === "cancelled" ||
                 reservation.status === "no_show"
@@ -1150,9 +1465,29 @@ function ReservationBar({
         }}
         className="absolute left-0 top-0 h-full w-2 cursor-ew-resize bg-white/10"
       />
-      <span className="truncate px-2">
-        {formatGuestName(reservation.guests)}
-      </span>
+      {isTooShort ? (
+        <span className="mx-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[var(--pms-card)] text-[9px] font-bold leading-none">
+          {fallbackInitial}
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden whitespace-nowrap px-2">
+          <span className="min-w-0 truncate">{guestName}</span>
+          {metrics.width >= 96 ? (
+            <span className="shrink-0 rounded bg-[var(--pms-card)] px-1 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--pms-text-dim)]">
+              {occupantSummary}
+            </span>
+          ) : null}
+          {showSmartBadges ? (
+            <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
+              {smartBadges.map((badge) => (
+                <span key={badge.label} title={badge.label} className="leading-none">
+                  {badge.icon}
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </span>
+      )}
       <span
         onMouseDown={(event) => {
           if (event.button !== 0) return;
@@ -1177,6 +1512,23 @@ function ReservationBar({
         className="absolute right-0 top-0 h-full w-2 cursor-ew-resize bg-white/10"
       />
     </button>
+    {peek ? (
+      <div
+        className="pointer-events-none fixed z-[80] w-64 -translate-x-1/2 -translate-y-[calc(100%+0.75rem)] rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-3 text-xs text-[var(--pms-text)] shadow-[var(--pms-shadow)]"
+        style={{ left: peek.x, top: peek.y }}
+      >
+        <div className="mb-2 font-semibold">{guestName}</div>
+        <div className="grid gap-1 text-[var(--pms-text-dim)]">
+          <span>Kişi: {occupantSummary} ({reservation.adults} yetişkin · {reservation.children} çocuk)</span>
+          <span>İsimler: {allGuestNames.join(", ")}</span>
+          <span>Toplam borç: {balanceLabel(reservation, balance, currency)}</span>
+          <span>Telefon: {reservation.guests?.phone ?? "—"}</span>
+          <span>Kanal: {sourceLabel(reservation)}</span>
+          <span>Uyarı/Not: {warningText ?? "—"}</span>
+        </div>
+      </div>
+    ) : null}
+    </>
   );
 }
 
@@ -1552,29 +1904,29 @@ function ContextMenu({
       {reservation ? (
         <>
           <MenuLink
-            href={`/reservations?selected=${reservation.id}`}
-            label="Rezervasyonu Aç"
-            glyph="▤"
+            href={`/reservations?selected=${reservation.id}&action=check-in`}
+            label="Quick Check-in"
+            glyph="→"
           />
           <MenuLink
-            href={`/guests?selected=${reservation.primary_guest_id}`}
-            label="Misafir Kartı"
-            glyph="☺"
+            href={`/reservations?selected=${reservation.id}&action=checkout`}
+            label="Process Checkout"
+            glyph="←"
           />
           <MenuLink
             href={`/reservations?selected=${reservation.id}&tab=folio`}
-            label="Folyo"
+            label="View Folio/Billing"
             glyph="≣"
           />
           <MenuLink
-            href={`/payments?reservation=${reservation.id}`}
-            label="Ödeme Al"
-            glyph="₺"
+            href={`/reservations?selected=${reservation.id}&tab=notes`}
+            label="Add Guest Note"
+            glyph="✎"
           />
           <MenuLink
-            href={`/invoices?reservation=${reservation.id}`}
-            label="Fatura"
-            glyph="⎙"
+            href={`/reservations?selected=${reservation.id}&action=cancel`}
+            label="Cancel Booking"
+            glyph="×"
           />
         </>
       ) : (
@@ -2020,7 +2372,7 @@ function Legend({ label, tone }: { label: string; tone: string }) {
         className="h-3.5 w-3.5 rounded"
         style={{
           background: `var(--pms-${tone}-soft)`,
-          borderLeft: `3px solid var(--pms-${tone})`,
+          boxShadow: `inset 3px 0 0 var(--pms-${tone})`,
         }}
       />
       {label}
