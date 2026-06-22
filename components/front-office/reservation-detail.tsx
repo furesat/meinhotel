@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   addReservationGuest,
   assignReservationRoom,
+  clearRoomAssignment,
   changeReservationStatus,
   deleteReservation,
   lockFolio,
@@ -680,9 +681,7 @@ function ReservationInfoTab({
           </div>
         </section>
       </div>
-      {!reservation.room_id ? (
-        <AvailableRooms rooms={rooms} reservation={reservation} />
-      ) : null}
+      <AvailableRooms rooms={rooms} reservation={reservation} />
       <div className="hidden lg:block">
         <ReservationLines reservation={reservation} t={t} />
       </div>
@@ -1646,39 +1645,85 @@ function AvailableRooms({
   rooms: RoomOption[];
   reservation: FrontOfficeReservation;
 }) {
+  const assigned = Boolean(reservation.room_id);
   return (
-    <details open className="rounded-2xl border border-blue-200 bg-blue-50 p-3">
+    <details
+      open={!assigned}
+      className="rounded-2xl border border-blue-200 bg-blue-50 p-3"
+    >
       <summary className="cursor-pointer font-semibold">
-        Freie Zimmer / Boş odalar
+        {assigned
+          ? "Zimmer wechseln / Oda değiştir"
+          : "Freie Zimmer / Boş odalar"}
       </summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {rooms.map((room) => (
+        {assigned ? (
           <form
-            key={room.id}
-            action={assignReservationRoom}
-            className="rounded-xl border bg-white p-3"
+            action={clearRoomAssignment}
+            className="rounded-xl border border-dashed bg-white p-3"
           >
             <input type="hidden" name="id" value={reservation.id} />
-            <input type="hidden" name="room_id" value={room.id} />
             <input
               type="hidden"
               name="return_to"
               value={`/reservations?selected=${reservation.id}`}
             />
-            <p className="text-lg font-bold">{room.number}</p>
+            <p className="text-lg font-bold">—</p>
             <p className="text-xs text-muted-foreground">
-              Etage/Kategorie nach Zimmerstamm · {room.housekeeping_status}
+              Zuweisung aufheben / Odasız bırak
             </p>
-            {reservation.adults + reservation.children > 2 ? (
-              <p className="mt-1 text-xs text-amber-700">
-                Belegungswarnung prüfen
-              </p>
-            ) : null}
-            <Button className="mt-2 w-full" size="sm" type="submit">
-              Zimmer zuweisen / Oda ata
+            <Button
+              className="mt-2 w-full"
+              size="sm"
+              variant="secondary"
+              type="submit"
+            >
+              Odasız bırak
             </Button>
           </form>
-        ))}
+        ) : null}
+        {rooms.map((room) => {
+          const current = room.id === reservation.room_id;
+          return (
+            <form
+              key={room.id}
+              action={assignReservationRoom}
+              className={
+                current
+                  ? "rounded-xl border-2 border-blue-500 bg-white p-3"
+                  : "rounded-xl border bg-white p-3"
+              }
+            >
+              <input type="hidden" name="id" value={reservation.id} />
+              <input type="hidden" name="room_id" value={room.id} />
+              <input
+                type="hidden"
+                name="return_to"
+                value={`/reservations?selected=${reservation.id}`}
+              />
+              <p className="text-lg font-bold">
+                {room.number}
+                {current ? " ✓" : ""}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Etage/Kategorie nach Zimmerstamm · {room.housekeeping_status}
+              </p>
+              {reservation.adults + reservation.children > 2 ? (
+                <p className="mt-1 text-xs text-amber-700">
+                  Belegungswarnung prüfen
+                </p>
+              ) : null}
+              <Button
+                className="mt-2 w-full"
+                size="sm"
+                type="submit"
+                disabled={current}
+              >
+                {current ? "Aktuelles Zimmer" : "Zimmer zuweisen / Oda ata"}
+              </Button>
+            </form>
+          );
+        })}
       </div>
     </details>
   );
