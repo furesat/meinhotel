@@ -375,6 +375,7 @@ export default async function ReservationsPage({
             activeTab={activeTab}
             roomStays={selectedRoomStays}
             products={products}
+            today={today}
           />
         </Modal>
       ) : moveDatesReservation ? (

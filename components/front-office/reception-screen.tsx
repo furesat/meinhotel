@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, getDateRange } from "@/lib/calendar/date-range";
 import { formatMoneyCents } from "@/lib/invoices/money";
@@ -1943,13 +1944,14 @@ function ContextMenu({
             >
               Yeni rezervasyon
             </button>
-            <CtxLink href="/rooms" onClose={onClose}>Odayı aç</CtxLink>
+            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>Odayı aç</CtxLink>
             <form action={updateRoomHousekeepingStatusAction}>
               <input type="hidden" name="id" value={ctx.roomId ?? ""} />
               <input type="hidden" name="hotel_id" value={hotelId} />
               <input type="hidden" name="housekeeping_status" value="out_of_order" />
               <button
                 type="submit"
+                onClick={onClose}
                 className="flex w-full items-center rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
               >
                 Hizmet dışı işaretle
@@ -2047,12 +2049,19 @@ function NewReservationWorkspace({
   offline: boolean;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [state, action, pending] = useActionState(createReceptionReservation, {
     ok: false,
   } as { ok: boolean; error?: string; reservationId?: string });
   const [guestQuery, setGuestQuery] = useState("");
   const [selectedGuestId, setSelectedGuestId] = useState("");
   const [tab, setTab] = useState("reservation");
+  useEffect(() => {
+    if (!state.ok) return;
+    router.refresh();
+    const t = window.setTimeout(onClose, 1200);
+    return () => window.clearTimeout(t);
+  }, [state.ok, router, onClose]);
   const suggestions = useMemo(
     () =>
       guests
