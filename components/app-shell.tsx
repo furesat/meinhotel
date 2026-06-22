@@ -217,7 +217,18 @@ export function AppShell({
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [optimisticPath, setOptimisticPath] = useState<string | null>(null);
+  // When a screen is embedded inside a floating window (iframe), drop the shell
+  // chrome so only the page content shows inside the window.
+  const [embedded, setEmbedded] = useState(false);
   const navItems = useMemo(() => buildNav(nav), [nav]);
+
+  useEffect(() => {
+    try {
+      setEmbedded(window.self !== window.top);
+    } catch {
+      setEmbedded(true);
+    }
+  }, []);
 
   useEffect(() => {
     const storedTheme = window.localStorage.getItem(THEME_KEY);
@@ -293,6 +304,14 @@ export function AppShell({
     setSidebarState((value) =>
       value === "expanded" ? "collapsed" : "expanded",
     );
+
+  if (embedded) {
+    return (
+      <main className="min-h-screen overflow-auto bg-[var(--pms-bg)] p-3 font-sans text-[length:var(--pms-fs)] text-[var(--pms-text)] antialiased sm:p-4">
+        {children}
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen overflow-hidden bg-[var(--pms-bg)] font-sans text-[var(--pms-text)] antialiased">
