@@ -1,105 +1,264 @@
-import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { HousekeepingBadge, StatusBadge, formatGuestName } from "@/components/front-office-utils";
 import { getCurrentHotel } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { calculateDashboard, hotelToday, type FrontOfficeReservation, type FrontOfficeRoom } from "@/lib/front-office/metrics";
-import { getTranslations } from "@/lib/i18n";
-import { housekeepingStatuses, type HousekeepingStatus, type ReservationStatus } from "@/types/domain";
+import { addDays } from "@/lib/calendar/date-range";
+import { formatGuestName } from "@/components/front-office-utils";
+import {
+  calculateDashboard,
+  dateNights,
+  hotelToday,
+  isBlockingOn,
+  type FrontOfficeReservation,
+  type FrontOfficeRoom,
+} from "@/lib/front-office/metrics";
+import {
+  DashboardScreen,
+  type Alert,
+  type Arrival,
+  type DashboardData,
+  type MixRow,
+} from "@/components/dashboard/dashboard-screen";
+
+const MIX_TONES = ["green", "blue", "purple", "amber", "accent", "gray"] as const;
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "—";
+  return ((parts[0][0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
+}
 
 export default async function DashboardPage() {
   const hotel = await getCurrentHotel();
   if (!hotel) return <NoHotelState />;
-  const t = await getTranslations();
   const today = hotelToday(hotel.timezone);
+  const windowStart = addDays(today, -1);
+  const windowEnd = addDays(today, 8);
   const supabase = await createClient();
-  const [roomsResult, reservationsResult, guestsResult] = await Promise.all([
-    supabase.from("rooms").select("id, number, floor, housekeeping_status, room_categories(id, name, code, max_occupancy)").eq("hotel_id", hotel.id).order("number"),
-    supabase.from("reservations").select("id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, vip, blacklist, internal_warning, date_of_birth)").eq("hotel_id", hotel.id).gte("check_out", today).order("check_in").limit(250),
-    supabase.from("guests").select("id, first_name, last_name, email, date_of_birth").eq("hotel_id", hotel.id).not("date_of_birth", "is", null).limit(500),
+  const [roomsResult, reservationsResult] = await Promise.all([
+    supabase
+      .from("rooms")
+      .select(
+        "id, number, floor, housekeeping_status, room_categories(id, name, code, max_occupancy)",
+      )
+      .eq("hotel_id", hotel.id)
+      .order("number"),
+    supabase
+      .from("reservations")
+      .select(
+        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, rooms(id, number), guests(id, first_name, last_name, vip)",
+      )
+      .eq("hotel_id", hotel.id)
+      .lt("check_in", windowEnd)
+      .gt("check_out", windowStart)
+      .order("check_in")
+      .limit(500),
   ]);
-  const queryError = roomsResult.error ?? reservationsResult.error ?? guestsResult.error;
+  const queryError = roomsResult.error ?? reservationsResult.error;
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
   const reservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
   const metrics = calculateDashboard(rooms, reservations, today);
-  const birthdayGuests = (guestsResult.data ?? []).filter((guest) => isBirthdayThisWeek(guest.date_of_birth, today));
-  const housekeepingCounts = housekeepingStatuses.reduce<Record<HousekeepingStatus, number>>((counts, status) => {
-    counts[status] = rooms.filter((room) => room.housekeeping_status === status).length;
-    return counts;
-  }, { clean: 0, dirty: 0, inspected: 0, out_of_order: 0 });
-  const kpis = [
-    { label: t.dashboard.arrivalsToday, value: metrics.arrivals.length, href: "/reservations?filter=arrivals" },
-    { label: t.dashboard.departuresToday, value: metrics.departures.length, href: "/reservations?filter=departures" },
-    { label: t.dashboard.inHouseGuests, value: metrics.inHouseGuestCount, href: "/reservations?filter=in_house" },
-    { label: t.dashboard.availableRooms, value: metrics.availableRooms.length, href: "/room-rack" },
-    { label: t.dashboard.dirtyRooms, value: metrics.dirtyRooms.length, href: "/room-rack?status=dirty" },
-    { label: t.dashboard.outOfOrder, value: metrics.outOfOrderRooms.length, href: "/room-rack?status=out_of_order" },
+
+  // 7-day forward occupancy trend.
+  const trend = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(today, i);
+    const occupied = new Set(
+      reservations
+        .filter((r) => r.room_id && isBlockingOn(r, date))
+        .map((r) => r.room_id),
+    );
+    const pct =
+      metrics.sellableRooms > 0
+        ? Math.round((occupied.size / metrics.sellableRooms) * 100)
+        : 0;
+    return { date, pct, today: i === 0 };
+  });
+  const occupancyAvg = Math.round(
+    trend.reduce((sum, t) => sum + t.pct, 0) / (trend.length || 1),
+  );
+
+  // Housekeeping ring.
+  const hkStats = [
+    {
+      label: "Temiz",
+      value: rooms.filter((r) => r.housekeeping_status === "clean").length,
+      tone: "green" as const,
+    },
+    {
+      label: "Kirli",
+      value: metrics.dirtyRooms.length,
+      tone: "amber" as const,
+    },
+    {
+      label: "Kontrol",
+      value: metrics.inspectedRooms.length,
+      tone: "blue" as const,
+    },
+    {
+      label: "Arıza",
+      value: metrics.outOfOrderRooms.length,
+      tone: "red" as const,
+    },
   ];
 
+  // Room-type mix (real distribution of inventory by category).
+  const catCounts = new Map<string, number>();
+  for (const room of rooms) {
+    const label =
+      room.room_categories?.code ?? room.room_categories?.name ?? "Diğer";
+    catCounts.set(label, (catCounts.get(label) ?? 0) + 1);
+  }
+  const totalRooms = rooms.length || 1;
+  const mixRows: MixRow[] = [...catCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([label, count], i) => ({
+      label,
+      pct: Math.round((count / totalRooms) * 100),
+      tone: MIX_TONES[i % MIX_TONES.length],
+    }));
+
+  // Arrivals (today's, falling back to upcoming).
+  const arrivalSource = metrics.arrivals.length
+    ? metrics.arrivals
+    : metrics.futureArrivals;
+  const arrivals: Arrival[] = arrivalSource.slice(0, 5).map((r) => {
+    const guest = formatGuestName(r.guests);
+    const nights = dateNights(r.check_in, r.check_out);
+    return {
+      id: r.id,
+      initials: initials(guest),
+      guest,
+      detail: `${r.rooms?.number ? `Oda ${r.rooms.number}` : "Oda atanmadı"} · ${nights} gece`,
+      tag: r.check_in === today ? "Bugün" : r.check_in.slice(5),
+      tone: r.guests?.vip ? "purple" : "blue",
+      vip: Boolean(r.guests?.vip),
+      href: `/reservations?selected=${r.id}`,
+    };
+  });
+
+  // Alerts from real operational state.
+  const arrivalsNoRoom = metrics.arrivals.filter((r) => !r.room_id);
+  const vipArrivals = metrics.arrivals.filter((r) => r.guests?.vip);
+  const alerts: Alert[] = [];
+  if (metrics.outOfOrderRooms.length)
+    alerts.push({
+      glyph: "⚒",
+      title: `${metrics.outOfOrderRooms.length} oda servis dışı`,
+      sub: "Teknik / housekeeping kontrolü",
+      tone: "red",
+      href: "/room-rack?status=out_of_order",
+    });
+  if (metrics.dirtyRooms.length)
+    alerts.push({
+      glyph: "✦",
+      title: `${metrics.dirtyRooms.length} kirli oda`,
+      sub: "Temizlik bekliyor",
+      tone: "amber",
+      href: "/housekeeping",
+    });
+  if (arrivalsNoRoom.length)
+    alerts.push({
+      glyph: "!",
+      title: `${arrivalsNoRoom.length} girişte oda atanmamış`,
+      sub: "Oda planından oda ata",
+      tone: "blue",
+      href: "/reception",
+    });
+  if (vipArrivals.length)
+    alerts.push({
+      glyph: "♛",
+      title: `${vipArrivals.length} VIP girişi bugün`,
+      sub: "Karşılama hazırlığı gerekli",
+      tone: "purple",
+      href: "/reservations?filter=arrivals",
+    });
+  if (!alerts.length)
+    alerts.push({
+      glyph: "✓",
+      title: "Bekleyen uyarı yok",
+      sub: "Operasyon yolunda",
+      tone: "green",
+      href: "/dashboard",
+    });
+
+  const data: DashboardData = {
+    hotelName: hotel.name,
+    occupancyAvg,
+    kpis: [
+      {
+        label: "Doluluk",
+        glyph: "▦",
+        value: `%${metrics.occupancyPercent}`,
+        sub: `${metrics.occupiedTonight.length}/${metrics.sellableRooms} oda`,
+        tone: "blue",
+        href: "/room-rack",
+      },
+      {
+        label: "Konaklayan",
+        glyph: "☺",
+        value: String(metrics.inHouseGuestCount),
+        sub: "misafir",
+        tone: "green",
+        href: "/reservations?filter=in_house",
+      },
+      {
+        label: "Giriş / Çıkış",
+        glyph: "⇄",
+        value: `${metrics.arrivals.length}/${metrics.departures.length}`,
+        sub: "bugün",
+        tone: "purple",
+        href: "/reservations?filter=arrivals",
+      },
+      {
+        label: "Müsait Oda",
+        glyph: "◫",
+        value: String(metrics.availableRooms.length),
+        sub: `${rooms.length} odadan`,
+        tone: "amber",
+        href: "/rooms/available",
+      },
+    ],
+    opStats: [
+      {
+        label: "Bekleyen Giriş",
+        value: String(metrics.arrivals.length),
+        tone: "green",
+        href: "/reservations?filter=arrivals",
+      },
+      {
+        label: "Bekleyen Çıkış",
+        value: String(metrics.departures.length),
+        tone: "amber",
+        href: "/reservations?filter=departures",
+      },
+      {
+        label: "Konaklayan",
+        value: String(metrics.inHouse.length),
+        tone: "blue",
+        href: "/reservations?filter=in_house",
+      },
+      {
+        label: "Boş Oda",
+        value: String(metrics.availableRooms.length),
+        tone: "gray",
+        href: "/room-rack",
+      },
+    ],
+    arrivals,
+    trend,
+    hk: { total: rooms.length, stats: hkStats },
+    mix: { title: "Oda Tipi Dağılımı", rows: mixRows },
+    alerts,
+  };
+
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{t.dashboard.eyebrow}</p>
-          <h1 className="text-2xl font-bold sm:text-3xl">{t.dashboard.title}</h1>
-          <p className="text-muted-foreground">{t.dashboard.subtitle(hotel.name)}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild><Link href="/reservations?selected=new">{t.reservations.newReservation}</Link></Button>
-          <Button asChild variant="secondary"><Link href="/room-rack">{t.dashboard.roomRack}</Link></Button>
-          <Button asChild variant="secondary"><Link href="/calendar">{t.dashboard.openRoomPlan}</Link></Button>
-          <Button asChild variant="secondary"><Link href="/dashboard/rates">Rates</Link></Button>
-        </div>
-      </header>
-      {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.dashboard.loadError(queryError.message)}</p> : null}
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-        {kpis.map((item) => (
-          <Link key={item.label} href={item.href} className="rounded-2xl border bg-card p-3 transition hover:-translate-y-0.5 hover:shadow-soft focus:outline-none focus:ring-2 focus:ring-blue-600">
-            <p className="text-[0.68rem] font-semibold uppercase tracking-wide text-muted-foreground">{item.label}</p>
-            <p className="mt-1 text-2xl font-bold leading-none sm:text-3xl">{item.value}</p>
-          </Link>
-        ))}
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-[1fr_1fr]">
-        <Card>
-          <CardHeader><CardTitle>{t.dashboard.occupancyTonight}</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-4 overflow-hidden rounded-full bg-slate-100"><div className="h-full bg-blue-600" style={{ width: `${metrics.occupancyPercent}%` }} /></div>
-            <p className="mt-3 text-3xl font-bold">{metrics.occupancyPercent}%</p>
-            <p className="text-sm text-muted-foreground">{t.dashboard.occupiedOf(metrics.occupiedTonight.length, metrics.sellableRooms)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>{t.dashboard.statusTitle}</CardTitle><CardDescription>{t.dashboard.statusSubtitle}</CardDescription></CardHeader>
-          <CardContent className="space-y-3">{Object.entries(metrics.statusCounts).filter(([, count]) => count > 0).map(([status, count]) => <div key={status} className="flex items-center justify-between border-b pb-2 last:border-b-0"><StatusBadge status={status as ReservationStatus} /><span className="font-semibold">{count}</span></div>)}</CardContent>
-        </Card>
-        <ReservationList title={t.dashboard.arrivalsToday} empty={t.dashboard.noArrivalsToday} reservations={metrics.arrivals} />
-        <ReservationList title={t.dashboard.departuresToday} empty={t.dashboard.noDeparturesToday} reservations={metrics.departures} />
-        <Card><CardHeader><CardTitle>{t.dashboard.upcomingArrivals}</CardTitle></CardHeader><CardContent className="space-y-2">{metrics.futureArrivals.slice(0, 8).map((reservation) => <ReservationLink key={reservation.id} reservation={reservation} />)}{!metrics.futureArrivals.length ? <p className="text-sm text-muted-foreground">{t.dashboard.noFutureArrivals}</p> : null}</CardContent></Card>
-        <Card><CardHeader><CardTitle>{t.dashboard.birthdays}</CardTitle><CardDescription>{t.dashboard.birthdaysSubtitle}</CardDescription></CardHeader><CardContent className="space-y-2">{birthdayGuests.slice(0, 8).map((guest) => <Link key={guest.id} href={`/guests?selected=${guest.id}`} className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:bg-amber-50"><span>{formatGuestName(guest)}</span><span className="font-medium">{guest.date_of_birth?.slice(5)}</span></Link>)}{!birthdayGuests.length ? <p className="text-sm text-muted-foreground">{t.dashboard.noBirthdays}</p> : null}</CardContent></Card>
-        <Card><CardHeader><CardTitle>{t.dashboard.housekeepingSummary}</CardTitle><CardDescription>{t.dashboard.housekeepingTotal(rooms.length)}</CardDescription></CardHeader><CardContent className="grid grid-cols-2 gap-3 text-sm">{housekeepingStatuses.map((status: HousekeepingStatus) => <Link key={status} href={`/room-rack?status=${status}`} className="rounded-xl border p-3 transition hover:bg-slate-50"><HousekeepingBadge status={status} /><p className="mt-2 text-2xl font-bold">{housekeepingCounts[status]}</p></Link>)}</CardContent></Card>
-      </div>
+    <div className="space-y-3">
+      {queryError ? (
+        <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
+          Veriler yüklenemedi: {queryError.message}
+        </p>
+      ) : null}
+      <DashboardScreen data={data} />
     </div>
   );
-}
-
-function ReservationList({ title, empty, reservations }: { title: string; empty: string; reservations: FrontOfficeReservation[] }) {
-  return <Card><CardHeader><CardTitle>{title}</CardTitle></CardHeader><CardContent className="space-y-2">{reservations.slice(0, 8).map((reservation) => <ReservationLink key={reservation.id} reservation={reservation} />)}{!reservations.length ? <p className="text-sm text-muted-foreground">{empty}</p> : null}</CardContent></Card>;
-}
-
-function ReservationLink({ reservation }: { reservation: FrontOfficeReservation }) {
-  return <Link href={`/reservations?selected=${reservation.id}`} className="flex items-center justify-between gap-3 rounded-xl border p-3 text-sm transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-600"><span className="min-w-0 truncate">{reservation.check_in}–{reservation.check_out} · {reservation.rooms?.number ?? "—"} · {formatGuestName(reservation.guests)}</span><StatusBadge status={reservation.status} /></Link>;
-}
-
-function isBirthdayThisWeek(date: string | null, today: string) {
-  if (!date) return false;
-  const year = Number(today.slice(0, 4));
-  const start = Date.parse(`${today}T00:00:00Z`);
-  const birthday = Date.parse(`${year}-${date.slice(5)}T00:00:00Z`);
-  const diff = Math.round((birthday - start) / 86400000);
-  return diff >= 0 && diff <= 7;
 }
