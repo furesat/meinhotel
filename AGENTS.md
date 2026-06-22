@@ -588,3 +588,8 @@ Run before committing:
 - The Reception search box is also a spotlight search for the timeline: matching bars glow and remain full-opacity while non-matches dim/grayscale in-place. Do not reintroduce timeline filtering by search, because agents need spatial context while spotlighting.
 - Reservation right-click uses the custom context menu with quick front-office operations (check-in, checkout, folio/billing, guest note, cancel). Hovering a bar for ~600ms shows a quick-peek popover with balance status, phone, source, and notes.
 - Timeline cross-browser guardrails: keep the scroll container isolated, box-border/min-width/min-height safe, sticky header/room cells in the same grid, and reservation bars positioned from the measured shared day width. Sitemap review: only protected Reception UI changed; `app/sitemap.ts` remains unchanged.
+
+## Reception reservation detail density notes (2026-06-22)
+- Reception reservation bars now show occupancy as `adults+children` when the bar has enough width, while preserving the short-stay initials fallback for tiny bars.
+- Reception quick-peek hover delay is intentionally 2 seconds. The popover uses fetched additional guests plus folio/payment balances to show all guest names, adult/child counts, total open balance, phone, source, and warnings/notes without clicking into the drawer.
+- `/reception` now fetches `reservation_guests`, `payments`, and `folio_entries` for visible/front-office context and passes `buildReservationFolioBalances(...)` into the client screen; keep this read-only and RLS-aware.

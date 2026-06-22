@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, getDateRange } from "@/lib/calendar/date-range";
+import { formatMoneyCents } from "@/lib/invoices/money";
 import { cn } from "@/lib/utils";
 import {
   type FrontOfficeGuest,
@@ -20,6 +21,8 @@ type ReceptionScreenProps = {
   rooms: FrontOfficeRoom[];
   guests: FrontOfficeGuest[];
   reservations: FrontOfficeReservation[];
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
 };
 
 type ViewMode = "timeline" | "grid" | "list";
@@ -127,6 +130,8 @@ export function ReceptionScreen({
   rooms,
   guests,
   reservations,
+  currency,
+  folioBalances,
 }: ReceptionScreenProps) {
   const [view, setView] = useState<ViewMode>("timeline");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -530,6 +535,8 @@ export function ReceptionScreen({
                   zoom={zoom}
                   onPlacementMessage={setPlacementMessage}
                   searchQuery={searchQuery}
+                  currency={currency}
+                  folioBalances={folioBalances}
                 />
               ) : null}
               {view === "grid" ? (
@@ -604,6 +611,8 @@ function Timeline({
   zoom,
   onPlacementMessage,
   searchQuery,
+  currency,
+  folioBalances,
 }: {
   rooms: FrontOfficeRoom[];
   reservationsByRoom: Map<string, FrontOfficeReservation[]>;
@@ -618,6 +627,8 @@ function Timeline({
   zoom: number;
   onPlacementMessage: (message: string | null) => void;
   searchQuery: string;
+  currency: string;
+  folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
 }) {
   const baseReservations = useMemo(
     () => Array.from(reservationsByRoom.values()).flat(),
@@ -1148,6 +1159,8 @@ function Timeline({
                     dates={dates}
                     laneWidth={timelineWidth}
                     searchQuery={searchQuery}
+                    currency={currency}
+                    balance={folioBalances[reservation.id]?.balance ?? 0}
                     colorMode={colorMode}
                     onSelect={onSelect}
                     onContext={onContext}
@@ -1274,11 +1287,20 @@ function paymentAccent(status: "paid" | "partial" | "unpaid") {
   return "var(--pms-red)";
 }
 
-function balanceLabel(reservation: FrontOfficeReservation) {
+function balanceLabel(reservation: FrontOfficeReservation, balance: number, currency: string) {
+  if (balance > 0) return formatMoneyCents(balance, currency);
   const status = paymentStatusFor(reservation);
-  if (status === "paid") return "€0.00";
+  if (status === "paid") return formatMoneyCents(0, currency);
   if (status === "partial") return "Teilzahlung offen";
   return "Offen";
+}
+
+function reservationGuestNames(reservation: FrontOfficeReservation) {
+  const names = [
+    formatGuestName(reservation.guests),
+    ...(reservation.reservation_guests?.map((item) => formatGuestName(item.guests)) ?? []),
+  ].filter((name, index, array) => name && array.indexOf(name) === index);
+  return names.length ? names : ["—"];
 }
 
 function sourceLabel(reservation: FrontOfficeReservation) {
@@ -1294,6 +1316,8 @@ function ReservationBar({
   dates,
   laneWidth,
   searchQuery,
+  currency,
+  balance,
   colorMode,
   onSelect,
   onContext,
@@ -1307,6 +1331,8 @@ function ReservationBar({
   dates: string[];
   laneWidth: number;
   searchQuery: string;
+  currency: string;
+  balance: number;
   colorMode: ColorMode;
   onSelect: (id: string) => void;
   onContext: (ctx: ContextState) => void;
@@ -1325,8 +1351,11 @@ function ReservationBar({
   const isTooShort = metrics.width < 75;
   const showSmartBadges = metrics.width >= 132 && smartBadges.length > 0;
   const guestName = formatGuestName(reservation.guests);
+  const occupantSummary = `${reservation.adults}+${reservation.children}`;
+  const allGuestNames = reservationGuestNames(reservation);
+  const warningText = reservation.guests?.internal_warning || reservation.notes;
   const fallbackInitial = guestName.trim().charAt(0).toUpperCase() || "•";
-  const paymentStatus = paymentStatusFor(reservation);
+  const paymentStatus = balance > 0 ? "unpaid" : paymentStatusFor(reservation);
   const spotlightActive = searchQuery.trim().length > 0;
   const spotlightMatch = reservationSpotlightMatches(reservation, searchQuery);
   const [peek, setPeek] = useState<{ x: number; y: number } | null>(null);
@@ -1342,13 +1371,13 @@ function ReservationBar({
   return (
     <>
     <button
-      title={`${guestName} · ${reservation.check_in} → ${reservation.check_out}${reservation.notes ? ` · ${reservation.notes}` : ""}`}
+      title={`${guestName} · ${occupantSummary} kişi · ${reservation.check_in} → ${reservation.check_out} · Bakiye: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · Uyarı: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         clearPeekTimer();
         hoverTimerRef.current = window.setTimeout(
           () => setPeek({ x: rect.left + rect.width / 2, y: rect.top }),
-          600,
+          2000,
         );
       }}
       onMouseLeave={() => {
@@ -1443,6 +1472,11 @@ function ReservationBar({
       ) : (
         <span className="flex min-w-0 flex-1 items-center justify-between gap-1 overflow-hidden whitespace-nowrap px-2">
           <span className="min-w-0 truncate">{guestName}</span>
+          {metrics.width >= 96 ? (
+            <span className="shrink-0 rounded bg-[var(--pms-card)] px-1 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--pms-text-dim)]">
+              {occupantSummary}
+            </span>
+          ) : null}
           {showSmartBadges ? (
             <span className="flex shrink-0 items-center gap-0.5" aria-hidden="true">
               {smartBadges.map((badge) => (
@@ -1485,10 +1519,12 @@ function ReservationBar({
       >
         <div className="mb-2 font-semibold">{guestName}</div>
         <div className="grid gap-1 text-[var(--pms-text-dim)]">
-          <span>Balance: {balanceLabel(reservation)}</span>
+          <span>Kişi: {occupantSummary} ({reservation.adults} yetişkin · {reservation.children} çocuk)</span>
+          <span>İsimler: {allGuestNames.join(", ")}</span>
+          <span>Toplam borç: {balanceLabel(reservation, balance, currency)}</span>
           <span>Telefon: {reservation.guests?.phone ?? "—"}</span>
           <span>Kanal: {sourceLabel(reservation)}</span>
-          <span>Not: {reservation.notes ?? "—"}</span>
+          <span>Uyarı/Not: {warningText ?? "—"}</span>
         </div>
       </div>
     ) : null}

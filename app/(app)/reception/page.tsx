@@ -8,6 +8,11 @@ import {
   type FrontOfficeReservation,
   type FrontOfficeRoom,
 } from "@/lib/front-office/metrics";
+import {
+  buildReservationFolioBalances,
+  type ReservationBalanceEntry,
+  type ReservationBalancePayment,
+} from "@/lib/payments/folio";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = {
@@ -24,7 +29,7 @@ export default async function ReceptionPage() {
   const supabase = await createClient();
   const queryStart =
     process.env.NODE_ENV === "development" ? performance.now() : 0;
-  const [roomsResult, reservationsResult, guestsResult] = await Promise.all([
+  const [roomsResult, reservationsResult, guestsResult, paymentsResult, folioResult] = await Promise.all([
     supabase
       .from("rooms")
       .select(
@@ -36,7 +41,7 @@ export default async function ReceptionPage() {
     supabase
       .from("reservations")
       .select(
-        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, folio_locked, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone, nationality, vip, blacklist, internal_warning)",
+        "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, folio_locked, rooms(id, number, housekeeping_status, room_categories(code, name)), guests(id, first_name, last_name, email, phone, nationality, vip, blacklist, internal_warning), reservation_guests(guest_id, guests(id, first_name, last_name, email, phone, vip, internal_warning))",
       )
       .eq("hotel_id", hotel.id)
       .lt("check_in", visibleEnd)
@@ -50,6 +55,15 @@ export default async function ReceptionPage() {
       .eq("hotel_id", hotel.id)
       .order("last_name")
       .limit(1000),
+    supabase
+      .from("payments")
+      .select("reservation_id, type, amount_cents")
+      .eq("hotel_id", hotel.id),
+    (supabase.from("folio_entries" as never) as unknown as {
+      select: (columns: string) => ReturnType<typeof supabase.from>;
+    })
+      .select("reservation_id, entry_type, amount_cents")
+      .eq("hotel_id", hotel.id),
   ]);
 
   if (process.env.NODE_ENV === "development")
@@ -58,7 +72,11 @@ export default async function ReceptionPage() {
       Math.round(performance.now() - queryStart),
     );
   const queryError =
-    roomsResult.error ?? reservationsResult.error ?? guestsResult.error;
+    roomsResult.error ??
+    reservationsResult.error ??
+    guestsResult.error ??
+    paymentsResult.error ??
+    folioResult.error;
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
   const reservations = (
     (reservationsResult.data ?? []) as FrontOfficeReservation[]
@@ -67,6 +85,10 @@ export default async function ReceptionPage() {
     isLocked: Boolean(reservation.isLocked ?? reservation.folio_locked),
   }));
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
+  const folioBalances = buildReservationFolioBalances(
+    (paymentsResult.data ?? []) as ReservationBalancePayment[],
+    (folioResult.data ?? []) as ReservationBalanceEntry[],
+  );
 
   return (
     <div className="space-y-3">
@@ -80,6 +102,8 @@ export default async function ReceptionPage() {
         rooms={rooms}
         guests={guests}
         reservations={reservations}
+        currency={hotel.currency}
+        folioBalances={folioBalances}
       />
     </div>
   );
