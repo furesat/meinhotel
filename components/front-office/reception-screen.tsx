@@ -1945,13 +1945,17 @@ function ContextMenu({
               Yeni rezervasyon
             </button>
             <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>Odayı aç</CtxLink>
-            <form action={updateRoomHousekeepingStatusAction}>
+            <form
+              action={async (formData) => {
+                onClose();
+                await updateRoomHousekeepingStatusAction(formData);
+              }}
+            >
               <input type="hidden" name="id" value={ctx.roomId ?? ""} />
               <input type="hidden" name="hotel_id" value={hotelId} />
               <input type="hidden" name="housekeeping_status" value="out_of_order" />
               <button
                 type="submit"
-                onClick={onClose}
                 className="flex w-full items-center rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
               >
                 Hizmet dışı işaretle
