@@ -387,12 +387,15 @@ async function findOrCreateGuest(
   if (!first && !last)
     actionError(errorPath, "Enter a guest name or pick an existing guest.");
   const supabase = await createClient();
+  // Match exactly what we would insert below ("Guest" / "" fallbacks) so a
+  // last-name-only entry never silently attaches to an unrelated guest who
+  // happens to share that surname.
   const { data: existing } = await supabase
     .from("guests")
     .select("id")
     .eq("hotel_id", hotelId)
-    .ilike("first_name", first || "%")
-    .ilike("last_name", last || "%")
+    .ilike("first_name", first || "Guest")
+    .ilike("last_name", last || "")
     .limit(1)
     .maybeSingle();
   if (existing?.id) return existing.id as string;
@@ -421,6 +424,26 @@ async function resolvePrimaryGuestId(
   const first = formString(formData, "guest_first_name") || parsed.firstName;
   const last = formString(formData, "guest_last_name") || parsed.lastName;
   return findOrCreateGuest(hotelId, first, last, errorPath);
+}
+
+/**
+ * Remove the room-stay rows (and, via ON DELETE CASCADE, their stay_guests and
+ * guest_cards) for a reservation when its room is cleared back to "floating".
+ * room_stays.room_id is NOT NULL, so the stay cannot simply be detached — it
+ * must be deleted, otherwise the room keeps showing as occupied in the rack and
+ * housekeeping views. Occupants are rebuilt from reservation_guests when a room
+ * is assigned again.
+ */
+async function clearRoomStaysForReservation(
+  hotelId: string,
+  reservationId: string,
+) {
+  const supabase = await createClient();
+  const { error } = await (supabase.from("room_stays" as never) as any)
+    .delete()
+    .eq("hotel_id", hotelId)
+    .eq("reservation_id", reservationId);
+  if (error) throw new Error(error.message);
 }
 
 export async function createReservation(formData: FormData) {
@@ -558,19 +581,24 @@ export async function updateReservation(formData: FormData) {
     .single();
   if (error) reservationDbError(error.message);
   try {
-    await ensureDefaultRoomStay({
-      hotelId,
-      reservationId: updatedReservation.id,
-      roomId: updatedReservation.room_id,
-      primaryGuestId: updatedReservation.primary_guest_id,
-      checkIn: updatedReservation.check_in,
-      checkOut: updatedReservation.check_out,
-      status: updatedReservation.status,
-    });
-    await syncLegacyAdditionalGuestsToStayGuests({
-      hotelId,
-      reservationId: updatedReservation.id,
-    });
+    if (updatedReservation.room_id) {
+      await ensureDefaultRoomStay({
+        hotelId,
+        reservationId: updatedReservation.id,
+        roomId: updatedReservation.room_id,
+        primaryGuestId: updatedReservation.primary_guest_id,
+        checkIn: updatedReservation.check_in,
+        checkOut: updatedReservation.check_out,
+        status: updatedReservation.status,
+      });
+      await syncLegacyAdditionalGuestsToStayGuests({
+        hotelId,
+        reservationId: updatedReservation.id,
+      });
+    } else {
+      // Room cleared → drop the now-orphaned room stay / occupants.
+      await clearRoomStaysForReservation(hotelId, updatedReservation.id);
+    }
   } catch (roomStayError) {
     reservationDbError(
       roomStayError instanceof Error
@@ -916,6 +944,17 @@ export async function clearRoomAssignment(formData: FormData) {
     .eq("id", id)
     .eq("hotel_id", hotelId);
   if (updateError) actionError(path, updateError.message);
+  // Drop the orphaned room stay / occupants so the room frees up everywhere.
+  try {
+    await clearRoomStaysForReservation(hotelId, id);
+  } catch (stayError) {
+    actionError(
+      path,
+      stayError instanceof Error
+        ? stayError.message
+        : "Could not clear room stay.",
+    );
+  }
   revalidateFrontOffice();
 }
 

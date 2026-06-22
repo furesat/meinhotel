@@ -18,8 +18,8 @@ test("parseGuestName keeps multi-word last names", () => {
 
 test("parseGuestName handles 'Last, First'", () => {
   assert.deepEqual(parseGuestName("Müller, Anna"), {
-    firstName: "Müller",
-    lastName: "Anna",
+    firstName: "Anna",
+    lastName: "Müller",
   });
 });
 

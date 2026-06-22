@@ -11,9 +11,10 @@ export type ParsedGuestName = { firstName: string; lastName: string };
 export function parseGuestName(value: string): ParsedGuestName {
   const raw = (value ?? "").trim();
   if (!raw) return { firstName: "", lastName: "" };
+  // "Soyad, Ad" / "Last, First" — the part before the comma is the last name.
   if (raw.includes(",")) {
-    const [first, ...rest] = raw.split(",");
-    return { firstName: first.trim(), lastName: rest.join(",").trim() };
+    const [last, ...rest] = raw.split(",");
+    return { firstName: rest.join(",").trim(), lastName: last.trim() };
   }
   const parts = raw.split(/\s+/).filter(Boolean);
   return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
