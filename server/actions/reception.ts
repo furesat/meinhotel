@@ -182,7 +182,6 @@ export async function createReceptionReservation(
     }
 
     revalidatePath("/reception");
-    revalidatePath("/calendar");
     revalidatePath("/reservations");
     revalidatePath("/dashboard");
     revalidatePath("/room-rack");
@@ -248,7 +247,6 @@ export async function updateReceptionReservationPlacement(
       if (stayError) return { ok: false, error: stayError.message };
     }
     revalidatePath("/reception");
-    revalidatePath("/calendar");
     revalidatePath("/reservations");
     revalidatePath("/dashboard");
     revalidatePath("/room-rack");

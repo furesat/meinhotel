@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { addDays } from "@/lib/calendar/date-range";
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
-import { cn } from "@/lib/utils";
 import { ReservationMenuItems } from "@/components/front-office/reservation-actions";
 import type { Dictionary } from "@/lib/i18n";
 import type { ReservationStatus } from "@/types/domain";
@@ -81,189 +78,6 @@ function useLongPress(onLongPress: (x: number, y: number) => void) {
   };
 }
 
-export function CalendarCellLayer({
-  roomId,
-  hotelId,
-  dates,
-  today,
-  visibleStart,
-  daysInView,
-  labels,
-}: {
-  roomId: string;
-  hotelId: string;
-  dates: string[];
-  today: string;
-  visibleStart: string;
-  daysInView: number;
-  labels: MenuLabels;
-}) {
-  const router = useRouter();
-  const [dragStart, setDragStart] = useState<number | null>(null);
-  const [dragEnd, setDragEnd] = useState<number | null>(null);
-  const [menu, setMenu] = useState<MenuState>(null);
-  const selectionActive = dragStart !== null && dragEnd !== null;
-
-  // Touch long-press bookkeeping (cells are rendered in a map, so we keep the
-  // state on the layer rather than per cell).
-  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const press = useRef<{
-    index: number;
-    x: number;
-    y: number;
-    fired: boolean;
-  } | null>(null);
-  const clearPress = useCallback(() => {
-    if (pressTimer.current) {
-      clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  }, []);
-
-  // Release a mouse drag even if the pointer is lifted outside the grid.
-  useEffect(() => {
-    if (dragStart === null) return;
-    const reset = () => {
-      setDragStart(null);
-      setDragEnd(null);
-    };
-    window.addEventListener("pointerup", reset);
-    return () => window.removeEventListener("pointerup", reset);
-  }, [dragStart]);
-
-  function openCreate(startIndex: number, endIndex: number) {
-    const first = Math.min(startIndex, endIndex);
-    const last = Math.max(startIndex, endIndex);
-    const params = new URLSearchParams({
-      start: visibleStart,
-      view: String(daysInView),
-      createRoomId: roomId,
-      createDate: dates[first],
-      createCheckOut: addDays(dates[last], 1),
-    });
-    // Navigate so the server renders the real create form (CalendarDrawer).
-    router.push(`/calendar?${params.toString()}`);
-  }
-
-  return (
-    <div className="contents">
-      {dates.map((date, index) => {
-        const selected =
-          selectionActive &&
-          index >= Math.min(dragStart, dragEnd) &&
-          index <= Math.max(dragStart, dragEnd);
-        return (
-          <button
-            key={`${roomId}-${date}`}
-            type="button"
-            title={labels.newReservation}
-            className={cn(
-              "h-full border-r border-slate-100 bg-white/40 transition hover:bg-blue-50",
-              isWeekend(date) && "bg-slate-50/60",
-              date === today && "bg-blue-50/60",
-              selected && "bg-blue-200/70 ring-1 ring-inset ring-blue-500",
-            )}
-            onPointerDown={(event) => {
-              if (event.pointerType === "mouse") {
-                if (event.button !== 0) return;
-                setDragStart(index);
-                setDragEnd(index);
-                return;
-              }
-              press.current = {
-                index,
-                x: event.clientX,
-                y: event.clientY,
-                fired: false,
-              };
-              clearPress();
-              pressTimer.current = setTimeout(() => {
-                if (!press.current) return;
-                press.current.fired = true;
-                setMenu({
-                  x: press.current.x,
-                  y: press.current.y,
-                  kind: "cell",
-                  index: press.current.index,
-                  source: "touch",
-                });
-              }, LONG_PRESS_MS);
-            }}
-            onPointerEnter={() => {
-              if (dragStart !== null) setDragEnd(index);
-            }}
-            onPointerMove={(event) => {
-              if (event.pointerType === "mouse" || !press.current) return;
-              if (
-                Math.abs(event.clientX - press.current.x) > MOVE_TOLERANCE ||
-                Math.abs(event.clientY - press.current.y) > MOVE_TOLERANCE
-              )
-                clearPress();
-            }}
-            onPointerUp={(event) => {
-              if (event.pointerType === "mouse") {
-                if (dragStart !== null) openCreate(dragStart, index);
-                setDragStart(null);
-                setDragEnd(null);
-                return;
-              }
-              clearPress();
-              const info = press.current;
-              press.current = null;
-              if (!info || info.fired) return;
-              const moved =
-                Math.abs(event.clientX - info.x) > MOVE_TOLERANCE ||
-                Math.abs(event.clientY - info.y) > MOVE_TOLERANCE;
-              if (!moved) openCreate(info.index, info.index);
-            }}
-            onPointerCancel={() => {
-              clearPress();
-              press.current = null;
-            }}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              setMenu({
-                x: event.clientX,
-                y: event.clientY,
-                kind: "cell",
-                index,
-                source: "mouse",
-              });
-            }}
-          />
-        );
-      })}
-      {menu?.kind === "cell" ? (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          title={labels.actionsTitle}
-          onClose={() => setMenu(null)}
-          closeLabel={labels.closeMenu}
-        >
-          <Link
-            href={`/calendar?start=${visibleStart}&view=${daysInView}&createRoomId=${roomId}&createDate=${dates[menu.index ?? 0]}&createCheckOut=${addDays(dates[menu.index ?? 0], 1)}`}
-          >
-            {labels.newReservation}
-          </Link>
-          <Link href="/rooms">{labels.openRoom}</Link>
-          <form action={updateRoomHousekeepingStatusAction}>
-            <input type="hidden" name="id" value={roomId} />
-            <input type="hidden" name="hotel_id" value={hotelId} />
-            <input
-              type="hidden"
-              name="housekeeping_status"
-              value="out_of_order"
-            />
-            <button type="submit">{labels.markOutOfOrder}</button>
-          </form>
-          <Link href="/room-rack">{labels.openRoomRack}</Link>
-        </ContextMenu>
-      ) : null}
-    </div>
-  );
-}
-
 export function ReservationBarMenu({
   reservationId,
   status,
@@ -318,88 +132,14 @@ export function ReservationBarMenu({
   );
 }
 
-export function RoomCellMenu({
-  roomId,
-  hotelId,
-  children,
-  labels,
-}: {
-  roomId: string;
-  hotelId: string;
-  children: React.ReactNode;
-  labels: MenuLabels;
-}) {
-  const [menu, setMenu] = useState<MenuState>(null);
-  const { handlers } = useLongPress((x, y) =>
-    setMenu({ x, y, kind: "room", source: "touch" }),
-  );
-  return (
-    <span
-      className="contents select-none"
-      onContextMenu={(event) => {
-        event.preventDefault();
-        setMenu({
-          x: event.clientX,
-          y: event.clientY,
-          kind: "room",
-          source: "mouse",
-        });
-      }}
-      {...handlers}
-    >
-      {children}
-      {menu ? (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          title={labels.actionsTitle}
-          onClose={() => setMenu(null)}
-          closeLabel={labels.closeMenu}
-        >
-          <RoomStatusForm
-            id={roomId}
-            hotelId={hotelId}
-            status="clean"
-            label={labels.setClean}
-          />
-          <RoomStatusForm
-            id={roomId}
-            hotelId={hotelId}
-            status="dirty"
-            label={labels.setDirty}
-          />
-          <RoomStatusForm
-            id={roomId}
-            hotelId={hotelId}
-            status="inspected"
-            label={labels.setInspected}
-          />
-          <RoomStatusForm
-            id={roomId}
-            hotelId={hotelId}
-            status="out_of_order"
-            label={labels.setOutOfOrder}
-          />
-          <Link href="/rooms">{labels.openRoom}</Link>
-          <Link href={`/calendar?createRoomId=${roomId}`}>
-            {labels.newReservation}
-          </Link>
-        </ContextMenu>
-      ) : null}
-    </span>
-  );
-}
-
 export function RoomRackCardMenu({
   roomId,
   hotelId,
-  createDate,
   children,
   labels,
 }: {
   roomId: string;
   hotelId: string;
-  createDate: string;
   children: React.ReactNode;
   labels: MenuLabels;
 }) {
@@ -455,11 +195,7 @@ export function RoomRackCardMenu({
             label={labels.setOutOfOrder}
           />
           <Link href="/rooms">{labels.openRoom}</Link>
-          <Link
-            href={`/calendar?createRoomId=${roomId}&createDate=${createDate}`}
-          >
-            {labels.newReservation}
-          </Link>
+          <Link href="/reception">{labels.newReservation}</Link>
         </ContextMenu>
       ) : null}
     </span>
@@ -573,9 +309,4 @@ export function ContextMenu({
       </div>
     </>
   );
-}
-
-function isWeekend(date: string) {
-  const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-  return day === 0 || day === 6;
 }

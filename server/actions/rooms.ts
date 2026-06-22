@@ -32,7 +32,7 @@ export async function createRoomAction(formData: FormData) {
   const { error } = await supabase.from("rooms").insert(parsed.data);
   if (error) actionError(path, error.message);
   revalidatePath("/settings");
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/room-rack");
   redirect(sectionPath);
 }
@@ -46,7 +46,7 @@ export async function updateRoomAction(formData: FormData) {
   const { error } = await supabase.from("rooms").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
   if (error) actionError(path, error.message);
   revalidatePath("/settings");
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/room-rack");
   redirect(sectionPath);
 }
@@ -64,7 +64,7 @@ export async function deleteRoomAction(formData: FormData) {
   const { error } = await supabase.from("rooms").delete().eq("id", id).eq("hotel_id", hotelId);
   if (error) actionError(path, describeDbError(error, "Could not delete this room."));
   revalidatePath("/settings");
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/room-rack");
   redirect(sectionPath);
 }
@@ -89,7 +89,7 @@ export async function updateRoomHousekeepingStatusAction(formData: FormData) {
   if (error) actionError("/room-rack", error.message);
   revalidatePath("/room-rack");
   revalidatePath("/settings");
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/housekeeping");
   revalidatePath("/dashboard");
 }

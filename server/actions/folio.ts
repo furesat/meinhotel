@@ -16,7 +16,7 @@ async function currentHotel(errorPath: string) {
 }
 
 function revalidateOps() {
-  ["/reservations", "/payments", "/invoices", "/dashboard", "/room-rack", "/calendar"].forEach((p) => revalidatePath(p));
+  ["/reservations", "/payments", "/invoices", "/dashboard", "/room-rack", "/reception"].forEach((p) => revalidatePath(p));
 }
 
 async function ensureReservation(hotelId: string, reservationId: string, errorPath: string) {

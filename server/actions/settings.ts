@@ -19,7 +19,7 @@ async function hotelId(section: string) {
   return { user, hotel: hotel! };
 }
 function f(fd: FormData, key: string) { return formString(fd, key); }
-function revalidateSettings() { revalidatePath(path); revalidatePath("/dashboard"); revalidatePath("/calendar"); revalidatePath("/room-rack"); revalidatePath("/reservations"); }
+function revalidateSettings() { revalidatePath(path); revalidatePath("/dashboard"); revalidatePath("/reception"); revalidatePath("/room-rack"); revalidatePath("/reservations"); }
 
 export async function updatePropertySettingsAction(formData: FormData) {
   const { hotel } = await hotelId("property");

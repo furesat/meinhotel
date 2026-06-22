@@ -56,12 +56,6 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: "Operasyon",
     },
     {
-      href: "/calendar",
-      label: nav.calendar,
-      icon: Calendar,
-      section: "Operasyon",
-    },
-    {
       href: "/room-rack",
       label: nav.roomRack,
       icon: Home,
@@ -625,7 +619,7 @@ export function AppShell({
                       "Check-out işlemi başlat",
                       "/reservations?filter=departures",
                     ],
-                    ["▦", "Oda Planı — Zaman Çizelgesi", "/calendar"],
+                    ["▦", "Oda Planı — Zaman Çizelgesi", "/reception"],
                     ["▣", "Yoğunluk Izgarası", "/room-rack"],
                     ["≣", "Liste Görünümü", "/reservations"],
                     ["₺", "Ön Kasa / POS", "/front-cash"],

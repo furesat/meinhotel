@@ -79,7 +79,7 @@ function updateValues(formData: FormData) {
 
 function revalidateFrontOffice() {
   revalidatePath(path);
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/dashboard");
   revalidatePath("/room-rack");
   revalidatePath("/guests");

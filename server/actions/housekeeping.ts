@@ -19,7 +19,7 @@ function revalidateHousekeeping() {
   revalidatePath("/housekeeping");
   revalidatePath("/room-rack");
   revalidatePath("/rooms");
-  revalidatePath("/calendar");
+  revalidatePath("/reception");
   revalidatePath("/dashboard");
 }
 
