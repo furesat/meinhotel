@@ -593,3 +593,8 @@ Run before committing:
 - Reception reservation bars now show occupancy as `adults+children` when the bar has enough width, while preserving the short-stay initials fallback for tiny bars.
 - Reception quick-peek hover delay is intentionally 2 seconds. The popover uses fetched additional guests plus folio/payment balances to show all guest names, adult/child counts, total open balance, phone, source, and warnings/notes without clicking into the drawer.
 - `/reception` now fetches `reservation_guests`, `payments`, and `folio_entries` for visible/front-office context and passes `buildReservationFolioBalances(...)` into the client screen; keep this read-only and RLS-aware.
+
+## Mobile horizontal scroll fix notes (2026-06-23)
+- Mobile touch scrolling for protected PMS workspaces now relies on the shared `.pms-touch-scroll` utility in `app/globals.css`, which enables momentum scrolling and permits native pan gestures on nested overflow containers.
+- App Shell main content, the Reception/Calendar timeline scroll regions, and the Reservation Center grid wrapper use `.pms-touch-scroll`; keep wide operational grids inside explicit `overflow-x-auto` wrappers with a minimum inner width instead of clipping with `overflow-hidden`, otherwise iOS/Android users cannot swipe horizontally.
+- Sitemap review for this mobile usability fix: only protected PMS UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

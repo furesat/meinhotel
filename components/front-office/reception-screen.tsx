@@ -532,7 +532,7 @@ export function ReceptionScreen({
               />
 
             </div>
-            <div className="h-[calc(100%-3.6rem)] overflow-auto p-4">
+            <div className="pms-touch-scroll h-[calc(100%-3.6rem)] overflow-auto p-4">
               {view === "timeline" ? (
                 <Timeline
                   rooms={rooms}
@@ -994,7 +994,7 @@ function Timeline({
           Bekleyen Rezervasyonlar ({unassignedReservations.length}) {isUnassignedPoolVisible ? "⌃" : "⌄"}
         </button>
         {isUnassignedPoolVisible ? (
-          <div className="mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1">
+          <div className="pms-touch-scroll mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1">
             {unassignedReservations.length ? (
               unassignedReservations.map((reservation) => (
                 <button
@@ -1017,7 +1017,7 @@ function Timeline({
           </div>
         ) : null}
       </div>
-      <div className="box-border min-h-0 min-w-0 overflow-auto [isolation:isolate]">
+      <div className="pms-touch-scroll box-border min-h-0 min-w-0 overflow-auto [isolation:isolate]">
       <div ref={timelineTrackRef} className="grid box-border min-w-0" style={timelineGridStyle}>
         <div className="pms-sticky left-0 top-0 z-20 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-2 text-xs text-[var(--pms-text-dim)]">
           Oda

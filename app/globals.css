@@ -47,6 +47,12 @@ body {
   user-select: none;
 }
 
+.pms-touch-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
+}
+
 :root,
 html[data-pms-theme="dark"] {
   --pms-bg: #0a0e16;
