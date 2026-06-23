@@ -311,8 +311,8 @@ export function AppShell({
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--pms-bg)] font-sans text-[var(--pms-text)] antialiased">
-      <header className="relative z-30 shrink-0 border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
-        <div className="flex items-center gap-4 px-4 py-2.5">
+      <header className="pms-touch-scroll relative z-30 shrink-0 overflow-x-auto overflow-y-visible border-b border-[var(--pms-border)] bg-[var(--pms-panel)] overscroll-x-contain lg:overflow-visible">
+        <div className="flex min-w-max items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3 lg:min-w-0 lg:gap-4 lg:px-4 lg:py-2.5">
           <button
             type="button"
             aria-label={sidebarExpanded ? "Menüyü daralt" : "Menüyü genişlet"}
@@ -332,22 +332,23 @@ export function AppShell({
           </button>
           <Link
             href="/dashboard"
-            className="flex shrink-0 items-center gap-3 lg:min-w-[230px]"
+            className="flex shrink-0 items-center gap-2 sm:gap-3 lg:min-w-[230px]"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--pms-accent)] text-sm font-bold tracking-wide text-white shadow-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--pms-accent)] text-sm font-bold tracking-wide text-white shadow-sm">
               GM
             </div>
-            <div className="min-w-0">
+            <div className="min-w-[9rem] max-w-[12rem] sm:max-w-[16rem] lg:min-w-0 lg:max-w-none">
               <p className="truncate text-sm font-semibold tracking-[0.01em]">
                 {hotelName ?? shell.noHotelYet}
               </p>
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--pms-text-dim)]">
+              <div className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--pms-text-dim)] sm:gap-2">
                 <span className="font-semibold tabular-nums text-[var(--pms-text)]">
                   {clock}
                 </span>
-                <span className="h-1 w-1 rounded-full bg-[var(--pms-text-faint)]" />
-                <span>{today}</span>
-                <span className="rounded-md bg-[var(--pms-accent-soft)] px-2 py-0.5 font-semibold text-[var(--pms-accent)]">
+                <span className="hidden h-1 w-1 rounded-full bg-[var(--pms-text-faint)] sm:inline-block" />
+                <span className="hidden sm:inline">{today}</span>
+                <span className="hidden h-1 w-1 rounded-full bg-[var(--pms-text-faint)] sm:inline-block" />
+                <span className="rounded-md bg-[var(--pms-accent-soft)] px-1.5 py-0.5 font-semibold text-[var(--pms-accent)] sm:px-2">
                   Resepsiyon
                 </span>
               </div>
@@ -374,7 +375,7 @@ export function AppShell({
             </div>
           </form>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => {

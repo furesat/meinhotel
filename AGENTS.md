@@ -628,3 +628,8 @@ Run before committing:
 - Client telemetry in `lib/system-error-logging.ts` automatically derives the current URL/path and maps protected PMS paths to menu labels with `inferMenuContext(...)`; extend that map whenever a new protected navigation item is added.
 - `/api/system/error-log` also falls back to the request `referer` and `user-agent` headers so render/runtime errors still identify the link/menu as far as the browser provides it.
 - Sitemap review for this pass: only protected settings/system-health telemetry changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Mobile App Shell header fit notes (2026-06-23)
+- `components/app-shell.tsx` keeps the protected PMS header touch-scrollable on narrow screens (`pms-touch-scroll`, `overflow-x-auto`, `min-w-max`) so compact phones can swipe horizontally instead of clipping header actions.
+- Mobile header spacing is intentionally tighter than desktop and hides the long localized date until `sm`; keep hotel name truncated and avoid adding always-visible wide controls to the mobile header.
+- Sitemap review for this pass: only protected App Shell UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
