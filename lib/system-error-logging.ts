@@ -1,4 +1,4 @@
-export type SystemErrorType = "UI_CRASH" | "UI_RUNTIME_ERROR" | "API_ERROR" | "AUTH_ERROR" | "STATE_ERROR" | "SERVER_RENDER_ERROR" | "GLOBAL_RENDER_ERROR" | "UNHANDLED_REJECTION";
+export type SystemErrorType = "UI_CRASH" | "UI_RUNTIME_ERROR" | "API_ERROR" | "AUTH_ERROR" | "STATE_ERROR" | "SERVER_RENDER_ERROR" | "GLOBAL_RENDER_ERROR" | "UNHANDLED_REJECTION" | "RESOURCE_LOAD_ERROR" | "SERVER_ACTION_ERROR";
 
 export type SystemErrorPayload = {
   error_type: SystemErrorType | string;

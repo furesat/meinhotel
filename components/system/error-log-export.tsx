@@ -43,7 +43,7 @@ export function ErrorLogExport({ rows }: Props) {
           <p className="text-xs font-semibold uppercase tracking-[0.35em] text-neutral-500">System Health</p>
           <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">System Health &amp; Error Logs</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-400">
-            Export the latest 1000 captured UI, API, authentication, and state errors for incident analysis.
+            Export and inspect the latest 1000 captured UI, API, authentication, server-action, validation, and state errors for incident analysis. Swipe horizontally on mobile to see every detail.
           </p>
         </div>
         <button
@@ -55,18 +55,19 @@ export function ErrorLogExport({ rows }: Props) {
           Export Error Logs (.XLSX/.CSV)
         </button>
       </div>
-      <div className="mt-6 overflow-hidden rounded-2xl border border-neutral-800">
-        <table className="w-full min-w-[760px] text-left text-sm">
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-neutral-800 [-webkit-overflow-scrolling:touch]" aria-label="Scrollable system error log table">
+        <table className="w-full min-w-[920px] text-left text-sm">
           <thead className="bg-neutral-950 text-xs uppercase tracking-[0.2em] text-neutral-500">
-            <tr><th className="p-3">Time</th><th className="p-3">Type</th><th className="p-3">Context</th><th className="p-3">Message</th></tr>
+            <tr><th className="p-3">Time</th><th className="p-3">Type</th><th className="p-3">Context</th><th className="p-3">Message</th><th className="p-3">Stack / details</th></tr>
           </thead>
           <tbody className="divide-y divide-neutral-800 bg-neutral-900">
             {rows.slice(0, 8).map((row) => (
               <tr key={row.id} className="text-neutral-300">
                 <td className="p-3 text-xs text-neutral-500">{new Date(row.created_at).toLocaleString()}</td>
                 <td className="p-3"><span className="rounded-full border border-neutral-700 px-2 py-1 text-xs text-neutral-200">{row.error_type}</span></td>
-                <td className="p-3 text-neutral-400">{row.component_context ?? "—"}</td>
-                <td className="max-w-md truncate p-3">{row.message}</td>
+                <td className="max-w-[220px] p-3 text-neutral-400">{row.component_context ?? "—"}</td>
+                <td className="max-w-sm whitespace-normal p-3 leading-5">{row.message}</td>
+                <td className="max-w-md whitespace-pre-wrap p-3 text-xs leading-5 text-neutral-500">{row.stack_trace ?? "—"}</td>
               </tr>
             ))}
           </tbody>
