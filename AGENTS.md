@@ -598,3 +598,9 @@ Run before committing:
 - Mobile touch scrolling for protected PMS workspaces now relies on the shared `.pms-touch-scroll` utility in `app/globals.css`, which enables momentum scrolling and permits native pan gestures on nested overflow containers.
 - App Shell main content, the Reception/Calendar timeline scroll regions, and the Reservation Center grid wrapper use `.pms-touch-scroll`; keep wide operational grids inside explicit `overflow-x-auto` wrappers with a minimum inner width instead of clipping with `overflow-hidden`, otherwise iOS/Android users cannot swipe horizontally.
 - Sitemap review for this mobile usability fix: only protected PMS UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Mobile accessibility/front-office corrections (2026-06-23)
+- `.pms-touch-scroll` in `app/globals.css` must preserve pinch zoom with `touch-action: pan-x pan-y pinch-zoom`; do not regress to `pan-x pan-y` only on App Shell or wide grid wrappers.
+- Dashboard operations now separates today's arrivals/departures into pending vs completed counts (`Bekleyen Giriş`, `Giriş Yapan`, `Bekleyen Çıkış`, `Çıkış Yapan`) instead of combining the states into a single ambiguous panel.
+- Dashboard 7-day occupancy bars use the real percentage height instead of normalizing every bar against the highest visible day, so a low-occupancy first day no longer appears visually full.
+- Reception reservation grid keeps a narrower mobile minimum width before the desktop width so horizontal scrolling remains usable on phones. Sitemap review: only protected PMS UI changed; `app/sitemap.ts` remains unchanged.
