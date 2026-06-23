@@ -28,4 +28,18 @@ describe("buildErrorRedirect", () => {
       "/x?error=a%20%26%20b%20%3D%20c%3F",
     );
   });
+
+  it("keeps the error param before a trailing fragment", () => {
+    assert.equal(
+      buildErrorRedirect("/reservations?selected=abc#folio", "Folio is locked."),
+      "/reservations?selected=abc&error=Folio%20is%20locked.#folio",
+    );
+  });
+
+  it("adds the query with ? when only a fragment is present", () => {
+    assert.equal(
+      buildErrorRedirect("/payments#form", "Boom"),
+      "/payments?error=Boom#form",
+    );
+  });
 });

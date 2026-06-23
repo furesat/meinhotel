@@ -36,13 +36,32 @@ export async function recordPayment(formData: FormData) {
     if (!reservation) fail(returnTo, "Reservation not found.");
     if (reservation.folio_locked) fail(returnTo, "Folio is locked. Unlock it before recording payments.");
   }
-  let fiscal_status: "not_required"|"not_fiscalized"|"pending"|"signed"|"failed" = "not_required"; let fiscal_receipt_id = null; let fiscal_signature = null;
-  if (parsed.data!.method === "cash") { const provider = getFiscalizationProvider(settings.fiscalization_mode); const paymentForFiscalization: FiscalizationPayment = { ...parsed.data!, method: "cash" }; const r = parsed.data!.type === "refund" ? await provider.refundCashTransaction(paymentForFiscalization) : await provider.signCashTransaction(paymentForFiscalization); fiscal_status = r.status; fiscal_receipt_id = r.receiptId; fiscal_signature = r.signature; }
+  const isCash = parsed.data!.method === "cash";
   const { amount_display, ...paymentData } = parsed.data!;
   void amount_display;
-  const { error } = await supabase.from("payments").insert({ ...paymentData, hotel_id: hotel!.id, idempotency_key: idempotencyKey, fiscal_status, fiscal_receipt_id, fiscal_signature });
+  // Insert FIRST to win the idempotency lock, then run external fiscalization.
+  // Doing the cash-register signing before the insert would let two concurrent
+  // requests that both pass the existence check sign twice — a tax-compliance
+  // bug — even though only one row would ultimately persist. Cash rows start as
+  // "pending" and are finalised after signing.
+  const { data: inserted, error } = await supabase
+    .from("payments")
+    .insert({ ...paymentData, hotel_id: hotel!.id, idempotency_key: idempotencyKey, fiscal_status: isCash ? "pending" : "not_required" })
+    .select("id")
+    .single();
   // A unique-violation on the idempotency key means a concurrent submit won the
   // race and already recorded this payment — treat it as success, not an error.
   if (error) { if (idempotencyKey && (error.code === "23505" || /idempotency/i.test(error.message))) { revalidatePayments(); redirect(returnTo); } fail(returnTo, error.message); }
+  if (isCash && inserted) {
+    try {
+      const provider = getFiscalizationProvider(settings.fiscalization_mode);
+      const paymentForFiscalization: FiscalizationPayment = { ...parsed.data!, method: "cash" };
+      const r = parsed.data!.type === "refund" ? await provider.refundCashTransaction(paymentForFiscalization) : await provider.signCashTransaction(paymentForFiscalization);
+      await supabase.from("payments").update({ fiscal_status: r.status, fiscal_receipt_id: r.receiptId, fiscal_signature: r.signature }).eq("id", inserted.id).eq("hotel_id", hotel!.id);
+    } catch (fiscalError) {
+      await supabase.from("payments").update({ fiscal_status: "failed" }).eq("id", inserted.id).eq("hotel_id", hotel!.id);
+      fail(returnTo, "Payment recorded, but fiscalization failed: " + (fiscalError instanceof Error ? fiscalError.message : "unknown error"));
+    }
+  }
   revalidatePayments(); redirect(returnTo);
 }

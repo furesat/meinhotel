@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,9 +15,10 @@ export type InvoiceOption = { id: string; label: string };
 export function PaymentForm({ action, strings, currency, methods, returnTo, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean }) {
   const [amount, setAmount] = useState("");
   // One stable key per rendered form. A double-click or retry re-sends the same
-  // key, so the server records the payment exactly once. After a successful
-  // submit the action redirects and the form remounts with a fresh key.
-  const [idempotencyKey] = useState(() => makeIdempotencyKey());
+  // key, so the server records the payment exactly once. Generated on the client
+  // in an effect (not during render) to avoid an SSR/client hydration mismatch.
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  useEffect(() => { setIdempotencyKey(makeIdempotencyKey()); }, []);
   const amountCents = useMemo(() => parseCurrencyToCents(amount), [amount]);
   const reservationLocked = Boolean(defaultReservationId);
   const invoiceLocked = Boolean(defaultInvoiceId);
