@@ -475,7 +475,7 @@ export function ReservationsCenter({
 
       {/* table */}
       <div className="pms-touch-scroll overflow-x-auto rounded-[14px] border border-[var(--pms-border)] bg-[var(--pms-card2)]">
-        <div className="min-w-[1120px]">
+        <div className="w-max min-w-[900px] sm:min-w-[1120px]">
         {/* header */}
         <div className="grid items-center border-b border-[var(--pms-border-strong)] bg-[var(--pms-card)]" style={{ gridTemplateColumns: colTpl }}>
           <div className="items-center pl-3.5" style={{ display: disp("sel") }}>

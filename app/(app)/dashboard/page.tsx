@@ -181,6 +181,17 @@ export default async function DashboardPage() {
       href: "/dashboard",
     });
 
+  const arrivalsPending = metrics.arrivals.filter((r) => r.status === "confirmed").length;
+  const arrivalsCheckedIn = reservations.filter(
+    (r) => r.check_in === today && r.status === "checked_in",
+  ).length;
+  const departuresPending = metrics.departures.filter(
+    (r) => r.status === "confirmed" || r.status === "checked_in",
+  ).length;
+  const departuresCheckedOut = reservations.filter(
+    (r) => r.check_out === today && r.status === "checked_out",
+  ).length;
+
   const data: DashboardData = {
     hotelName: hotel.name,
     occupancyAvg,
@@ -204,8 +215,8 @@ export default async function DashboardPage() {
       {
         label: "Giriş / Çıkış",
         glyph: "⇄",
-        value: `${metrics.arrivals.length}/${metrics.departures.length}`,
-        sub: "bugün",
+        value: `${arrivalsPending}/${departuresPending}`,
+        sub: `bekleyen · giren ${arrivalsCheckedIn} / çıkan ${departuresCheckedOut}`,
         tone: "purple",
         href: "/reservations?filter=arrivals",
       },
@@ -221,27 +232,27 @@ export default async function DashboardPage() {
     opStats: [
       {
         label: "Bekleyen Giriş",
-        value: String(metrics.arrivals.length),
+        value: String(arrivalsPending),
         tone: "green",
         href: "/reservations?filter=arrivals",
       },
       {
+        label: "Giriş Yapan",
+        value: String(arrivalsCheckedIn),
+        tone: "blue",
+        href: "/reservations?filter=checked_in",
+      },
+      {
         label: "Bekleyen Çıkış",
-        value: String(metrics.departures.length),
+        value: String(departuresPending),
         tone: "amber",
         href: "/reservations?filter=departures",
       },
       {
-        label: "Konaklayan",
-        value: String(metrics.inHouse.length),
-        tone: "blue",
-        href: "/reservations?filter=in_house",
-      },
-      {
-        label: "Boş Oda",
-        value: String(metrics.availableRooms.length),
+        label: "Çıkış Yapan",
+        value: String(departuresCheckedOut),
         tone: "gray",
-        href: "/room-rack",
+        href: "/reservations?filter=checked_out",
       },
     ],
     arrivals,

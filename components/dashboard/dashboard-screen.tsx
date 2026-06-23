@@ -101,7 +101,6 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
     };
   }, [now]);
 
-  const maxTrend = Math.max(1, ...data.trend.map((t) => t.pct));
   const hkTotal = Math.max(1, data.hk.total);
   let acc = 0;
   const ringSegments = data.hk.stats
@@ -281,7 +280,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
                   <div
                     className="w-full rounded-[7px_7px_3px_3px]"
                     style={{
-                      height: `${Math.max(4, (t.pct / maxTrend) * 100)}%`,
+                      height: `${Math.max(6, Math.min(100, t.pct))}%`,
                       background: t.today
                         ? "var(--pms-accent)"
                         : "var(--pms-blue-soft)",
