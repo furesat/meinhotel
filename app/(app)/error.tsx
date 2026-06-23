@@ -3,11 +3,18 @@
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { logSystemError } from "@/lib/system-error-logging";
 
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     // Surface the error to the browser console for support/debugging.
     console.error(error);
+    logSystemError({
+      error_type: "SERVER_RENDER_ERROR",
+      message: error.message || "Unexpected protected route render error.",
+      stack_trace: [error.stack, error.digest ? `Digest: ${error.digest}` : null].filter(Boolean).join("\n"),
+      component_context: "Protected App Error Boundary",
+    });
   }, [error]);
 
   return (
