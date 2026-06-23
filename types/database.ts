@@ -660,6 +660,10 @@ export type Database = {
           message: string;
           stack_trace: string | null;
           component_context: string | null;
+          page_url: string | null;
+          route_path: string | null;
+          menu_context: string | null;
+          user_agent: string | null;
           created_at: string;
         };
         Insert: never;
@@ -675,6 +679,10 @@ export type Database = {
           p_message: string;
           p_stack_trace?: string | null;
           p_component_context?: string | null;
+          p_page_url?: string | null;
+          p_route_path?: string | null;
+          p_menu_context?: string | null;
+          p_user_agent?: string | null;
         };
         Returns: string;
       };

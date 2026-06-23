@@ -52,7 +52,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
   const { data: roomTypes } = await (supabase.from("room_types" as never) as any).select("id, name, code").eq("hotel_id", hotel.id).order("name");
   const { data: currencies } = await (supabase.from("currencies" as never) as any).select("*").eq("hotel_id", hotel.id).order("is_default", { ascending: false }).order("code");
   const { data: paymentMethods } = await (supabase.from("payment_methods" as never) as any).select("*").eq("hotel_id", hotel.id).order("sort_order").order("name");
-  const { data: errorLogs } = await (supabase.from("system_error_logs" as never) as any).select("id,user_id,error_type,message,stack_trace,component_context,created_at").order("created_at", { ascending: false }).limit(1000);
+  const { data: errorLogs } = await (supabase.from("system_error_logs" as never) as any).select("id,user_id,error_type,message,stack_trace,component_context,page_url,route_path,menu_context,user_agent,created_at").order("created_at", { ascending: false }).limit(1000);
   const h = hotel as typeof hotel & Record<string, unknown>;
   const ops = settingsObj(h.settings);
 
