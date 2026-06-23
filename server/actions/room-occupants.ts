@@ -15,13 +15,15 @@ async function currentHotelId(errorPath = "/room-rack") {
   return hotel.id;
 }
 
-function revalidate(roomId?: string | null, reservationId?: string | null) {
+function revalidate(roomId?: string | null, _reservationId?: string | null) {
+  void _reservationId;
   revalidatePath("/room-rack");
   revalidatePath("/reservations");
   revalidatePath("/reception");
   revalidatePath("/dashboard");
   if (roomId) revalidatePath(`/rooms/${roomId}`);
-  if (reservationId) revalidatePath(`/reservations?selected=${reservationId}`);
+  // Note: revalidatePath matches by pathname only — a query string is ignored,
+  // so "/reservations" above already covers the selected-reservation view.
 }
 
 async function loadRoomStay(hotelId: string, roomStayId: string, errorPath: string) {
