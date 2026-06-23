@@ -15,11 +15,16 @@ export async function recordPayment(formData: FormData) {
   const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", "Create a hotel first.");
   const parsed = paymentSchema.safeParse({ reservation_id: formString(formData,"reservation_id"), invoice_id: formString(formData,"invoice_id"), type: formString(formData,"type") || "charge", method: formString(formData,"method"), amount_cents: formString(formData,"amount_cents"), amount_display: formString(formData,"amount_display"), currency: formString(formData,"currency") || hotel!.currency, reference: formString(formData,"reference"), notes: formString(formData,"notes") });
   const returnTo = formString(formData,"return_to") || "/payments";
+  const idempotencyKey = formString(formData,"idempotency_key") || null;
   if (!parsed.success) fail(returnTo, parsed.error.issues[0]?.message ?? "Invalid payment.");
-  const settings = fiscalSettings(hotel!.settings); if (parsed.data!.method === "cash" && !settings.cash_handling_enabled) fail(returnTo, "Cash is disabled.");
-  let fiscal_status: "not_required"|"not_fiscalized"|"pending"|"signed"|"failed" = "not_required"; let fiscal_receipt_id = null; let fiscal_signature = null;
-  if (parsed.data!.method === "cash") { const provider = getFiscalizationProvider(settings.fiscalization_mode); const paymentForFiscalization: FiscalizationPayment = { ...parsed.data!, method: "cash" }; const r = parsed.data!.type === "refund" ? await provider.refundCashTransaction(paymentForFiscalization) : await provider.signCashTransaction(paymentForFiscalization); fiscal_status = r.status; fiscal_receipt_id = r.receiptId; fiscal_signature = r.signature; }
   const supabase = await createClient();
+  // Idempotency: if this exact form submit already produced a payment (double
+  // click / retry / re-POST), do not sign or insert a second one — just return.
+  if (idempotencyKey) {
+    const { data: existing } = await supabase.from("payments").select("id").eq("hotel_id", hotel!.id).eq("idempotency_key", idempotencyKey).maybeSingle();
+    if (existing) { revalidatePayments(); redirect(returnTo); }
+  }
+  const settings = fiscalSettings(hotel!.settings); if (parsed.data!.method === "cash" && !settings.cash_handling_enabled) fail(returnTo, "Cash is disabled.");
   if (parsed.data!.reservation_id) {
     const { data: reservation, error: reservationError } = await supabase
       .from("reservations")
@@ -31,9 +36,13 @@ export async function recordPayment(formData: FormData) {
     if (!reservation) fail(returnTo, "Reservation not found.");
     if (reservation.folio_locked) fail(returnTo, "Folio is locked. Unlock it before recording payments.");
   }
+  let fiscal_status: "not_required"|"not_fiscalized"|"pending"|"signed"|"failed" = "not_required"; let fiscal_receipt_id = null; let fiscal_signature = null;
+  if (parsed.data!.method === "cash") { const provider = getFiscalizationProvider(settings.fiscalization_mode); const paymentForFiscalization: FiscalizationPayment = { ...parsed.data!, method: "cash" }; const r = parsed.data!.type === "refund" ? await provider.refundCashTransaction(paymentForFiscalization) : await provider.signCashTransaction(paymentForFiscalization); fiscal_status = r.status; fiscal_receipt_id = r.receiptId; fiscal_signature = r.signature; }
   const { amount_display, ...paymentData } = parsed.data!;
   void amount_display;
-  const { error } = await supabase.from("payments").insert({ ...paymentData, hotel_id: hotel!.id, fiscal_status, fiscal_receipt_id, fiscal_signature });
-  if (error) fail(returnTo, error.message);
+  const { error } = await supabase.from("payments").insert({ ...paymentData, hotel_id: hotel!.id, idempotency_key: idempotencyKey, fiscal_status, fiscal_receipt_id, fiscal_signature });
+  // A unique-violation on the idempotency key means a concurrent submit won the
+  // race and already recorded this payment — treat it as success, not an error.
+  if (error) { if (idempotencyKey && (error.code === "23505" || /idempotency/i.test(error.message))) { revalidatePayments(); redirect(returnTo); } fail(returnTo, error.message); }
   revalidatePayments(); redirect(returnTo);
 }
