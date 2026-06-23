@@ -474,7 +474,8 @@ export function ReservationsCenter({
       </div>
 
       {/* table */}
-      <div className="overflow-hidden rounded-[14px] border border-[var(--pms-border)] bg-[var(--pms-card2)]">
+      <div className="pms-touch-scroll overflow-x-auto rounded-[14px] border border-[var(--pms-border)] bg-[var(--pms-card2)]">
+        <div className="min-w-[1120px]">
         {/* header */}
         <div className="grid items-center border-b border-[var(--pms-border-strong)] bg-[var(--pms-card)]" style={{ gridTemplateColumns: colTpl }}>
           <div className="items-center pl-3.5" style={{ display: disp("sel") }}>
@@ -579,6 +580,7 @@ export function ReservationsCenter({
             <div className="mt-2.5"><button type="button" onClick={() => { setSearch(""); setFStatus("all"); setFRoom(""); setFGuest(""); }} className="rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-4 py-2 text-[12.5px] font-semibold">Filtreleri Temizle</button></div>
           </div>
         ) : null}
+        </div>
       </div>
 
       {/* bulk bar */}

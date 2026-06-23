@@ -303,7 +303,7 @@ export function AppShell({
 
   if (embedded) {
     return (
-      <main className="min-h-screen overflow-auto bg-[var(--pms-bg)] p-3 font-sans text-[length:var(--pms-fs)] text-[var(--pms-text)] antialiased sm:p-4">
+      <main className="pms-touch-scroll min-h-screen overflow-auto bg-[var(--pms-bg)] p-3 font-sans text-[length:var(--pms-fs)] text-[var(--pms-text)] antialiased sm:p-4">
         {children}
       </main>
     );
@@ -591,7 +591,7 @@ export function AppShell({
           </p>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-auto bg-[var(--pms-bg)] p-3 text-[length:var(--pms-fs)] sm:p-4">
+        <main className="pms-touch-scroll min-w-0 flex-1 overflow-auto bg-[var(--pms-bg)] p-3 text-[length:var(--pms-fs)] sm:p-4">
           {paletteOpen ? (
             <button
               aria-label="Komut paletini kapat"
