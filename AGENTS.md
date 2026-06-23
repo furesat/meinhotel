@@ -630,6 +630,6 @@ Run before committing:
 - Sitemap review for this pass: only protected settings/system-health telemetry changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
 
 ## Mobile App Shell header fit notes (2026-06-23)
-- `components/app-shell.tsx` keeps the protected PMS header touch-scrollable on narrow screens (`pms-touch-scroll`, `overflow-x-auto`, `min-w-max`) so compact phones can swipe horizontally instead of clipping header actions.
-- Mobile header spacing is intentionally tighter than desktop and hides the long localized date until `sm`; keep hotel name truncated and avoid adding always-visible wide controls to the mobile header.
+- `components/app-shell.tsx` keeps the protected PMS header itself `overflow-visible`; only the right-side action cluster is touch-scrollable on narrow screens so dropdowns are not clipped and the hamburger stays accessible.
+- Mobile header spacing is intentionally tighter than desktop and hides the long localized date until `sm`; keep hotel name `min-w-0`/truncated and avoid adding always-visible wide controls to the mobile header.
 - Sitemap review for this pass: only protected App Shell UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

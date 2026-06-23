@@ -311,8 +311,8 @@ export function AppShell({
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--pms-bg)] font-sans text-[var(--pms-text)] antialiased">
-      <header className="pms-touch-scroll relative z-30 shrink-0 overflow-x-auto overflow-y-visible border-b border-[var(--pms-border)] bg-[var(--pms-panel)] overscroll-x-contain lg:overflow-visible">
-        <div className="flex min-w-max items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3 lg:min-w-0 lg:gap-4 lg:px-4 lg:py-2.5">
+      <header className="relative z-30 shrink-0 overflow-visible border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
+        <div className="flex min-w-0 items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3 lg:gap-4 lg:px-4 lg:py-2.5">
           <button
             type="button"
             aria-label={sidebarExpanded ? "Menüyü daralt" : "Menüyü genişlet"}
@@ -332,12 +332,12 @@ export function AppShell({
           </button>
           <Link
             href="/dashboard"
-            className="flex shrink-0 items-center gap-2 sm:gap-3 lg:min-w-[230px]"
+            className="flex min-w-0 shrink items-center gap-2 sm:gap-3 lg:min-w-[230px] lg:shrink-0"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--pms-accent)] text-sm font-bold tracking-wide text-white shadow-sm">
               GM
             </div>
-            <div className="min-w-[9rem] max-w-[12rem] sm:max-w-[16rem] lg:min-w-0 lg:max-w-none">
+            <div className="min-w-0 max-w-[44vw] sm:max-w-[16rem] lg:max-w-none">
               <p className="truncate text-sm font-semibold tracking-[0.01em]">
                 {hotelName ?? shell.noHotelYet}
               </p>
@@ -375,73 +375,77 @@ export function AppShell({
             </div>
           </form>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                // On the reception screen its rich inline quick-form handles
-                // this; everywhere else open a new-reservation window so the
-                // action works from any page.
-                if (pathname === "/reception") {
-                  window.dispatchEvent(
-                    new CustomEvent("meinhotel:new-reservation"),
-                  );
-                  return;
-                }
-                openWindow({
-                  id: `win-new-reservation-${Date.now()}`,
-                  type: "route",
-                  title: "Yeni Rezervasyon",
-                  props: { url: "/reservations?selected=new" },
-                  width: 920,
-                  height: 620,
-                });
-              }}
-              className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
-            >
-              ＋ Yeni Rezervasyon
-            </button>
-            <button
-              type="button"
-              title="Tema değiştir"
-              aria-label="Tema değiştir"
-              onClick={() => setTheme((v) => (v === "dark" ? "light" : "dark"))}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none"
-            >
-              {theme === "dark" ? "☀" : "☾"}
-            </button>
-            <button
-              type="button"
-              title="Yoğunluk"
-              aria-label="Yoğunluk"
-              onClick={() =>
-                setDensity((v) =>
-                  v === "comfortable" ? "compact" : "comfortable",
-                )
-              }
-              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
-            >
-              {density === "comfortable" ? "▤" : "▦"}
-            </button>
-            <button
-              type="button"
-              title="Komut paleti"
-              aria-label="Komut paleti"
-              onClick={() => setPaletteOpen((value) => !value)}
-              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
-            >
-              ⌘
-            </button>
-            <WindowLauncher language={language} />
-            <form action={logoutAction} className="shrink-0">
+          <div className="pms-touch-scroll ml-auto min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain lg:overflow-visible">
+            <div className="flex min-w-max items-center gap-1.5 sm:gap-2">
               <button
-                type="submit"
-                className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-xs font-semibold leading-none text-[var(--pms-text)]"
+                type="button"
+                onClick={() => {
+                  // On the reception screen its rich inline quick-form handles
+                  // this; everywhere else open a new-reservation window so the
+                  // action works from any page.
+                  if (pathname === "/reception") {
+                    window.dispatchEvent(
+                      new CustomEvent("meinhotel:new-reservation"),
+                    );
+                    return;
+                  }
+                  openWindow({
+                    id: `win-new-reservation-${Date.now()}`,
+                    type: "route",
+                    title: "Yeni Rezervasyon",
+                    props: { url: "/reservations?selected=new" },
+                    width: 920,
+                    height: 620,
+                  });
+                }}
+                className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
               >
-                <LogOut className="h-4 w-4 text-rose-400" />
-                <span className="hidden sm:inline">{shell.logout}</span>
+                ＋ Yeni Rezervasyon
               </button>
-            </form>
+              <button
+                type="button"
+                title="Tema değiştir"
+                aria-label="Tema değiştir"
+                onClick={() =>
+                  setTheme((v) => (v === "dark" ? "light" : "dark"))
+                }
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none"
+              >
+                {theme === "dark" ? "☀" : "☾"}
+              </button>
+              <button
+                type="button"
+                title="Yoğunluk"
+                aria-label="Yoğunluk"
+                onClick={() =>
+                  setDensity((v) =>
+                    v === "comfortable" ? "compact" : "comfortable",
+                  )
+                }
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
+              >
+                {density === "comfortable" ? "▤" : "▦"}
+              </button>
+              <button
+                type="button"
+                title="Komut paleti"
+                aria-label="Komut paleti"
+                onClick={() => setPaletteOpen((value) => !value)}
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
+              >
+                ⌘
+              </button>
+              <WindowLauncher language={language} />
+              <form action={logoutAction} className="shrink-0">
+                <button
+                  type="submit"
+                  className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-xs font-semibold leading-none text-[var(--pms-text)]"
+                >
+                  <LogOut className="h-4 w-4 text-rose-400" />
+                  <span className="hidden sm:inline">{shell.logout}</span>
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       </header>
