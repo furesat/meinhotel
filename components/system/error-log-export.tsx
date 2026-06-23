@@ -7,6 +7,10 @@ type ErrorLogRow = {
   message: string;
   stack_trace: string | null;
   component_context: string | null;
+  page_url: string | null;
+  route_path: string | null;
+  menu_context: string | null;
+  user_agent: string | null;
   created_at: string;
 };
 
@@ -20,7 +24,7 @@ function csvCell(value: string | null) {
 
 export function ErrorLogExport({ rows }: Props) {
   function exportCsv() {
-    const headers = ["created_at", "error_type", "component_context", "user_id", "message", "stack_trace"];
+    const headers = ["created_at", "error_type", "menu_context", "route_path", "page_url", "component_context", "user_id", "message", "stack_trace", "user_agent"];
     const lines = [
       headers.map(csvCell).join(","),
       ...rows.map((row) => headers.map((key) => csvCell(row[key as keyof ErrorLogRow] ?? null)).join(",")),
@@ -56,15 +60,17 @@ export function ErrorLogExport({ rows }: Props) {
         </button>
       </div>
       <div className="mt-6 overflow-x-auto rounded-2xl border border-neutral-800 [-webkit-overflow-scrolling:touch]" aria-label="Scrollable system error log table">
-        <table className="w-full min-w-[920px] text-left text-sm">
+        <table className="w-full min-w-[1280px] text-left text-sm">
           <thead className="bg-neutral-950 text-xs uppercase tracking-[0.2em] text-neutral-500">
-            <tr><th className="p-3">Time</th><th className="p-3">Type</th><th className="p-3">Context</th><th className="p-3">Message</th><th className="p-3">Stack / details</th></tr>
+            <tr><th className="p-3">Time</th><th className="p-3">Type</th><th className="p-3">Menu</th><th className="p-3">Link</th><th className="p-3">Context</th><th className="p-3">Message</th><th className="p-3">Stack / details</th></tr>
           </thead>
           <tbody className="divide-y divide-neutral-800 bg-neutral-900">
             {rows.slice(0, 8).map((row) => (
               <tr key={row.id} className="text-neutral-300">
                 <td className="p-3 text-xs text-neutral-500">{new Date(row.created_at).toLocaleString()}</td>
                 <td className="p-3"><span className="rounded-full border border-neutral-700 px-2 py-1 text-xs text-neutral-200">{row.error_type}</span></td>
+                <td className="max-w-[180px] p-3 font-medium text-neutral-300">{row.menu_context ?? "—"}</td>
+                <td className="max-w-[260px] break-words p-3 text-xs text-neutral-400">{row.route_path ?? row.page_url ?? "—"}</td>
                 <td className="max-w-[220px] p-3 text-neutral-400">{row.component_context ?? "—"}</td>
                 <td className="max-w-sm whitespace-normal p-3 leading-5">{row.message}</td>
                 <td className="max-w-md whitespace-pre-wrap p-3 text-xs leading-5 text-neutral-500">{row.stack_trace ?? "—"}</td>

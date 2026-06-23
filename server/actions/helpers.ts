@@ -43,6 +43,8 @@ export async function logServerActionError(input: {
   message: string;
   componentContext: string;
   stackTrace?: string | null;
+  routePath?: string | null;
+  menuContext?: string | null;
 }) {
   try {
     const supabase = await createClient();
@@ -51,6 +53,10 @@ export async function logServerActionError(input: {
       p_message: input.message || "Server action failed.",
       p_stack_trace: input.stackTrace ?? null,
       p_component_context: input.componentContext,
+      p_page_url: input.routePath ?? null,
+      p_route_path: input.routePath ?? null,
+      p_menu_context: input.menuContext ?? null,
+      p_user_agent: null,
     });
   } catch {
     // Error logging must never block the user-facing action redirect.
@@ -62,6 +68,7 @@ export async function actionErrorLogged(path: string, message: string, component
     errorType: "SERVER_ACTION_ERROR",
     message,
     componentContext,
+    routePath: path,
   });
   actionError(path, message);
 }

@@ -5,7 +5,41 @@ export type SystemErrorPayload = {
   message: string;
   stack_trace?: string | null;
   component_context?: string | null;
+  page_url?: string | null;
+  route_path?: string | null;
+  menu_context?: string | null;
+  user_agent?: string | null;
 };
+
+const routeMenuLabels: Array<[string, string]> = [
+  ["/reception", "Reception"],
+  ["/dashboard", "Dashboard"],
+  ["/reservations", "Reservations"],
+  ["/calendar", "Calendar"],
+  ["/room-rack", "Room Rack"],
+  ["/housekeeping", "Housekeeping"],
+  ["/guests", "Guests"],
+  ["/rooms/categories", "Room Categories"],
+  ["/rooms", "Rooms"],
+  ["/settings", "Settings"],
+];
+
+export function inferMenuContext(pathname: string) {
+  return routeMenuLabels.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))?.[1] ?? "Unknown menu";
+}
+
+function currentNavigationContext() {
+  if (typeof window === "undefined") {
+    return { page_url: null, route_path: null, menu_context: null, user_agent: null };
+  }
+
+  return {
+    page_url: window.location.href,
+    route_path: `${window.location.pathname}${window.location.search}`,
+    menu_context: inferMenuContext(window.location.pathname),
+    user_agent: window.navigator.userAgent,
+  };
+}
 
 function normalizeError(error: unknown) {
   if (error instanceof Error) {
@@ -22,11 +56,16 @@ function normalizeError(error: unknown) {
 export function logSystemError(payload: SystemErrorPayload) {
   if (typeof window === "undefined") return;
 
+  const navigation = currentNavigationContext();
   const body = JSON.stringify({
     error_type: payload.error_type,
     message: payload.message || "Unknown system error",
     stack_trace: payload.stack_trace ?? null,
     component_context: payload.component_context ?? null,
+    page_url: payload.page_url ?? navigation.page_url,
+    route_path: payload.route_path ?? navigation.route_path,
+    menu_context: payload.menu_context ?? navigation.menu_context,
+    user_agent: payload.user_agent ?? navigation.user_agent,
   });
 
   const request = fetch("/api/system/error-log", {

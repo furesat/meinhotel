@@ -622,3 +622,9 @@ Run before committing:
 - Global UI error capture now listens in capture phase so resource load failures (script/image/link failures) are logged as `RESOURCE_LOAD_ERROR` in addition to render/runtime/unhandled-promise failures.
 - Reservation creation/update validation and availability failures are logged through `SERVER_ACTION_ERROR` before redirecting back with the user-facing error. This includes blocked reservation attempts such as invalid dates, inactive/out-of-order/not-inspected rooms, overlapping stays, and validation failures, so failed reservation attempts appear in System Health even when no reservation row is created.
 - Sitemap review for this pass: only protected settings/system-health and server-action behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## System health navigation-context logging notes (2026-06-23)
+- System Health logs now capture navigation context in addition to error details: `page_url`, `route_path`, `menu_context`, and `user_agent` are stored on `public.system_error_logs` via `supabase/migrations/202606230002_system_error_logs_context.sql` and exported from the settings System Health CSV.
+- Client telemetry in `lib/system-error-logging.ts` automatically derives the current URL/path and maps protected PMS paths to menu labels with `inferMenuContext(...)`; extend that map whenever a new protected navigation item is added.
+- `/api/system/error-log` also falls back to the request `referer` and `user-agent` headers so render/runtime errors still identify the link/menu as far as the browser provides it.
+- Sitemap review for this pass: only protected settings/system-health telemetry changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
