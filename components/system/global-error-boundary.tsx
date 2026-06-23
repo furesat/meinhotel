@@ -15,6 +15,37 @@ type State = {
 export class GlobalErrorBoundary extends React.Component<Props, State> {
   state: State = { hasError: false };
 
+  private handleWindowError = (event: ErrorEvent) => {
+    logSystemError({
+      error_type: "UI_RUNTIME_ERROR",
+      message: event.message || "Unhandled browser runtime error.",
+      stack_trace: event.error instanceof Error ? event.error.stack ?? null : null,
+      component_context: [this.props.context ?? "GlobalErrorBoundary", event.filename, event.lineno ? `line ${event.lineno}` : null]
+        .filter(Boolean)
+        .join(" · "),
+    });
+  };
+
+  private handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+    const reason = event.reason;
+    logSystemError({
+      error_type: "UNHANDLED_REJECTION",
+      message: reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "Unhandled promise rejection.",
+      stack_trace: reason instanceof Error ? reason.stack ?? null : null,
+      component_context: this.props.context ?? "GlobalErrorBoundary",
+    });
+  };
+
+  componentDidMount() {
+    window.addEventListener("error", this.handleWindowError);
+    window.addEventListener("unhandledrejection", this.handleUnhandledRejection);
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener("error", this.handleWindowError);
+    window.removeEventListener("unhandledrejection", this.handleUnhandledRejection);
+  }
+
   static getDerivedStateFromError(): State {
     return { hasError: true };
   }

@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
+import { logSystemError } from "@/lib/system-error-logging";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    logSystemError({
+      error_type: "GLOBAL_RENDER_ERROR",
+      message: error.message || "Unexpected root application render error.",
+      stack_trace: [error.stack, error.digest ? `Digest: ${error.digest}` : null].filter(Boolean).join("\n"),
+      component_context: "Global Error Boundary",
+    });
   }, [error]);
 
   return (

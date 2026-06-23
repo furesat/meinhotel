@@ -611,3 +611,8 @@ Run before committing:
 - `components/system/global-error-boundary.tsx` wraps the protected PMS shell and logs `UI_CRASH` events before showing a dark minimalist reload fallback.
 - `app/api/system/error-log/route.ts` is the central zero-refresh logging endpoint. It intentionally returns a non-blocking response even if the log write fails so telemetry never interrupts receptionist workflows.
 - Settings now includes `?section=system-health`, rendered by `components/system/error-log-export.tsx`, which previews recent logs and exports the latest 1000 rows as CSV. No public/crawlable route was added; `app/sitemap.ts` remains unchanged.
+
+## Error logging hardening notes (2026-06-23)
+- `app/(app)/error.tsx` and `app/global-error.tsx` now report Next.js segment/root render errors to the existing `/api/system/error-log` pipeline via `logSystemError(...)`, including production `digest` references when present. Keep this behavior when editing error boundaries so System Health captures the exact reference shown to users.
+- `components/system/global-error-boundary.tsx` also subscribes to browser `error` and `unhandledrejection` events, so runtime script failures and uncaught promise failures are captured even when React does not route them through `componentDidCatch`.
+- Sitemap review for this pass: only protected/client error logging behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
