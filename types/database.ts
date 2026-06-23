@@ -652,9 +652,32 @@ export type Database = {
           }
         ];
       };
+      system_error_logs: {
+        Row: {
+          id: string;
+          user_id: string | null;
+          error_type: string;
+          message: string;
+          stack_trace: string | null;
+          component_context: string | null;
+          created_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
+      log_system_error: {
+        Args: {
+          p_error_type: string;
+          p_message: string;
+          p_stack_trace?: string | null;
+          p_component_context?: string | null;
+        };
+        Returns: string;
+      };
       issue_invoice: {
         Args: { p_invoice_id: string };
         Returns: string;

@@ -604,3 +604,10 @@ Run before committing:
 - Dashboard operations now separates today's arrivals/departures into pending vs completed counts (`Bekleyen Giriş`, `Giriş Yapan`, `Bekleyen Çıkış`, `Çıkış Yapan`) instead of combining the states into a single ambiguous panel.
 - Dashboard 7-day occupancy bars use the real percentage height instead of normalizing every bar against the highest visible day, so a low-occupancy first day no longer appears visually full.
 - Reception reservation grid keeps a narrower mobile minimum width before the desktop width so horizontal scrolling remains usable on phones. Sitemap review: only protected PMS UI changed; `app/sitemap.ts` remains unchanged.
+
+## Global Error Tracking & Settings export notes (2026-06-23)
+- Global error telemetry is backed by `public.system_error_logs` in `supabase/migrations/202606230001_system_error_logs.sql`; direct app inserts are intentionally blocked by RLS, while `public.log_system_error(...)` is a `SECURITY DEFINER` RPC used by the app logging endpoint without requiring a service-role key in application code.
+- Client-side UI/state/API telemetry helpers live in `lib/system-error-logging.ts`. Use `logSystemError(...)`, `withApiErrorLogging(...)`, or `withStateErrorLogging(...)` for new client Supabase calls or stateful client workflows that need silent reporting.
+- `components/system/global-error-boundary.tsx` wraps the protected PMS shell and logs `UI_CRASH` events before showing a dark minimalist reload fallback.
+- `app/api/system/error-log/route.ts` is the central zero-refresh logging endpoint. It intentionally returns a non-blocking response even if the log write fails so telemetry never interrupts receptionist workflows.
+- Settings now includes `?section=system-health`, rendered by `components/system/error-log-export.tsx`, which previews recent logs and exports the latest 1000 rows as CSV. No public/crawlable route was added; `app/sitemap.ts` remains unchanged.
