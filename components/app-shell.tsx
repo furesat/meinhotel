@@ -311,8 +311,8 @@ export function AppShell({
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[var(--pms-bg)] font-sans text-[var(--pms-text)] antialiased">
-      <header className="relative z-30 shrink-0 border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
-        <div className="flex items-center gap-4 px-4 py-2.5">
+      <header className="relative z-30 shrink-0 overflow-visible border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
+        <div className="flex items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3 lg:gap-4 lg:px-4 lg:py-2.5">
           <button
             type="button"
             aria-label={sidebarExpanded ? "Menüyü daralt" : "Menüyü genişlet"}
@@ -330,117 +330,122 @@ export function AppShell({
           >
             ☰
           </button>
-          <Link
-            href="/dashboard"
-            className="flex shrink-0 items-center gap-3 lg:min-w-[230px]"
-          >
-            <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-[var(--pms-accent)] text-sm font-bold tracking-wide text-white shadow-sm">
-              GM
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold tracking-[0.01em]">
-                {hotelName ?? shell.noHotelYet}
-              </p>
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--pms-text-dim)]">
-                <span className="font-semibold tabular-nums text-[var(--pms-text)]">
-                  {clock}
-                </span>
-                <span className="h-1 w-1 rounded-full bg-[var(--pms-text-faint)]" />
-                <span>{today}</span>
-                <span className="rounded-md bg-[var(--pms-accent-soft)] px-2 py-0.5 font-semibold text-[var(--pms-accent)]">
-                  Resepsiyon
+          <div className="pms-touch-scroll flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain sm:gap-3 lg:overflow-visible lg:overscroll-auto">
+            <Link
+              href="/dashboard"
+              className="flex shrink-0 items-center gap-2 sm:gap-3 lg:min-w-[230px]"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--pms-accent)] text-sm font-bold tracking-wide text-white shadow-sm">
+                GM
+              </div>
+              <div className="min-w-0 max-w-[12rem] sm:max-w-[16rem] lg:max-w-none">
+                <p className="truncate text-sm font-semibold tracking-[0.01em]">
+                  {hotelName ?? shell.noHotelYet}
+                </p>
+                <div className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[11px] text-[var(--pms-text-dim)] sm:gap-2">
+                  <span className="font-semibold tabular-nums text-[var(--pms-text)]">
+                    {clock}
+                  </span>
+                  <span className="hidden h-1 w-1 rounded-full bg-[var(--pms-text-faint)] sm:inline-block" />
+                  <span className="hidden sm:inline">{today}</span>
+                  <span className="hidden h-1 w-1 rounded-full bg-[var(--pms-text-faint)] sm:inline-block" />
+                  <span className="rounded-md bg-[var(--pms-accent-soft)] px-1.5 py-0.5 font-semibold text-[var(--pms-accent)] sm:px-2">
+                    Resepsiyon
+                  </span>
+                </div>
+              </div>
+            </Link>
+
+            <form
+              className="mx-auto hidden w-full max-w-xl md:block"
+              onSubmit={(event) => {
+                event.preventDefault();
+              }}
+            >
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pms-text-faint)]" />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Menü ara…"
+                  className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] pl-10 pr-16 text-sm text-[var(--pms-text)] outline-none placeholder:text-[var(--pms-text-faint)] focus:border-[var(--pms-accent)]"
+                />
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[var(--pms-border-strong)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pms-text-dim)]">
+                  ⌘K
                 </span>
               </div>
-            </div>
-          </Link>
-
-          <form
-            className="mx-auto hidden w-full max-w-xl md:block"
-            onSubmit={(event) => {
-              event.preventDefault();
-            }}
-          >
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pms-text-faint)]" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Menü ara…"
-                className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] pl-10 pr-16 text-sm text-[var(--pms-text)] outline-none placeholder:text-[var(--pms-text-faint)] focus:border-[var(--pms-accent)]"
-              />
-              <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[var(--pms-border-strong)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pms-text-dim)]">
-                ⌘K
-              </span>
-            </div>
-          </form>
-
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                // On the reception screen its rich inline quick-form handles
-                // this; everywhere else open a new-reservation window so the
-                // action works from any page.
-                if (pathname === "/reception") {
-                  window.dispatchEvent(
-                    new CustomEvent("meinhotel:new-reservation"),
-                  );
-                  return;
-                }
-                openWindow({
-                  id: `win-new-reservation-${Date.now()}`,
-                  type: "route",
-                  title: "Yeni Rezervasyon",
-                  props: { url: "/reservations?selected=new" },
-                  width: 920,
-                  height: 620,
-                });
-              }}
-              className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
-            >
-              ＋ Yeni Rezervasyon
-            </button>
-            <button
-              type="button"
-              title="Tema değiştir"
-              aria-label="Tema değiştir"
-              onClick={() => setTheme((v) => (v === "dark" ? "light" : "dark"))}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none"
-            >
-              {theme === "dark" ? "☀" : "☾"}
-            </button>
-            <button
-              type="button"
-              title="Yoğunluk"
-              aria-label="Yoğunluk"
-              onClick={() =>
-                setDensity((v) =>
-                  v === "comfortable" ? "compact" : "comfortable",
-                )
-              }
-              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
-            >
-              {density === "comfortable" ? "▤" : "▦"}
-            </button>
-            <button
-              type="button"
-              title="Komut paleti"
-              aria-label="Komut paleti"
-              onClick={() => setPaletteOpen((value) => !value)}
-              className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
-            >
-              ⌘
-            </button>
-            <WindowLauncher language={language} />
-            <form action={logoutAction} className="shrink-0">
-              <button
-                type="submit"
-                className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-xs font-semibold leading-none text-[var(--pms-text)]"
-              >
-                <LogOut className="h-4 w-4 text-rose-400" />
-                <span className="hidden sm:inline">{shell.logout}</span>
-              </button>
             </form>
+
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  // On the reception screen its rich inline quick-form handles
+                  // this; everywhere else open a new-reservation window so the
+                  // action works from any page.
+                  if (pathname === "/reception") {
+                    window.dispatchEvent(
+                      new CustomEvent("meinhotel:new-reservation"),
+                    );
+                    return;
+                  }
+                  openWindow({
+                    id: `win-new-reservation-${Date.now()}`,
+                    type: "route",
+                    title: "Yeni Rezervasyon",
+                    props: { url: "/reservations?selected=new" },
+                    width: 920,
+                    height: 620,
+                  });
+                }}
+                className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
+              >
+                ＋ Yeni Rezervasyon
+              </button>
+              <button
+                type="button"
+                title="Tema değiştir"
+                aria-label="Tema değiştir"
+                onClick={() =>
+                  setTheme((v) => (v === "dark" ? "light" : "dark"))
+                }
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none"
+              >
+                {theme === "dark" ? "☀" : "☾"}
+              </button>
+              <button
+                type="button"
+                title="Yoğunluk"
+                aria-label="Yoğunluk"
+                onClick={() =>
+                  setDensity((v) =>
+                    v === "comfortable" ? "compact" : "comfortable",
+                  )
+                }
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
+              >
+                {density === "comfortable" ? "▤" : "▦"}
+              </button>
+              <button
+                type="button"
+                title="Komut paleti"
+                aria-label="Komut paleti"
+                onClick={() => setPaletteOpen((value) => !value)}
+                className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
+              >
+                ⌘
+              </button>
+              <WindowLauncher language={language} />
+              <form action={logoutAction} className="shrink-0">
+                <button
+                  type="submit"
+                  className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-xs font-semibold leading-none text-[var(--pms-text)]"
+                >
+                  <LogOut className="h-4 w-4 text-rose-400" />
+                  <span className="hidden sm:inline">{shell.logout}</span>
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       </header>
