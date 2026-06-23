@@ -633,3 +633,8 @@ Run before committing:
 - `components/app-shell.tsx` keeps the protected PMS header itself `overflow-visible`; only the right-side action cluster is touch-scrollable on narrow screens so dropdowns are not clipped and the hamburger stays accessible.
 - Mobile header spacing is intentionally tighter than desktop and hides the long localized date until `sm`; keep hotel name `min-w-0`/truncated and avoid adding always-visible wide controls to the mobile header.
 - Sitemap review for this pass: only protected App Shell UI changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## Header overflow/accessibility fix notes (2026-06-23)
+- `components/app-shell.tsx` keeps the shell `<header>` overflow-visible; only the compact action cluster scrolls horizontally so mobile/tablet header popovers such as `WindowLauncher` are not vertically clipped, and the hamburger/sidebar controls remain outside the scroll area.
+- The hotel identity block uses `min-w-0` with bounded max widths so short hotel names do not reserve unnecessary mobile header space while long names still truncate.
+- Sitemap review for this pass: only the protected app shell changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
