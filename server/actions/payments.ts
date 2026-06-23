@@ -7,8 +7,9 @@ import { getFiscalizationProvider, fiscalSettings } from "@/lib/fiscalization";
 import type { FiscalizationPayment } from "@/lib/fiscalization/provider";
 import { paymentSchema } from "@/lib/validations/payments";
 import { formString } from "@/server/actions/helpers";
+import { buildErrorRedirect } from "@/lib/url/error-redirect";
 
-function fail(path: string, msg: string): never { redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(msg)}`); }
+function fail(path: string, msg: string): never { redirect(buildErrorRedirect(path, msg)); }
 function revalidatePayments() { ["/payments","/invoices","/reservations","/dashboard","/room-rack"].forEach((p) => revalidatePath(p)); }
 export async function recordPayment(formData: FormData) {
   const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", "Create a hotel first.");
