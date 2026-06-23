@@ -15,11 +15,13 @@ async function currentHotelId(errorPath = "/reservations") {
   return hotel.id;
 }
 
-function revalidateOccupantScreens(roomId?: string | null, reservationId?: string | null) {
+function revalidateOccupantScreens(roomId?: string | null, _reservationId?: string | null) {
+  void _reservationId;
   revalidatePath("/room-rack");
   revalidatePath("/reservations");
   if (roomId) revalidatePath(`/rooms/${roomId}`);
-  if (reservationId) revalidatePath(`/reservations?selected=${reservationId}`);
+  // revalidatePath matches by pathname only — the query string is ignored, so
+  // the "/reservations" revalidation above already refreshes the selected view.
 }
 
 export async function createGuestCardForStayGuest(stayGuestId: string, returnTo = "/reservations") {

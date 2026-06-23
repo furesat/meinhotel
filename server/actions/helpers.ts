@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { buildErrorRedirect } from "@/lib/url/error-redirect";
 
 export function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -6,7 +7,7 @@ export function formString(formData: FormData, key: string) {
 }
 
 export function actionError(path: string, message: string): never {
-  redirect(`${path}?error=${encodeURIComponent(message)}`);
+  redirect(buildErrorRedirect(path, message));
 }
 
 /**

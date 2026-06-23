@@ -92,6 +92,24 @@ export async function POST(request: Request) {
     if (missingProductIds.length > 0) return NextResponse.json({ error: "Unknown or inaccessible product(s)", missingProductIds }, { status: 422 });
     if (entries.length === 0) return NextResponse.json({ error: "Nothing to charge (all lines are zero)" }, { status: 422 });
 
+    // Idempotency: a POS terminal that retries after a network timeout must not
+    // double-charge the guest. When an externalRef is supplied, treat it as the
+    // idempotency key — if charges for this (hotel, source, ref) already exist,
+    // return the prior result instead of inserting a second set of entries.
+    if (body.externalRef) {
+      const { data: existing, error: existingError } = await supabase
+        .from("folio_entries")
+        .select("amount_cents")
+        .eq("hotel_id", hotelId)
+        .eq("source", body.source)
+        .eq("external_ref", body.externalRef);
+      if (existingError) return NextResponse.json({ error: existingError.message }, { status: 400 });
+      if ((existing ?? []).length > 0) {
+        const priorTotal = (existing as { amount_cents: number }[]).reduce((sum, e) => sum + e.amount_cents, 0);
+        return NextResponse.json({ posted: existing.length, totalCents: priorTotal, currency, postingDate, reservationId: body.reservationId, idempotent: true });
+      }
+    }
+
     const { error: insertError } = await supabase.from("folio_entries").insert(entries);
     if (insertError) return NextResponse.json({ error: insertError.message }, { status: 400 });
 

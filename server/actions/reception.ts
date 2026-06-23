@@ -157,7 +157,25 @@ export async function createReceptionReservation(
       .insert({ ...reservationInput, hotel_id: hotel.id })
       .select("id")
       .single();
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+      // The DB exclusion constraint is the source of truth for double-booking:
+      // it catches the race where two receptionists confirm the same room/dates
+      // at once and both pass the earlier in-memory availability check. Match on
+      // the standard Postgres exclusion_violation code (23P01) first — it is
+      // language-agnostic — and keep the message regex only as a fallback.
+      const code = (error as { code?: string }).code;
+      if (
+        code === "23P01" ||
+        /reservations_no_double_booking|exclusion|conflicting key value/i.test(
+          error.message,
+        )
+      )
+        return {
+          ok: false,
+          error: "Room already has a reception reservation in this date range.",
+        };
+      return { ok: false, error: error.message };
+    }
 
     for (let i = 1; i <= 4; i += 1) {
       const parsedAdditional = parseGuestName(

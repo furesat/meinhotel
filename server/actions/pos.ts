@@ -240,12 +240,28 @@ export async function settlePosCheckAction(formData: FormData) {
   const lines = (items ?? []) as any[];
   if (lines.length === 0) actionError(path, "Add at least one item before settling.");
 
+  const reservationId = parsed.data.method === "room" ? (parsed.data.reservation_id ?? check.reservation_id) : check.reservation_id;
   if (parsed.data.method === "room") {
-    const reservationId = parsed.data.reservation_id ?? check.reservation_id;
     if (!reservationId) actionError(path, "Link a reservation to charge the room.");
     const { data: reservation } = await supabase.from("reservations").select("id, folio_locked").eq("id", reservationId).eq("hotel_id", hotel.id).maybeSingle();
     if (!reservation) actionError(path, "Reservation not found.");
     if ((reservation as { folio_locked?: boolean }).folio_locked) actionError(path, "The guest folio is locked.");
+  }
+
+  // Atomically claim the check (open -> settled) BEFORE posting any folio
+  // charges. The .eq("status","open") guard means a concurrent double-submit
+  // can only succeed once; the loser updates zero rows and bails out, so the
+  // guest folio is never double-charged.
+  const { data: claimed, error: settleError } = await (supabase.from("pos_checks" as never) as any)
+    .update({ status: "settled", settlement_method: parsed.data.method, settled_at: new Date().toISOString(), reservation_id: reservationId })
+    .eq("id", parsed.data.check_id)
+    .eq("hotel_id", hotel.id)
+    .eq("status", "open")
+    .select("id");
+  if (settleError) actionError(path, settleError.message);
+  if (!claimed?.length) actionError(path, "This check is already closed.");
+
+  if (parsed.data.method === "room") {
     const postingDate = hotelToday(hotel.timezone);
     const entries = lines
       .map((line) => ({
@@ -266,16 +282,20 @@ export async function settlePosCheckAction(formData: FormData) {
         target_window: "main",
       }))
       .filter((entry) => entry.amount_cents !== 0);
-    if (entries.length === 0) actionError(path, "Nothing to charge (all lines are zero).");
+    if (entries.length === 0) {
+      // Nothing chargeable — undo the claim so the check can be handled again.
+      await (supabase.from("pos_checks" as never) as any).update({ status: "open", settlement_method: null, settled_at: null }).eq("id", parsed.data.check_id).eq("hotel_id", hotel.id);
+      actionError(path, "Nothing to charge (all lines are zero).");
+    }
     const { error } = await (supabase.from("folio_entries" as never) as any).insert(entries);
-    if (error) actionError(path, describeDbError(error, "Could not post to the folio."));
+    if (error) {
+      // Posting failed after the claim — revert so the check is not stuck as
+      // "settled" with no matching folio charge.
+      await (supabase.from("pos_checks" as never) as any).update({ status: "open", settlement_method: null, settled_at: null }).eq("id", parsed.data.check_id).eq("hotel_id", hotel.id);
+      actionError(path, describeDbError(error, "Could not post to the folio."));
+    }
   }
 
-  const { error: settleError } = await (supabase.from("pos_checks" as never) as any)
-    .update({ status: "settled", settlement_method: parsed.data.method, settled_at: new Date().toISOString(), reservation_id: parsed.data.method === "room" ? (parsed.data.reservation_id ?? check.reservation_id) : check.reservation_id })
-    .eq("id", parsed.data.check_id)
-    .eq("hotel_id", hotel.id);
-  if (settleError) actionError(path, settleError.message);
   revalidatePos(parsed.data.check_id);
-  redirect(parsed.data.method === "room" && (parsed.data.reservation_id ?? check.reservation_id) ? `/reservations?selected=${parsed.data.reservation_id ?? check.reservation_id}&tab=folio` : listPath);
+  redirect(parsed.data.method === "room" && reservationId ? `/reservations?selected=${reservationId}&tab=folio` : listPath);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,12 +14,18 @@ export type InvoiceOption = { id: string; label: string };
 
 export function PaymentForm({ action, strings, currency, methods, returnTo, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean }) {
   const [amount, setAmount] = useState("");
+  // One stable key per rendered form. A double-click or retry re-sends the same
+  // key, so the server records the payment exactly once. Generated on the client
+  // in an effect (not during render) to avoid an SSR/client hydration mismatch.
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  useEffect(() => { setIdempotencyKey(makeIdempotencyKey()); }, []);
   const amountCents = useMemo(() => parseCurrencyToCents(amount), [amount]);
   const reservationLocked = Boolean(defaultReservationId);
   const invoiceLocked = Boolean(defaultInvoiceId);
   const grid = compact ? "grid gap-3" : "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
   return <form action={action} className="space-y-3">
     <input type="hidden" name="return_to" value={returnTo} />
+    <input type="hidden" name="idempotency_key" value={idempotencyKey} />
     <input type="hidden" name="currency" value={currency} />
     <input type="hidden" name="amount_cents" value={amountCents > 0 ? amountCents : ""} />
     {reservationLocked ? <input type="hidden" name="reservation_id" value={defaultReservationId ?? ""} /> : null}
@@ -54,6 +60,11 @@ function SearchSelect({ name, label, help, emptyLabel, options }: { name: string
 
 function Select({ name, label, options, defaultValue }: { name: string; label: string; options: [string, string][]; defaultValue?: string }) {
   return <div><Label htmlFor={name}>{label}</Label><select id={name} name={name} defaultValue={defaultValue} className="min-h-11 w-full rounded-xl border bg-white px-3 text-sm">{options.map(([value, labelText]) => <option key={value} value={value}>{labelText}</option>)}</select></div>;
+}
+
+function makeIdempotencyKey() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `pay-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function parseCurrencyToCents(value: string) {
