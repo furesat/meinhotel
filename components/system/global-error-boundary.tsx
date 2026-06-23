@@ -16,11 +16,13 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
   state: State = { hasError: false };
 
   private handleWindowError = (event: ErrorEvent) => {
+    const target = event.target as HTMLElement | null;
+    const resourceUrl = target && "src" in target ? String((target as HTMLScriptElement | HTMLImageElement).src || "") : target && "href" in target ? String((target as HTMLLinkElement).href || "") : "";
     logSystemError({
-      error_type: "UI_RUNTIME_ERROR",
-      message: event.message || "Unhandled browser runtime error.",
+      error_type: resourceUrl ? "RESOURCE_LOAD_ERROR" : "UI_RUNTIME_ERROR",
+      message: event.message || (resourceUrl ? `Resource failed to load: ${resourceUrl}` : "Unhandled browser runtime error."),
       stack_trace: event.error instanceof Error ? event.error.stack ?? null : null,
-      component_context: [this.props.context ?? "GlobalErrorBoundary", event.filename, event.lineno ? `line ${event.lineno}` : null]
+      component_context: [this.props.context ?? "GlobalErrorBoundary", event.filename || resourceUrl, event.lineno ? `line ${event.lineno}` : null]
         .filter(Boolean)
         .join(" · "),
     });
@@ -37,12 +39,12 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
   };
 
   componentDidMount() {
-    window.addEventListener("error", this.handleWindowError);
+    window.addEventListener("error", this.handleWindowError, true);
     window.addEventListener("unhandledrejection", this.handleUnhandledRejection);
   }
 
   componentWillUnmount() {
-    window.removeEventListener("error", this.handleWindowError);
+    window.removeEventListener("error", this.handleWindowError, true);
     window.removeEventListener("unhandledrejection", this.handleUnhandledRejection);
   }
 

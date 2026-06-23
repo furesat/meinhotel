@@ -616,3 +616,9 @@ Run before committing:
 - `app/(app)/error.tsx` and `app/global-error.tsx` now report Next.js segment/root render errors to the existing `/api/system/error-log` pipeline via `logSystemError(...)`, including production `digest` references when present. Keep this behavior when editing error boundaries so System Health captures the exact reference shown to users.
 - `components/system/global-error-boundary.tsx` also subscribes to browser `error` and `unhandledrejection` events, so runtime script failures and uncaught promise failures are captured even when React does not route them through `componentDidCatch`.
 - Sitemap review for this pass: only protected/client error logging behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.
+
+## System health logging/mobile detail pass (2026-06-23)
+- The System Health panel in settings now uses a horizontally scrollable/touch-friendly error table (`overflow-x-auto` with momentum scrolling) and includes the stack/details column inline instead of truncating the useful message context.
+- Global UI error capture now listens in capture phase so resource load failures (script/image/link failures) are logged as `RESOURCE_LOAD_ERROR` in addition to render/runtime/unhandled-promise failures.
+- Reservation creation/update validation and availability failures are logged through `SERVER_ACTION_ERROR` before redirecting back with the user-facing error. This includes blocked reservation attempts such as invalid dates, inactive/out-of-order/not-inspected rooms, overlapping stays, and validation failures, so failed reservation attempts appear in System Health even when no reservation row is created.
+- Sitemap review for this pass: only protected settings/system-health and server-action behavior changed; no public/crawlable route was added, so `app/sitemap.ts` remains unchanged.

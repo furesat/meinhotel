@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { buildErrorRedirect } from "@/lib/url/error-redirect";
+import { createClient } from "@/lib/supabase/server";
 
 export function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -34,4 +35,33 @@ export function safeRedirectPath(value: string, fallback: string) {
     return value;
   }
   return fallback;
+}
+
+
+export async function logServerActionError(input: {
+  errorType?: string;
+  message: string;
+  componentContext: string;
+  stackTrace?: string | null;
+}) {
+  try {
+    const supabase = await createClient();
+    await supabase.rpc("log_system_error", {
+      p_error_type: input.errorType ?? "SERVER_ACTION_ERROR",
+      p_message: input.message || "Server action failed.",
+      p_stack_trace: input.stackTrace ?? null,
+      p_component_context: input.componentContext,
+    });
+  } catch {
+    // Error logging must never block the user-facing action redirect.
+  }
+}
+
+export async function actionErrorLogged(path: string, message: string, componentContext: string): Promise<never> {
+  await logServerActionError({
+    errorType: "SERVER_ACTION_ERROR",
+    message,
+    componentContext,
+  });
+  actionError(path, message);
 }

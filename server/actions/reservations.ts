@@ -13,6 +13,7 @@ import {
 } from "@/lib/validations/reservations";
 import {
   actionError,
+  actionErrorLogged,
   describeDbError,
   formString,
   safeRedirectPath,
@@ -114,10 +115,13 @@ async function ensureAvailable(
     .eq("id", input.roomId)
     .eq("hotel_id", input.hotelId)
     .maybeSingle();
-  if (roomError) actionError(errorPath, roomError.message);
-  if (!room) actionError(errorPath, "Select a valid room for this hotel.");
+  if (roomError) await actionErrorLogged(errorPath, roomError.message, "Reservation availability room lookup");
+  if (!room) {
+    await actionErrorLogged(errorPath, "Select a valid room for this hotel.", "Reservation availability room lookup");
+    throw new Error("Select a valid room for this hotel.");
+  }
   if (room.is_active === false)
-    actionError(errorPath, "Room is inactive and cannot be booked.");
+    await actionErrorLogged(errorPath, "Room is inactive and cannot be booked.", "Reservation availability inactive room");
   const { data: hotelSettings } = await supabase
     .from("hotels")
     .select("settings")
@@ -130,12 +134,12 @@ async function ensureAvailable(
       ? (hotelSettings.settings as Record<string, unknown>)
       : {};
   if (room.housekeeping_status === "out_of_order")
-    actionError(errorPath, "Room is marked out of order and cannot be booked.");
+    await actionErrorLogged(errorPath, "Room is marked out of order and cannot be booked.", "Reservation availability out of order");
   if (
     settings.require_inspection_before_sellable === true &&
     room.housekeeping_status !== "inspected"
   )
-    actionError(errorPath, "Room must be inspected before it can be sold.");
+    await actionErrorLogged(errorPath, "Room must be inspected before it can be sold.", "Reservation availability inspection required");
 
   let query = supabase
     .from("reservations")
@@ -148,9 +152,9 @@ async function ensureAvailable(
     .limit(1);
   if (input.reservationId) query = query.neq("id", input.reservationId);
   const { data, error } = await query;
-  if (error) actionError(errorPath, error.message);
+  if (error) await actionErrorLogged(errorPath, error.message, "Reservation availability overlap lookup");
   if (data?.length)
-    actionError(errorPath, "Room is not available for these dates.");
+    await actionErrorLogged(errorPath, "Room is not available for these dates.", "Reservation availability overlap");
 }
 
 async function ensureDefaultRoomStay(input: {
@@ -474,27 +478,31 @@ export async function createReservation(formData: FormData) {
         : "confirmed";
   }
   const parsed = createReservationSchema.safeParse(rawValues);
-  if (!parsed.success)
-    actionError(
+  if (!parsed.success) {
+    await actionErrorLogged(
       origin,
       parsed.error.issues[0]?.message ?? "Invalid reservation data.",
+      "Create reservation validation",
     );
-  await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id, origin);
+    throw new Error("Invalid reservation data.");
+  }
+  const parsedReservation = parsed.data;
+  await ensureGuestInHotel(hotelId, parsedReservation.primary_guest_id, origin);
   // A room is optional at creation — an unassigned ("floating") reservation can
   // be confirmed now and given a room later from anywhere. Availability is only
   // enforced once a room is actually attached.
   if (
-    parsed.data.room_id &&
+    parsedReservation.room_id &&
     blockingStatuses.includes(
-      parsed.data.status as (typeof blockingStatuses)[number],
+      parsedReservation.status as (typeof blockingStatuses)[number],
     )
   ) {
     await ensureAvailable(
       {
         hotelId,
-        roomId: parsed.data.room_id,
-        checkIn: parsed.data.check_in,
-        checkOut: parsed.data.check_out,
+        roomId: parsedReservation.room_id,
+        checkIn: parsedReservation.check_in,
+        checkOut: parsedReservation.check_out,
       },
       origin,
     );
@@ -538,12 +546,16 @@ export async function updateReservation(formData: FormData) {
   const rawUpdate = updateValues(formData);
   rawUpdate.primary_guest_id = await resolvePrimaryGuestId(hotelId, formData);
   const parsed = updateReservationSchema.safeParse(rawUpdate);
-  if (!parsed.success)
-    actionError(
+  if (!parsed.success) {
+    await actionErrorLogged(
       path,
       parsed.error.issues[0]?.message ?? "Invalid reservation data.",
+      "Update reservation validation",
     );
-  await ensureGuestInHotel(hotelId, parsed.data.primary_guest_id);
+    throw new Error("Invalid reservation data.");
+  }
+  const parsedUpdate = parsed.data;
+  await ensureGuestInHotel(hotelId, parsedUpdate.primary_guest_id);
   const supabase = await createClient();
   const { data: reservation, error: fetchError } = await supabase
     .from("reservations")
@@ -557,20 +569,20 @@ export async function updateReservation(formData: FormData) {
   // Availability is only checked when a room is attached and the reservation
   // actually blocks inventory.
   if (
-    parsed.data.room_id &&
+    parsedUpdate.room_id &&
     blockingStatuses.includes(
       reservation.status as (typeof blockingStatuses)[number],
     )
   ) {
     await ensureAvailable({
       hotelId,
-      roomId: parsed.data.room_id,
-      checkIn: parsed.data.check_in,
-      checkOut: parsed.data.check_out,
-      reservationId: parsed.data.id,
+      roomId: parsedUpdate.room_id,
+      checkIn: parsedUpdate.check_in,
+      checkOut: parsedUpdate.check_out,
+      reservationId: parsedUpdate.id,
     });
   }
-  const { id, ...data } = parsed.data;
+  const { id, ...data } = parsedUpdate;
   const { data: updatedReservation, error } = await (
     supabase.from("reservations") as any
   )
