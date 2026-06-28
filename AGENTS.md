@@ -3,7 +3,7 @@
 Operating guide for AI agents. **Read before any change.**
 
 **Prime directive:** think deep · change small · verify real · handoff compact · chat silent.
-**Never invent** facts (routes, translations, content, business logic, env values, pricing). When unknown → write `to verify`, don't guess.
+**Never invent** facts (routes, content, business logic, env values, pricing). When unknown → write `to verify`, don't guess.
 
 ---
 
@@ -36,7 +36,7 @@ No status dumps, file-by-file lists, full logs, or "no change in X" notes — de
 
 ## Hard rules (always)
 
-- **No invented** routes, translations, content, business rules, env values.
+- **No invented** routes, content, business rules, env values.
 - **No exposed** secrets; never weaken auth, validation, permissions, or RLS.
 - **No duplicate** systems — reuse what works; don't rewrite working architecture without strong reason.
 - **No broken repo**, no overwriting unrelated user work.
@@ -52,6 +52,14 @@ No status dumps, file-by-file lists, full logs, or "no change in X" notes — de
 - **UI** → semantic HTML, input labels, useful alt text, keyboard + focus states, contrast, mobile, empty/error/loading states. ARIA only when it helps.
 - **Public page/route** → unique title, meta description, canonical, OG/Twitter, one H1, readable slug, internal links, schema where useful, hreflang (multilingual), index/noindex decision.
 - **New indexable route** → add to sitemap/generator. If excluded → note why.
+
+## i18n (çok dilli — dile dokunan her task'ta)
+
+- Yeni/değişen metin → DE/EN/TR üçü için de çeviri üret. Bir dili eksik bırakma.
+- Var olmayan çeviri key'ine atıfta bulunma; key yapısını/isimlerini mevcut desene göre tut.
+- Internal enum değerleri İngilizce kalır — enumları çevirme.
+- Dile özgü biçimi (tarih, sayı, para, çoğul) her dile uygula.
+
 - **Performance** → no oversized assets, blocking scripts, duplicate fetches, needless re-renders, eager loading of large data.
 
 ---
@@ -97,7 +105,7 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 - **Routes:** `/` redirects to `/dashboard`, not in sitemap; `/login` Supabase email/password auth UI, public and indexed in `app/sitemap.ts`; `/auth/confirm` Supabase auth confirmation callback, not indexed; protected app routes under `app/(app)/` are not indexed: `/dashboard`, `/reception`, `/calendar`, `/reservations`, `/reservations/[id]/registration`, `/reservations/[id]/folio`, `/reservations/groups`, `/reservations/groups/[id]/name-list`, `/room-rack`, `/rooms`, `/rooms/[id]`, `/rooms/categories`, `/rooms/available`, `/rooms/type-availability`, `/guests`, `/housekeeping`, `/settings`, `/dashboard/rates`, `/dashboard/rates/calendar`, `/dashboard/rates/rate-plans`, `/dashboard/rates/child-pricing`, `/dashboard/rates/age-policy`, `/invoices`, `/invoices/bulk-create`, `/invoices/credit-control`, `/invoices/[id]`, `/invoices/[id]/pdf`, `/payments`, `/payments/[id]/receipt`, `/front-cash`, `/pos`, `/pos/checks/[id]`, `/reports/revenue`, `/reports/folio-operations`; app API routes are not SEO pages: `/api/currencies/sync`, `/api/geo`, `/api/pos/charge`, `/api/rates/quote`, `/api/system/error-log`.
 - **SEO / sitemap:** root metadata in `app/layout.tsx` has title `Hotel PMS MVP` and description `Phase 1 foundation for a multi-tenant hotel PMS`; `<html lang>` comes from `getAppLanguage()` in `lib/i18n.ts`; `app/sitemap.ts` uses `NEXT_PUBLIC_SITE_URL` or fallback `https://meinhotel.vercel.app` and currently includes only `/login`; `app/robots.ts` allows `/` and references `${baseUrl}/sitemap.xml`; no Open Graph/Twitter metadata system found beyond default metadata; no structured data system found; no public hreflang system found; protected routes must not be added to sitemap.
 - **Env:** `NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"` for Supabase project URL; `NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"` for browser-safe anon key; `NEXT_PUBLIC_SITE_URL="https://your-production-domain.example"` optional SEO/deployment base URL; `SUPABASE_PROJECT_ID="your-supabase-project-ref"` for `npm run supabase:types`; never use or document Supabase service-role keys in user-facing app code.
-- **Conventions / UI:** App Router route groups `(auth)` and `(app)`; protected PMS routes must remain behind auth checks in `app/(app)/layout.tsx`; global styles in `app/globals.css`; shared primitives in `components/ui/`; app shell in `components/app-shell.tsx`; Tailwind semantic CSS-variable colors include `border`, `background`, `foreground`, `muted`, `card`, `primary`, `destructive`; Supabase clients live under `lib/supabase/`; Server Actions are preferred for PMS writes; use existing validation patterns and `zod` where appropriate; query/load errors should be visible; destructive deletes should use confirmation patterns such as `components/ui/confirm-submit.tsx`; keep internal enum values English and localize labels through i18n helpers/dictionaries; German is source-of-truth for many UI strings; pass plain serializable dictionary slices to client components.
+- **Conventions / UI:** App Router route groups `(auth)` and `(app)`; protected PMS routes must remain behind auth checks in `app/(app)/layout.tsx`; global styles in `app/globals.css`; shared primitives in `components/ui/`; app shell in `components/app-shell.tsx`; Tailwind semantic CSS-variable colors include `border`, `background`, `foreground`, `muted`, `card`, `primary`, `destructive`; Supabase clients live under `lib/supabase/`; Server Actions are preferred for PMS writes; use existing validation patterns and `zod` where appropriate; query/load errors should be visible; destructive deletes should use confirmation patterns such as `components/ui/confirm-submit.tsx`; keep internal enum values English and localize labels through i18n helpers/dictionaries; when touching user-facing language, produce DE/EN/TR translations together; pass plain serializable dictionary slices to client components.
 - **Business logic (must not break):** tenant isolation via `hotel_id` and RLS through `public.is_hotel_member(hotel_id)`; keep RLS enabled on tenant tables; read/write tenant data through RLS-aware authenticated Supabase clients using anon key and user session; never use service-role key from app code; hotel onboarding must call `public.create_hotel_with_owner(...)` through `server/actions/hotel.ts`; do not split hotel and owner membership creation into separate client/server inserts; `public.create_hotel_with_owner(...)` must remain `SECURITY DEFINER`, set `search_path` explicitly, use `auth.uid()`, and return created hotel UUID; reservation stay intervals are half-open `[check_in, check_out)`; same-day checkout/check-in is allowed; blocking reservation statuses are `confirmed` and `checked_in`; non-blocking statuses include `inquiry`, `cancelled`, `no_show`, `checked_out`; status workflow is server-enforced; check-out sets related room housekeeping status to `dirty`; Postgres exclusion constraints and app-side availability checks both protect against double booking; rooms marked `out_of_order` are excluded from availability where current workflows require it; every tenant-scoped read/write must be scoped to active hotel and RLS-aware session; do not trust client-submitted `hotel_id` for sensitive writes when server can derive hotel from session; do not add public booking engine, channel manager, online check-in, night audit, or broad new modules unless explicitly requested.
 - **Known issues / next steps:** README references `.env.local.example`, but no `.env.local.example` file was found as of the 2026-06-27 documentation pass; root metadata is generic and should be improved if public marketing pages are added; no Open Graph/Twitter/structured-data system found, acceptable for protected PMS focus but debt for marketing pages; most routes are protected operational PMS routes and sitemap currently only includes `/login`; some historical phase notes in older docs may describe earlier MVP states, so prefer current source and this guide when conflicts exist.
 
