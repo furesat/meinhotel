@@ -151,15 +151,7 @@ When splitting:
 5. Stop after that phase.
 6. Wait for the user to write `devam` before continuing.
 
-Do not silently continue into the next phase. Use this compact chat format:
-
-```md
-Split:
-- Reason: [short reason]
-- Done: [short list]
-- Remaining: [short list]
-- Continue with: `devam`
-```
+Do not silently continue into the next phase. If the task is split and the next phase requires user approval, final chat output must be only `devam`; put phase details in `.ai/CONTINUATION.md`.
 
 ---
 
@@ -473,40 +465,35 @@ Every AI agent must follow this protocol:
 12. Check SEO impact.
 13. Check sitemap impact.
 14. Run relevant tests/build/lint/typecheck if available.
-15. Report compactly by default; detailed handoff belongs in `.ai/CONTINUATION.md`.
+15. Keep final chat silent by default; detailed handoff belongs in `.ai/CONTINUATION.md`, commits, PRs, diffs, or logs as appropriate.
 
-### Compact Chat Report Rule
+### Silent Chat Output Rule
 
-Final chat reports must be short and token-efficient by default. Do not use a long multi-section report for normal tasks. Use this format and omit any section with nothing useful to say:
+Default final chat output is a completion signal only. For normal successful tasks, output only:
 
-```md
-Changed:
-- [real change, max 3 bullets]
-
-Files:
-- [only files actually changed]
-
-Checks:
-- [only commands actually run]
-
-Commit/PR:
-- [only if created]
-
-Next:
-- [only if there is a clear required next step]
+```txt
+done
 ```
 
-Strict reporting rules:
+If the task was split and the next phase requires user approval, output only:
 
-- Do not write “No change needed” for SEO, sitemap, robots, routes, metadata, tests, or next phase unless the user specifically asked about it or it is important.
-- Do not mention SEO if no public route, metadata, canonical, schema, sitemap, robots, or indexable content changed.
-- Do not mention sitemap if no new public route was added and sitemap was not touched.
-- Do not mention `Next` if there is no useful next step.
-- Do not repeat the full continuation state in chat.
-- Do not repeat long explanations from `AGENTS.md`.
-- Put details, risks, backlog, and handoff notes inside `.ai/CONTINUATION.md`.
+```txt
+devam
+```
 
-Use a more detailed report only when explicitly requested or when tests/build fail, SEO/sitemap changes, architecture changes, auth/security/database logic changes, deployment config changes, a large task is split into phases, or a serious risk needs immediate visibility. Even then, keep it as short as possible.
+If there is an open unfinished phase and the user writes `devam`, continue the currently documented unfinished task from `.ai/CONTINUATION.md`. Do not print normal reports in chat by default: no Changed, Files, Checks, SEO/sitemap status, AGENTS/continuation status, tests/build status, phase notes, important notes, Commit/PR, command logs, or diff summaries.
+
+Put details in `.ai/CONTINUATION.md`, commit messages, PR descriptions when allowed, changed files, diffs, and test output/logs. Write more than `done` or `devam` only when the user explicitly asks for a report, a command fails, the repo is unstable, a security/auth/database/deployment risk must be seen immediately, or user action is required and cannot be inferred from `.ai/CONTINUATION.md`.
+
+If something fails, use only this compact format:
+
+```txt
+blocked: [short reason]
+cmd: [failed command if any]
+need: [user action or next safe step]
+```
+
+Do not mention existing warnings not caused by the task. Do not mention SEO/sitemap/routes when unchanged. Do not mention AGENTS, continuation, commits, or PRs unless the user asked.
 
 ---
 
@@ -549,6 +536,10 @@ Before making changes:
 For this environment, changes should be committed on the current branch and a PR record should be created when code/docs changes are made and committed.
 
 Use clear commit messages, summarize changed files, mention tests run, and mention known risks.
+
+### Minimal PR Output Rule
+
+For normal successful tasks, keep PR/MR descriptions almost empty: the title is enough, and the body should be empty if allowed. If a body is required, write only `done`. Do not include motivation, descriptions, testing, files changed, SEO/sitemap status, detailed summaries, checklists, repeated commit details, or file-by-file explanations by default. Use a detailed PR body only when the user explicitly asks, security/auth/database/deployment changed, tests failed, the repo is unstable, or manual user action is required.
 
 ---
 
@@ -598,15 +589,15 @@ vfy:
 
 Only include `seo`, `map`, `route`, `env`, `db`, `auth`, `risk`, or `next` when actually relevant. Do not add long human-style reports for small fixes.
 
-### 2026-06-28: Compact AI reporting protocol
+### 2026-06-28: Silent chat and minimal PR output
 
 chg:
 - f: AGENTS.md
   a: docs
-  n: compact final reports, handoff language, token discipline, and AI-to-AI compact dialect
+  n: final chat defaults to `done`/`devam`; PR bodies default to empty or `done`; continuation remains compact snapshot
 - f: .ai/CONTINUATION.md
   a: docs
-  n: snapshot-style AI-compact handoff
+  n: latest snapshot records silent chat and minimal PR defaults
 
 vfy:
 - c: npm run lint
