@@ -147,11 +147,19 @@ When splitting:
 1. Analyze the full scope.
 2. Define clear phases.
 3. Complete only the first safe and meaningful phase.
-4. Make sure the completed phase is stable, understandable, documented, and tested where possible.
+4. Keep the completed phase stable, understandable, documented, and tested where possible.
 5. Stop after that phase.
 6. Wait for the user to write `devam` before continuing.
 
-Do not silently continue into the next phase.
+Do not silently continue into the next phase. Use this compact chat format:
+
+```md
+Split:
+- Reason: [short reason]
+- Done: [short list]
+- Remaining: [short list]
+- Continue with: `devam`
+```
 
 ---
 
@@ -161,7 +169,7 @@ Every public website or public page must be treated as SEO-important from day on
 
 For every new or changed public page, check and improve where relevant: unique title, meta description, canonical URL, index/noindex decision, Open Graph metadata, Twitter/X card metadata if supported, H1/H2/H3 structure, readable URL slug, internal links, breadcrumbs where useful, image alt text/performance, structured data where useful, hreflang for multilingual sites, robots compatibility, sitemap inclusion, duplicate metadata, broken links, orphan pages, mobile-first layout, and Core Web Vitals mindset.
 
-If no public route or indexable page changed, clearly report that SEO changes were not needed.
+If no public route or indexable page changed, do not mention SEO in the final chat report unless the user asked about it or it is important.
 
 ---
 
@@ -172,7 +180,7 @@ At the end of every task, inspect sitemap and robots setup.
 - If a new public route should be indexed, add it to `app/sitemap.ts` or the active sitemap generator.
 - If a page should not be indexed, exclude it and document why.
 - If `robots.txt` references sitemap incorrectly, fix it.
-- If no public/indexable route changed, report that no sitemap change was needed.
+- If no public/indexable route changed and sitemap files were not touched, do not mention sitemap in the final chat report unless the user asked about it or it is important.
 - Protected app routes under `app/(app)/` must not be added to the public sitemap.
 
 ---
@@ -185,11 +193,58 @@ At the beginning of every task, read the continuation file if it exists:
 - `AI_STATE.md`
 - or any similar status/handoff file
 
-At the end of every task, create or update `.ai/CONTINUATION.md`. The continuation file must explain where work stopped and what the next agent should do, including last completed phase, current project status, next phase, remaining phases, important files, commands verified, known risks, do-not-do notes, and required first step for the next agent.
+At the end of every task, create or update `.ai/CONTINUATION.md`. Keep it compact, structured, AI-readable, and auditable by developers. Put details, risks, backlog, and handoff notes there instead of repeating them in chat.
+
+Continuation files should prefer short key/value and list format, omit empty or unchanged sections, and avoid long prose. Compact is good; opaque is bad. Do not use undocumented symbols, secret language, sensitive data, or chat noise.
+
+Allowed compact keys:
+
+```md
+st      = state
+phase   = current phase state
+last    = last completed work
+chg     = changes
+f       = file
+a       = action
+n       = note
+vfy     = verification
+c       = command
+r       = result
+risk    = known risk
+next    = required next action
+avoid   = do-not-do rule
+seo     = SEO note only if touched/relevant
+map     = sitemap note only if touched/relevant
+route   = route note only if touched/relevant
+env     = env variable note only if touched/relevant
+db      = database note only if touched/relevant
+auth    = auth/security note only if touched/relevant
+```
 
 ---
 
-## 13. Project Structure
+## 13. Token Discipline Rule
+
+AI agents must treat tokens as project resources. Think deeply, write shortly, document only useful deltas, and report only changed, touched, failed, or required items.
+
+Avoid:
+
+- long final reports
+- repeated unchanged status
+- verbose plans
+- full command logs
+- duplicated rules
+- historical changelog bloat
+- repeating `AGENTS.md` content in chat
+- repeating `.ai/CONTINUATION.md` content in chat
+
+Use snapshot-style continuation files. Keep only the latest useful state. Archive or delete stale handoff notes when they no longer help.
+
+For AI-to-AI Markdown reports or handoffs (for example Codex ↔ Claude), use the shortest shared compact dialect that still preserves meaning. Prefer the documented `AI_STATE` key/value style for the whole report when it is enough. New shorthand is allowed only when it is defined in-place or in this file, auditable by a developer, and not encrypted, private, or opaque.
+
+---
+
+## 14. Project Structure
 
 ```text
 /
@@ -221,7 +276,7 @@ At the end of every task, create or update `.ai/CONTINUATION.md`. The continuati
 
 ---
 
-## 14. Core Routes / Pages
+## 15. Core Routes / Pages
 
 | Route | Purpose | SEO Notes |
 | --- | --- | --- |
@@ -247,7 +302,7 @@ At the end of every task, create or update `.ai/CONTINUATION.md`. The continuati
 
 ---
 
-## 15. SEO System
+## 16. SEO System
 
 - Root metadata is defined in `app/layout.tsx` with `title: "Hotel PMS MVP"` and a generic description.
 - `app/layout.tsx` sets `<html lang>` from `getAppLanguage()` in `lib/i18n.ts`.
@@ -262,7 +317,7 @@ Technical debt: if MeinHotel becomes a public marketing website, add page-specif
 
 ---
 
-## 16. Sitemap System
+## 17. Sitemap System
 
 - Dynamic sitemap generator: `app/sitemap.ts`.
 - Current included route list: `['/login']`.
@@ -274,7 +329,7 @@ Technical debt: if MeinHotel becomes a public marketing website, add page-specif
 
 ---
 
-## 17. Build, Test, and Dev Commands
+## 18. Build, Test, and Dev Commands
 
 Verified from `package.json`:
 
@@ -296,7 +351,7 @@ Notes:
 
 ---
 
-## 18. Environment Variables
+## 19. Environment Variables
 
 Required production/runtime variables:
 
@@ -325,7 +380,7 @@ Notes:
 
 ---
 
-## 19. Data / Database Notes
+## 20. Data / Database Notes
 
 - Database provider: Supabase Postgres.
 - Migrations: `supabase/migrations/`.
@@ -346,7 +401,7 @@ Critical data rules:
 
 ---
 
-## 20. Design System / UI Rules
+## 21. Design System / UI Rules
 
 - Styling uses Tailwind utility classes and CSS variables from `app/globals.css`.
 - Tailwind theme extends semantic CSS-variable colors: `border`, `background`, `foreground`, `muted`, `card`, `primary`, `destructive`, etc.
@@ -359,7 +414,7 @@ Critical data rules:
 
 ---
 
-## 21. Coding Conventions
+## 22. Coding Conventions
 
 - TypeScript strict mode is enabled; fix type errors before handoff.
 - App routes use route groups: `(auth)` for auth pages and `(app)` for protected PMS pages.
@@ -375,7 +430,7 @@ Critical data rules:
 
 ---
 
-## 22. Business Logic That Must Not Be Broken
+## 23. Business Logic That Must Not Be Broken
 
 Reservation and room rules:
 
@@ -400,7 +455,7 @@ Product-scope rules:
 
 ---
 
-## 23. AI Working Protocol
+## 24. AI Working Protocol
 
 Every AI agent must follow this protocol:
 
@@ -418,11 +473,44 @@ Every AI agent must follow this protocol:
 12. Check SEO impact.
 13. Check sitemap impact.
 14. Run relevant tests/build/lint/typecheck if available.
-15. Report clearly what changed and what remains.
+15. Report compactly by default; detailed handoff belongs in `.ai/CONTINUATION.md`.
+
+### Compact Chat Report Rule
+
+Final chat reports must be short and token-efficient by default. Do not use a long multi-section report for normal tasks. Use this format and omit any section with nothing useful to say:
+
+```md
+Changed:
+- [real change, max 3 bullets]
+
+Files:
+- [only files actually changed]
+
+Checks:
+- [only commands actually run]
+
+Commit/PR:
+- [only if created]
+
+Next:
+- [only if there is a clear required next step]
+```
+
+Strict reporting rules:
+
+- Do not write “No change needed” for SEO, sitemap, robots, routes, metadata, tests, or next phase unless the user specifically asked about it or it is important.
+- Do not mention SEO if no public route, metadata, canonical, schema, sitemap, robots, or indexable content changed.
+- Do not mention sitemap if no new public route was added and sitemap was not touched.
+- Do not mention `Next` if there is no useful next step.
+- Do not repeat the full continuation state in chat.
+- Do not repeat long explanations from `AGENTS.md`.
+- Put details, risks, backlog, and handoff notes inside `.ai/CONTINUATION.md`.
+
+Use a more detailed report only when explicitly requested or when tests/build fail, SEO/sitemap changes, architecture changes, auth/security/database logic changes, deployment config changes, a large task is split into phases, or a serious risk needs immediate visibility. Even then, keep it as short as possible.
 
 ---
 
-## 24. Do Not Do
+## 25. Do Not Do
 
 Do not:
 
@@ -449,7 +537,7 @@ Do not:
 
 ---
 
-## 25. Git, Commit, and PR Rules
+## 26. Git, Commit, and PR Rules
 
 Before making changes:
 
@@ -464,7 +552,7 @@ Use clear commit messages, summarize changed files, mention tests run, and menti
 
 ---
 
-## 26. Testing and Verification
+## 27. Testing and Verification
 
 Run relevant commands when available:
 
@@ -481,7 +569,7 @@ Only claim a command passed if it actually ran and passed. If a command cannot r
 
 ---
 
-## 27. Known Issues / Technical Debt
+## 28. Known Issues / Technical Debt
 
 - README references `.env.local.example`, but no `.env.local.example` file was found in the current project as of 2026-06-27.
 - Root metadata is generic (`Hotel PMS MVP` / phase-oriented description) and should be improved if public marketing pages are added.
@@ -491,50 +579,58 @@ Only claim a command passed if it actually ran and passed. If a command cannot r
 
 ---
 
-## 28. Recent Changes
+## 29. Recent Changes
+
+Keep entries short. Preferred format:
+
+```md
+### YYYY-MM-DD: Short title
+
+chg:
+- f: path
+  a: edit
+  n: short note
+
+vfy:
+- c: command
+  r: pass|fail|skip
+```
+
+Only include `seo`, `map`, `route`, `env`, `db`, `auth`, `risk`, or `next` when actually relevant. Do not add long human-style reports for small fixes.
+
+### 2026-06-28: Compact AI reporting protocol
+
+chg:
+- f: AGENTS.md
+  a: docs
+  n: compact final reports, handoff language, token discipline, and AI-to-AI compact dialect
+- f: .ai/CONTINUATION.md
+  a: docs
+  n: snapshot-style AI-compact handoff
+
+vfy:
+- c: npm run lint
+  r: pass
 
 ### 2026-06-27: Common AI collaboration protocol added
 
-#### Summary
+chg:
+- f: AGENTS.md
+  a: docs
+  n: added structured project operating guide
+- f: .ai/CONTINUATION.md
+  a: docs
+  n: added first handoff state
 
-Merged the common AI working protocol into a cleaned, project-specific `AGENTS.md` and added the first `.ai/CONTINUATION.md` handoff file for future agents.
+vfy:
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm test
+  r: pass
+- c: npm run build
+  r: pass
 
-#### Files Changed
-
-- `AGENTS.md`
-- `.ai/CONTINUATION.md`
-
-#### SEO Status
-
-No public route or indexable page changed. Existing SEO system was documented.
-
-#### Sitemap Status
-
-No sitemap change was needed. `app/sitemap.ts` currently includes `/login`; protected PMS routes remain excluded. `app/robots.ts` references `${baseUrl}/sitemap.xml`.
-
-#### AGENTS.md Status
-
-Updated from a long phase-history document into a structured operating guide that preserves current project-specific architecture, security, SEO, sitemap, database, business-logic, and AI-handoff rules.
-
-#### Continuation File Status
-
-Created `.ai/CONTINUATION.md` with current status, next phase, important files, risks, and do-not-do notes.
-
-#### Commands Run
-
-- `npm run lint` passed (npm emitted an `Unknown env config "http-proxy"` warning)
-- `npm run typecheck` passed (npm emitted an `Unknown env config "http-proxy"` warning)
-- `npm test` passed, 94 tests passing (npm emitted an `Unknown env config "http-proxy"` warning)
-- `npm run build` passed with existing warnings about Supabase Edge Runtime `process.version` usage and webpack cache large-string serialization
-
-#### Last Completed Phase
-
-AI documentation and continuation protocol integration.
-
-#### Next Phase
-
-Add or update `.env.local.example` with safe placeholders if desired, because README references it but it was not found.
-
-#### Known Risks / Notes
-
-This was a documentation-only pass; no application behavior changed.
+next:
+- Add `.env.local.example` with safe placeholders if desired.
