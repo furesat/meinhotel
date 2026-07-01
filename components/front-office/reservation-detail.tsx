@@ -13,6 +13,8 @@ import {
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
 import { FolioActionsPanel } from "@/components/front-office/folio-actions-panel";
+import { WorkspaceTabs } from "@/components/front-office/workspace-tabs";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { buildFolio } from "@/lib/payments/folio";
@@ -379,32 +381,13 @@ function ReservationWorkspaceTabs({
   products?: SaleProduct[];
   today?: string;
 }) {
+  const tabLabels = t.workspace.detailTabs;
   return (
-    <div className="rounded-2xl border bg-white">
-      <nav
-        className="-mx-px flex gap-1 overflow-x-auto border-b px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        aria-label="Reservation workspace tabs"
-      >
-        {workspaceTabs.map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <Link
-              key={tab.id}
-              href={`/reservations?selected=${reservation.id}&tab=${tab.id}`}
-              aria-current={active ? "page" : undefined}
-              className={`relative whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition ${
-                active
-                  ? "border-blue-600 text-blue-700"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="p-3 sm:p-4">
-        {activeTab === "info" ? (
+    <WorkspaceTabs
+      tabs={workspaceTabs.map((tab) => ({ id: tab.id, label: tabLabels[tab.id] ?? tab.label }))}
+      initialTab={activeTab}
+      panels={{
+        info: (
           <ReservationInfoTab
             reservation={reservation}
             rooms={rooms}
@@ -414,50 +397,44 @@ function ReservationWorkspaceTabs({
             rateTypes={rateTypes}
             agencies={agencies}
           />
-        ) : null}
-        {activeTab === "guest" ? (
-          <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />
-        ) : null}
-        {activeTab === "folio" ? (
-          <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} />
-        ) : null}
-        {activeTab === "pricing" ? (
-          <PricingTab reservation={reservation} />
-        ) : null}
-        {activeTab === "invoices" ? (
+        ),
+        guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />,
+        folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} />,
+        pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} />,
+        invoices: (
           <InvoicesTab
             reservation={reservation}
             invoices={invoices}
             ps={ps}
             currency={folio.currency}
           />
-        ) : null}
-        {activeTab === "payments" ? (
-          <PaymentsTab
-            reservation={reservation}
-            payments={payments}
-            ps={ps}
-            currency={folio.currency}
-            methods={methods}
-            openBalanceCents={folio.openBalanceCents}
-          />
-        ) : null}
-        {activeTab === "notes" ? <NotesTab reservation={reservation} /> : null}
-        {activeTab === "history" ? (
-          <HistoryTab reservation={reservation} t={t} />
-        ) : null}
-        {fiscalWarning && activeTab === "payments" ? (
-          <details className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <summary className="cursor-pointer font-semibold">
-              {ps.fiscalWarningTitle}
-            </summary>
-            <p className="mt-1">
-              {ps.notOfficial} {ps.fiscalDetails}
-            </p>
-          </details>
-        ) : null}
-      </div>
-    </div>
+        ),
+        payments: (
+          <>
+            <PaymentsTab
+              reservation={reservation}
+              payments={payments}
+              ps={ps}
+              currency={folio.currency}
+              methods={methods}
+              openBalanceCents={folio.openBalanceCents}
+            />
+            {fiscalWarning ? (
+              <details className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <summary className="cursor-pointer font-semibold">
+                  {ps.fiscalWarningTitle}
+                </summary>
+                <p className="mt-1">
+                  {ps.notOfficial} {ps.fiscalDetails}
+                </p>
+              </details>
+            ) : null}
+          </>
+        ),
+        notes: <NotesTab reservation={reservation} />,
+        history: <HistoryTab reservation={reservation} t={t} />,
+      }}
+    />
   );
 }
 
@@ -776,25 +753,23 @@ function FolioTab({
   products?: SaleProduct[];
   today?: string;
 }) {
+  const locked = Boolean(reservation.folio_locked);
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 text-sm sm:grid-cols-4">
-        <Info
-          label="Charges"
-          value={formatMoneyCents(folio.totalChargesCents, folio.currency)}
-        />
-        <Info
-          label="Payments"
-          value={formatMoneyCents(folio.totalPaymentsCents, folio.currency)}
-        />
-        <Info
-          label="Balance"
+      {/* One summary strip; the ledger below intentionally repeats nothing. */}
+      <div className="grid gap-2 sm:grid-cols-4">
+        <FolioMetric label={ps.charges} value={formatMoneyCents(folio.totalChargesCents, folio.currency)} />
+        <FolioMetric label={ps.payments} value={formatMoneyCents(folio.totalPaymentsCents, folio.currency)} />
+        <FolioMetric label={ps.refunds} value={formatMoneyCents(folio.totalRefundsCents, folio.currency)} />
+        <FolioMetric
+          label={ps.openBalance}
           value={formatMoneyCents(folio.openBalanceCents, folio.currency)}
+          tone={folio.openBalanceCents > 0 ? "open" : "settled"}
+          hint={`${ps.status}: ${ps.statuses[folio.status]}${locked ? ` · ${ps.folioLocked}` : ""}`}
         />
-        <Info label={ps.status} value={ps.statuses[folio.status]} />
       </div>
       <div id="add-charge">
-        {reservation.folio_locked ? (
+        {locked ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ps.folioLockedHint}</p>
         ) : (
           <FolioActions
@@ -811,10 +786,12 @@ function FolioTab({
         strings={ps}
         pdfHref={`/reservations/${reservation.id}/folio`}
         variant="ledger"
-        locked={Boolean(reservation.folio_locked)}
+        locked={locked}
+        showMetrics={false}
+        recordHref={locked ? undefined : `/reservations?selected=${reservation.id}&tab=payments#payment-form`}
       />
-      <div className="flex flex-wrap gap-2">
-        {!reservation.folio_locked ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {!locked ? (
           <Button
             asChild
             size="sm"
@@ -831,105 +808,134 @@ function FolioTab({
             inputMode="decimal"
             placeholder={ps.folioForm.manualNightlyPrice}
             aria-label={ps.folioForm.manualNightlyPrice}
-            className="h-9 w-32 rounded-xl border px-3 text-sm"
+            title={ps.folioForm.manualNightlyPrice}
+            className="h-9 w-36 rounded-xl border px-3 text-sm"
           />
-          <Button type="submit" size="sm" variant="secondary">
-            {ps.createInvoice}
-          </Button>
+          <SubmitButton size="sm" variant="secondary">{ps.createInvoice}</SubmitButton>
         </form>
-        <form action={reservation.folio_locked ? unlockFolio : lockFolio}>
+        <form action={locked ? unlockFolio : lockFolio} className="ml-auto">
           <input type="hidden" name="id" value={reservation.id} />
           <input type="hidden" name="return_to" value={`/reservations?selected=${reservation.id}&tab=folio`} />
-          <Button type="submit" size="sm" variant={reservation.folio_locked ? "secondary" : "ghost"}>
-            {reservation.folio_locked ? ps.unlockFolio : ps.lockFolio}
-          </Button>
+          <SubmitButton size="sm" variant={locked ? "secondary" : "ghost"}>
+            {locked ? ps.unlockFolio : ps.lockFolio}
+          </SubmitButton>
         </form>
       </div>
     </div>
   );
 }
 
-function PricingTab({ reservation }: { reservation: FrontOfficeReservation }) {
-  const days = Array.from(
-    {
-      length: Math.max(1, nights(reservation.check_in, reservation.check_out)),
-    },
-    (_, i) => addDaysLocal(reservation.check_in, i),
+function FolioMetric({
+  label,
+  value,
+  tone,
+  hint,
+}: {
+  label: string;
+  value: string;
+  tone?: "open" | "settled";
+  hint?: string;
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-3">
+      <p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p>
+      <p
+        className={`text-lg font-semibold tabular-nums ${
+          tone === "open" ? "text-rose-600" : tone === "settled" ? "text-emerald-600" : ""
+        }`}
+      >
+        {value}
+      </p>
+      {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
   );
+}
+
+/**
+ * Real posted amounts per stay day, derived from the folio ledger. The
+ * previous version rendered a grid of "—" placeholders that looked like
+ * missing data; now each day shows what has actually been charged, and days
+ * without postings say so explicitly.
+ */
+function PricingTab({
+  reservation,
+  folio,
+  ps,
+}: {
+  reservation: FrontOfficeReservation;
+  folio: ReturnType<typeof buildFolio>;
+  ps: ReturnType<typeof getPaymentStrings>;
+}) {
+  const stayNights = Math.max(1, nights(reservation.check_in, reservation.check_out));
+  const days = Array.from({ length: stayNights }, (_, i) => addDaysLocal(reservation.check_in, i));
+  const chargeRows = folio.rows.filter((row) => row.debit_cents > 0 || row.type === "discount");
+  const byDay = new Map<string, typeof chargeRows>();
+  for (const row of chargeRows) {
+    byDay.set(row.date, [...(byDay.get(row.date) ?? []), row]);
+  }
+  const outsideStay = chargeRows.filter((row) => !days.includes(row.date));
+  const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
+  const totalCents = chargeRows.reduce((sum, row) => sum + row.debit_cents - (row.type === "discount" ? row.credit_cents : 0), 0);
+
+  const dayTotal = (rows: typeof chargeRows) =>
+    rows.reduce((sum, row) => sum + row.debit_cents - (row.type === "discount" ? row.credit_cents : 0), 0);
+
   return (
     <section className="rounded-xl border p-3">
-      <h3 className="font-semibold">Pricing</h3>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button type="button" size="sm">
-          Daily prices
-        </Button>
-        <Button type="button" size="sm" variant="secondary">
-          Manual price
-        </Button>
-        <Button type="button" size="sm" variant="secondary">
-          Discount
-        </Button>
-        <Button type="button" size="sm" variant="secondary">
-          Total
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">{ps.charges}</h3>
+        <p className="text-sm text-muted-foreground">
+          {stayNights} {ps.nights} · {reservation.check_in} → {reservation.check_out}
+        </p>
       </div>
-      {/* Mobile: stacked daily price rows. */}
-      <div className="mt-3 space-y-2 lg:hidden">
-        {days.map((day) => (
-          <div key={day} className="rounded-xl border p-3 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold tabular-nums">{day}</span>
-              <span className="font-semibold tabular-nums">—</span>
+      <div className="mt-3 space-y-2">
+        {days.map((day) => {
+          const rows = byDay.get(day) ?? [];
+          return (
+            <div key={day} className="rounded-xl border p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold tabular-nums">{day}</span>
+                <span className="font-semibold tabular-nums">{rows.length ? fmt(dayTotal(rows)) : "—"}</span>
+              </div>
+              {rows.length ? (
+                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                  {rows.map((row) => (
+                    <li key={row.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate">{row.description || ps.rowTypes[row.type]}</span>
+                      <span className="shrink-0 tabular-nums">
+                        {row.type === "discount" ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">{ps.noFolioRows}</p>
+              )}
             </div>
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-              <div className="flex justify-between">
-                <dt>Room</dt>
-                <dd>{reservation.rooms?.number ?? "—"}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>Board</dt>
-                <dd>—</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>Manual</dt>
-                <dd>—</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt>Discount</dt>
-                <dd>—</dd>
-              </div>
-            </dl>
+          );
+        })}
+        {outsideStay.length ? (
+          <div className="rounded-xl border p-3 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold">{ps.movements}</span>
+              <span className="font-semibold tabular-nums">{fmt(dayTotal(outsideStay))}</span>
+            </div>
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {outsideStay.map((row) => (
+                <li key={row.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate">{row.date} · {row.description || ps.rowTypes[row.type]}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {row.type === "discount" ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
-        ))}
+        ) : null}
       </div>
-      {/* Desktop: full pricing grid. */}
-      <div className="mt-3 hidden overflow-x-auto lg:block">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead>
-            <tr className="border-b text-left text-xs uppercase text-muted-foreground">
-              <th className="p-2">Date</th>
-              <th className="p-2">Room type</th>
-              <th className="p-2">Board</th>
-              <th className="p-2 text-right">Gross</th>
-              <th className="p-2 text-right">Discount</th>
-              <th className="p-2">Manual</th>
-              <th className="p-2 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((day) => (
-              <tr key={day} className="border-b">
-                <td className="p-2">{day}</td>
-                <td className="p-2">{reservation.rooms?.number ?? "—"}</td>
-                <td className="p-2">—</td>
-                <td className="p-2 text-right">—</td>
-                <td className="p-2 text-right">—</td>
-                <td className="p-2">—</td>
-                <td className="p-2 text-right">—</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="mt-3 flex items-center justify-between rounded-xl bg-slate-50 p-3 text-sm font-semibold">
+        <span>{ps.charges}</span>
+        <span className="tabular-nums">{fmt(totalCents)}</span>
       </div>
     </section>
   );
@@ -961,9 +967,7 @@ function InvoicesTab({
       <div className="flex flex-wrap gap-2">
         <form action={createInvoiceFromReservation}>
           <input type="hidden" name="reservation_id" value={reservation.id} />
-          <Button type="submit" size="sm">
-            {ps.createInvoice}
-          </Button>
+          <SubmitButton size="sm">{ps.createInvoice}</SubmitButton>
         </form>
         <Button
           asChild
@@ -971,10 +975,7 @@ function InvoicesTab({
           variant="secondary"
           href={`/reservations/${reservation.id}/folio`}
         >
-          Download PDF
-        </Button>
-        <Button type="button" size="sm" variant="ghost">
-          Storno
+          {ps.downloadFolio}
         </Button>
       </div>
       <div className="grid gap-2">
@@ -1035,13 +1036,18 @@ function PaymentsTab({
   methods: ("cash" | "card" | "bank_transfer" | "online")[];
   openBalanceCents: number;
 }) {
-  const paid = payments.reduce((sum, payment) => sum + payment.amount_cents, 0);
+  const paid = payments.filter((p) => p.type !== "refund").reduce((sum, payment) => sum + payment.amount_cents, 0);
+  const refunded = payments.filter((p) => p.type === "refund").reduce((sum, payment) => sum + payment.amount_cents, 0);
   return (
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-3">
-        <Info label="Payments" value={formatMoneyCents(paid, currency)} />
-        <Info label="Deposits" value={formatMoneyCents(paid, currency)} />
-        <Info label={ps.openBalance} value={formatMoneyCents(openBalanceCents, currency)} />
+        <FolioMetric label={ps.paid} value={formatMoneyCents(paid, currency)} />
+        <FolioMetric label={ps.refunds} value={formatMoneyCents(refunded, currency)} />
+        <FolioMetric
+          label={ps.openBalance}
+          value={formatMoneyCents(openBalanceCents, currency)}
+          tone={openBalanceCents > 0 ? "open" : "settled"}
+        />
       </div>
       <div id="payment-form" className="rounded-xl border p-3">
         <h3 className="font-semibold">
@@ -1064,19 +1070,34 @@ function PaymentsTab({
       </div>
       <div className="grid gap-2">
         {payments.map((payment) => (
-          <div key={payment.id} className="rounded-xl border p-3 text-sm">
-            <p className="font-semibold">
-              {formatMoneyCents(payment.amount_cents, payment.currency)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {payment.method} ·{" "}
-              {String(payment.paid_at).slice(0, 16).replace("T", " ")}
-            </p>
+          <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
+            <div className="min-w-0">
+              <p className="font-semibold tabular-nums">
+                {payment.type === "refund" ? "− " : ""}
+                {formatMoneyCents(payment.amount_cents, payment.currency)}
+                <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                  {ps.methods[payment.method as keyof typeof ps.methods] ?? payment.method}
+                  {payment.type === "refund" ? ` · ${ps.refund}` : ""}
+                </span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {String(payment.paid_at).slice(0, 16).replace("T", " ")}
+                {payment.reference ? ` · ${payment.reference}` : ""}
+              </p>
+            </div>
+            <a
+              className="text-xs font-medium text-blue-700 hover:underline"
+              href={`/payments/${payment.id}/receipt`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {ps.downloadReceipt}
+            </a>
           </div>
         ))}
         {!payments.length ? (
           <p className="rounded-xl border p-4 text-sm text-muted-foreground">
-            No payments yet.
+            {ps.noPayments}
           </p>
         ) : null}
       </div>
@@ -1136,39 +1157,30 @@ function ReservationLines({
 }) {
   return (
     <div className="overflow-x-auto rounded-2xl border">
-      <table className="w-full min-w-[920px] text-sm">
+      <table className="w-full min-w-[560px] text-sm">
         <thead>
           <tr className="bg-slate-50 text-left text-xs uppercase text-muted-foreground">
-            <th className="p-2">Room</th>
-            <th className="p-2">Room type</th>
-            <th className="p-2">Status</th>
-            <th className="p-2">Persons</th>
-            <th className="p-2">Stay period</th>
-            <th className="p-2 text-right">Rate</th>
-            <th className="p-2 text-right">Price / person</th>
-            <th className="p-2 text-right">Price / night</th>
-            <th className="p-2 text-right">Total</th>
-            <th className="p-2">Taxes / city tax</th>
-            <th className="p-2">Discounts</th>
+            <th className="p-2">{t.workspace.fields.room}</th>
+            <th className="p-2">{t.reservations.headers.status}</th>
+            <th className="p-2">{t.reservations.headers.adults}</th>
+            <th className="p-2">{t.workspace.fields.arrival}</th>
+            <th className="p-2">{t.workspace.fields.departure}</th>
+            <th className="p-2 text-right">{t.reservations.headers.nights}</th>
           </tr>
         </thead>
         <tbody>
           <tr className="border-t">
             <td className="p-2 font-semibold">
               {reservation.rooms?.number ?? "—"}
+              {reservation.rooms?.room_categories?.name ? (
+                <span className="ml-1 font-normal text-muted-foreground">· {reservation.rooms.room_categories.name}</span>
+              ) : null}
             </td>
-            <td className="p-2">—</td>
             <td className="p-2">{t.status[reservation.status]}</td>
             <td className="p-2">{reservation.adults + reservation.children}</td>
-            <td className="p-2">
-              {reservation.check_in} → {reservation.check_out}
-            </td>
-            <td className="p-2 text-right">Standard</td>
-            <td className="p-2 text-right">—</td>
-            <td className="p-2 text-right">—</td>
-            <td className="p-2 text-right">—</td>
-            <td className="p-2">—</td>
-            <td className="p-2">—</td>
+            <td className="p-2 tabular-nums">{reservation.check_in}</td>
+            <td className="p-2 tabular-nums">{reservation.check_out}</td>
+            <td className="p-2 text-right tabular-nums">{nights(reservation.check_in, reservation.check_out)}</td>
           </tr>
         </tbody>
       </table>

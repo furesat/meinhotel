@@ -12,6 +12,8 @@ export function FolioCard({
   pdfHref,
   variant = "card",
   locked = false,
+  showMetrics = true,
+  recordHref,
 }: {
   folio: FolioSummary;
   strings: PaymentStrings;
@@ -19,6 +21,10 @@ export function FolioCard({
   pdfHref?: string;
   variant?: "card" | "ledger";
   locked?: boolean;
+  /** Hide the totals row when the surrounding screen already shows it. */
+  showMetrics?: boolean;
+  /** Where the "record payment" button goes; defaults to the local #payment-form anchor. */
+  recordHref?: string;
 }) {
   const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
   return (
@@ -45,7 +51,7 @@ export function FolioCard({
               </a>
             ) : null}
             {!locked ? (
-              <Button asChild size="sm" variant="secondary" href="#payment-form">
+              <Button asChild size="sm" variant="secondary" href={recordHref ?? "#payment-form"}>
                 {strings.record}
               </Button>
             ) : null}
@@ -53,25 +59,27 @@ export function FolioCard({
         ) : null}
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-2 sm:grid-cols-4">
-          <Metric
-            label={strings.charges}
-            value={fmt(folio.totalChargesCents)}
-          />
-          <Metric
-            label={strings.payments}
-            value={fmt(folio.totalPaymentsCents)}
-          />
-          <Metric
-            label={strings.refunds}
-            value={fmt(folio.totalRefundsCents)}
-          />
-          <Metric
-            label={strings.openBalance}
-            value={fmt(folio.openBalanceCents)}
-            strong
-          />
-        </div>
+        {showMetrics ? (
+          <div className="grid gap-2 sm:grid-cols-4">
+            <Metric
+              label={strings.charges}
+              value={fmt(folio.totalChargesCents)}
+            />
+            <Metric
+              label={strings.payments}
+              value={fmt(folio.totalPaymentsCents)}
+            />
+            <Metric
+              label={strings.refunds}
+              value={fmt(folio.totalRefundsCents)}
+            />
+            <Metric
+              label={strings.openBalance}
+              value={fmt(folio.openBalanceCents)}
+              strong
+            />
+          </div>
+        ) : null}
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-sm">
             <thead>
@@ -126,7 +134,7 @@ export function FolioCard({
               {!folio.rows.length ? (
                 <tr>
                   <td
-                    colSpan={variant === "ledger" ? 14 : 8}
+                    colSpan={8}
                     className="p-6 text-center text-muted-foreground"
                   >
                     {strings.noFolioRows}
@@ -189,16 +197,17 @@ export function FolioCard({
             </p>
           ) : null}
         </div>
-        {variant === "ledger" ? (
-          <div className="grid gap-2 border-t pt-3 text-sm sm:grid-cols-4">
-            <Metric label="Net by tax rate" value="—" />
-            <Metric label="VAT by tax rate" value="—" />
-            <Metric label="Gross total" value={fmt(folio.totalChargesCents)} />
-            <Metric
-              label={strings.openBalance}
-              value={fmt(folio.openBalanceCents)}
-              strong
-            />
+        {variant === "ledger" && folio.rows.length ? (
+          <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t pt-3 text-sm">
+            <span className="text-muted-foreground">
+              {strings.charges}: <span className="font-medium text-foreground tabular-nums">{fmt(folio.totalChargesCents)}</span>
+            </span>
+            <span className="text-muted-foreground">
+              {strings.openBalance}:{" "}
+              <span className={`font-semibold tabular-nums ${folio.openBalanceCents > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+                {fmt(folio.openBalanceCents)}
+              </span>
+            </span>
           </div>
         ) : null}
       </CardContent>
