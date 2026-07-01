@@ -12,7 +12,7 @@ Operating guide for AI agents. **Read before any change.**
 1. **READ** — this file → `.ai/CONTINUATION.md` → recent commits → task files
 2. **INSPECT** — framework, package manager, commands (build/test/lint/typecheck), routes, data source, SEO/sitemap setup
 3. **PATCH** — smallest safe change that fits existing architecture; reuse existing patterns
-4. **VERIFY** — run the real commands; only claim *pass* if it actually passed
+4. **VERIFY** — run the real commands; only claim _pass_ if it actually passed
 5. **HANDOFF** — overwrite `.ai/CONTINUATION.md` snapshot; update `.ai/MAP.md` too if structure/routes/entry points changed (keep it coarse)
 6. **REPLY** — `done` (see Chat output)
 
@@ -20,11 +20,11 @@ Operating guide for AI agents. **Read before any change.**
 
 ## Chat output (default = nearly silent)
 
-| Situation | Reply |
-|---|---|
-| Success | `done` |
-| Split, needs approval | `devam` |
-| Failure | `blocked: reason` / `cmd: <failed cmd>` / `need: <next safe step>` |
+| Situation             | Reply                                                              |
+| --------------------- | ------------------------------------------------------------------ |
+| Success               | `done`                                                             |
+| Split, needs approval | `devam`                                                            |
+| Failure               | `blocked: reason` / `cmd: <failed cmd>` / `need: <next safe step>` |
 
 Same for **PR body**: empty or `done`. PR title carries the meaning.
 
@@ -79,14 +79,15 @@ st: stable|unstable|blocked
 phase: done|active|split|blocked
 last: "what was just done"
 chg:
+
 - f: path/to/file
   a: add|edit|fix|rm|docs|cfg
   n: "short note"
-vfy:
+  vfy:
 - c: "npm run build"
   r: pass|fail|skip
-next: ["required next action"]
-avoid: ["do-not rule"]
+  next: ["required next action"]
+  avoid: ["do-not rule"]
 ```
 
 Optional keys, only when relevant: `seo map route env db auth dep risk pr`.
@@ -107,7 +108,7 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 - **Env:** `NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"` for Supabase project URL; `NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"` for browser-safe anon key; `NEXT_PUBLIC_SITE_URL="https://your-production-domain.example"` optional SEO/deployment base URL; `SUPABASE_PROJECT_ID="your-supabase-project-ref"` for `npm run supabase:types`; never use or document Supabase service-role keys in user-facing app code.
 - **Conventions / UI:** App Router route groups `(auth)` and `(app)`; protected PMS routes must remain behind auth checks in `app/(app)/layout.tsx`; global styles in `app/globals.css`; shared primitives in `components/ui/`; app shell in `components/app-shell.tsx`; Tailwind semantic CSS-variable colors include `border`, `background`, `foreground`, `muted`, `card`, `primary`, `destructive`; Supabase clients live under `lib/supabase/`; Server Actions are preferred for PMS writes; use existing validation patterns and `zod` where appropriate; query/load errors should be visible; destructive deletes should use confirmation patterns such as `components/ui/confirm-submit.tsx`; keep internal enum values English and localize labels through i18n helpers/dictionaries; when touching user-facing language, produce DE/EN/TR translations together; pass plain serializable dictionary slices to client components.
 - **Business logic (must not break):** tenant isolation via `hotel_id` and RLS through `public.is_hotel_member(hotel_id)`; keep RLS enabled on tenant tables; read/write tenant data through RLS-aware authenticated Supabase clients using anon key and user session; never use service-role key from app code; hotel onboarding must call `public.create_hotel_with_owner(...)` through `server/actions/hotel.ts`; do not split hotel and owner membership creation into separate client/server inserts; `public.create_hotel_with_owner(...)` must remain `SECURITY DEFINER`, set `search_path` explicitly, use `auth.uid()`, and return created hotel UUID; reservation stay intervals are half-open `[check_in, check_out)`; same-day checkout/check-in is allowed; blocking reservation statuses are `confirmed` and `checked_in`; non-blocking statuses include `inquiry`, `cancelled`, `no_show`, `checked_out`; status workflow is server-enforced; check-out sets related room housekeeping status to `dirty`; Postgres exclusion constraints and app-side availability checks both protect against double booking; rooms marked `out_of_order` are excluded from availability where current workflows require it; every tenant-scoped read/write must be scoped to active hotel and RLS-aware session; do not trust client-submitted `hotel_id` for sensitive writes when server can derive hotel from session; do not add public booking engine, channel manager, online check-in, night audit, or broad new modules unless explicitly requested.
-- **Known issues / next steps:** README references `.env.local.example`, but no `.env.local.example` file was found as of the 2026-06-27 documentation pass; root metadata is generic and should be improved if public marketing pages are added; no Open Graph/Twitter/structured-data system found, acceptable for protected PMS focus but debt for marketing pages; most routes are protected operational PMS routes and sitemap currently only includes `/login`; some historical phase notes in older docs may describe earlier MVP states, so prefer current source and this guide when conflicts exist.
+- **Known issues / next steps:** README now documents direct `.env.local` creation with safe placeholders; root metadata is generic and should be improved if public marketing pages are added; no Open Graph/Twitter/structured-data system found, acceptable for protected PMS focus but debt for marketing pages; most routes are protected operational PMS routes and sitemap currently only includes `/login`; some historical phase notes in older docs may describe earlier MVP states, so prefer current source and this guide when conflicts exist.
 
 ## Recent Changes
 
@@ -115,18 +116,58 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 ```md
 ## YYYY-MM-DD — short title
+
 chg:
+
 - f: path
   a: edit
   n: short note
-vfy:
+  vfy:
 - c: command
   r: pass|fail|skip
 ```
 
+## 2026-07-01 — Demo stabilization docs, shell i18n, dependency pins, safety tests
+
+chg:
+
+- f: README.md
+  a: docs
+  n: describes current demo-ready PMS core honestly and removes stale future-phase claims
+- f: docs/DEMO_FLOW.md
+  a: docs
+  n: adds compact operational demo path for core workflow
+- f: lib/i18n.ts
+  a: edit
+  n: moves app-shell navigation labels/sections into DE/EN/TR dictionary keys
+- f: lib/reservations/stay-sync.ts
+  a: add
+  n: centralizes reservation-to-room-stay/stay-guest status mapping for tests and actions
+- f: package.json
+  a: cfg
+  n: replaces latest/ranged dependency declarations with lockfile-resolved exact versions
+- f: tests/reservation-stay-sync.test.ts
+  a: add
+  n: covers room stay, stay guest, guest card, and room-clearing safety expectations
+- f: tests/sitemap.test.ts
+  a: add
+  n: guards protected PMS routes from sitemap inclusion
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-06-28 — Silent chat and minimal PR output
 
 chg:
+
 - f: AGENTS.md
   a: docs
   n: final chat defaults to `done`/`devam`; PR bodies default to empty or `done`; continuation remains compact snapshot
@@ -135,12 +176,14 @@ chg:
   n: latest snapshot records silent chat and minimal PR defaults
 
 vfy:
+
 - c: npm run lint
   r: pass
 
 ## 2026-06-27 — Common AI collaboration protocol added
 
 chg:
+
 - f: AGENTS.md
   a: docs
   n: added structured project operating guide
@@ -149,6 +192,7 @@ chg:
   n: added first handoff state
 
 vfy:
+
 - c: npm run lint
   r: pass
 - c: npm run typecheck
@@ -159,4 +203,5 @@ vfy:
   r: pass
 
 next:
+
 - Add `.env.local.example` with safe placeholders if desired.

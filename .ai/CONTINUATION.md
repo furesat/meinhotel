@@ -2,33 +2,60 @@
 
 st: stable
 phase: done
-last: "added Silent Chat Output Rule and Minimal PR Output Rule"
+last: "stabilized demo docs, app-shell i18n, dependency pins, and core workflow safety tests"
 
 chg:
+- f: README.md
+  a: docs
+  n: "describes current demo-ready PMS core and honest MVP limits"
+- f: docs/DEMO_FLOW.md
+  a: add
+  n: "compact operational demo path for create hotel through checkout verification"
+- f: lib/i18n.ts
+  a: edit
+  n: "app-shell navigation labels and sections are keyed for DE/EN/TR"
+- f: components/app-shell.tsx
+  a: edit
+  n: "uses i18n nav keys and language-aware clock locale"
+- f: lib/reservations/stay-sync.ts
+  a: add
+  n: "pure reservation-to-room-stay/stay-guest mapping helpers"
+- f: server/actions/reservations.ts
+  a: edit
+  n: "uses shared stay-sync helpers; removes duplicate unreachable return"
+- f: package.json
+  a: cfg
+  n: "pins latest/ranged dependency declarations to lockfile-resolved exact versions"
+- f: package-lock.json
+  a: cfg
+  n: "keeps npm lock metadata consistent with package.json"
+- f: tests/reservation-stay-sync.test.ts
+  a: add
+  n: "guards room stay, stay guest, guest card, and room-clearing workflow expectations"
+- f: tests/sitemap.test.ts
+  a: add
+  n: "guards protected PMS route exclusion from sitemap"
 - f: AGENTS.md
   a: docs
-  n: "final chat defaults to only `done` or `devam`; failure output uses compact blocked/cmd/need format"
-- f: AGENTS.md
-  a: docs
-  n: "normal PR bodies default to empty or `done`; details stay in commits, diffs, checks, and handoff state"
-- f: .ai/CONTINUATION.md
-  a: docs
-  n: "overwritten as latest compact auditable snapshot"
+  n: "records current stabilization pass and removes stale README env note"
 
 vfy:
+- c: "npm test"
+  r: pass
+- c: "npm run typecheck"
+  r: pass
 - c: "npm run lint"
   r: pass
-  n: "npm warns: Unknown env config http-proxy"
+- c: "npm run build"
+  r: pass
 
+seo:
+- "No public/indexable app route added; README documents protected PMS posture. Sitemap remains /login only."
+
+next: ["Keep future demo work inside existing PMS modules; do not add protected PMS routes to sitemap."]
 avoid:
-- "final chat: output only `done` for normal success or `devam` when split approval is needed"
-- "final chat failure format only: blocked/cmd/need"
-- "do not print unchanged SEO/sitemap/routes/AGENTS/continuation/tests/commit/PR status in chat"
-- "PR body: empty or `done` for normal success unless detailed body is explicitly required by risk/failure/user request"
-- "continuation: overwrite latest useful compact snapshot; no endless history or client-style reports"
-- "do not add protected PMS routes to sitemap"
+- "do not add new PMS modules"
 - "do not bypass Supabase Auth/RLS/tenant scoping"
-- "do not commit secrets/service-role keys/passwords/API tokens"
-
-notes:
-- "Read first: AGENTS.md, .ai/CONTINUATION.md, git log, relevant files."
+- "do not use service-role keys in app code"
+- "do not add protected PMS routes to sitemap"
+- "final chat: output only `done` for normal success or `devam` when split approval is needed"
