@@ -127,6 +127,28 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-01 — Localized sidebar grouping fix
+
+chg:
+
+- f: components/app-shell.tsx
+  a: fix
+  n: sidebar section grouping now uses active DE/EN/TR dictionary labels instead of Turkish-only literals
+- f: tests/app-shell-navigation.test.ts
+  a: add
+  n: guards app shell sidebar groups against Turkish-only section literals
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-01 — Repeatable demo setup and smoke coverage
 
 chg:

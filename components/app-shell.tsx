@@ -310,7 +310,12 @@ export function AppShell({
           .includes(query.toLocaleLowerCase("tr")),
       )
     : navItems;
-  const sections = ["Operasyon", "Ön Büro", "Finans / POS", "Yönetim"] as const;
+  const sections = [
+    nav.sections.operations,
+    nav.sections.frontOffice,
+    nav.sections.finance,
+    nav.sections.management,
+  ] as const;
   const sidebarExpanded = sidebarState === "expanded";
   const toggleSidebar = () =>
     setSidebarState((value) =>
