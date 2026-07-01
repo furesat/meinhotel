@@ -61,9 +61,14 @@ const de = {
   tableName: "Tischname",
   capacity: "Kapazität",
   noTables: "Noch keine Tische.",
+  tapToAdd: "Artikel antippen, um ihn hinzuzufügen",
+  saving: "Speichern…",
+  syncError: "Änderung konnte nicht gespeichert werden. Bitte Seite aktualisieren.",
+  searchProduct: "Artikel suchen…",
+  noProductsFound: "Keine Artikel gefunden.",
 };
 
-type PosStrings = typeof de;
+export type PosStrings = typeof de;
 
 const en: PosStrings = {
   eyebrow: "POS",
@@ -126,6 +131,11 @@ const en: PosStrings = {
   tableName: "Table name",
   capacity: "Capacity",
   noTables: "No tables yet.",
+  tapToAdd: "Tap an article to add it",
+  saving: "Saving…",
+  syncError: "Could not save the change. Please refresh the page.",
+  searchProduct: "Search article…",
+  noProductsFound: "No articles found.",
 };
 
 const tr: PosStrings = {
@@ -189,6 +199,11 @@ const tr: PosStrings = {
   tableName: "Masa adı",
   capacity: "Kapasite",
   noTables: "Henüz masa yok.",
+  tapToAdd: "Eklemek için ürüne dokunun",
+  saving: "Kaydediliyor…",
+  syncError: "Değişiklik kaydedilemedi. Lütfen sayfayı yenileyin.",
+  searchProduct: "Ürün ara…",
+  noProductsFound: "Ürün bulunamadı.",
 };
 
 const dictionaries: Record<AppLanguage, PosStrings> = { de, en, tr };

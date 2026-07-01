@@ -12,8 +12,7 @@ import {
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
-import { postFolioCharge, postFolioCorrection } from "@/server/actions/folio";
-import { ProductChargePicker } from "@/components/front-office/product-charge-picker";
+import { FolioActionsPanel } from "@/components/front-office/folio-actions-panel";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { buildFolio } from "@/lib/payments/folio";
@@ -1753,126 +1752,14 @@ function FolioActions({
   products?: SaleProduct[];
   currency?: string;
 }) {
-  const ff = ps.folioForm;
   return (
-    <div className="grid gap-3 rounded-xl border p-3 md:grid-cols-2">
-      <ProductChargePicker
-        reservationId={reservationId}
-        today={today}
-        currency={currency}
-        products={products}
-        strings={{
-          sellProduct: ff.sellProduct,
-          product: ff.product,
-          selectProduct: ff.selectProduct,
-          addProduct: ff.addProduct,
-          noProducts: ff.noProducts,
-          quantity: ff.quantity,
-          postingDate: ff.postingDate,
-          unitPrice: ff.unitPrice,
-          taxRate: ff.taxRate,
-        }}
-      />
-      <form action={postFolioCharge} className="grid gap-2">
-        <input type="hidden" name="reservation_id" value={reservationId} />
-        <input
-          type="hidden"
-          name="return_to"
-          value={`/reservations?selected=${reservationId}`}
-        />
-        <h3 className="font-semibold">{ff.bookCharge}</h3>
-        <input
-          name="description"
-          required
-          placeholder={ff.description}
-          aria-label={ff.description}
-          className="h-10 rounded-xl border px-3 text-sm"
-        />
-        <div className="grid grid-cols-3 gap-2">
-          <input
-            name="quantity"
-            type="number"
-            step="0.01"
-            defaultValue="1"
-            aria-label={ff.quantity}
-            className="h-10 rounded-xl border px-3 text-sm"
-          />
-          <input
-            name="unit_price_display"
-            placeholder={ff.unitPricePlaceholder}
-            aria-label={ff.unitPrice}
-            className="h-10 rounded-xl border px-3 text-sm"
-          />
-          <input
-            name="tax_rate_percent"
-            type="number"
-            step="0.01"
-            defaultValue="10"
-            aria-label={ff.taxRate}
-            className="h-10 rounded-xl border px-3 text-sm"
-          />
-        </div>
-        <input
-          name="posting_date"
-          type="date"
-          defaultValue={today}
-          aria-label={ff.postingDate}
-          className="h-10 rounded-xl border px-3 text-sm"
-        />
-        <input
-          name="target_window"
-          defaultValue="main"
-          aria-label={ff.window}
-          className="h-10 rounded-xl border px-3 text-sm"
-        />
-        <Button type="submit" size="sm">
-          {ff.submit}
-        </Button>
-      </form>
-      <form action={postFolioCorrection} className="grid gap-2">
-        <input type="hidden" name="reservation_id" value={reservationId} />
-        <input
-          type="hidden"
-          name="return_to"
-          value={`/reservations?selected=${reservationId}`}
-        />
-        <h3 className="font-semibold">{ff.correctionTitle}</h3>
-        <select
-          name="entry_type"
-          aria-label={ff.correctionType}
-          className="h-10 rounded-xl border px-3 text-sm"
-          defaultValue="refund"
-        >
-          <option value="refund">{ff.refund}</option>
-          <option value="discount">{ff.discount}</option>
-          <option value="transfer">{ff.transfer}</option>
-          <option value="split">{ff.split}</option>
-        </select>
-        <input
-          name="description"
-          required
-          placeholder={ff.description}
-          aria-label={ff.description}
-          className="h-10 rounded-xl border px-3 text-sm"
-        />
-        <input
-          name="amount_display"
-          placeholder={ff.unitPricePlaceholder}
-          aria-label={ps.amount}
-          className="h-10 rounded-xl border px-3 text-sm"
-        />
-        <input
-          name="posting_date"
-          type="date"
-          defaultValue={today}
-          aria-label={ff.postingDate}
-          className="h-10 rounded-xl border px-3 text-sm"
-        />
-        <Button type="submit" size="sm" variant="secondary">
-          {ff.correctionTitle}
-        </Button>
-      </form>
-    </div>
+    <FolioActionsPanel
+      reservationId={reservationId}
+      today={today}
+      ps={ps}
+      products={products}
+      currency={currency}
+    />
   );
 }
 
