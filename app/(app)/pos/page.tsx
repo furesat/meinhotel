@@ -8,6 +8,7 @@ import { formatMoneyCents } from "@/lib/invoices/money";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { posCheckTotals } from "@/lib/pos/totals";
 import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -120,7 +121,7 @@ export default async function PosPage() {
                     ))}
                   </select>
                 </Field>
-                <Button type="submit">{s.open}</Button>
+                <SubmitButton>{s.open}</SubmitButton>
               </form>
             )}
             {openChecks.length === 0 ? (

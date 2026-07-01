@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoneyCents } from "@/lib/invoices/money";
@@ -54,7 +54,7 @@ export function PaymentForm({ action, strings, currency, methods, returnTo, rese
       <div><Label htmlFor={`${returnTo}-reference`}>{strings.reference}</Label><Input id={`${returnTo}-reference`} name="reference" /></div>
       <div className="md:col-span-2 xl:col-span-3"><Label htmlFor={`${returnTo}-notes`}>{strings.notes}</Label><Input id={`${returnTo}-notes`} name="notes" /></div>
     </div>
-    <Button className="min-h-11 w-full sm:w-fit">{strings.record}</Button>
+    <SubmitButton className="min-h-11 w-full sm:w-fit">{strings.record}</SubmitButton>
   </form>;
 }
 

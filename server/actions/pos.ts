@@ -23,6 +23,146 @@ import { actionError, describeDbError, formString } from "@/server/actions/helpe
 const listPath = "/pos";
 const checkPath = (id: string) => `/pos/checks/${id}`;
 
+// ---- Quick (JSON) actions --------------------------------------------------
+// Called from the POS check panel via fetch-style invocation. They return a
+// result object instead of redirecting so the client can update optimistically
+// without a full page round-trip per tap.
+
+export type PosQuickItem = {
+  id: string;
+  product_id: string | null;
+  description: string;
+  quantity: number;
+  unit_price_gross_cents: number;
+  tax_rate_percent: number;
+  line_gross_cents: number | null;
+  created_at: string;
+};
+
+export type PosQuickResult =
+  | { ok: true; items: PosQuickItem[]; addedItemId?: string }
+  | { ok: false; error: string };
+
+const QUICK_ITEM_COLUMNS = "id, product_id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents, created_at";
+
+async function quickContext(checkId: string): Promise<{ ok: true; hotelId: string; supabase: any } | { ok: false; error: string }> {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) return { ok: false, error: "Create a hotel first." };
+  const supabase = await createClient();
+  const { data, error } = await (supabase.from("pos_checks" as never) as any)
+    .select("id, status")
+    .eq("id", checkId)
+    .eq("hotel_id", hotel.id)
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: "Check not found." };
+  if (data.status !== "open") return { ok: false, error: "This check is already closed." };
+  return { ok: true, hotelId: hotel.id, supabase };
+}
+
+async function quickListItems(supabase: any, hotelId: string, checkId: string): Promise<PosQuickItem[]> {
+  const { data } = await (supabase.from("pos_check_items" as never) as any)
+    .select(QUICK_ITEM_COLUMNS)
+    .eq("check_id", checkId)
+    .eq("hotel_id", hotelId)
+    .order("created_at");
+  return (data ?? []) as PosQuickItem[];
+}
+
+export async function quickAddPosItemFromProduct(input: { check_id: string; product_id: string; quantity: number }): Promise<PosQuickResult> {
+  const parsed = addPosItemFromProductSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid item." };
+  const ctx = await quickContext(parsed.data.check_id);
+  if (!ctx.ok) return ctx;
+  const { data: product, error: productError } = await (ctx.supabase.from("products") as any)
+    .select("name, code, unit_price_gross_cents, price_gross_cents, department_id, revenue_code_id, revenue_codes(department_id, tax_rates(rate_percent))")
+    .eq("id", parsed.data.product_id)
+    .eq("hotel_id", ctx.hotelId)
+    .maybeSingle();
+  if (productError) return { ok: false, error: productError.message };
+  if (!product) return { ok: false, error: "Product not found." };
+  const revenueCode = product.revenue_codes as { department_id?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;
+  const unitGross = Number(product.price_gross_cents ?? product.unit_price_gross_cents ?? 0);
+  const { data: inserted, error } = await (ctx.supabase.from("pos_check_items" as never) as any)
+    .insert({
+      hotel_id: ctx.hotelId,
+      check_id: parsed.data.check_id,
+      product_id: parsed.data.product_id,
+      revenue_code_id: product.revenue_code_id ?? null,
+      department_id: product.department_id ?? revenueCode?.department_id ?? null,
+      description: [product.code, product.name].filter(Boolean).join(" · ") || product.name,
+      quantity: parsed.data.quantity,
+      unit_price_gross_cents: unitGross,
+      tax_rate_percent: Number(revenueCode?.tax_rates?.rate_percent ?? 0),
+      line_gross_cents: Math.round(unitGross * parsed.data.quantity),
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: describeDbError(error, "Could not add item.") };
+  return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, parsed.data.check_id), addedItemId: inserted?.id };
+}
+
+export async function quickAddPosItemManual(input: { check_id: string; description: string; quantity: string; unit_price: string; tax_rate_percent: string }): Promise<PosQuickResult> {
+  const parsed = addPosItemManualSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid item." };
+  const ctx = await quickContext(parsed.data.check_id);
+  if (!ctx.ok) return ctx;
+  const { data: inserted, error } = await (ctx.supabase.from("pos_check_items" as never) as any)
+    .insert({
+      hotel_id: ctx.hotelId,
+      check_id: parsed.data.check_id,
+      description: parsed.data.description,
+      quantity: parsed.data.quantity,
+      unit_price_gross_cents: parsed.data.unit_price_gross_cents,
+      tax_rate_percent: parsed.data.tax_rate_percent,
+      line_gross_cents: Math.round(parsed.data.unit_price_gross_cents * parsed.data.quantity),
+    })
+    .select("id")
+    .single();
+  if (error) return { ok: false, error: describeDbError(error, "Could not add item.") };
+  return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, parsed.data.check_id), addedItemId: inserted?.id };
+}
+
+export async function quickUpdatePosItemQuantity(input: { check_id: string; item_id: string; quantity: number }): Promise<PosQuickResult> {
+  const parsed = updatePosItemQuantitySchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid quantity." };
+  const ctx = await quickContext(parsed.data.check_id);
+  if (!ctx.ok) return ctx;
+  const { data: item, error: itemError } = await (ctx.supabase.from("pos_check_items" as never) as any)
+    .select("unit_price_gross_cents")
+    .eq("id", parsed.data.item_id)
+    .eq("check_id", parsed.data.check_id)
+    .eq("hotel_id", ctx.hotelId)
+    .maybeSingle();
+  if (itemError) return { ok: false, error: itemError.message };
+  if (!item) return { ok: false, error: "Item not found." };
+  const { error } = await (ctx.supabase.from("pos_check_items" as never) as any)
+    .update({
+      quantity: parsed.data.quantity,
+      line_gross_cents: Math.round(Number(item.unit_price_gross_cents) * parsed.data.quantity),
+    })
+    .eq("id", parsed.data.item_id)
+    .eq("hotel_id", ctx.hotelId);
+  if (error) return { ok: false, error: describeDbError(error, "Could not update item.") };
+  return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, parsed.data.check_id) };
+}
+
+export async function quickRemovePosItem(input: { check_id: string; item_id: string }): Promise<PosQuickResult> {
+  const checkParsed = posCheckIdSchema.safeParse({ check_id: input.check_id });
+  const itemParsed = posItemIdSchema.safeParse({ item_id: input.item_id });
+  if (!checkParsed.success || !itemParsed.success) return { ok: false, error: "Invalid item." };
+  const ctx = await quickContext(checkParsed.data.check_id);
+  if (!ctx.ok) return ctx;
+  const { error } = await (ctx.supabase.from("pos_check_items" as never) as any)
+    .delete()
+    .eq("id", itemParsed.data.item_id)
+    .eq("check_id", checkParsed.data.check_id)
+    .eq("hotel_id", ctx.hotelId);
+  if (error) return { ok: false, error: describeDbError(error, "Could not remove item.") };
+  return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, checkParsed.data.check_id) };
+}
+
 async function currentHotel(errorPath = listPath) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);

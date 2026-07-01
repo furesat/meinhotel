@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { postFolioChargeFromProduct } from "@/server/actions/folio";
 import { ProductSearchPicker } from "@/components/pos/product-search-picker";
@@ -79,9 +79,9 @@ export function ProductChargePicker({
               aria-label={strings.postingDate}
               className="h-9 rounded-xl border px-3 text-sm"
             />
-            <Button type="submit" size="sm" disabled={!productId} className="w-fit">
+            <SubmitButton size="sm" disabled={!productId} className="w-fit">
               {strings.addProduct}
-            </Button>
+            </SubmitButton>
           </div>
           {selected && (
             <p className="text-xs text-muted-foreground">

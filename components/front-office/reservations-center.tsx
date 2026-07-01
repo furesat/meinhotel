@@ -154,6 +154,7 @@ export function ReservationsCenter({
     tables: ["reservations", "reservation_guests", "rooms", "payments"],
   });
   const [, startTransition] = useTransition();
+  const [opening, startOpening] = useTransition();
   const searchRef = useRef<HTMLInputElement>(null);
   const flatIdsRef = useRef<string[]>([]);
 
@@ -185,7 +186,11 @@ export function ReservationsCenter({
   };
 
   const open = (id: string, tab?: string) => {
-    router.push(`/reservations?selected=${id}${tab ? `&tab=${tab}` : ""}`);
+    // In a transition so we can show the workspace shell immediately while the
+    // server renders the detail — the click never feels dead.
+    startOpening(() => {
+      router.push(`/reservations?selected=${id}${tab ? `&tab=${tab}` : ""}`);
+    });
   };
 
   // keyboard navigation
@@ -608,6 +613,31 @@ export function ReservationsCenter({
             <div className="mx-1.5 my-1 h-px bg-[var(--pms-border)]" />
             {ctxRow.status === "confirmed" ? <CtxItem glyph="→" onClick={() => { setSelected([ctxRow.id]); setCtx(null); runBulkCheckin(); }}>Check-in</CtxItem> : null}
             <CtxItem glyph="✕" danger onClick={() => { open(ctxRow.id); setCtx(null); }}>İptal / İşlemler</CtxItem>
+          </div>
+        </div>
+      ) : null}
+
+      {/* opening skeleton: instant feedback while the reservation workspace loads */}
+      {opening ? (
+        <div className="fixed inset-0 z-40">
+          <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" />
+          <div className="absolute inset-0 flex items-stretch justify-center overflow-hidden sm:items-start sm:p-4">
+            <div className="relative z-10 flex min-h-full w-full flex-col bg-white shadow-2xl sm:my-2 sm:min-h-[24rem] sm:max-w-[min(96vw,96rem)] sm:rounded-2xl">
+              <div className="flex items-center justify-between border-b px-5 py-4">
+                <div className="space-y-2">
+                  <div className="h-5 w-48 animate-pulse rounded bg-slate-200" />
+                  <div className="h-3 w-72 animate-pulse rounded bg-slate-100" />
+                </div>
+                <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-blue-600" />
+              </div>
+              <div className="space-y-3 p-5">
+                <div className="h-10 w-full max-w-xl animate-pulse rounded-xl bg-slate-100" />
+                <div className="grid gap-3 lg:grid-cols-[20rem_1fr]">
+                  <div className="hidden h-64 animate-pulse rounded-2xl bg-slate-100 lg:block" />
+                  <div className="h-64 animate-pulse rounded-2xl bg-slate-100" />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       ) : null}
