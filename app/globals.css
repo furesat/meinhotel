@@ -140,6 +140,23 @@ html[data-pms-density="compact"] {
   }
 }
 
+/* Indeterminate top progress bar shown during slow client navigations. */
+@keyframes navProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  50% {
+    transform: scaleX(0.7);
+  }
+  100% {
+    transform: scaleX(0.92);
+  }
+}
+
+.animate-nav-progress {
+  animation: navProgress 2.5s ease-out forwards;
+}
+
 html[data-pms-theme="dark"] {
   --background: 222 38% 6%;
   --foreground: 218 48% 94%;
