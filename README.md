@@ -28,7 +28,7 @@ This repository is still an MVP. Keep demos honest:
 
 ## Demo workflow
 
-Use `docs/DEMO_FLOW.md` for the recommended operational demo path: create hotel → configure room categories/rooms → create reservation → assign room → check in → complete guest card → post folio charge → record payment → check out → verify dashboard, room rack, and housekeeping state.
+Use `docs/DEMO_SETUP.md` to prepare a clean demo environment, then `docs/DEMO_FLOW.md` for the recommended operational demo path: create hotel → configure room categories/rooms → create reservation → assign room → check in → complete guest card → post folio charge → record payment → check out → verify dashboard, room rack, and housekeeping state.
 
 ## Setup
 
