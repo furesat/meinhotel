@@ -15,6 +15,7 @@ import {
   posItemIdSchema,
   posOutletSchema,
   settlePosCheckSchema,
+  updatePosItemQuantitySchema,
   updatePosOutletSchema,
 } from "@/lib/validations/pos";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
@@ -189,6 +190,38 @@ export async function addPosItemManualAction(formData: FormData) {
     line_gross_cents: Math.round(parsed.data.unit_price_gross_cents * parsed.data.quantity),
   });
   if (error) actionError(path, describeDbError(error, "Could not add item."));
+  revalidatePos(parsed.data.check_id);
+  redirect(path);
+}
+
+export async function updatePosItemQuantityAction(formData: FormData) {
+  const hotel = await currentHotel();
+  const checkId = f(formData, "check_id");
+  const path = checkId ? checkPath(checkId) : listPath;
+  const parsed = updatePosItemQuantitySchema.safeParse({
+    check_id: checkId,
+    item_id: f(formData, "item_id"),
+    quantity: f(formData, "quantity"),
+  });
+  if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid quantity.");
+  await loadOpenCheck(hotel.id, parsed.data.check_id, path);
+  const supabase = await createClient();
+  const { data: item, error: itemError } = await (supabase.from("pos_check_items" as never) as any)
+    .select("unit_price_gross_cents")
+    .eq("id", parsed.data.item_id)
+    .eq("check_id", parsed.data.check_id)
+    .eq("hotel_id", hotel.id)
+    .maybeSingle();
+  if (itemError) actionError(path, itemError.message);
+  if (!item) actionError(path, "Item not found.");
+  const { error } = await (supabase.from("pos_check_items" as never) as any)
+    .update({
+      quantity: parsed.data.quantity,
+      line_gross_cents: Math.round(Number(item.unit_price_gross_cents) * parsed.data.quantity),
+    })
+    .eq("id", parsed.data.item_id)
+    .eq("hotel_id", hotel.id);
+  if (error) actionError(path, describeDbError(error, "Could not update item."));
   revalidatePos(parsed.data.check_id);
   redirect(path);
 }

@@ -440,6 +440,7 @@ function ReservationWorkspaceTabs({
             ps={ps}
             currency={folio.currency}
             methods={methods}
+            openBalanceCents={folio.openBalanceCents}
           />
         ) : null}
         {activeTab === "notes" ? <NotesTab reservation={reservation} /> : null}
@@ -1026,12 +1027,14 @@ function PaymentsTab({
   ps,
   currency,
   methods,
+  openBalanceCents,
 }: {
   reservation: FrontOfficeReservation;
   payments: Payment[];
   ps: ReturnType<typeof getPaymentStrings>;
   currency: string;
   methods: ("cash" | "card" | "bank_transfer" | "online")[];
+  openBalanceCents: number;
 }) {
   const paid = payments.reduce((sum, payment) => sum + payment.amount_cents, 0);
   return (
@@ -1039,7 +1042,7 @@ function PaymentsTab({
       <div className="grid gap-2 sm:grid-cols-3">
         <Info label="Payments" value={formatMoneyCents(paid, currency)} />
         <Info label="Deposits" value={formatMoneyCents(paid, currency)} />
-        <Info label="Open balance" value="See Folio tab" />
+        <Info label={ps.openBalance} value={formatMoneyCents(openBalanceCents, currency)} />
       </div>
       <div id="payment-form" className="rounded-xl border p-3">
         <h3 className="font-semibold">
@@ -1055,6 +1058,7 @@ function PaymentsTab({
           methods={methods}
           returnTo={`/reservations?selected=${reservation.id}&tab=payments`}
           defaultReservationId={reservation.id}
+          openBalanceCents={openBalanceCents}
           compact
         />
         )}
