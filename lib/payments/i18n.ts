@@ -90,6 +90,12 @@ const de = {
   folioForm: { bookCharge: "Leistung buchen", description: "Beschreibung", quantity: "Menge", unitPrice: "Einzelpreis (brutto)", unitPricePlaceholder: "150,00 €", taxRate: "Steuersatz %", postingDate: "Buchungsdatum", window: "Fenster", submit: "Leistung buchen", correctionTitle: "Korrektur", correctionType: "Art", refund: "Rückerstattung", discount: "Rabatt", transfer: "Transfer", split: "Teilen", manualNightlyPrice: "Preis/Nacht (optional)", sellProduct: "Artikel verkaufen", product: "Artikel", selectProduct: "Artikel suchen…", addProduct: "Buchen", noProducts: "Keine Artikel definiert (Einstellungen → Artikel).", changeProduct: "Ändern" },
   fillBalance: "Offenen Betrag übernehmen",
   fillHalfBalance: "Hälfte übernehmen",
+  rowActions: "Aktionen",
+  cancelEntry: "Stornieren",
+  refundEntry: "Rückerstatten",
+  confirmCancelEntry: "Diese Leistung stornieren? Es wird eine Gegenbuchung erstellt.",
+  confirmRefundEntry: "Diesen Betrag rückerstatten? Es wird eine Rückerstattungsbuchung erstellt.",
+  stornoPrefix: "Storno",
 };
 
 const en: typeof de = {
@@ -100,6 +106,12 @@ const en: typeof de = {
   folioForm: { bookCharge: "Post charge", description: "Description", quantity: "Qty", unitPrice: "Unit price (gross)", unitPricePlaceholder: "150.00 €", taxRate: "Tax rate %", postingDate: "Posting date", window: "Window", submit: "Post charge", correctionTitle: "Correction", correctionType: "Type", refund: "Refund", discount: "Discount", transfer: "Transfer", split: "Split", manualNightlyPrice: "Price/night (optional)", sellProduct: "Sell article", product: "Article", selectProduct: "Search article…", addProduct: "Post", noProducts: "No articles defined (Settings → Products).", changeProduct: "Change" },
   fillBalance: "Use open balance",
   fillHalfBalance: "Use half",
+  rowActions: "Actions",
+  cancelEntry: "Cancel (storno)",
+  refundEntry: "Refund",
+  confirmCancelEntry: "Cancel this charge? A reversing entry will be posted.",
+  confirmRefundEntry: "Refund this amount? A refund entry will be posted.",
+  stornoPrefix: "Storno",
 };
 
 const tr: typeof de = {
@@ -110,6 +122,12 @@ const tr: typeof de = {
   folioForm: { bookCharge: "Harcama gir", description: "Açıklama", quantity: "Adet", unitPrice: "Birim fiyat (brüt)", unitPricePlaceholder: "150,00 €", taxRate: "Vergi oranı %", postingDate: "İşlem tarihi", window: "Pencere", submit: "Harcama gir", correctionTitle: "Düzeltme", correctionType: "Tür", refund: "İade", discount: "İndirim", transfer: "Transfer", split: "Böl", manualNightlyPrice: "Gecelik fiyat (ops.)", sellProduct: "Ürün sat", product: "Ürün", selectProduct: "Ürün ara…", addProduct: "İşle", noProducts: "Tanımlı ürün yok (Ayarlar → Ürünler).", changeProduct: "Değiştir" },
   fillBalance: "Açık bakiyeyi kullan",
   fillHalfBalance: "Yarısını kullan",
+  rowActions: "İşlemler",
+  cancelEntry: "İptal et (Storno)",
+  refundEntry: "İade et",
+  confirmCancelEntry: "Bu harcama iptal edilsin mi? Ters kayıt oluşturulacak.",
+  confirmRefundEntry: "Bu tutar iade edilsin mi? İade kaydı oluşturulacak.",
+  stornoPrefix: "İptal",
 };
 
 export type PaymentStrings = typeof de;

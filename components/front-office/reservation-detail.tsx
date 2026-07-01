@@ -13,7 +13,7 @@ import {
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
 import { FolioActionsPanel } from "@/components/front-office/folio-actions-panel";
-import { WorkspaceTabs } from "@/components/front-office/workspace-tabs";
+import { WorkspaceTabs, WorkspaceTabButton } from "@/components/front-office/workspace-tabs";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
@@ -525,12 +525,13 @@ function ReservationInfoTab({
             <ActionCard
               icon={<Icon name="userPlus" />}
               label="Add Guest"
-              href={`/reservations?selected=${reservation.id}&tab=guest`}
+              tab="guest"
             />
             <ActionCard
               icon={<Icon name="plus" />}
               label="Add Service"
-              href={`/reservations?selected=${reservation.id}&tab=folio#add-charge`}
+              tab="folio"
+              scrollTo="add-charge"
             />
             <ActionCard
               icon={<Icon name="mail" />}
@@ -540,7 +541,7 @@ function ReservationInfoTab({
             <ActionCard
               icon={<Icon name="note" />}
               label="Add Note"
-              href={`/reservations?selected=${reservation.id}&tab=notes`}
+              tab="notes"
             />
           </div>
         </section>
@@ -658,7 +659,7 @@ function ReservationInfoTab({
               icon={<Icon name="note" />}
               tone="blue"
               label={t.calendarMenu.addGuest}
-              href={`/reservations?selected=${reservation.id}&tab=guest`}
+              tab="guest"
             />
           </div>
         </section>
@@ -788,18 +789,20 @@ function FolioTab({
         variant="ledger"
         locked={locked}
         showMetrics={false}
-        recordHref={locked ? undefined : `/reservations?selected=${reservation.id}&tab=payments#payment-form`}
+        showRecord={false}
+        reservationId={reservation.id}
+        today={today ?? reservation.check_in}
+        returnTo={`/reservations?selected=${reservation.id}&tab=folio`}
       />
       <div className="flex flex-wrap items-center gap-2">
         {!locked ? (
-          <Button
-            asChild
-            size="sm"
-            variant="secondary"
-            href={`/reservations?selected=${reservation.id}&tab=payments#payment-form`}
+          <WorkspaceTabButton
+            tab="payments"
+            scrollTo="payment-form"
+            className="inline-flex h-8 items-center justify-center rounded-xl bg-blue-600 px-3 text-xs font-medium text-white transition hover:bg-blue-700"
           >
             {ps.quickPayment}
-          </Button>
+          </WorkspaceTabButton>
         ) : null}
         <form action={createInvoiceFromReservation} className="flex items-center gap-2">
           <input type="hidden" name="reservation_id" value={reservation.id} />
@@ -1064,6 +1067,7 @@ function PaymentsTab({
           returnTo={`/reservations?selected=${reservation.id}&tab=payments`}
           defaultReservationId={reservation.id}
           openBalanceCents={openBalanceCents}
+          defaultAmountCents={openBalanceCents}
           compact
         />
         )}
@@ -1357,15 +1361,27 @@ function ActionCard({
   icon,
   label,
   href,
+  tab,
+  scrollTo,
   tone = "blue",
 }: {
   icon: React.ReactNode;
   label: string;
-  href: string;
+  href?: string;
+  /** Switch a workspace tab client-side (instant) instead of navigating. */
+  tab?: string;
+  scrollTo?: string;
   tone?: Tone;
 }) {
+  if (tab) {
+    return (
+      <WorkspaceTabButton tab={tab} scrollTo={scrollTo} className="block w-full text-left">
+        <ActionTile icon={icon} label={label} tone={tone} />
+      </WorkspaceTabButton>
+    );
+  }
   return (
-    <Link href={href} className="block">
+    <Link href={href ?? "#"} className="block">
       <ActionTile icon={icon} label={label} tone={tone} />
     </Link>
   );

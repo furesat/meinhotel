@@ -13,8 +13,9 @@ type PaymentType = "charge" | "refund";
 export type ReservationOption = { id: string; label: string };
 export type InvoiceOption = { id: string; label: string };
 
-export function PaymentForm({ action, strings, currency, methods, returnTo, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false, openBalanceCents }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean; openBalanceCents?: number | null }) {
-  const [amount, setAmount] = useState("");
+export function PaymentForm({ action, strings, currency, methods, returnTo, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false, openBalanceCents, defaultAmountCents }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean; openBalanceCents?: number | null; defaultAmountCents?: number | null }) {
+  // Prefill with the open balance so "take payment" is usually a single click.
+  const [amount, setAmount] = useState(defaultAmountCents && defaultAmountCents > 0 ? centsToAmountInput(defaultAmountCents) : "");
   // One stable key per rendered form. A double-click or retry re-sends the same
   // key, so the server records the payment exactly once. Generated on the client
   // in an effect (not during render) to avoid an SSR/client hydration mismatch.

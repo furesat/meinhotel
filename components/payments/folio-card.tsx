@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMoneyCents } from "@/lib/invoices/money";
-import type { FolioSummary } from "@/lib/payments/folio";
+import { FolioRowActions } from "@/components/payments/folio-row-actions";
+import type { FolioRow, FolioSummary } from "@/lib/payments/folio";
 import type { PaymentStrings } from "@/lib/payments/i18n";
 
 export function FolioCard({
@@ -13,7 +14,11 @@ export function FolioCard({
   variant = "card",
   locked = false,
   showMetrics = true,
+  showRecord = true,
   recordHref,
+  reservationId,
+  today,
+  returnTo,
 }: {
   folio: FolioSummary;
   strings: PaymentStrings;
@@ -23,10 +28,39 @@ export function FolioCard({
   locked?: boolean;
   /** Hide the totals row when the surrounding screen already shows it. */
   showMetrics?: boolean;
+  /** Hide the "record payment" button when the screen offers its own. */
+  showRecord?: boolean;
   /** Where the "record payment" button goes; defaults to the local #payment-form anchor. */
   recordHref?: string;
+  /** When set (and not locked), folio charge rows get cancel/refund actions. */
+  reservationId?: string;
+  today?: string;
+  returnTo?: string;
 }) {
   const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
+  const rowActionsEnabled = Boolean(reservationId && today && returnTo && !locked);
+  const rowActionStrings = {
+    cancelEntry: strings.cancelEntry,
+    refundEntry: strings.refundEntry,
+    confirmCancelEntry: strings.confirmCancelEntry,
+    confirmRefundEntry: strings.confirmRefundEntry,
+    stornoPrefix: strings.stornoPrefix,
+    refundPrefix: strings.rowTypes.refund,
+  };
+  const canCorrectRow = (row: FolioRow) =>
+    rowActionsEnabled && row.id.startsWith("folio-") && row.type === "folio_charge" && row.debit_cents > 0;
+  const rowActions = (row: FolioRow) =>
+    canCorrectRow(row) ? (
+      <FolioRowActions
+        reservationId={reservationId as string}
+        entryId={row.id.slice("folio-".length)}
+        description={row.description}
+        amountCents={row.debit_cents}
+        today={today as string}
+        returnTo={returnTo as string}
+        strings={rowActionStrings}
+      />
+    ) : null;
   return (
     <Card className="overflow-hidden">
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -50,7 +84,7 @@ export function FolioCard({
                 {strings.downloadFolio}
               </a>
             ) : null}
-            {!locked ? (
+            {!locked && showRecord ? (
               <Button asChild size="sm" variant="secondary" href={recordHref ?? "#payment-form"}>
                 {strings.record}
               </Button>
@@ -92,6 +126,7 @@ export function FolioCard({
                 <th className="p-2 text-right">{strings.balance}</th>
                 <th className="p-2">{strings.linkedDocument}</th>
                 <th className="p-2">{strings.status}</th>
+                {rowActionsEnabled ? <th className="p-2" aria-label={strings.rowActions} /> : null}
               </tr>
             </thead>
             <tbody>
@@ -129,12 +164,13 @@ export function FolioCard({
                     )}
                   </td>
                   <td className="p-2">{row.status ?? "—"}</td>
+                  {rowActionsEnabled ? <td className="p-2">{rowActions(row)}</td> : null}
                 </tr>
               ))}
               {!folio.rows.length ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={rowActionsEnabled ? 9 : 8}
                     className="p-6 text-center text-muted-foreground"
                   >
                     {strings.noFolioRows}
@@ -148,29 +184,24 @@ export function FolioCard({
           {folio.rows.map((row) => (
             <div key={row.id} className="rounded-xl border p-3 text-sm">
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="font-semibold">{strings.rowTypes[row.type]}</p>
                   <p className="text-xs text-muted-foreground">
                     {row.date} · {row.description}
                   </p>
                 </div>
-                <p className="font-semibold tabular-nums">
-                  {fmt(row.balance_cents)}
-                </p>
+                {/* The row's own amount, not the running balance: credits
+                    (payments/deposits) green with a minus, charges plain. */}
+                <div className="shrink-0 text-right">
+                  <p className={`font-semibold tabular-nums ${row.credit_cents ? "text-emerald-600" : ""}`}>
+                    {row.credit_cents ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground tabular-nums">
+                    {strings.balance}: {fmt(row.balance_cents)}
+                  </p>
+                </div>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <span>
-                  {row.debit_cents
-                    ? `${strings.debit} ${fmt(row.debit_cents)}`
-                    : `${strings.debit} —`}
-                </span>
-                <span>
-                  {row.credit_cents
-                    ? `${strings.credit} ${fmt(row.credit_cents)}`
-                    : `${strings.credit} —`}
-                </span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {row.invoice_id ? (
                   <Link
                     className="underline"
@@ -188,6 +219,7 @@ export function FolioCard({
                   </Link>
                 ) : null}
                 <span>{row.status ?? "—"}</span>
+                <span className="ml-auto">{rowActions(row)}</span>
               </div>
             </div>
           ))}
