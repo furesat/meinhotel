@@ -2,21 +2,18 @@
 
 st: stable
 phase: done
-last: "added repeatable demo setup guidance and static demo-readiness smoke tests"
+last: "fixed localized app-shell sidebar grouping so the left menu remains visible after switching language"
 
 chg:
-- f: docs/DEMO_SETUP.md
+- f: components/app-shell.tsx
+  a: fix
+  n: "sidebar section list now comes from the active dictionary instead of Turkish-only hardcoded labels"
+- f: tests/app-shell-navigation.test.ts
   a: add
-  n: "safe operational checklist for clean Supabase demo setup through checkout verification"
-- f: README.md
-  a: docs
-  n: "links demo setup before the existing operational demo flow"
-- f: tests/demo-readiness.test.ts
-  a: add
-  n: "guards demo docs workflow coverage, required npm scripts, and tenant-scoped best-effort default seed posture"
+  n: "static regression guard for localized sidebar section grouping"
 - f: AGENTS.md
   a: docs
-  n: "records repeatable demo setup and smoke coverage pass"
+  n: "records localized sidebar grouping fix"
 
 vfy:
 - c: "npm test"
@@ -29,13 +26,14 @@ vfy:
   r: pass
 
 seo:
-- "No public/indexable app route added; docs-only README/demo setup changes. Sitemap remains /login only."
+- "No public/indexable app route changed; protected PMS shell only. No metadata change needed."
+sitemap:
+- "Checked app/sitemap.ts and app/robots.ts. Sitemap remains /login only; protected PMS routes stay excluded."
 map:
 - "No route, entry-point, or structural map change; .ai/MAP.md unchanged."
-next: ["Keep demo setup safe and authenticated; use docs/DEMO_SETUP.md before docs/DEMO_FLOW.md for future demos."]
+next: ["If more shell labels are localized later, move remaining Turkish hardcoded app-shell action labels into lib/i18n.ts for DE/EN/TR together."]
 avoid:
-- "do not add new PMS modules"
-- "do not bypass Supabase Auth/RLS/tenant scoping"
-- "do not use service-role keys in app code"
 - "do not add protected PMS routes to sitemap"
-- "final chat: output only `done` for normal success or `devam` when split approval is needed"
+- "do not bypass Supabase Auth/RLS/tenant scoping"
+- "do not leave app-shell navigation grouped by hardcoded source-language labels"
+- "final chat: output only `done` for normal success or `devam` when split approval is needed unless the user asks for a report"
