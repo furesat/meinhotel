@@ -1,25 +1,34 @@
-# Hotel PMS MVP · Front Office Core
+# MeinHotel PMS MVP · Demo-ready PMS Core
 
-A small multi-tenant hotel PMS focused on the daily front-office workflow.
+MeinHotel is a small multi-tenant hotel PMS MVP for demonstrating a realistic daily front-office workflow. It is built for a controlled demo or product validation environment, not as a finished enterprise PMS.
 
 Stack: Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth/Postgres/RLS, Vercel.
 
-## What is included
+## Current product state
 
-- Email/password auth via Supabase, protected app shell, hotel onboarding
-- Multi-tenant model with RLS on every tenant table (`is_hotel_member`)
-- Room categories, rooms (with housekeeping status), guest registry + search
-- Reservations: create/edit, status workflow (inquiry → confirmed → checked-in → checked-out, plus cancel/no-show), additional guests
-- Double-booking protection via a Postgres exclusion constraint (`btree_gist`) plus an app-side availability pre-check
-- Calendar / room plan (7/14/30-day) with create-from-cell, reservation drawer, and interval lane-packing
-- Room Rack and a Housekeeping board (status updates, departures/stayovers)
-- Dashboard front-office metrics computed in the hotel timezone
-- Error/loading/not-found boundaries; confirm dialogs on destructive deletes
-- App language switcher (DE/EN/TR) for navigation chrome; internal enums stay English
+Included today:
 
-## What is intentionally not included (future phases)
+- Supabase email/password auth, protected app shell, hotel onboarding, and tenant isolation with RLS (`is_hotel_member`).
+- Room categories, rooms, room availability, room-type availability, Room Rack, and housekeeping status updates.
+- Guest registry, guest search, primary/additional room occupants, and guest-card / registration-card flows.
+- Reservations with create/edit, optional room assignment, availability checks, status workflow, groups, name lists, folio links, and room-stay / stay-guest synchronization.
+- Dashboard, reception view, calendar / room plan, arrivals/departures, and front-office operational metrics.
+- Folio charges, invoices, bulk invoice creation, credit-control view, payments, receipts, front-cash, POS checks, and revenue / folio-operation reports.
+- Rate-management screens for rate plans, rate calendar, child pricing, and age policy.
+- Error/loading/not-found boundaries, confirmation patterns for destructive actions, and a DE/EN/TR language switcher for the app shell and selected domain UI.
 
-Invoices, payments, fiscalization, Meldeschein/guest registration, rates/pricing, channel manager, public booking engine, online check-in, night audit, and a multi-hotel switcher / staff-invite UI.
+## Important limitations
+
+This repository is still an MVP. Keep demos honest:
+
+- Fiscalization is represented by a null provider unless a certified provider is configured outside this MVP.
+- No public booking engine, channel manager, online check-in, night audit, advanced staff invitation UI, or enterprise multi-property operations are included.
+- Some screens are intentionally compact demo workflows and are not a replacement for a full production hotel operating procedure.
+- Supabase policies and migrations are part of the product safety model; do not bypass Auth/RLS or introduce service-role keys in app code.
+
+## Demo workflow
+
+Use `docs/DEMO_FLOW.md` for the recommended operational demo path: create hotel → configure room categories/rooms → create reservation → assign room → check in → complete guest card → post folio charge → record payment → check out → verify dashboard, room rack, and housekeeping state.
 
 ## Setup
 
@@ -31,23 +40,18 @@ npm install
 
 2. Create a Supabase project in the EU region.
 
-3. Copy env example:
+3. Create `.env.local` with safe project values:
 
 ```bash
-cp .env.local.example .env.local
-```
-
-Fill:
-
-```bash
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_PROJECT_ID=
+NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
+NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"
+SUPABASE_PROJECT_ID="your-supabase-project-ref"
+NEXT_PUBLIC_SITE_URL="https://your-production-domain.example"
 ```
 
 Use only the anon key in the app. Never use the service-role key in user-facing code paths.
 
-4. Run the SQL migration in Supabase SQL Editor or via Supabase CLI:
+4. Run the SQL migrations in Supabase SQL Editor or via Supabase CLI:
 
 ```bash
 supabase db push
@@ -59,7 +63,7 @@ supabase db push
 npm run dev
 ```
 
-6. Generate DB types after the migration:
+6. Generate DB types after migrations when Supabase CLI/project access is available:
 
 ```bash
 npm run supabase:types
@@ -67,9 +71,25 @@ npm run supabase:types
 
 This overwrites `types/database.ts` with generated Supabase types.
 
+## Available scripts
+
+```bash
+npm run dev
+npm run build
+npm run start
+npm run lint
+npm run typecheck
+npm test
+npm run supabase:types
+```
+
 ## Auth note
 
 Supabase email confirmation can be enabled or disabled in Supabase Auth settings. If confirmation is enabled, configure the email redirect URL to `/auth/confirm`; the included route verifies the OTP token and redirects back into the app.
+
+## SEO and sitemap note
+
+MeinHotel is currently a protected PMS application, not a public marketing site. `app/sitemap.ts` includes only `/login`; protected PMS routes must not be added to the sitemap.
 
 ## Vercel deploy
 
@@ -77,5 +97,6 @@ Add these environment variables in Vercel:
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `NEXT_PUBLIC_SITE_URL` (optional but recommended for canonical sitemap URLs)
 
 Then deploy normally.

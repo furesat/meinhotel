@@ -31,7 +31,7 @@ type NavItem = {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  section: "Operasyon" | "Ön Büro" | "Finans / POS" | "Yönetim";
+  section: string;
   count?: string;
 };
 
@@ -41,141 +41,151 @@ function buildNav(nav: NavStrings): NavItem[] {
       href: "/dashboard",
       label: nav.dashboard,
       icon: LayoutDashboard,
-      section: "Operasyon",
+      section: nav.sections.operations,
     },
     {
       href: "/reception",
-      label: "Resepsiyon",
+      label: nav.reception,
       icon: Calendar,
-      section: "Operasyon",
+      section: nav.sections.operations,
     },
     {
       href: "/reservations",
       label: nav.reservations,
       icon: ClipboardList,
-      section: "Operasyon",
+      section: nav.sections.operations,
     },
     {
       href: "/room-rack",
       label: nav.roomRack,
       icon: Home,
-      section: "Operasyon",
+      section: nav.sections.operations,
     },
     {
       href: "/housekeeping",
       label: nav.housekeeping,
       icon: Sparkles,
-      section: "Operasyon",
+      section: nav.sections.operations,
     },
-    { href: "/guests", label: nav.guests, icon: Users, section: "Ön Büro" },
-    { href: "/rooms", label: nav.rooms, icon: Home, section: "Ön Büro" },
+    {
+      href: "/guests",
+      label: nav.guests,
+      icon: Users,
+      section: nav.sections.frontOffice,
+    },
+    {
+      href: "/rooms",
+      label: nav.rooms,
+      icon: Home,
+      section: nav.sections.frontOffice,
+    },
     {
       href: "/rooms/categories",
-      label: "Oda Tipleri",
+      label: nav.roomCategories,
       icon: Home,
-      section: "Ön Büro",
+      section: nav.sections.frontOffice,
     },
     {
       href: "/rooms/available",
-      label: "Müsait Odalar",
+      label: nav.availableRooms,
       icon: Home,
-      section: "Ön Büro",
+      section: nav.sections.frontOffice,
     },
     {
       href: "/rooms/type-availability",
-      label: "Tip Müsaitliği",
+      label: nav.typeAvailability,
       icon: Home,
-      section: "Ön Büro",
+      section: nav.sections.frontOffice,
     },
     {
       href: "/reservations/groups",
-      label: "Gruplar",
+      label: nav.groups,
       icon: Users,
-      section: "Ön Büro",
+      section: nav.sections.frontOffice,
     },
     {
       href: "/invoices",
       label: nav.invoices,
       icon: WalletCards,
-      section: "Finans / POS",
+      section: nav.sections.finance,
     },
     {
       href: "/invoices/bulk-create",
-      label: "Toplu Fatura",
+      label: nav.bulkInvoices,
       icon: WalletCards,
-      section: "Finans / POS",
+      section: nav.sections.finance,
     },
     {
       href: "/invoices/credit-control",
-      label: "Kredi Kontrol",
+      label: nav.creditControl,
       icon: WalletCards,
-      section: "Finans / POS",
+      section: nav.sections.finance,
     },
     {
       href: "/payments",
       label: nav.payments,
       icon: WalletCards,
-      section: "Finans / POS",
+      section: nav.sections.finance,
     },
     {
       href: "/front-cash",
-      label: "Ön Kasa",
+      label: nav.frontCash,
       icon: WalletCards,
-      section: "Finans / POS",
+      section: nav.sections.finance,
     },
     {
       href: "/pos",
       label: nav.pos,
       icon: ShoppingCart,
-      section: "Finans / POS",
+      section: nav.sections.finance,
     },
     {
       href: "/reports/revenue",
-      label: "Gelir Raporu",
+      label: nav.revenueReport,
       icon: BarChart3,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/reports/folio-operations",
-      label: "Folyo İşlemleri",
+      label: nav.folioOperations,
       icon: BarChart3,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/dashboard/rates",
-      label: "Fiyat Yönetimi",
+      label: nav.rateManagement,
       icon: BarChart3,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/dashboard/rates/calendar",
-      label: "Fiyat Takvimi",
+      label: nav.rateCalendar,
       icon: Calendar,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/dashboard/rates/rate-plans",
-      label: "Fiyat Planları",
+      label: nav.ratePlans,
       icon: BarChart3,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/dashboard/rates/child-pricing",
-      label: "Çocuk Fiyatları",
+      label: nav.childPricing,
       icon: Users,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/dashboard/rates/age-policy",
-      label: "Yaş Politikası",
+      label: nav.agePolicy,
       icon: Users,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
     {
       href: "/settings",
       label: nav.settings,
       icon: Settings,
-      section: "Yönetim",
+      section: nav.sections.management,
     },
   ];
 }
@@ -238,15 +248,18 @@ export function AppShell({
       setSidebarState(storedSidebar);
     const tick = () =>
       setClock(
-        new Intl.DateTimeFormat("tr-TR", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(new Date()),
+        new Intl.DateTimeFormat(
+          language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE",
+          {
+            hour: "2-digit",
+            minute: "2-digit",
+          },
+        ).format(new Date()),
       );
     tick();
     const id = window.setInterval(tick, 30_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     window.localStorage.setItem(SIDEBAR_KEY, sidebarState);
@@ -280,12 +293,15 @@ export function AppShell({
       performance.mark("pms-menu-click");
   }
 
-  const today = new Intl.DateTimeFormat("tr-TR", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    weekday: "short",
-  }).format(new Date());
+  const today = new Intl.DateTimeFormat(
+    language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE",
+    {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      weekday: "short",
+    },
+  ).format(new Date());
   const effectivePath = optimisticPath ?? pathname;
   const filteredNav = query.trim()
     ? navItems.filter((item) =>

@@ -23,6 +23,11 @@ import {
   createGuestCardsForReservation,
 } from "@/server/actions/guest-cards";
 import { parseGuestName } from "@/lib/front-office/guest-name";
+import {
+  roomStayStatusForReservation,
+  shouldHaveDefaultRoomStay,
+  stayGuestStatusForReservation,
+} from "@/lib/reservations/stay-sync";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -166,18 +171,9 @@ async function ensureDefaultRoomStay(input: {
   checkOut: string;
   status: string;
 }) {
-  if (!input.roomId) return;
+  if (!shouldHaveDefaultRoomStay(input.roomId)) return;
   const supabase = await createClient();
-  const roomStayStatus =
-    input.status === "checked_in"
-      ? "in_house"
-      : input.status === "checked_out"
-        ? "departed"
-        : input.status === "cancelled"
-          ? "cancelled"
-          : input.status === "no_show"
-            ? "no_show"
-            : "reserved";
+  const roomStayStatus = roomStayStatusForReservation(input.status);
   const { data: existingStay } = await (
     supabase.from("room_stays" as never) as any
   )
@@ -207,14 +203,7 @@ async function ensureDefaultRoomStay(input: {
         .select("id")
         .single();
   if (error) throw new Error(error.message);
-  const occupantStatus =
-    input.status === "checked_in"
-      ? "IN_HOUSE"
-      : input.status === "checked_out"
-        ? "DEPARTED"
-        : input.status === "no_show"
-          ? "NO_SHOW"
-          : "EXPECTED";
+  const occupantStatus = stayGuestStatusForReservation(input.status);
   const { data: existingGuest } = await (
     supabase.from("stay_guests" as never) as any
   )
@@ -329,24 +318,8 @@ async function setStayStateForReservation(input: {
   reservationStatus: string;
 }) {
   const supabase = await createClient();
-  const roomStayStatus =
-    input.reservationStatus === "checked_in"
-      ? "in_house"
-      : input.reservationStatus === "checked_out"
-        ? "departed"
-        : input.reservationStatus === "cancelled"
-          ? "cancelled"
-          : input.reservationStatus === "no_show"
-            ? "no_show"
-            : "reserved";
-  const occupantStatus =
-    input.reservationStatus === "checked_in"
-      ? "IN_HOUSE"
-      : input.reservationStatus === "checked_out"
-        ? "DEPARTED"
-        : input.reservationStatus === "no_show"
-          ? "NO_SHOW"
-          : "EXPECTED";
+  const roomStayStatus = roomStayStatusForReservation(input.reservationStatus);
+  const occupantStatus = stayGuestStatusForReservation(input.reservationStatus);
   const { error: stayError } = await (
     supabase.from("room_stays" as never) as any
   )
