@@ -127,6 +127,31 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-01 — Repeatable demo setup and smoke coverage
+
+chg:
+
+- f: docs/DEMO_SETUP.md
+  a: add
+  n: short safe checklist for preparing a clean authenticated Supabase demo environment
+- f: README.md
+  a: docs
+  n: links demo setup and demo flow docs from the demo workflow section
+- f: tests/demo-readiness.test.ts
+  a: add
+  n: static smoke coverage for demo setup docs, demo scripts, and safe default seed posture
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-01 — Demo stabilization docs, shell i18n, dependency pins, safety tests
 
 chg:

@@ -2,42 +2,21 @@
 
 st: stable
 phase: done
-last: "stabilized demo docs, app-shell i18n, dependency pins, and core workflow safety tests"
+last: "added repeatable demo setup guidance and static demo-readiness smoke tests"
 
 chg:
+- f: docs/DEMO_SETUP.md
+  a: add
+  n: "safe operational checklist for clean Supabase demo setup through checkout verification"
 - f: README.md
   a: docs
-  n: "describes current demo-ready PMS core and honest MVP limits"
-- f: docs/DEMO_FLOW.md
+  n: "links demo setup before the existing operational demo flow"
+- f: tests/demo-readiness.test.ts
   a: add
-  n: "compact operational demo path for create hotel through checkout verification"
-- f: lib/i18n.ts
-  a: edit
-  n: "app-shell navigation labels and sections are keyed for DE/EN/TR"
-- f: components/app-shell.tsx
-  a: edit
-  n: "uses i18n nav keys and language-aware clock locale"
-- f: lib/reservations/stay-sync.ts
-  a: add
-  n: "pure reservation-to-room-stay/stay-guest mapping helpers"
-- f: server/actions/reservations.ts
-  a: edit
-  n: "uses shared stay-sync helpers; removes duplicate unreachable return"
-- f: package.json
-  a: cfg
-  n: "pins latest/ranged dependency declarations to lockfile-resolved exact versions"
-- f: package-lock.json
-  a: cfg
-  n: "keeps npm lock metadata consistent with package.json"
-- f: tests/reservation-stay-sync.test.ts
-  a: add
-  n: "guards room stay, stay guest, guest card, and room-clearing workflow expectations"
-- f: tests/sitemap.test.ts
-  a: add
-  n: "guards protected PMS route exclusion from sitemap"
+  n: "guards demo docs workflow coverage, required npm scripts, and tenant-scoped best-effort default seed posture"
 - f: AGENTS.md
   a: docs
-  n: "records current stabilization pass and removes stale README env note"
+  n: "records repeatable demo setup and smoke coverage pass"
 
 vfy:
 - c: "npm test"
@@ -50,9 +29,10 @@ vfy:
   r: pass
 
 seo:
-- "No public/indexable app route added; README documents protected PMS posture. Sitemap remains /login only."
-
-next: ["Keep future demo work inside existing PMS modules; do not add protected PMS routes to sitemap."]
+- "No public/indexable app route added; docs-only README/demo setup changes. Sitemap remains /login only."
+map:
+- "No route, entry-point, or structural map change; .ai/MAP.md unchanged."
+next: ["Keep demo setup safe and authenticated; use docs/DEMO_SETUP.md before docs/DEMO_FLOW.md for future demos."]
 avoid:
 - "do not add new PMS modules"
 - "do not bypass Supabase Auth/RLS/tenant scoping"
