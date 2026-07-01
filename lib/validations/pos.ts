@@ -56,6 +56,12 @@ export const addPosItemManualSchema = z
 
 export const posItemIdSchema = z.object({ item_id: uuid });
 
+export const updatePosItemQuantitySchema = z.object({
+  check_id: uuid,
+  item_id: uuid,
+  quantity: z.coerce.number().positive(),
+});
+
 export const settlePosCheckSchema = z.object({
   check_id: uuid,
   method: z.enum(["room", "cash", "card"]),

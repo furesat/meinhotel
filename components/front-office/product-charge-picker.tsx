@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { postFolioChargeFromProduct } from "@/server/actions/folio";
+import { ProductSearchPicker } from "@/components/pos/product-search-picker";
 import type { SaleProduct } from "@/components/front-office/reservation-detail";
 
 type Strings = {
@@ -16,6 +17,7 @@ type Strings = {
   postingDate: string;
   unitPrice: string;
   taxRate: string;
+  changeProduct?: string;
 };
 
 /**
@@ -37,8 +39,10 @@ export function ProductChargePicker({
 }) {
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [postingDate, setPostingDate] = useState(today);
 
   const priceOf = (p: SaleProduct) => Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0);
+  const pickerProducts = useMemo(() => products.map((p) => ({ id: p.id, code: p.code, name: p.name, price_gross_cents: priceOf(p) })), [products]);
   const selected = useMemo(() => products.find((p) => p.id === productId), [products, productId]);
   const lineGross = selected ? Math.round(priceOf(selected) * (Number.isFinite(quantity) ? quantity : 0)) : 0;
   const taxRate = Number(selected?.tax_rate_percent ?? 0);
@@ -48,47 +52,34 @@ export function ProductChargePicker({
     <form action={postFolioChargeFromProduct} className="grid gap-2 md:col-span-2">
       <input type="hidden" name="reservation_id" value={reservationId} />
       <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}&tab=folio`} />
+      <input type="hidden" name="product_id" value={productId} />
+      <input type="hidden" name="quantity" value={quantity} />
       <h3 className="font-semibold">{strings.sellProduct}</h3>
       {products.length === 0 ? (
         <p className="text-xs text-muted-foreground">{strings.noProducts}</p>
       ) : (
         <>
-          <div className="grid gap-2 sm:grid-cols-[1fr_5rem_8rem_auto]">
-            <select
-              name="product_id"
-              required
-              aria-label={strings.product}
-              value={productId}
-              onChange={(e) => setProductId(e.target.value)}
-              className="h-10 rounded-xl border px-3 text-sm"
-            >
-              <option value="" disabled>
-                {strings.selectProduct}
-              </option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {[p.code, p.name].filter(Boolean).join(" · ")} — {formatMoneyCents(priceOf(p), currency)}
-                </option>
-              ))}
-            </select>
-            <input
-              name="quantity"
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={quantity}
-              onChange={(e) => setQuantity(Number(e.target.value))}
-              aria-label={strings.quantity}
-              className="h-10 rounded-xl border px-3 text-sm"
-            />
+          <ProductSearchPicker
+            products={pickerProducts}
+            currency={currency}
+            productId={productId}
+            quantity={quantity}
+            onProductChange={setProductId}
+            onQuantityChange={setQuantity}
+            searchPlaceholder={strings.selectProduct}
+            emptyLabel={strings.noProducts}
+            changeProductLabel={strings.changeProduct ?? "✕"}
+          />
+          <div className="flex flex-wrap items-center gap-2">
             <input
               name="posting_date"
               type="date"
-              defaultValue={today}
+              value={postingDate}
+              onChange={(e) => setPostingDate(e.target.value)}
               aria-label={strings.postingDate}
-              className="h-10 rounded-xl border px-3 text-sm"
+              className="h-9 rounded-xl border px-3 text-sm"
             />
-            <Button type="submit" size="sm" disabled={!productId}>
+            <Button type="submit" size="sm" disabled={!productId} className="w-fit">
               {strings.addProduct}
             </Button>
           </div>

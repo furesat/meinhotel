@@ -10,12 +10,13 @@ import { canSettlePosCheck, posCheckTotals, posLineGross } from "@/lib/pos/total
 import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import {
-  addPosItemFromProductAction,
   addPosItemManualAction,
   removePosItemAction,
   settlePosCheckAction,
+  updatePosItemQuantityAction,
   voidPosCheckAction,
 } from "@/server/actions/pos";
+import { PosAddItemForm } from "@/components/pos/pos-add-item-form";
 
 function guestName(g: any): string {
   if (!g) return "—";
@@ -85,24 +86,46 @@ export default async function PosCheckPage({ params }: { params: Promise<{ id: s
             <p className="text-sm text-muted-foreground">{s.noItems}</p>
           ) : (
             <div className="divide-y">
-              {items.map((it) => (
-                <div key={it.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">{it.description}</p>
-                    <p className="text-xs text-muted-foreground">{Number(it.quantity)} × {money(it.unit_price_gross_cents)}{Number(it.tax_rate_percent) > 0 ? ` · ${s.tax} ${Number(it.tax_rate_percent)}%` : ""}</p>
+              {items.map((it) => {
+                const qty = Number(it.quantity);
+                return (
+                  <div key={it.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{it.description}</p>
+                      <p className="text-xs text-muted-foreground">{money(it.unit_price_gross_cents)} / {s.quantity.toLowerCase()}{Number(it.tax_rate_percent) > 0 ? ` · ${s.tax} ${Number(it.tax_rate_percent)}%` : ""}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isOpen ? (
+                        <div className="flex items-center gap-1">
+                          <form action={updatePosItemQuantityAction}>
+                            <input type="hidden" name="check_id" value={check.id} />
+                            <input type="hidden" name="item_id" value={it.id} />
+                            <input type="hidden" name="quantity" value={Math.max(0, qty - 1)} />
+                            <Button type="submit" size="sm" variant="ghost" disabled={qty <= 1} className="h-8 w-8 px-0">−</Button>
+                          </form>
+                          <span className="w-6 text-center tabular-nums">{qty}</span>
+                          <form action={updatePosItemQuantityAction}>
+                            <input type="hidden" name="check_id" value={check.id} />
+                            <input type="hidden" name="item_id" value={it.id} />
+                            <input type="hidden" name="quantity" value={qty + 1} />
+                            <Button type="submit" size="sm" variant="ghost" className="h-8 w-8 px-0">+</Button>
+                          </form>
+                        </div>
+                      ) : (
+                        <span className="tabular-nums text-muted-foreground">{qty} ×</span>
+                      )}
+                      <span className="w-20 text-right font-semibold tabular-nums">{money(posLineGross(it))}</span>
+                      {isOpen ? (
+                        <form action={removePosItemAction}>
+                          <input type="hidden" name="check_id" value={check.id} />
+                          <input type="hidden" name="item_id" value={it.id} />
+                          <Button type="submit" size="sm" variant="ghost">✕</Button>
+                        </form>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold tabular-nums">{money(posLineGross(it))}</span>
-                    {isOpen ? (
-                      <form action={removePosItemAction}>
-                        <input type="hidden" name="check_id" value={check.id} />
-                        <input type="hidden" name="item_id" value={it.id} />
-                        <Button type="submit" size="sm" variant="ghost">✕</Button>
-                      </form>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           <div className="grid gap-1 border-t pt-3 text-sm">
@@ -120,20 +143,21 @@ export default async function PosCheckPage({ params }: { params: Promise<{ id: s
                 {products.length === 0 ? (
                   <p className="text-xs text-muted-foreground">{s.selectProduct}</p>
                 ) : (
-                  <form action={addPosItemFromProductAction} className="grid gap-2 sm:grid-cols-[1fr_4.5rem_auto]">
-                    <input type="hidden" name="check_id" value={check.id} />
-                    <select name="product_id" required defaultValue="" aria-label={s.product} className="h-10 rounded-xl border px-3 text-sm">
-                      <option value="" disabled>{s.selectProduct}</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>{[p.code, p.name].filter(Boolean).join(" · ")} — {money(productPrice(p))}</option>
-                      ))}
-                    </select>
-                    <input name="quantity" type="number" step="0.01" min="0.01" defaultValue="1" aria-label={s.quantity} className="h-10 rounded-xl border px-3 text-sm" />
-                    <Button type="submit" size="sm">{s.add}</Button>
-                  </form>
+                  <PosAddItemForm
+                    checkId={check.id}
+                    products={products.map((p) => ({ id: p.id, code: p.code, name: p.name, price_gross_cents: productPrice(p) }))}
+                    currency={hotel.currency}
+                    searchPlaceholder={s.selectProduct}
+                    emptyLabel={s.selectProduct}
+                    changeProductLabel="✕"
+                    addLabel={s.add}
+                  />
                 )}
-                <details className="text-sm">
-                  <summary className="cursor-pointer text-muted-foreground">{s.manualItem}</summary>
+                <details className="group text-sm">
+                  <summary className="flex w-fit cursor-pointer items-center gap-1 rounded-lg px-2 py-1.5 font-medium text-blue-700 hover:bg-blue-50">
+                    <span className="text-base leading-none group-open:hidden">+</span>
+                    {s.manualItem}
+                  </summary>
                   <form action={addPosItemManualAction} className="mt-2 grid gap-2">
                     <input type="hidden" name="check_id" value={check.id} />
                     <input name="description" required placeholder={s.description} aria-label={s.description} className="h-10 rounded-xl border px-3 text-sm" />
@@ -142,7 +166,7 @@ export default async function PosCheckPage({ params }: { params: Promise<{ id: s
                       <input name="unit_price" placeholder={s.unitPrice} aria-label={s.unitPrice} className="h-10 rounded-xl border px-3 text-sm" />
                       <input name="tax_rate_percent" type="number" step="0.01" defaultValue="0" aria-label={s.taxRate} className="h-10 rounded-xl border px-3 text-sm" />
                     </div>
-                    <Button type="submit" size="sm" variant="secondary">{s.add}</Button>
+                    <Button type="submit" size="sm" variant="secondary" className="w-fit">{s.add}</Button>
                   </form>
                 </details>
               </div>

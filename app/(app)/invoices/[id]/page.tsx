@@ -130,7 +130,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
 
     <Card id="payment-form"><CardHeader><CardTitle className="text-base">{ps.record}</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
       {paySettings.cash_handling_enabled ? <details className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900"><summary className="cursor-pointer font-semibold">{ps.fiscalWarningTitle}</summary><p className="mt-1 text-xs">{ps.notOfficial} {ps.fiscalDetails}</p></details> : null}
-      <PaymentForm action={recordPayment} strings={ps} currency={currency} methods={payMethods} returnTo={`/invoices/${inv.id}`} defaultInvoiceId={inv.id} defaultReservationId={inv.reservation_id} compact />
+      <PaymentForm action={recordPayment} strings={ps} currency={currency} methods={payMethods} returnTo={`/invoices/${inv.id}`} defaultInvoiceId={inv.id} defaultReservationId={inv.reservation_id} openBalanceCents={folio.openBalanceCents} compact />
     </CardContent></Card>
 
     <Card><CardHeader><CardTitle className="text-base">{s.items.title}</CardTitle></CardHeader><CardContent className="space-y-3">
