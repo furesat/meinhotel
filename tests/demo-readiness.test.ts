@@ -55,7 +55,8 @@ test("hotel default seed remains tenant-scoped, best-effort, and without service
   const seed = readFileSync("server/seed-hotel-defaults.ts", "utf8");
   assert.match(seed, /hotel_id: hotelId/);
   assert.match(seed, /Best-effort/);
-  assert.match(seed, /DEFAULT_PRODUCTS/);
-  assert.match(seed, /DEFAULT_PAYMENT_METHODS/);
+  assert.match(seed, /getCountryDefaults/);
+  assert.match(seed, /defaults\.products/);
+  assert.match(seed, /defaults\.paymentMethods/);
   assert.doesNotMatch(seed, /service[_-]?role/i);
 });

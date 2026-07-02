@@ -58,8 +58,9 @@ export async function createHotelAction(formData: FormData) {
     settingsError("Hotel creation did not return an id.");
   }
 
-  // Seed editable default master data so the property is operational immediately.
-  await seedHotelDefaults(supabase, hotelId as string, parsed.data.currency);
+  // Seed the country default pack (Austria for AT) so the property is
+  // operational immediately with linked taxes, departments and revenue codes.
+  await seedHotelDefaults(supabase, hotelId as string, parsed.data.currency, parsed.data.country);
 
   revalidatePath("/", "layout");
   redirect("/dashboard");

@@ -7,6 +7,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { billingSettingsSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema, boardTypeSchema, updateBoardTypeSchema, rateTypeSchema, updateRateTypeSchema, departmentSchema, updateDepartmentSchema, revenueCodeSchema, updateRevenueCodeSchema, definitionProductSchema, updateDefinitionProductSchema, agencySchema, updateAgencySchema, channelSchema, updateChannelSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
+import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 
 const path = "/settings";
 const ok = (section: string) => `${path}?section=${section}&message=${encodeURIComponent("Saved.")}`;
@@ -28,6 +29,17 @@ export async function updatePropertySettingsAction(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("hotels").update(parsed.data!).eq("id", hotel.id);
   if (error) fail("property", error.message);
+  revalidateSettings(); redirect(ok("property"));
+}
+
+// Backfill the country default pack (taxes, departments, revenue codes,
+// products, POS, board/rate types, room types, age bands, rate plans) for an
+// existing hotel. Row-level idempotent: only missing codes are added, existing
+// definitions are never overwritten.
+export async function applyCountryDefaultsAction() {
+  const { hotel } = await hotelId("property");
+  const supabase = await createClient();
+  await seedHotelDefaults(supabase, hotel.id, hotel.currency, hotel.country);
   revalidateSettings(); redirect(ok("property"));
 }
 

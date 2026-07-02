@@ -127,6 +127,56 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-02 — Dashboard hydration fix (React #418)
+
+chg:
+
+- f: components/dashboard/dashboard-screen.tsx
+  a: fix
+  n: time-derived header text (greeting, date, clock, shift) renders a stable placeholder until mounted instead of `now ?? new Date()`, so server and client markup match
+- f: components/app-shell.tsx
+  a: fix
+  n: top-bar date moved from render-time Intl.DateTimeFormat(new Date()) into the mounted clock effect (server vs Safari ICU/timezone output differed)
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
+## 2026-07-02 — Country default packs (Austria) + idempotent backfill
+
+chg:
+
+- f: lib/defaults/master-data.ts
+  a: add
+  n: adds room type, age band and rate plan defaults plus the AUSTRIA_DEFAULTS country pack with getCountryDefaults(country); AT is the first pack and current fallback
+- f: server/seed-hotel-defaults.ts
+  a: edit
+  n: seed is country-aware and row-level idempotent (insert-missing-only per table) so it also backfills existing hotels; seeds room_types, age_bands, rate_plans linked to board types, departments and taxes
+- f: server/actions/settings.ts
+  a: add
+  n: applyCountryDefaultsAction backfills the country pack for the current hotel from Settings → property
+- f: tests/master-data.test.ts
+  a: edit
+  n: guards definition linkage (meal plans → board types, age band coverage, Austria pack shape)
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-01 — Localized sidebar grouping fix
 
 chg:
