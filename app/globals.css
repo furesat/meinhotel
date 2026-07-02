@@ -414,6 +414,7 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root {
   --pos-gold-softer: var(--pos-light-accent-bg) !important;
   --pos-primary-button-bg: var(--pos-light-primary-button-bg) !important;
   --pos-primary-button-text: var(--pos-light-primary-button-text) !important;
+  --pos-receipt-bg: var(--pos-light-receipt-bg) !important;
   --pos-focus-ring: var(--pos-light-focus-ring) !important;
   --pos-card-surface: var(--pos-light-card-surface) !important;
   --pos-card-shadow: var(--pos-light-card-shadow) !important;
@@ -430,12 +431,43 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root {
     linear-gradient(180deg, var(--pos-panel) 0%, var(--pos-bg) 55%, var(--pos-bg2) 100%);
 }
 
+html[data-pos-theme="light"] .bar-pos .pos-theme-root > .flex {
+  background-image:
+    radial-gradient(1200px 520px at 78% -18%, var(--pos-accent-bg), transparent 64%),
+    radial-gradient(900px 420px at -12% 110%, var(--pos-accent-soft), transparent 62%),
+    linear-gradient(180deg, var(--pos-panel-elevated) 0%, var(--pos-bg) 42%, var(--pos-bg2) 100%);
+}
+
+html[data-pos-theme="light"] .bar-pos header {
+  background-image:
+    linear-gradient(180deg, rgba(255,255,255,0.96) 0%, var(--pos-panel) 58%, var(--pos-light-bg) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 14px 34px rgba(39, 31, 20, 0.08), 0 1px 0 var(--pos-border);
+}
+
+html[data-pos-theme="light"] .bar-pos aside {
+  background-image:
+    linear-gradient(180deg, var(--pos-panel-elevated) 0%, var(--pos-panel) 52%, var(--pos-bg2) 100%);
+  box-shadow: inset -1px 0 0 rgba(255,255,255,0.75), 10px 0 28px rgba(39,31,20,0.045);
+}
+
+html[data-pos-theme="light"] .bar-pos main {
+  background-image: radial-gradient(900px 360px at 70% 0%, var(--pos-accent-bg), transparent 72%);
+}
+
+html[data-pos-theme="light"] .bar-pos input,
+html[data-pos-theme="light"] .bar-pos select,
+html[data-pos-theme="light"] .bar-pos textarea {
+  background-color: rgba(255,255,255,0.76);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 1px 2px rgba(39,31,20,0.04);
+}
+
 html[data-pos-theme="light"] .bar-pos ::-webkit-scrollbar-thumb {
-  background: rgba(140, 105, 45, 0.3);
+  background: var(--pos-accent-border);
 }
 
 html[data-pos-theme="light"] .bar-pos .pos-receipt {
-  box-shadow: 0 12px 32px rgba(96, 74, 34, 0.25);
+  background-color: var(--pos-receipt-bg);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.8) inset, 0 14px 34px rgba(96, 74, 34, 0.22);
 }
 
 .bar-pos .pos-receipt-edge {

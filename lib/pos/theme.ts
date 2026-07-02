@@ -125,6 +125,10 @@ function rgba(color: Rgb, alpha: number): string {
   return `rgba(${Math.round(color.r)}, ${Math.round(color.g)}, ${Math.round(color.b)}, ${alpha})`;
 }
 
+function lightSurface(accent: Rgb, base: Rgb, weight: number): string {
+  return rgbToHex(mixColors(base, accent, weight));
+}
+
 export function generateSafePosTheme(baseAccentHex: string, mode: PosThemeMode = "dark"): Record<string, string> {
   void mode;
   const raw = hexToRgb(baseAccentHex) ?? hexToRgb(DEFAULT_POS_THEME.customAccent)!;
@@ -197,34 +201,35 @@ export function generateSafePosTheme(baseAccentHex: string, mode: PosThemeMode =
     "--pos-card-shadow": `inset 0 1px 0 ${rgba(strong, 0.09)}, 0 14px 38px rgba(0, 0, 0, 0.5)`,
     "--pos-card-shadow-glow": `inset 0 1px 0 ${rgba(strong, 0.14)}, 0 0 0 1px ${rgba(accent, 0.14)}, 0 18px 48px rgba(0,0,0,0.6), 0 0 34px ${rgba(accent, 0.06)}`,
     "--pos-glyph": `radial-gradient(130% 110% at 30% 12%, ${rgba(accent, 0.24)}, transparent 55%), radial-gradient(120% 130% at 78% 95%, ${rgba(darken(accent, 0.26), 0.18)}, transparent 60%), linear-gradient(180deg, #221a11 0%, #120d08 100%)`,
-    "--pos-light-bg": "#F4F0E8",
-    "--pos-light-bg-subtle": rgbToHex(mixColors({ r: 246, g: 240, b: 227 }, accent, 0.035)),
-    "--pos-light-panel": "#FCFAF5",
-    "--pos-light-panel-elevated": "#FFFFFF",
-    "--pos-light-panel-glass": "rgba(255, 255, 255, 0.68)",
-    "--pos-light-card": "#F8F3EA",
-    "--pos-light-card2": "#F0E8DA",
-    "--pos-light-border": rgba(accent, 0.22),
-    "--pos-light-border-strong": rgba(accent, 0.46),
-    "--pos-light-text-primary": "#241D13",
-    "--pos-light-text-secondary": "#675B49",
-    "--pos-light-text-muted": "#9A8B73",
-    "--pos-light-accent": rgbToHex(relativeLuminance(accent) > 0.55 ? darken(accent, 0.16) : accent),
-    "--pos-light-accent-bg": rgba(accent, 0.14),
-    "--pos-light-accent-soft": rgba(accent, 0.16),
-    "--pos-light-accent-strong": rgbToHex(relativeLuminance(strong) > 0.62 ? darken(strong, 0.16) : strong),
-    "--pos-light-accent-border": rgba(accent, 0.55),
-    "--pos-light-accent-glow": rgba(accent, 0.24),
-    "--pos-light-primary-button-bg": `linear-gradient(180deg, ${rgbToHex(lighten(button, 0.16))} 0%, ${rgbToHex(button)} 58%, ${rgbToHex(darken(button, 0.16))} 100%)`,
+    "--pos-light-bg": lightSurface(accent, { r: 242, g: 238, b: 229 }, 0.055),
+    "--pos-light-bg-subtle": lightSurface(accent, { r: 232, g: 225, b: 212 }, 0.085),
+    "--pos-light-panel": lightSurface(accent, { r: 252, g: 250, b: 245 }, 0.026),
+    "--pos-light-panel-elevated": lightSurface(accent, { r: 255, g: 255, b: 252 }, 0.018),
+    "--pos-light-panel-glass": rgba(mixColors({ r: 255, g: 255, b: 255 }, accent, 0.03), 0.78),
+    "--pos-light-card": lightSurface(accent, { r: 248, g: 244, b: 235 }, 0.05),
+    "--pos-light-card2": lightSurface(accent, { r: 235, g: 228, b: 215 }, 0.075),
+    "--pos-light-border": rgba(accent, 0.25),
+    "--pos-light-border-strong": rgba(accent, 0.52),
+    "--pos-light-text-primary": "#211A12",
+    "--pos-light-text-secondary": "#5F5547",
+    "--pos-light-text-muted": "#948571",
+    "--pos-light-accent": rgbToHex(relativeLuminance(accent) > 0.55 ? darken(accent, 0.20) : accent),
+    "--pos-light-accent-bg": rgba(accent, 0.17),
+    "--pos-light-accent-soft": rgba(accent, 0.20),
+    "--pos-light-accent-strong": rgbToHex(relativeLuminance(strong) > 0.62 ? darken(strong, 0.22) : strong),
+    "--pos-light-accent-border": rgba(accent, 0.62),
+    "--pos-light-accent-glow": rgba(accent, 0.28),
+    "--pos-light-primary-button-bg": `linear-gradient(180deg, ${rgbToHex(lighten(button, 0.22))} 0%, ${rgbToHex(button)} 56%, ${rgbToHex(darken(button, 0.20))} 100%)`,
     "--pos-light-primary-button-text": buttonText,
-    "--pos-light-focus-ring": rgba(accent, 0.24),
-    "--pos-light-card-surface": `linear-gradient(180deg, ${rgba(accent, 0.075)} 0%, rgba(255,255,255,0.78) 34%, #F8F3EA 100%)`,
-    "--pos-light-glyph": `radial-gradient(130% 110% at 30% 12%, ${rgba(accent, 0.24)}, transparent 55%), linear-gradient(180deg, #FCFAF5 0%, #EEE5D5 100%)`,
-    "--pos-light-card-shadow": `inset 0 1px 0 rgba(255,255,255,0.9), 0 8px 26px ${rgba(darken(accent, 0.25), 0.14)}`,
-    "--pos-light-card-shadow-glow": `inset 0 1px 0 rgba(255,255,255,0.95), 0 0 0 1px ${rgba(accent, 0.18)}, 0 12px 34px ${rgba(accent, 0.16)}`,
-    "--pos-light-active-bg": `linear-gradient(90deg, ${rgba(accent, 0.20)} 0%, ${rgba(accent, 0.07)} 100%)`,
-    "--pos-light-active-shadow": `inset 0 1px 0 rgba(255,255,255,0.75), 0 0 22px ${rgba(accent, 0.20)}`,
-    "--pos-light-chart-bar": `linear-gradient(180deg, ${rgbToHex(strong)} 0%, ${rgbToHex(accent)} 100%)`,
+    "--pos-light-focus-ring": rgba(accent, 0.30),
+    "--pos-light-receipt-bg": lightSurface(accent, { r: 255, g: 251, b: 238 }, 0.025),
+    "--pos-light-card-surface": `linear-gradient(180deg, rgba(255,255,255,0.92) 0%, ${rgba(accent, 0.055)} 38%, ${lightSurface(accent, { r: 247, g: 242, b: 232 }, 0.052)} 100%)`,
+    "--pos-light-glyph": `radial-gradient(120% 110% at 28% 8%, ${rgba(accent, 0.25)}, transparent 58%), radial-gradient(90% 100% at 85% 100%, rgba(255,255,255,0.7), transparent 60%), linear-gradient(180deg, ${lightSurface(accent, { r: 254, g: 251, b: 244 }, 0.035)} 0%, ${lightSurface(accent, { r: 232, g: 224, b: 210 }, 0.075)} 100%)`,
+    "--pos-light-card-shadow": `inset 0 1px 0 rgba(255,255,255,0.95), 0 1px 0 rgba(255,255,255,0.65), 0 12px 30px ${rgba(darken(accent, 0.32), 0.16)}, 0 2px 8px rgba(36,28,18,0.05)`,
+    "--pos-light-card-shadow-glow": `inset 0 1px 0 rgba(255,255,255,0.98), 0 0 0 1px ${rgba(accent, 0.22)}, 0 16px 40px ${rgba(accent, 0.18)}, 0 4px 12px rgba(36,28,18,0.06)`,
+    "--pos-light-active-bg": `linear-gradient(135deg, ${rgba(accent, 0.22)} 0%, ${rgba(accent, 0.105)} 48%, rgba(255,255,255,0.72) 100%)`,
+    "--pos-light-active-shadow": `inset 0 1px 0 rgba(255,255,255,0.86), 0 0 0 1px ${rgba(accent, 0.14)}, 0 10px 28px ${rgba(accent, 0.22)}`,
+    "--pos-light-chart-bar": `linear-gradient(180deg, ${rgbToHex(lighten(strong, 0.10))} 0%, ${rgbToHex(accent)} 100%)`,
   } satisfies Record<string, string>;
 }
 

@@ -20,7 +20,7 @@ function sameTheme(a: PosThemeConfig, b: PosThemeConfig) {
 
 function ThemePreview({ theme, label }: { theme: PosThemeConfig; label: string }) {
   return (
-    <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-bg)] p-3" style={posThemeStyle(theme)}>
+    <div className="pos-theme-root rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] p-3 shadow-[var(--pos-card-shadow)]" style={posThemeStyle(theme)}>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--pos-text-dim)]">{label}</p>
       <div className="grid grid-cols-[88px_1fr] gap-3">
         <div className="space-y-2 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-panel)] p-2">
@@ -37,9 +37,20 @@ function ThemePreview({ theme, label }: { theme: PosThemeConfig; label: string }
               <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] px-3 text-xs font-semibold text-[var(--pos-primary-button-text)]">Pay</button>
               <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-glass)] px-3 text-xs text-[var(--pos-text)]">Split</button>
             </div>
+            <div className="mt-3 grid grid-cols-3 gap-1.5">
+              <span className="rounded-full border border-[var(--pos-accent-border)] bg-[var(--pos-accent-bg)] px-2 py-1 text-center text-[9px] font-semibold text-[var(--pos-accent-text)]">Bar</span>
+              <span className="rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)] px-2 py-1 text-center text-[9px] text-[var(--pos-text-dim)]">Lounge</span>
+              <span className="rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)] px-2 py-1 text-center text-[9px] text-[var(--pos-text-dim)]">VIP</span>
+            </div>
             <div className="mt-3 rounded-lg border border-[var(--pos-border-active)] bg-[var(--pos-card2)] px-2 py-1.5 text-[11px] text-[var(--pos-text-dim)] shadow-[0_0_0_3px_var(--pos-focus-ring)]">Focus</div>
+            <div className="mt-3 flex h-8 items-end gap-1.5 rounded-lg border border-[var(--pos-border)] bg-[var(--pos-panel)] px-2 pb-1.5">
+              <span className="h-3 w-4 rounded-t bg-[image:var(--pos-chart-bar)]" />
+              <span className="h-5 w-4 rounded-t bg-[image:var(--pos-chart-bar)] opacity-80" />
+              <span className="h-7 w-4 rounded-t bg-[image:var(--pos-chart-bar)]" />
+              <span className="ml-auto h-1.5 w-10 rounded-full bg-[var(--pos-accent)]" />
+            </div>
           </div>
-          <div className="rounded-xl bg-[var(--pos-receipt-bg)] px-3 py-2 text-[11px] font-semibold text-[#2a2417]">Receipt · €42,00</div>
+          <div className="rounded-xl border border-[var(--pos-accent-border)] bg-[var(--pos-receipt-bg)] px-3 py-2 text-[11px] font-semibold text-[#2a2417] shadow-[0_8px_22px_var(--pos-accent-glow)]">Receipt · €42,00 <span className="float-right text-[var(--pos-accent)]">Pay</span></div>
         </div>
       </div>
     </div>

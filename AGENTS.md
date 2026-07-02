@@ -116,6 +116,31 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+## 2026-07-02 — POS Theme Studio light-mode premium polish
+
+chg:
+
+- f: lib/pos/theme.ts + app/globals.css
+  a: edit
+  n: generated light-mode POS palette now uses theme-tinted pearl/ivory surfaces, stronger borders/glows, receipt surfaces and richer page/topbar/sidebar/input depth without changing dark mode or persistence
+- f: components/pos/bar/settings-screen.tsx
+  a: edit
+  n: Theme Studio live preview now participates in the POS light-mode remap and shows selected categories, chart bars, focus rings and receipt CTA using semantic theme variables
+- f: tests/pos-theme.test.ts
+  a: edit
+  n: covers layered light surfaces, themed receipt variable and chart/active elevation outputs
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — POS Theme Studio deep visual integration
 
 chg:

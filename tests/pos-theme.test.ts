@@ -55,3 +55,15 @@ test("preset accents remain visibly distinct in dark and light theme variables",
   assert.equal(darkAccents.size, POS_THEME_PRESETS.length);
   assert.equal(lightAccents.size, POS_THEME_PRESETS.length);
 });
+
+
+test("light POS palette creates layered premium surfaces", () => {
+  for (const preset of POS_THEME_PRESETS) {
+    const theme = generateSafePosTheme(preset.accent);
+    assert.ok(theme["--pos-light-receipt-bg"], `${preset.id} should expose a themed light receipt surface`);
+    assert.notEqual(theme["--pos-light-bg"], theme["--pos-light-panel"], `${preset.id} needs page/card separation`);
+    assert.notEqual(theme["--pos-light-panel"], theme["--pos-light-card"], `${preset.id} needs layered card surfaces`);
+    assert.match(theme["--pos-light-active-shadow"], /rgba/, `${preset.id} needs a visible light active elevation`);
+    assert.match(theme["--pos-light-chart-bar"], /linear-gradient/, `${preset.id} needs a themed light chart accent`);
+  }
+});
