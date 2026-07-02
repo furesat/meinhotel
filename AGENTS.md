@@ -128,6 +128,34 @@ chg:
 ```
 
 
+## 2026-07-02 — Bar POS no-redirect fast operations
+
+chg:
+
+- f: server/actions/pos.ts
+  a: add
+  n: quick open/settle/void server actions return JSON results so Bar POS can complete add, close and room-charge flows without redirecting to PMS pages
+- f: components/pos/bar-pos-shell.tsx
+  a: edit
+  n: product taps, quantity changes, item removal, cash/card close, void and room-charge transfer now run inside the standalone POS with optimistic local UI updates
+- f: app/(app)/pos/page.tsx
+  a: edit
+  n: POS room-charge cards include stay dates and order items carry product ids for fast client-side syncing
+- f: components/pos/bar-pos-types.ts
+  a: edit
+  n: Bar POS adapter includes product id and room stay metadata needed for in-POS settlement
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Bar POS PR review hardening
 
 chg:

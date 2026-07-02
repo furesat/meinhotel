@@ -2,24 +2,21 @@
 
 st: stable
 phase: done
-last: "fixed Bar POS PR review blockers and removed fabricated production POS data"
+last: "made standalone Bar POS operations fast and no-redirect for add, close, void and room-charge transfer"
 
 chg:
-- f: app/(app)/pos/page.tsx
-  a: fix
-  n: "removed hardcoded fallback menu/orders/tables/KPIs; loads active outlet; keeps products/checks/tables scoped to active hotel; maps item description fallback and stored line gross/tax data"
+- f: server/actions/pos.ts
+  a: add
+  n: "quickOpenPosCheck, quickSettlePosCheck and quickVoidPosCheck return JSON-style results; settlement logic remains tenant scoped, RLS-aware, double-submit guarded and room folio posting stays atomic"
 - f: components/pos/bar-pos-shell.tsx
-  a: fix
-  n: "category filtering no longer duplicates products; product taps submit to addPosItemFromProductAction when an open check exists; open-check, void and cash settlement controls call existing POS server actions; report/stock fake signals replaced with empty states"
+  a: edit
+  n: "standalone POS keeps check/items in local state; product taps optimistically add items through quick actions; +/-/remove sync without full page navigation; cash/card close, void and room-charge transfer complete inside POS"
+- f: app/(app)/pos/page.tsx
+  a: edit
+  n: "adapter passes product_id on order rows and check-in/check-out metadata on room-charge cards"
 - f: components/pos/bar-pos-types.ts
   a: edit
-  n: "order item adapter now carries lineGrossCents/taxRate and Bar POS data carries language/outlet id"
-- f: components/pos/bar-pos-utils.ts
-  a: fix
-  n: "order totals are gross POS totals with derived tax and no invented service/discount"
-- f: components/app-shell.tsx
-  a: fix
-  n: "only exact /pos bypasses PMS chrome; /pos/checks/[id] keeps legacy shell"
+  n: "Bar POS item and room types include productId/checkIn/checkOut fields"
 
 seo:
 - "/pos remains protected and noindex; no public/indexable route changed"
@@ -39,12 +36,13 @@ vfy:
   n: "passes with existing Supabase Edge Runtime warning from middleware import trace"
 
 next:
-- "Move remaining standalone Bar POS shell labels into a complete DE/EN/TR dictionary slice before broad localization rollout."
-- "Wire +/-/remove quantity controls in the standalone shell to quick POS item actions or link them clearly to /pos/checks/[id]."
-- "Add real backend fields for product images/modifiers/allergens/recipe stock/printers/devices/tips/split payments instead of UI-only unavailable states."
+- "Replace remaining static Turkish Bar POS copy with a complete DE/EN/TR dictionary slice."
+- "Add real split/tip/discount/printer/device APIs; current buttons are UI placeholders unless backed by existing POS actions."
+- "Run authenticated browser QA against a seeded Supabase hotel and capture a screenshot when a real session is available."
 
 avoid:
+- "do not redirect Bar POS cash/card/room charge flows back to /reservations or /pos/checks for normal cashier operation"
 - "do not show invented prices, products, table occupancy, stock warnings, trends or sales KPIs in production"
 - "do not add /pos to sitemap; it is a protected operational route"
 - "do not bypass RLS or active hotel scoping for POS orders/items/room charges"
-- "payments/invoices/room-charge settlement must remain confirmation-first"
+- "payments/invoices/room-charge settlement must remain confirmation-first and server-enforced"

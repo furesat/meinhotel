@@ -58,7 +58,7 @@ export default async function PosPage() {
       .order("sort_order")
       .order("name"),
     (supabase.from("pos_checks" as never) as any)
-      .select("id, table_label, status, opened_at, pos_check_items(id, description, quantity, unit_price_gross_cents, line_gross_cents, tax_rate_percent)")
+      .select("id, table_label, status, opened_at, pos_check_items(id, product_id, description, quantity, unit_price_gross_cents, line_gross_cents, tax_rate_percent)")
       .eq("hotel_id", hotel.id)
       .eq("status", "open")
       .order("opened_at", { ascending: false }),
@@ -113,6 +113,7 @@ export default async function PosPage() {
     });
     return {
       id: item.id,
+      productId: item.product_id ?? null,
       name,
       note: "PMS açık adisyon",
       quantity,
@@ -163,6 +164,8 @@ export default async function PosPage() {
       label: r.rooms?.number ? `Oda ${r.rooms.number}` : "Oda to verify",
       guest: guestName(r.guests),
       status: r.status === "checked_in" ? "Konaklıyor" : "Giriş bekliyor",
+      checkIn: r.check_in ?? "",
+      checkOut: r.check_out ?? "",
     })),
     summary: {
       todaySalesCents: checks.reduce((sum, check) => sum + posCheckTotals(check.pos_check_items ?? []).grossCents, 0),

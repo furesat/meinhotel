@@ -12,6 +12,7 @@ export type BarPosProduct = {
 
 export type BarPosOrderItem = {
   id: string;
+  productId?: string | null;
   name: string;
   note: string;
   quantity: number;
@@ -37,6 +38,8 @@ export type BarPosRoom = {
   label: string;
   guest: string;
   status: string;
+  checkIn: string;
+  checkOut: string;
 };
 
 export type BarPosSummary = {

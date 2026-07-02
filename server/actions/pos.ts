@@ -43,6 +43,22 @@ export type PosQuickResult =
   | { ok: true; items: PosQuickItem[]; addedItemId?: string }
   | { ok: false; error: string };
 
+export type PosQuickOpenResult =
+  | { ok: true; checkId: string; items: PosQuickItem[] }
+  | { ok: false; error: string };
+
+export type PosQuickCloseResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+async function quickHotelContext(): Promise<{ ok: true; hotel: any; supabase: any } | { ok: false; error: string }> {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) return { ok: false, error: "Create a hotel first." };
+  const supabase = await createClient();
+  return { ok: true, hotel, supabase };
+}
+
 const QUICK_ITEM_COLUMNS = "id, product_id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents, created_at";
 
 async function quickContext(checkId: string): Promise<{ ok: true; hotelId: string; supabase: any } | { ok: false; error: string }> {
@@ -68,6 +84,24 @@ async function quickListItems(supabase: any, hotelId: string, checkId: string): 
     .eq("hotel_id", hotelId)
     .order("created_at");
   return (data ?? []) as PosQuickItem[];
+}
+
+export async function quickOpenPosCheck(input: { outlet_id: string; reservation_id?: string | null; table_label?: string | null }): Promise<PosQuickOpenResult> {
+  const ctx = await quickHotelContext();
+  if (!ctx.ok) return ctx;
+  const parsed = openPosCheckSchema.safeParse({
+    outlet_id: input.outlet_id,
+    reservation_id: input.reservation_id ?? "",
+    table_label: input.table_label ?? "Bar POS",
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid check." };
+  const { data, error } = await (ctx.supabase.from("pos_checks" as never) as any)
+    .insert({ ...parsed.data, hotel_id: ctx.hotel.id })
+    .select("id")
+    .single();
+  if (error || !data) return { ok: false, error: describeDbError(error ?? { message: "Could not open check." }, "Could not open check.") };
+  revalidatePos(data.id);
+  return { ok: true, checkId: data.id, items: [] };
 }
 
 export async function quickAddPosItemFromProduct(input: { check_id: string; product_id: string; quantity: number }): Promise<PosQuickResult> {
@@ -161,6 +195,107 @@ export async function quickRemovePosItem(input: { check_id: string; item_id: str
     .eq("hotel_id", ctx.hotelId);
   if (error) return { ok: false, error: describeDbError(error, "Could not remove item.") };
   return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, checkParsed.data.check_id) };
+}
+
+export async function quickVoidPosCheck(input: { check_id: string }): Promise<PosQuickCloseResult> {
+  const parsed = posCheckIdSchema.safeParse({ check_id: input.check_id });
+  if (!parsed.success) return { ok: false, error: "Invalid check." };
+  const ctx = await quickContext(parsed.data.check_id);
+  if (!ctx.ok) return ctx;
+  const { error } = await (ctx.supabase.from("pos_checks" as never) as any)
+    .update({ status: "void" })
+    .eq("id", parsed.data.check_id)
+    .eq("hotel_id", ctx.hotelId)
+    .eq("status", "open");
+  if (error) return { ok: false, error: error.message };
+  revalidatePos(parsed.data.check_id);
+  return { ok: true };
+}
+
+export async function quickSettlePosCheck(input: { check_id: string; method: "room" | "cash" | "card"; reservation_id?: string | null }): Promise<PosQuickCloseResult> {
+  const parsed = settlePosCheckSchema.safeParse({
+    check_id: input.check_id,
+    method: input.method,
+    reservation_id: input.reservation_id ?? "",
+  });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid settlement." };
+  const ctx = await quickHotelContext();
+  if (!ctx.ok) return ctx;
+  const { hotel, supabase } = ctx;
+  const { data: check, error: checkError } = await (supabase.from("pos_checks" as never) as any)
+    .select("id, status, reservation_id")
+    .eq("id", parsed.data.check_id)
+    .eq("hotel_id", hotel.id)
+    .maybeSingle();
+  if (checkError) return { ok: false, error: checkError.message };
+  if (!check) return { ok: false, error: "Check not found." };
+  if (check.status !== "open") return { ok: false, error: "This check is already closed." };
+
+  const { data: items, error: itemsError } = await (supabase.from("pos_check_items" as never) as any)
+    .select("product_id, revenue_code_id, department_id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents")
+    .eq("check_id", parsed.data.check_id)
+    .eq("hotel_id", hotel.id);
+  if (itemsError) return { ok: false, error: itemsError.message };
+  const lines = (items ?? []) as any[];
+  if (lines.length === 0) return { ok: false, error: "Add at least one item before settling." };
+
+  const reservationId = parsed.data.method === "room" ? (parsed.data.reservation_id ?? check.reservation_id) : check.reservation_id;
+  if (parsed.data.method === "room") {
+    if (!reservationId) return { ok: false, error: "Link a reservation to charge the room." };
+    const { data: reservation, error: reservationError } = await supabase
+      .from("reservations")
+      .select("id, folio_locked")
+      .eq("id", reservationId)
+      .eq("hotel_id", hotel.id)
+      .maybeSingle();
+    if (reservationError) return { ok: false, error: reservationError.message };
+    if (!reservation) return { ok: false, error: "Reservation not found." };
+    if ((reservation as { folio_locked?: boolean }).folio_locked) return { ok: false, error: "The guest folio is locked." };
+  }
+
+  const { data: claimed, error: settleError } = await (supabase.from("pos_checks" as never) as any)
+    .update({ status: "settled", settlement_method: parsed.data.method, settled_at: new Date().toISOString(), reservation_id: reservationId })
+    .eq("id", parsed.data.check_id)
+    .eq("hotel_id", hotel.id)
+    .eq("status", "open")
+    .select("id");
+  if (settleError) return { ok: false, error: settleError.message };
+  if (!claimed?.length) return { ok: false, error: "This check is already closed." };
+
+  if (parsed.data.method === "room") {
+    const postingDate = hotelToday(hotel.timezone);
+    const entries = lines
+      .map((line) => ({
+        hotel_id: hotel.id,
+        reservation_id: reservationId,
+        entry_type: "charge",
+        source: "pos",
+        external_ref: parsed.data.check_id,
+        product_id: line.product_id ?? null,
+        revenue_code_id: line.revenue_code_id ?? null,
+        department_id: line.department_id ?? null,
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_gross_cents: line.unit_price_gross_cents,
+        amount_cents: Math.round(line.line_gross_cents ?? posLineGross(line)),
+        tax_rate_percent: line.tax_rate_percent ?? 0,
+        posting_date: postingDate,
+        target_window: "main",
+      }))
+      .filter((entry) => entry.amount_cents !== 0);
+    if (entries.length === 0) {
+      await (supabase.from("pos_checks" as never) as any).update({ status: "open", settlement_method: null, settled_at: null }).eq("id", parsed.data.check_id).eq("hotel_id", hotel.id);
+      return { ok: false, error: "Nothing to charge (all lines are zero)." };
+    }
+    const { error } = await (supabase.from("folio_entries" as never) as any).insert(entries);
+    if (error) {
+      await (supabase.from("pos_checks" as never) as any).update({ status: "open", settlement_method: null, settled_at: null }).eq("id", parsed.data.check_id).eq("hotel_id", hotel.id);
+      return { ok: false, error: describeDbError(error, "Could not post to the folio.") };
+    }
+  }
+
+  revalidatePos(parsed.data.check_id);
+  return { ok: true };
 }
 
 async function currentHotel(errorPath = listPath) {
