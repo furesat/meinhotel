@@ -97,7 +97,7 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
             className="pointer-events-none absolute inset-0 rounded-2xl"
             style={{
               backgroundImage:
-                "linear-gradient(rgba(214,168,82,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(214,168,82,0.045) 1px, transparent 1px), radial-gradient(80% 90% at 50% 10%, transparent 55%, rgba(0,0,0,0.4) 100%)",
+                "linear-gradient(var(--pos-accent-bg) 1px, transparent 1px), linear-gradient(90deg, var(--pos-accent-bg) 1px, transparent 1px), radial-gradient(80% 90% at 50% 10%, transparent 55%, rgba(0,0,0,0.4) 100%)",
               backgroundSize: "44px 44px, 44px 44px, 100% 100%",
             }}
           />
@@ -105,11 +105,11 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
             aria-hidden
             className="pointer-events-none absolute inset-3 rounded-2xl border border-dashed border-[var(--pos-border)]"
           />
-          <p aria-hidden className="bar-pos-serif pointer-events-none absolute right-6 top-4 text-2xl uppercase tracking-[0.35em] text-[var(--pos-gold)]/25">
+          <p aria-hidden className="bar-pos-serif pointer-events-none absolute right-6 top-4 text-2xl uppercase tracking-[0.35em] text-[var(--pos-accent)]/25">
             {query ? "" : s.areas[area]}
           </p>
           {area === "bar" && !query ? (
-            <div className="bar-pos-serif relative mb-6 flex h-14 w-60 items-center justify-center rounded-b-[2.5rem] rounded-t-lg border border-[var(--pos-border-strong)] bg-gradient-to-b from-[var(--pos-card2)] to-[var(--pos-panel)] text-sm tracking-[0.35em] text-[var(--pos-gold)] shadow-[inset_0_1px_0_rgba(242,199,107,0.15),0_12px_28px_rgba(0,0,0,0.45)]">
+            <div className="bar-pos-serif relative mb-6 flex h-14 w-60 items-center justify-center rounded-b-[2.5rem] rounded-t-lg border border-[var(--pos-border-strong)] bg-gradient-to-b from-[var(--pos-card2)] to-[var(--pos-panel)] text-sm tracking-[0.35em] text-[var(--pos-accent)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_12px_28px_rgba(0,0,0,0.45)]">
               BAR
             </div>
           ) : null}
@@ -127,7 +127,7 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                     <span
                       key={index}
                       aria-hidden
-                      className="absolute left-1/2 top-1/2 h-[7px] w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--pos-card2)] shadow-[inset_0_1px_0_rgba(242,199,107,0.12)]"
+                      className="absolute left-1/2 top-1/2 h-[7px] w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--pos-card2)] shadow-[inset_0_1px_0_var(--pos-focus-ring)]"
                       style={{ transform: `translate(-50%,-50%) rotate(${(index * 360) / seats}deg) translateY(-4.05rem)` }}
                     />
                   ))}
@@ -135,9 +135,9 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                     type="button"
                     onClick={() => ctrl.setSelectedTableId(table.id)}
                     className={cn(
-                      "absolute inset-2 flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-[radial-gradient(120%_120%_at_35%_20%,#241c12,#120e09_70%)] shadow-[inset_0_1px_0_rgba(242,199,107,0.1),0_10px_26px_rgba(0,0,0,0.5)] transition-all duration-150 hover:scale-[1.05]",
+                      "absolute inset-2 flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-[radial-gradient(120%_120%_at_35%_20%,#241c12,#120e09_70%)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_10px_26px_rgba(0,0,0,0.5)] transition-all duration-150 hover:scale-[1.05]",
                       style.ring,
-                      isSelected && "scale-[1.05] border-[var(--pos-gold)] shadow-[inset_0_1px_0_rgba(242,199,107,0.18),0_0_0_4px_var(--pos-gold-soft),0_14px_34px_rgba(0,0,0,0.55),0_0_30px_rgba(214,168,82,0.18)]",
+                      isSelected && "scale-[1.05] border-[var(--pos-border-active)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_0_0_4px_var(--pos-accent-bg),0_14px_34px_rgba(0,0,0,0.55),0_0_30px_var(--pos-accent-glow)]",
                     )}
                     aria-pressed={isSelected}
                   >
@@ -190,7 +190,7 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                   <PosRow label={s.tables.openFor} value={openFor(selectedCheck.openedAt)} />
                   <div className="flex items-center justify-between border-t border-[var(--pos-border)] pt-2">
                     <span className="text-sm font-semibold">{s.tables.totalAmount}</span>
-                    <span className="bar-pos-serif text-xl font-semibold tabular-nums text-[var(--pos-gold-strong)]">
+                    <span className="bar-pos-serif text-xl font-semibold tabular-nums text-[var(--pos-accent-text)]">
                       {money(selectedTotals?.grossCents ?? 0)}
                     </span>
                   </div>

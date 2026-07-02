@@ -4,6 +4,7 @@
 // where a hotel has not configured its own catalog/floor yet.
 
 import type { AppLanguage } from "@/lib/i18n";
+import type { PosThemeConfig } from "@/lib/pos/theme";
 
 export type BarPosCategoryKey =
   | "cocktails"
@@ -135,6 +136,7 @@ export type BarPosDailyStats = {
 export type BarPosStaff = {
   name: string;
   role: string;
+  canManagePosTheme: boolean;
 };
 
 export type BarPosBootstrap = {
@@ -151,6 +153,7 @@ export type BarPosBootstrap = {
   reservations: BarPosReservation[];
   daily: BarPosDailyStats;
   categoryCounts: Partial<Record<BarPosCategoryKey, number>>;
+  posTheme: PosThemeConfig;
 };
 
 /**

@@ -114,6 +114,83 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
+
+
+## 2026-07-02 — POS Theme Studio light-mode premium polish
+
+chg:
+
+- f: lib/pos/theme.ts + app/globals.css
+  a: edit
+  n: generated light-mode POS palette now uses theme-tinted pearl/ivory surfaces, stronger borders/glows, receipt surfaces and richer page/topbar/sidebar/input depth without changing dark mode or persistence
+- f: components/pos/bar/settings-screen.tsx
+  a: edit
+  n: Theme Studio live preview now participates in the POS light-mode remap and shows selected categories, chart bars, focus rings and receipt CTA using semantic theme variables
+- f: tests/pos-theme.test.ts
+  a: edit
+  n: covers layered light surfaces, themed receipt variable and chart/active elevation outputs
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
+## 2026-07-02 — POS Theme Studio deep visual integration
+
+chg:
+
+- f: lib/pos/theme.ts + app/globals.css
+  a: edit
+  n: theme generator now emits stronger active/chart variables plus generated light-mode variables; /bar-pos light mode remaps to hotel accent variables instead of fixed beige/gold
+- f: components/pos/bar/*
+  a: edit
+  n: POS shell, settings, order/product, tables, room charge, payments, reports, stock, reservations and receipt modal now use semantic POS theme variables for selected/active/focus/accent states
+- f: tests/pos-theme.test.ts
+  a: edit
+  n: covers distinct preset accents and light-mode variable generation in addition to HEX safety
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
+## 2026-07-02 — POS Theme Studio
+
+chg:
+
+- f: lib/pos/theme.ts
+  a: add
+  n: safe POS accent theme presets, HEX normalization, contrast helpers and generated dark CSS variables for /bar-pos only
+- f: components/pos/bar/settings-screen.tsx + components/pos/bar/bar-pos-app.tsx
+  a: edit
+  n: POS settings now include Theme Studio with preset/custom color UI, live preview, role-gated save/reset and POS-only theme application
+- f: server/actions/pos.ts
+  a: edit
+  n: saves hotels.settings.posTheme per active hotel for owner/admin/general_manager/manager roles; no migration required
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Bar POS German catalog presentation
 
 chg:

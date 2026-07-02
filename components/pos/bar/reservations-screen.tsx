@@ -39,7 +39,7 @@ export function ReservationsScreen({ ctrl }: { ctrl: BarPosController }) {
             {rows.map((reservation) => (
               <tr key={reservation.id}>
                 <td className="py-2.5">
-                  <span className="bar-pos-serif text-base text-[var(--pos-gold-strong)]">{reservation.roomNumber ?? "—"}</span>
+                  <span className="bar-pos-serif text-base text-[var(--pos-accent-text)]">{reservation.roomNumber ?? "—"}</span>
                   {reservation.roomCategory ? (
                     <span className="ml-2 text-[11px] text-[var(--pos-text-dim)]">{reservation.roomCategory}</span>
                   ) : null}

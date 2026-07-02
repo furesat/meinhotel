@@ -146,10 +146,10 @@ export function PosShell({
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       {/* Top bar */}
-      <header className="relative z-30 flex shrink-0 items-center gap-3 border-b border-[var(--pos-border)] bg-gradient-to-b from-[var(--pos-panel2)] to-[var(--pos-panel)] px-4 py-3 shadow-[0_1px_0_rgba(242,199,107,0.06)_inset,0_10px_30px_rgba(0,0,0,0.35)] lg:gap-5 lg:px-6">
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(242,199,107,0.35)] to-transparent" />
-        <h1 className="bar-pos-serif min-w-0 truncate text-xl font-medium tracking-[0.02em] text-[var(--pos-gold-strong)] drop-shadow-[0_2px_10px_rgba(214,168,82,0.25)] lg:text-2xl">
-          {hotelName} <span className="text-[var(--pos-gold)]">{s.brandSuffix}</span>
+      <header className="relative z-30 flex shrink-0 items-center gap-3 border-b border-[var(--pos-border)] bg-gradient-to-b from-[var(--pos-panel2)] to-[var(--pos-panel)] px-4 py-3 shadow-[0_1px_0_var(--pos-accent-bg)_inset,0_10px_30px_rgba(0,0,0,0.35)] lg:gap-5 lg:px-6">
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--pos-accent-border)] to-transparent" />
+        <h1 className="bar-pos-serif min-w-0 truncate text-xl font-medium tracking-[0.02em] text-[var(--pos-accent-text)] drop-shadow-[0_2px_10px_var(--pos-accent-glow)] lg:text-2xl">
+          {hotelName} <span className="text-[var(--pos-accent)]">{s.brandSuffix}</span>
         </h1>
 
         <div className="hidden items-center gap-2.5 border-l border-[var(--pos-border)] pl-5 md:flex">
@@ -164,7 +164,7 @@ export function PosShell({
         </div>
 
         <div className="hidden items-center gap-2.5 border-l border-[var(--pos-border)] pl-5 lg:flex">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--pos-border-strong)] bg-[var(--pos-card)] text-[var(--pos-gold)]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--pos-border-strong)] bg-[var(--pos-card)] text-[var(--pos-accent)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" className="h-4 w-4" aria-hidden>
               <circle cx="12" cy="8" r="3.4" />
               <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
@@ -187,7 +187,7 @@ export function PosShell({
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder={s.topbar.searchPlaceholder}
-              className="h-10 w-44 rounded-xl border border-[var(--pos-border)] pl-9 pr-3 text-sm shadow-[inset_0_2px_6px_rgba(0,0,0,0.35)] outline-none transition focus:border-[var(--pos-border-active)] focus:shadow-[inset_0_2px_6px_rgba(0,0,0,0.35),0_0_0_3px_rgba(214,168,82,0.12)] xl:w-56"
+              className="h-10 w-44 rounded-xl border border-[var(--pos-border)] pl-9 pr-3 text-sm shadow-[inset_0_2px_6px_rgba(0,0,0,0.35)] outline-none transition focus:border-[var(--pos-border-active)] focus:shadow-[inset_0_2px_6px_rgba(0,0,0,0.35),0_0_0_3px_var(--pos-focus-ring)] xl:w-56"
             />
           </label>
           <button
@@ -195,7 +195,7 @@ export function PosShell({
             title={themeLabel}
             aria-label={themeLabel}
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)]/70 text-base text-[var(--pos-text)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)]/70 text-base text-[var(--pos-text)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
           >
             {theme === "dark" ? "☀" : "☾"}
           </button>
@@ -218,14 +218,14 @@ export function PosShell({
                   className={cn(
                     "relative flex min-h-12 items-center justify-center gap-3 rounded-xl border px-2 text-sm font-medium transition-all duration-150 lg:justify-start lg:px-3.5",
                     active
-                      ? "border-[var(--pos-border-strong)] bg-gradient-to-r from-[rgba(214,168,82,0.16)] to-[rgba(214,168,82,0.05)] text-[var(--pos-gold-strong)] shadow-[inset_0_1px_0_rgba(242,199,107,0.14),0_0_22px_rgba(214,168,82,0.10)]"
+                      ? "border-[var(--pos-border-strong)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)] shadow-[var(--pos-active-shadow)]"
                       : "border-transparent text-[var(--pos-text-dim)] hover:bg-[var(--pos-card)] hover:text-[var(--pos-text)]",
                   )}
                 >
                   {active ? (
-                    <span aria-hidden className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--pos-gold)] shadow-[0_0_10px_rgba(214,168,82,0.7)]" />
+                    <span aria-hidden className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--pos-accent)] shadow-[0_0_10px_var(--pos-accent)]" />
                   ) : null}
-                  <span className={cn(active ? "text-[var(--pos-gold)]" : "text-[var(--pos-text-faint)]")}>{NAV_ICONS[key]}</span>
+                  <span className={cn(active ? "text-[var(--pos-accent)]" : "text-[var(--pos-text-faint)]")}>{NAV_ICONS[key]}</span>
                   <span className="hidden truncate lg:inline">{s.nav[key]}</span>
                 </button>
               );
@@ -239,7 +239,7 @@ export function PosShell({
             <div className="mt-1.5 hidden items-center justify-between gap-2 lg:flex">
               <Link
                 href="/dashboard"
-                className="min-w-0 truncate text-[11px] font-medium text-[var(--pos-text-faint)] underline-offset-2 transition hover:text-[var(--pos-gold)] hover:underline"
+                className="min-w-0 truncate text-[11px] font-medium text-[var(--pos-text-faint)] underline-offset-2 transition hover:text-[var(--pos-accent)] hover:underline"
               >
                 ← {s.backToPms}
               </Link>

@@ -21,7 +21,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
             const name = window.prompt(s.order.chooseTable, ctrl.cartTableName ?? "");
             if (name != null) ctrl.setCartTableName(name.trim() || null);
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-[var(--pos-gold-strong)] transition hover:bg-[var(--pos-gold-soft)]"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-[var(--pos-accent-text)] transition hover:bg-[var(--pos-accent-bg)]"
         >
           {ctrl.cartTableName ? ctrl.cartTableName : s.order.noTable}
           <PosIcon name="table" />
@@ -49,7 +49,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
                     type="button"
                     aria-label={`${s.order.quantity} −`}
                     onClick={() => ctrl.updateQuantity(line.key, line.quantity - 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--pos-border)] text-base font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--pos-border)] text-base font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
                   >
                     −
                   </button>
@@ -58,7 +58,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
                     type="button"
                     aria-label={`${s.order.quantity} +`}
                     onClick={() => ctrl.updateQuantity(line.key, line.quantity + 1)}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--pos-border)] text-base font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--pos-border)] text-base font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
                   >
                     +
                   </button>
@@ -92,7 +92,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
         />
         <div className="flex items-center justify-between border-t border-[var(--pos-border)] pt-2">
           <span className="text-base font-semibold">{s.order.total}</span>
-          <span className="bar-pos-serif text-2xl font-semibold tabular-nums text-[var(--pos-gold-strong)]">
+          <span className="bar-pos-serif text-2xl font-semibold tabular-nums text-[var(--pos-accent-text)]">
             {money(cartTotals.totalCents)}
           </span>
         </div>

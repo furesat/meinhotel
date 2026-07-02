@@ -45,7 +45,7 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
                 <tr key={row.name}>
                   <td className="py-2.5 text-[var(--pos-text)]">
                     <span className="inline-flex items-center gap-2">
-                      <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-gold)]" />
+                      <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-accent)]" />
                       {row.name}
                     </span>
                   </td>
@@ -99,7 +99,7 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
                   <tr key={row.name}>
                     <td className="py-2 text-[var(--pos-text)]">
                       <span className="inline-flex items-center gap-2">
-                        <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-gold)]" />
+                        <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-accent)]" />
                         {row.name}
                       </span>
                     </td>

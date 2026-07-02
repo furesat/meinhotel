@@ -41,7 +41,7 @@ export function PosSectionTitle({ children, right }: { children: React.ReactNode
   return (
     <div className="mb-3 flex items-center justify-between gap-2">
       <h2 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--pos-text-dim)]">
-        <span aria-hidden className="h-3 w-[2.5px] rounded-full bg-[var(--pos-gold)]/70" />
+        <span aria-hidden className="h-3 w-[2.5px] rounded-full bg-[var(--pos-accent)]/70" />
         {children}
       </h2>
       {right}
@@ -53,14 +53,14 @@ type PosButtonVariant = "gold" | "outline" | "ghost" | "danger" | "success";
 
 const BUTTON_STYLES: Record<PosButtonVariant, string> = {
   gold: cn(
-    "border border-[rgba(242,199,107,0.55)] bg-gradient-to-b from-[#f2c76b] via-[#ddaf58] to-[#bd8c3a] text-[#2a1c07]",
-    "shadow-[inset_0_1px_0_rgba(255,236,196,0.6),0_10px_26px_rgba(214,168,82,0.28)]",
-    "hover:from-[#f7d187] hover:via-[#e5b964] hover:to-[#c99a45] hover:shadow-[inset_0_1px_0_rgba(255,236,196,0.7),0_12px_30px_rgba(214,168,82,0.38)]",
+    "border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] text-[var(--pos-primary-button-text)]",
+    "shadow-[inset_0_1px_0_rgba(255,236,196,0.35),0_10px_26px_var(--pos-accent-glow)]",
+    "hover:brightness-110 hover:shadow-[inset_0_1px_0_rgba(255,236,196,0.45),0_12px_30px_var(--pos-accent-glow)]",
   ),
   outline: cn(
     "border border-[var(--pos-border-strong)] bg-[var(--pos-glass)] text-[var(--pos-text)] backdrop-blur-sm",
-    "shadow-[inset_0_1px_0_rgba(242,199,107,0.06)]",
-    "hover:border-[var(--pos-border-active)] hover:bg-[var(--pos-card2)] hover:text-[var(--pos-gold-strong)]",
+    "shadow-[inset_0_1px_0_var(--pos-accent-bg)]",
+    "hover:border-[var(--pos-border-active)] hover:bg-[var(--pos-card2)] hover:text-[var(--pos-accent-text)]",
   ),
   ghost: "text-[var(--pos-text-dim)] hover:bg-[var(--pos-card)] hover:text-[var(--pos-text)]",
   danger: cn(
@@ -110,7 +110,7 @@ export function PosChip({
       className={cn(
         "inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 text-[13px] font-medium transition-all duration-150 active:scale-[0.97]",
         active
-          ? "border-[var(--pos-border-active)] bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)] shadow-[inset_0_1px_0_rgba(242,199,107,0.15),0_0_18px_rgba(214,168,82,0.12)]"
+          ? "border-[var(--pos-border-active)] bg-[var(--pos-accent-bg)] text-[var(--pos-accent-text)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_0_18px_var(--pos-focus-ring)]"
           : "border-[var(--pos-border)] bg-[var(--pos-glass)] text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)] hover:text-[var(--pos-text)]",
         className,
       )}
@@ -130,7 +130,7 @@ export function PosBadge({
   children: React.ReactNode;
 }) {
   const tones: Record<string, string> = {
-    gold: "bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)] border-[var(--pos-border-strong)]",
+    gold: "bg-[var(--pos-accent-bg)] text-[var(--pos-accent-text)] border-[var(--pos-border-strong)]",
     green: "bg-[var(--pos-green-soft)] text-[var(--pos-green)] border-[rgba(57,182,122,0.35)]",
     red: "bg-[var(--pos-red-soft)] text-[var(--pos-red)] border-[rgba(224,119,106,0.3)]",
     purple: "bg-[var(--pos-purple-soft)] text-[var(--pos-purple)] border-[rgba(169,143,227,0.3)]",
@@ -156,7 +156,7 @@ export function PosDot({ tone }: { tone: "green" | "red" | "purple" | "amber" | 
     red: "var(--pos-red)",
     purple: "var(--pos-purple)",
     amber: "var(--pos-amber)",
-    gold: "var(--pos-gold)",
+    gold: "var(--pos-accent)",
     dim: "var(--pos-text-faint)",
   };
   return (
@@ -177,12 +177,12 @@ export function ProductGlyph({ icon, className }: { icon: string; className?: st
     <div
       aria-hidden
       className={cn(
-        "relative flex items-center justify-center overflow-hidden rounded-xl border border-[var(--pos-border)] bg-[image:var(--pos-glyph)] shadow-[inset_0_1px_0_rgba(242,199,107,0.12),inset_0_-14px_24px_rgba(0,0,0,0.35)]",
+        "relative flex items-center justify-center overflow-hidden rounded-xl border border-[var(--pos-border)] bg-[image:var(--pos-glyph)] shadow-[inset_0_1px_0_var(--pos-focus-ring),inset_0_-14px_24px_rgba(0,0,0,0.35)]",
         className,
       )}
     >
       {isDrinkIcon(icon) ? (
-        <DrinkIcon name={icon} className="h-[62%] w-[62%] text-[var(--pos-gold-strong)] drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)]" />
+        <DrinkIcon name={icon} className="h-[62%] w-[62%] text-[var(--pos-accent-text)] drop-shadow-[0_6px_12px_rgba(0,0,0,0.55)]" />
       ) : (
         <span className="text-[1.6em] drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]">{icon}</span>
       )}
@@ -207,7 +207,7 @@ export function PosRow({
       <span
         className={cn(
           "shrink-0 tabular-nums",
-          tone === "gold" && "text-[var(--pos-gold-strong)]",
+          tone === "gold" && "text-[var(--pos-accent-text)]",
           tone === "green" && "text-[var(--pos-green)]",
           tone === "red" && "text-[var(--pos-red)]",
         )}
@@ -235,12 +235,12 @@ export function PosMetricCard({
   return (
     <PosCard glow={accent} className="p-4">
       <p className="flex items-center gap-2.5 text-[12px] font-medium text-[var(--pos-text-dim)]">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--pos-border)] bg-[var(--pos-gold-softer)] text-[var(--pos-gold)]">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--pos-border)] bg-[var(--pos-accent-soft)] text-[var(--pos-accent)]">
           <PosIcon name={icon} className="h-[18px] w-[18px]" />
         </span>
         {label}
       </p>
-      <p className={cn("bar-pos-serif mt-2.5 text-3xl tabular-nums", accent ? "text-[var(--pos-gold-strong)]" : "text-[var(--pos-text)]")}>{value}</p>
+      <p className={cn("bar-pos-serif mt-2.5 text-3xl tabular-nums", accent ? "text-[var(--pos-accent-text)]" : "text-[var(--pos-text)]")}>{value}</p>
       {sub ? <p className="mt-1 text-[11px] text-[var(--pos-text-faint)]">{sub}</p> : null}
     </PosCard>
   );

@@ -109,14 +109,14 @@ export function ReceiptModal({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)] px-5 py-2.5 text-sm font-semibold text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)] px-5 py-2.5 text-sm font-semibold text-[var(--pos-text)] transition hover:border-[var(--pos-border-active)]"
           >
             <PosIcon name="printer" /> {ctrl.s.payments.printReceipt}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-gradient-to-b from-[#f2c76b] to-[#bd8c3a] px-5 py-2.5 text-sm font-semibold text-[#241a09]"
+            className="rounded-xl border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] px-5 py-2.5 text-sm font-semibold text-[var(--pos-primary-button-text)] shadow-[0_8px_22px_var(--pos-accent-glow)]"
           >
             {ctrl.s.topbar.close}
           </button>

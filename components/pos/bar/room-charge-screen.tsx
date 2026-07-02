@@ -95,7 +95,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
               onChange={(event) => setRoomQuery(event.target.value)}
               inputMode="numeric"
               placeholder="312"
-              className="mt-1 h-11 w-full rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-gold)]"
+              className="mt-1 h-11 w-full rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
             />
           </label>
           <label className="block text-xs text-[var(--pos-text-dim)]">
@@ -104,7 +104,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
               value={nameQuery}
               onChange={(event) => setNameQuery(event.target.value)}
               placeholder={s.roomCharge.guestNamePlaceholder}
-              className="mt-1 h-11 w-full rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-gold)]"
+              className="mt-1 h-11 w-full rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
             />
           </label>
         </PosCard>
@@ -125,13 +125,13 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition",
                         active
-                          ? "border-[var(--pos-gold)] bg-[var(--pos-gold-soft)]"
+                          ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] shadow-[var(--pos-active-shadow)]"
                           : "border-[var(--pos-border)] bg-[var(--pos-card)]/50 hover:border-[var(--pos-border-strong)]",
                       )}
                     >
-                      <PosIcon name="bed" className="h-5 w-5 shrink-0 text-[var(--pos-gold)]" />
+                      <PosIcon name="bed" className="h-5 w-5 shrink-0 text-[var(--pos-accent)]" />
                       <span className="min-w-0 flex-1">
-                        <span className={cn("block truncate text-sm font-semibold", active ? "text-[var(--pos-gold-strong)]" : "text-[var(--pos-text)]")}>
+                        <span className={cn("block truncate text-sm font-semibold", active ? "text-[var(--pos-accent-text)]" : "text-[var(--pos-text)]")}>
                           {reservation.roomNumber ? `${s.roomCharge.room} ${reservation.roomNumber}` : reservation.guestName}
                         </span>
                         <span className="block truncate text-[11px] text-[var(--pos-text-dim)]">
@@ -154,7 +154,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
           <ul className="space-y-1.5 text-[12px] leading-relaxed text-[var(--pos-text-dim)]">
             {[s.roomCharge.policy1, s.roomCharge.policy2, s.roomCharge.policy3, s.roomCharge.policy4, s.roomCharge.policy5].map((line) => (
               <li key={line} className="flex gap-2">
-                <span aria-hidden className="text-[var(--pos-gold)]">✦</span>
+                <span aria-hidden className="text-[var(--pos-accent)]">✦</span>
                 {line}
               </li>
             ))}
@@ -171,7 +171,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
           ) : (
             <div>
               <div className="flex items-start gap-3">
-                <span className="bar-pos-serif flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-gold-soft)] text-xl text-[var(--pos-gold-strong)]">
+                <span className="bar-pos-serif flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-accent-bg)] text-xl text-[var(--pos-accent-text)]">
                   {initials(guest.guestName)}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -187,7 +187,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-[11px] text-[var(--pos-text-dim)]">{s.roomCharge.room}</p>
-                  <p className="bar-pos-serif text-2xl text-[var(--pos-gold-strong)]">{guest.roomNumber ?? "—"}</p>
+                  <p className="bar-pos-serif text-2xl text-[var(--pos-accent-text)]">{guest.roomNumber ?? "—"}</p>
                   <p className="text-[11px] text-[var(--pos-text-dim)]">{guest.roomCategory ?? ""}</p>
                 </div>
               </div>
@@ -242,7 +242,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                   className={cn(
                     "rounded-xl border p-3 text-left transition",
                     done ? "border-[rgba(79,206,141,0.4)] bg-[rgba(79,206,141,0.07)]" : "border-[var(--pos-border)] bg-[var(--pos-card)]/50",
-                    isSignature && "cursor-pointer hover:border-[var(--pos-gold)]",
+                    isSignature && "cursor-pointer hover:border-[var(--pos-border-active)]",
                   )}
                 >
                   <span
@@ -250,7 +250,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                       "mb-1.5 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold",
                       done
                         ? "border-[var(--pos-green)] bg-[var(--pos-green-soft)] text-[var(--pos-green)]"
-                        : "border-[var(--pos-border-strong)] text-[var(--pos-gold-strong)]",
+                        : "border-[var(--pos-border-strong)] text-[var(--pos-accent-text)]",
                     )}
                   >
                     {done ? "✓" : index + 1}
@@ -279,7 +279,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                   className={cn(
                     "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm transition",
                     category === key
-                      ? "border-[var(--pos-gold)] bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)]"
+                      ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)]"
                       : "border-[var(--pos-border)] text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)]",
                   )}
                 >
@@ -294,10 +294,10 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                     aria-hidden
                     className={cn(
                       "flex h-4 w-4 items-center justify-center rounded-full border",
-                      category === key ? "border-[var(--pos-gold)]" : "border-[var(--pos-border-strong)]",
+                      category === key ? "border-[var(--pos-border-active)]" : "border-[var(--pos-border-strong)]",
                     )}
                   >
-                    {category === key ? <span className="h-2 w-2 rounded-full bg-[var(--pos-gold)]" /> : null}
+                    {category === key ? <span className="h-2 w-2 rounded-full bg-[var(--pos-accent)]" /> : null}
                   </span>
                   {label}
                 </label>
@@ -324,7 +324,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
             <button
               type="button"
               onClick={() => ctrl.goto("reports")}
-              className="mt-2 w-full rounded-xl border border-[var(--pos-border)] py-2 text-xs font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+              className="mt-2 w-full rounded-xl border border-[var(--pos-border)] py-2 text-xs font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
             >
               {s.roomCharge.allHistory}
             </button>
@@ -339,7 +339,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
             rows={2}
             maxLength={150}
             placeholder={s.roomCharge.folioNotePlaceholder}
-            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-gold)]"
+            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-border-active)]"
           />
           <p className="mt-0.5 text-right text-[10px] tabular-nums text-[var(--pos-text-faint)]">{folioNote.length}/150</p>
         </PosCard>
@@ -352,7 +352,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
             <h2 className="text-base font-semibold text-[var(--pos-text)]">{s.roomCharge.orderToTransfer}</h2>
             <p className="mt-0.5 text-xs text-[var(--pos-text-dim)]">
               {s.roomCharge.source}:{" "}
-              <span className="font-semibold text-[var(--pos-gold-strong)]">
+              <span className="font-semibold text-[var(--pos-accent-text)]">
                 {sourceCheck ? sourceCheck.tableLabel ?? s.payments.openChecks : useCart ? s.order.activeOrder : "—"}
               </span>
             </p>
@@ -373,10 +373,10 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                           <button
                             type="button"
                             onClick={() => ctrl.setPayCheckId(check.id)}
-                            className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--pos-border)] px-3 py-2.5 text-sm transition hover:border-[var(--pos-gold)]"
+                            className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--pos-border)] px-3 py-2.5 text-sm transition hover:border-[var(--pos-border-active)]"
                           >
                             <span className="truncate font-medium text-[var(--pos-text)]">{check.tableLabel ?? "—"}</span>
-                            <span className="shrink-0 tabular-nums text-[var(--pos-gold-strong)]">{money(checkTotalsOf(check).grossCents)}</span>
+                            <span className="shrink-0 tabular-nums text-[var(--pos-accent-text)]">{money(checkTotalsOf(check).grossCents)}</span>
                           </button>
                         </li>
                       ))}
@@ -425,7 +425,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
             <PosRow label={s.payments.vat} value={money(sourceTotals.vatCents)} />
             <div className="flex items-center justify-between border-t border-[var(--pos-border)] pt-2">
               <span className="text-sm font-bold tracking-wide">{s.roomCharge.grandTotal}</span>
-              <span className="bar-pos-serif text-2xl font-semibold tabular-nums text-[var(--pos-gold-strong)]">
+              <span className="bar-pos-serif text-2xl font-semibold tabular-nums text-[var(--pos-accent-text)]">
                 {money(sourceTotals.totalCents)}
               </span>
             </div>

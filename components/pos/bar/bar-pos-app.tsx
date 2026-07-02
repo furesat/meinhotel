@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getBarPosStrings, type BarPosStrings } from "@/lib/pos/bar-i18n";
+import { posThemeStyle, type PosThemeConfig } from "@/lib/pos/theme";
 import { netFromGross } from "@/lib/invoices/money";
 import type {
   BarPosBootstrap,
@@ -22,6 +23,7 @@ import {
   quickSettlePosCheck,
   quickSyncBarMenu,
   quickVoidPosCheck,
+  quickUpdatePosTheme,
 } from "@/server/actions/pos";
 import { PosShell, type BarPosSection } from "@/components/pos/bar/pos-shell";
 import { PosButton, PosToast, posMoney } from "@/components/pos/bar/primitives";
@@ -145,6 +147,7 @@ export type BarPosController = {
   toastErr: (text: string) => void;
   goto: (section: BarPosSection) => void;
   searchQuery: string;
+  savePosTheme: (theme: PosThemeConfig) => Promise<boolean>;
   openReceipt: (payload: { title: string; lines: { description: string; quantity: number; totalCents: number }[]; totals: CartTotals; tipCents?: number }) => void;
 };
 
@@ -179,6 +182,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const [discountPopover, setDiscountPopover] = useState(false);
   const [morePopover, setMorePopover] = useState(false);
   const [receipt, setReceipt] = useState<Parameters<BarPosController["openReceipt"]>[0] | null>(null);
+  const [posTheme, setPosTheme] = useState(data.posTheme);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => setChecks(data.openChecks), [data.openChecks]);
@@ -195,6 +199,35 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const toastErr = (text: string) => showToast("err", text);
 
   const cartTotals = useMemo(() => computeCartTotals(cart, serviceRatePercent, discountPercent), [cart, serviceRatePercent, discountPercent]);
+
+
+  async function savePosTheme(theme: PosThemeConfig): Promise<boolean> {
+    if (!data.staff.canManagePosTheme) {
+      toastErr(s.settings.theme.permissionDenied);
+      return false;
+    }
+    setBusy(true);
+    const previous = posTheme;
+    setPosTheme(theme);
+    try {
+      const result = await quickUpdatePosTheme({ preset: theme.preset, customAccent: theme.customAccent });
+      if (!result.ok) {
+        setPosTheme(previous);
+        toastErr(result.error || s.errors.generic);
+        return false;
+      }
+      setPosTheme(result.posTheme as PosThemeConfig);
+      toastOk(s.settings.theme.saved);
+      router.refresh();
+      return true;
+    } catch {
+      setPosTheme(previous);
+      toastErr(s.errors.generic);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function addToCart(product: BarPosProduct, opts?: { quantity?: number; note?: string; modifierLabels?: string[]; unitPriceCents?: number }) {
     const note = opts?.note?.trim() ?? "";
@@ -528,6 +561,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     toastErr,
     goto,
     searchQuery,
+    savePosTheme,
     openReceipt: setReceipt,
   };
 
@@ -552,7 +586,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
             rows={3}
             maxLength={150}
             placeholder={s.topbar.orderNotePlaceholder}
-            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-gold)]"
+            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-border-active)]"
           />
           <div className="mt-2 flex justify-end">
             <PosButton variant="gold" className="min-h-9 px-3 text-xs" onClick={() => setNotePopover(false)}>
@@ -611,7 +645,8 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   );
 
   return (
-    <PosShell
+    <div className="pos-theme-root h-screen" style={posThemeStyle(posTheme)}>
+      <PosShell
       s={s}
       hotelName={data.hotel.name}
       language={data.language}
@@ -644,8 +679,9 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
         <SettingsScreen ctrl={ctrl} />
       )}
 
-      {toast ? <PosToast kind={toast.kind} text={toast.text} /> : null}
-      {receipt ? <ReceiptModal ctrl={ctrl} payload={receipt} onClose={() => setReceipt(null)} /> : null}
-    </PosShell>
+        {toast ? <PosToast kind={toast.kind} text={toast.text} /> : null}
+        {receipt ? <ReceiptModal ctrl={ctrl} payload={receipt} onClose={() => setReceipt(null)} /> : null}
+      </PosShell>
+    </div>
   );
 }

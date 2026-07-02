@@ -53,7 +53,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
           <ol className="space-y-1.5 text-sm">
             {topSellers.slice(0, 3).map((item, index) => (
               <li key={item.description} className="flex items-center gap-2">
-                <span className="w-4 shrink-0 text-[var(--pos-gold-strong)]">{index + 1}</span>
+                <span className="w-4 shrink-0 text-[var(--pos-accent-text)]">{index + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-[var(--pos-text)]">{item.description}</span>
                 <span className="shrink-0 tabular-nums text-[var(--pos-text-dim)]">{item.quantity}</span>
               </li>
@@ -69,7 +69,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
             right={
               <span className="flex items-center gap-3 text-[11px] text-[var(--pos-text-dim)]">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-sm bg-[var(--pos-gold)]" /> {s.reports.today}
+                  <span className="h-2 w-2 rounded-sm bg-[var(--pos-accent)]" /> {s.reports.today}
                 </span>
                 <span className="rounded-lg border border-[var(--pos-border)] px-2 py-1">{s.reports.hourly} ▾</span>
                 {!hasSales ? <PosBadge tone="dim">{s.demoBadge}</PosBadge> : null}
@@ -82,7 +82,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
             {hourly.map((value, hour) => (
               <div key={hour} className="group relative flex-1">
                 <div
-                  className={cn("w-full rounded-t-sm", value > 0 ? "bg-gradient-to-t from-[#8a6a2c] via-[#c99a45] to-[#f0c46a]" : "bg-[var(--pos-card2)]")}
+                  className={cn("w-full rounded-t-sm", value > 0 ? "bg-[image:var(--pos-chart-bar)] shadow-[0_0_12px_var(--pos-accent-glow)]" : "bg-[var(--pos-card2)]")}
                   style={{ height: `${Math.max(value > 0 ? 6 : 2, Math.round((value / maxHour) * 160))}px` }}
                 />
                 <span className="pointer-events-none absolute -top-6 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[var(--pos-panel)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--pos-text)] shadow group-hover:block">
@@ -116,7 +116,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
                 <tr key={row.name}>
                   <td className="py-2 text-[var(--pos-text)]">
                     <span className="inline-flex items-center gap-2">
-                      <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-gold)]" />
+                      <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-accent)]" />
                       {row.name}
                     </span>
                   </td>
@@ -162,7 +162,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
                   <tr key={item.description}>
                     <td className="max-w-0 truncate py-2 text-[var(--pos-text)]">{item.description}</td>
                     <td className="py-2 text-right tabular-nums">{item.quantity}</td>
-                    <td className="py-2 text-right tabular-nums text-[var(--pos-gold-strong)]">{money(item.lineGrossCents)}</td>
+                    <td className="py-2 text-right tabular-nums text-[var(--pos-accent-text)]">{money(item.lineGrossCents)}</td>
                     <td className="py-2 pl-4">
                       <Stars value={Math.max(1, Math.round((item.quantity / maxSeller) * 5))} />
                     </td>
@@ -194,7 +194,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
                   <td className="py-2.5 text-right">
                     <a
                       href="/settings"
-                      className="rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+                      className="rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
                     >
                       {s.reports.edit}
                     </a>
@@ -215,7 +215,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
 
 function Stars({ value }: { value: number }) {
   return (
-    <span aria-label={`${value}/5`} className="text-[13px] tracking-[0.15em] text-[var(--pos-gold-strong)]">
+    <span aria-label={`${value}/5`} className="text-[13px] tracking-[0.15em] text-[var(--pos-accent-text)]">
       {"★".repeat(value)}
       <span className="text-[var(--pos-text-faint)]">{"★".repeat(Math.max(0, 5 - value))}</span>
     </span>
