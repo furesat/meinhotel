@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { hotelToday } from "@/lib/front-office/metrics";
+import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
 import { posLineGross } from "@/lib/pos/totals";
 import {
   addPosItemFromProductSchema,
@@ -23,6 +24,27 @@ import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 
 const listPath = "/pos";
 const checkPath = (id: string) => `/pos/checks/${id}`;
+
+
+export async function quickUpdatePosTheme(input: { preset: PosThemePresetId; customAccent: string }) {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) return { ok: false as const, error: "Create a hotel first." };
+  const supabase = await createClient();
+  const { data: member } = await supabase.from("hotel_members").select("role").eq("hotel_id", hotel.id).eq("user_id", user.id).maybeSingle();
+  const role = (member as { role?: string } | null)?.role ?? "staff";
+  if (!["owner", "admin", "general_manager", "manager"].includes(role)) return { ok: false as const, error: "Permission denied." };
+  const presetIds = new Set<string>([...POS_THEME_PRESETS.map((preset) => preset.id), "custom"]);
+  if (!presetIds.has(input.preset)) return { ok: false as const, error: "Invalid POS theme." };
+  const customAccent = normalizeHex(input.customAccent);
+  if (!customAccent) return { ok: false as const, error: "Invalid HEX color." };
+  const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
+  const posTheme = { preset: input.preset, customAccent, mode: "dark", version: POS_THEME_VERSION, updatedAt: new Date().toISOString() };
+  const { error } = await supabase.from("hotels").update({ settings: { ...currentSettings, posTheme } }).eq("id", hotel.id);
+  if (error) return { ok: false as const, error: error.message };
+  revalidatePath("/bar-pos");
+  return { ok: true as const, posTheme };
+}
 
 // ---- Quick (JSON) actions --------------------------------------------------
 // Called from the POS check panel via fetch-style invocation. They return a

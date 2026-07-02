@@ -114,6 +114,32 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
+
+## 2026-07-02 — POS Theme Studio
+
+chg:
+
+- f: lib/pos/theme.ts
+  a: add
+  n: safe POS accent theme presets, HEX normalization, contrast helpers and generated dark CSS variables for /bar-pos only
+- f: components/pos/bar/settings-screen.tsx + components/pos/bar/bar-pos-app.tsx
+  a: edit
+  n: POS settings now include Theme Studio with preset/custom color UI, live preview, role-gated save/reset and POS-only theme application
+- f: server/actions/pos.ts
+  a: edit
+  n: saves hotels.settings.posTheme per active hotel for owner/admin/general_manager/manager roles; no migration required
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Bar POS German catalog presentation
 
 chg:

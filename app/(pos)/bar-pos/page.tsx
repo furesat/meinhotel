@@ -27,6 +27,7 @@ import {
   type BarPosTableArea,
 } from "@/lib/pos/bar-types";
 import { BarPosApp } from "@/components/pos/bar/bar-pos-app";
+import { parsePosThemeConfig } from "@/lib/pos/theme";
 
 export const metadata: Metadata = {
   title: "Bar POS",
@@ -273,10 +274,12 @@ export default async function BarPosPage() {
   for (const p of products) categoryCounts[p.category] = (categoryCounts[p.category] ?? 0) + 1;
 
   const memberRole = (memberRes.data as { role?: string } | null)?.role ?? "staff";
+  const canManagePosTheme = ["owner", "admin", "general_manager", "manager"].includes(memberRole);
+  const posTheme = parsePosThemeConfig(hotel.settings);
 
   const bootstrap: BarPosBootstrap = {
     hotel: { id: hotel.id, name: hotel.name, currency: hotel.currency, timezone: hotel.timezone },
-    staff: { name: staffNameFromEmail(user.email), role: memberRole },
+    staff: { name: staffNameFromEmail(user.email), role: memberRole, canManagePosTheme },
     language,
     products,
     productsAreDemo,
@@ -287,6 +290,7 @@ export default async function BarPosPage() {
     reservations,
     daily: { totalCents, settledCount: settled.length, byMethodCents, hourlyCents, topSellers, recent: recent.slice(0, 8) },
     categoryCounts,
+    posTheme,
   };
 
   return <BarPosApp data={bootstrap} />;

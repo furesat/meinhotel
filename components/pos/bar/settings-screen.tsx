@@ -11,6 +11,134 @@ import { getDemoDevices, getDemoRoles } from "@/lib/pos/bar-demo";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosDot, PosRow, PosSectionTitle } from "@/components/pos/bar/primitives";
 import { PosIcon } from "@/components/pos/bar/icons";
+import { DEFAULT_POS_THEME, normalizeHex, posThemeStyle, POS_THEME_PRESETS, type PosThemeConfig, type PosThemePresetId } from "@/lib/pos/theme";
+
+
+function sameTheme(a: PosThemeConfig, b: PosThemeConfig) {
+  return a.preset === b.preset && a.customAccent === b.customAccent;
+}
+
+function ThemePreview({ theme, label }: { theme: PosThemeConfig; label: string }) {
+  return (
+    <div className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-bg)] p-3" style={posThemeStyle(theme)}>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--pos-text-dim)]">{label}</p>
+      <div className="grid grid-cols-[88px_1fr] gap-3">
+        <div className="space-y-2 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-panel)] p-2">
+          <div className="rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-accent-bg)] px-2 py-2 text-[10px] font-semibold text-[var(--pos-accent-text)]">● Menü</div>
+          <div className="rounded-lg bg-[var(--pos-card)] px-2 py-2 text-[10px] text-[var(--pos-text-dim)]">Rapor</div>
+        </div>
+        <div className="space-y-2">
+          <div className="rounded-xl border border-[var(--pos-border)] bg-[image:var(--pos-card-surface)] p-3 shadow-[var(--pos-card-shadow)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--pos-text)]">Order</span>
+              <span className="rounded-full border border-[var(--pos-accent-border)] bg-[var(--pos-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pos-accent-text)]">Open</span>
+            </div>
+            <div className="mt-3 flex gap-2">
+              <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] px-3 text-xs font-semibold text-[var(--pos-primary-button-text)]">Pay</button>
+              <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-glass)] px-3 text-xs text-[var(--pos-text)]">Split</button>
+            </div>
+            <div className="mt-3 rounded-lg border border-[var(--pos-border-active)] bg-[var(--pos-card2)] px-2 py-1.5 text-[11px] text-[var(--pos-text-dim)] shadow-[0_0_0_3px_var(--pos-focus-ring)]">Focus</div>
+          </div>
+          <div className="rounded-xl bg-[var(--pos-receipt-bg)] px-3 py-2 text-[11px] font-semibold text-[#2a2417]">Receipt · €42,00</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
+  const { s, data } = ctrl;
+  const [draft, setDraft] = useState<PosThemeConfig>(data.posTheme);
+  const [customInput, setCustomInput] = useState(data.posTheme.customAccent);
+  const [saving, setSaving] = useState(false);
+  const normalizedCustom = normalizeHex(customInput);
+  const customInvalid = draft.preset === "custom" && !normalizedCustom;
+  const effectiveDraft = draft.preset === "custom" && normalizedCustom ? { ...draft, customAccent: normalizedCustom } : draft;
+  const dirty = !sameTheme(effectiveDraft, data.posTheme);
+  const canEdit = data.staff.canManagePosTheme;
+
+  async function save() {
+    if (!canEdit) return ctrl.toastErr(s.settings.theme.permissionDenied);
+    if (customInvalid) return ctrl.toastErr(s.settings.theme.invalidHex);
+    if (!dirty) return ctrl.toastOk(s.settings.theme.noChanges);
+    setSaving(true);
+    const ok = await ctrl.savePosTheme(effectiveDraft);
+    setSaving(false);
+    if (ok) setDraft(effectiveDraft);
+  }
+
+  function reset() {
+    if (!window.confirm(s.settings.theme.reset)) return;
+    setDraft(DEFAULT_POS_THEME);
+    setCustomInput(DEFAULT_POS_THEME.customAccent);
+  }
+
+  return (
+    <PosCard glow className="p-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <PosSectionTitle>{s.settings.theme.title}</PosSectionTitle>
+          <p className="max-w-2xl text-sm text-[var(--pos-text-dim)]">{s.settings.theme.description}</p>
+          <p className="mt-2 text-xs text-[var(--pos-accent-text)]">{s.settings.theme.optimizedNotice}</p>
+        </div>
+        {dirty ? <PosBadge tone="gold">{s.settings.theme.unsaved}</PosBadge> : null}
+      </div>
+      <div className="grid gap-4 2xl:grid-cols-[1.25fr_0.75fr]">
+        <div className="space-y-4">
+          <section>
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--pos-text-faint)]">{s.settings.theme.presets}</h3>
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+              {POS_THEME_PRESETS.map((preset) => {
+                const active = draft.preset === preset.id;
+                const theme = { ...draft, preset: preset.id as PosThemePresetId, customAccent: preset.accent };
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setDraft({ ...draft, preset: preset.id, customAccent: preset.accent });
+                      setCustomInput(preset.accent);
+                    }}
+                    className={`rounded-2xl border p-3 text-left transition ${active ? "border-[var(--pos-border-active)] bg-[var(--pos-accent-bg)] shadow-[0_0_24px_var(--pos-accent-glow)]" : "border-[var(--pos-border)] bg-[var(--pos-glass)] hover:border-[var(--pos-border-strong)]"}`}
+                  >
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--pos-text)]">{preset.name}</span>
+                      <span className="h-5 w-5 rounded-full border border-white/20" style={{ background: preset.accent }} />
+                    </span>
+                    <span className="mt-1 block min-h-8 text-xs text-[var(--pos-text-dim)]">{s.settings.theme.presetDescriptions[preset.id]}</span>
+                    <span className="mt-3 grid grid-cols-3 gap-1" style={posThemeStyle(theme)}>
+                      <span className="h-2 rounded-full bg-[var(--pos-accent)]" />
+                      <span className="h-2 rounded-full bg-[var(--pos-accent-strong)]" />
+                      <span className="h-2 rounded-full bg-[var(--pos-accent-muted)]" />
+                    </span>
+                    <span className="mt-3 block rounded-lg border border-[var(--pos-border)] bg-[var(--pos-panel)] p-1.5" style={posThemeStyle(theme)}>
+                      <span className="block h-2 rounded bg-[var(--pos-accent-bg)]" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          <section className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-glass)] p-3">
+            <label className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--pos-text-faint)]" htmlFor="pos-custom-accent">{s.settings.theme.customColor}</label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input id="pos-custom-accent" value={customInput} disabled={!canEdit} onChange={(e) => { setCustomInput(e.target.value); const n = normalizeHex(e.target.value); setDraft({ ...draft, preset: "custom", customAccent: n ?? e.target.value }); }} className="h-11 w-40 rounded-xl border px-3 font-mono text-sm outline-none focus:border-[var(--pos-border-active)] focus:shadow-[0_0_0_3px_var(--pos-focus-ring)]" placeholder="#D6A852" />
+              <input aria-label={s.settings.theme.customColor} type="color" disabled={!canEdit} value={normalizedCustom ?? "#D6A852"} onChange={(e) => { setCustomInput(e.target.value); setDraft({ ...draft, preset: "custom", customAccent: normalizeHex(e.target.value) ?? e.target.value }); }} className="h-11 w-14 rounded-xl border border-[var(--pos-border)] p-1" />
+              {customInvalid ? <span className="text-sm font-semibold text-[var(--pos-red)]">{s.settings.theme.invalidHex}</span> : normalizedCustom ? <PosBadge tone="gold">{normalizedCustom}</PosBadge> : null}
+            </div>
+            {!canEdit ? <p className="mt-2 text-xs text-[var(--pos-amber)]">{s.settings.theme.permissionDenied}</p> : null}
+          </section>
+          <div className="flex flex-wrap gap-2">
+            <PosButton variant="gold" disabled={!canEdit || saving || !dirty || customInvalid || ctrl.busy} onClick={() => void save()}><PosIcon name="save" /> {saving ? s.order.sending : s.settings.theme.save}</PosButton>
+            <PosButton disabled={!canEdit || saving || !dirty} onClick={reset}>{s.settings.theme.reset}</PosButton>
+          </div>
+        </div>
+        <ThemePreview theme={effectiveDraft} label={s.settings.theme.livePreview} />
+      </div>
+    </PosCard>
+  );
+}
 
 export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money, data } = ctrl;
@@ -25,6 +153,8 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
 
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-auto">
+      <PosThemeStudio ctrl={ctrl} />
+
       {/* Quick actions */}
       <PosCard className="p-4">
         <PosSectionTitle right={<PosBadge tone="dim">{s.settings.demoNote}</PosBadge>}>{s.settings.quickActions}</PosSectionTitle>

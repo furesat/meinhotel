@@ -53,9 +53,9 @@ type PosButtonVariant = "gold" | "outline" | "ghost" | "danger" | "success";
 
 const BUTTON_STYLES: Record<PosButtonVariant, string> = {
   gold: cn(
-    "border border-[rgba(242,199,107,0.55)] bg-gradient-to-b from-[#f2c76b] via-[#ddaf58] to-[#bd8c3a] text-[#2a1c07]",
-    "shadow-[inset_0_1px_0_rgba(255,236,196,0.6),0_10px_26px_rgba(214,168,82,0.28)]",
-    "hover:from-[#f7d187] hover:via-[#e5b964] hover:to-[#c99a45] hover:shadow-[inset_0_1px_0_rgba(255,236,196,0.7),0_12px_30px_rgba(214,168,82,0.38)]",
+    "border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] text-[var(--pos-primary-button-text)]",
+    "shadow-[inset_0_1px_0_rgba(255,236,196,0.35),0_10px_26px_var(--pos-accent-glow)]",
+    "hover:brightness-110 hover:shadow-[inset_0_1px_0_rgba(255,236,196,0.45),0_12px_30px_var(--pos-accent-glow)]",
   ),
   outline: cn(
     "border border-[var(--pos-border-strong)] bg-[var(--pos-glass)] text-[var(--pos-text)] backdrop-blur-sm",
