@@ -127,6 +127,34 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-02 — Country dropdown + auto defaults on save, team add-by-email with roles
+
+chg:
+
+- f: lib/countries.ts
+  a: add
+  n: ISO country code list with Intl.DisplayNames-localized options (server-side only)
+- f: server/actions/settings.ts
+  a: edit
+  n: property save auto-applies the saved country's default pack; addMemberByEmailAction (owner-gated) adds registered users to the team via SECURITY DEFINER RPC
+- f: supabase/migrations/202607020001_team_roles_member_add.sql
+  a: add
+  n: extends hotel_members role catalog (owner/manager/front_office/housekeeping/accounting/staff) and adds add_hotel_member_by_email; no client INSERT policy on hotel_members
+- f: app/(app)/settings/page.tsx
+  a: edit
+  n: country select in property + team add form with localized role labels
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Dashboard hydration fix (React #418)
 
 chg:

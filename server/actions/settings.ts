@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { billingSettingsSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema, boardTypeSchema, updateBoardTypeSchema, rateTypeSchema, updateRateTypeSchema, departmentSchema, updateDepartmentSchema, revenueCodeSchema, updateRevenueCodeSchema, definitionProductSchema, updateDefinitionProductSchema, agencySchema, updateAgencySchema, channelSchema, updateChannelSchema } from "@/lib/validations/settings";
+import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema, boardTypeSchema, updateBoardTypeSchema, rateTypeSchema, updateRateTypeSchema, departmentSchema, updateDepartmentSchema, revenueCodeSchema, updateRevenueCodeSchema, definitionProductSchema, updateDefinitionProductSchema, agencySchema, updateAgencySchema, channelSchema, updateChannelSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 
@@ -29,6 +29,9 @@ export async function updatePropertySettingsAction(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("hotels").update(parsed.data!).eq("id", hotel.id);
   if (error) fail("property", error.message);
+  // Country defaults follow the selection automatically: fill in any missing
+  // definitions of the saved country pack (insert-missing-only, never edits).
+  await seedHotelDefaults(supabase, hotel.id, parsed.data!.currency, parsed.data!.country);
   revalidateSettings(); redirect(ok("property"));
 }
 
@@ -122,6 +125,25 @@ async function ensureOwner(hotel_id: string, user_id: string) {
   const { data } = await supabase.from("hotel_members").select("role").eq("hotel_id", hotel_id).eq("user_id", user_id).maybeSingle();
   return data?.role === "owner";
 }
+// Adds an already-registered user to the hotel team by email. Insertion goes
+// through the SECURITY DEFINER function add_hotel_member_by_email, which
+// re-checks owner permission server-side; there is no client INSERT policy on
+// hotel_members.
+export async function addMemberByEmailAction(formData: FormData) {
+  const { user, hotel } = await hotelId("team");
+  if (!(await ensureOwner(hotel.id, user.id))) fail("team", "Only owners can add team members.");
+  const parsed = memberAddSchema.safeParse({ email: f(formData, "email"), role: f(formData, "role") || "staff" });
+  if (!parsed.success) fail("team", parsed.error.issues[0]?.message ?? "Invalid member.");
+  const supabase = await createClient();
+  const { error } = await (supabase as any).rpc("add_hotel_member_by_email", {
+    target_hotel_id: hotel.id,
+    member_email: parsed.data!.email,
+    member_role: parsed.data!.role,
+  });
+  if (error) fail("team", error.message);
+  revalidateSettings(); redirect(ok("team"));
+}
+
 export async function updateMemberRoleAction(formData: FormData) {
   const { user, hotel } = await hotelId("team");
   if (!(await ensureOwner(hotel.id, user.id))) fail("team", "Only owners can manage team roles.");
@@ -131,7 +153,9 @@ export async function updateMemberRoleAction(formData: FormData) {
   const { data: owners } = await supabase.from("hotel_members").select("id").eq("hotel_id", hotel.id).eq("role", "owner");
   const targetIsOwner = owners?.some((o) => o.id === parsed.data!.member_id);
   if (targetIsOwner && parsed.data!.role !== "owner" && (owners?.length ?? 0) <= 1) fail("team", "The last owner cannot be demoted.");
-  const { error } = await supabase.from("hotel_members").update({ role: parsed.data!.role }).eq("id", parsed.data!.member_id).eq("hotel_id", hotel.id);
+  // Cast: generated DB types predate the extended role catalog (see
+  // 202607020001_team_roles_member_add.sql); regenerate via `npm run supabase:types`.
+  const { error } = await supabase.from("hotel_members").update({ role: parsed.data!.role as "owner" | "staff" }).eq("id", parsed.data!.member_id).eq("hotel_id", hotel.id);
   if (error) fail("team", error.message);
   revalidateSettings(); redirect(ok("team"));
 }

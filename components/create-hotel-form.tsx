@@ -3,11 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { getCountryOptions } from "@/lib/countries";
 
 export async function CreateHotelForm() {
   const t = await getTranslations();
   const c = t.createHotel;
+  const language = await getAppLanguage();
+  const countryOptions = getCountryOptions(language);
   return (
     <Card className="max-w-3xl shadow-soft">
       <CardHeader>
@@ -23,7 +26,11 @@ export async function CreateHotelForm() {
 
           <div className="space-y-2">
             <Label htmlFor="country">{c.country}</Label>
-            <Input id="country" name="country" defaultValue="AT" maxLength={2} placeholder="AT" />
+            <select id="country" name="country" defaultValue="AT" className="h-10 w-full rounded-xl border bg-white px-3 text-sm">
+              {countryOptions.map(([code, label]) => (
+                <option key={code} value={code}>{label}</option>
+              ))}
+            </select>
           </div>
           <div className="space-y-2">
             <Label htmlFor="timezone">{c.timezone} *</Label>

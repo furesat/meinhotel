@@ -2,39 +2,33 @@
 
 st: stable
 phase: done
-last: "fixed React #418 hydration errors on /dashboard: time/locale-derived text now renders only after mount"
+last: "country dropdown with auto-applied country defaults on save, plus owner-gated add-member-by-email with extended role catalog"
 
 chg:
-- f: components/dashboard/dashboard-screen.tsx
-  a: fix
-  n: "greeting/date/clock/shift header renders a stable placeholder until mounted; was computed from `now ?? new Date()` so server (UTC) and client text diverged"
-- f: components/app-shell.tsx
-  a: fix
-  n: "top-bar `today` date moved from render-time Intl.format(new Date()) into the clock effect; Node vs Safari ICU/timezone output differed"
-- f: lib/defaults/master-data.ts
+- f: lib/countries.ts
   a: add
-  n: "adds DEFAULT_ROOM_TYPES, DEFAULT_AGE_BANDS, DEFAULT_RATE_PLANS and the AUSTRIA_DEFAULTS country pack + getCountryDefaults(country); AT is the only pack and the fallback until TR is added"
-- f: server/seed-hotel-defaults.ts
-  a: edit
-  n: "seed is now country-aware and row-level idempotent (inserts only missing codes/names per table), so it doubles as a backfill for existing hotels; also seeds room_types, age_bands, rate_plans linked to board types/departments/taxes"
-- f: server/actions/hotel.ts
-  a: edit
-  n: "passes hotel country into seedHotelDefaults on creation"
-- f: server/actions/settings.ts
-  a: add
-  n: "applyCountryDefaultsAction backfills the country pack for the current hotel (Fourès Hotel use case)"
+  n: "ISO 3166-1 alpha-2 code list + getCountryOptions(language) localized via Intl.DisplayNames; server-side only (client Intl output differs per browser → hydration risk)"
 - f: app/(app)/settings/page.tsx
   a: edit
-  n: "property section gets a 'load country defaults' card/button"
+  n: "property country is a localized dropdown; Team section gains add-member-by-email form and extended role options with localized labels"
+- f: components/create-hotel-form.tsx
+  a: edit
+  n: "country free-text input replaced with localized country dropdown"
+- f: server/actions/settings.ts
+  a: edit
+  n: "updatePropertySettingsAction now auto-applies the saved country's default pack (insert-missing-only); new addMemberByEmailAction calls add_hotel_member_by_email RPC, owner-gated"
+- f: lib/validations/settings.ts
+  a: edit
+  n: "country validated as ISO alpha-2; MEMBER_ROLES catalog (owner/manager/front_office/housekeeping/accounting/staff); memberAddSchema"
+- f: supabase/migrations/202607020001_team_roles_member_add.sql
+  a: add
+  n: "extends hotel_members role check to the wider catalog; SECURITY DEFINER add_hotel_member_by_email(hotel,email,role) — owner-only, target user must already be registered, upserts membership"
 - f: lib/settings-i18n.ts
   a: edit
-  n: "defaultsSeed strings DE/TR (file pattern is DE/TR with DE fallback)"
-- f: tests/master-data.test.ts
-  a: edit
-  n: "guards linkage: rate plan meal_plan ⊆ board type codes, room type capacity sanity, age bands cover 0–99 gap-free, Austria pack shape, country resolution"
-- f: tests/demo-readiness.test.ts
-  a: edit
-  n: "seed guard updated to country-pack architecture (getCountryDefaults + defaults.* usage)"
+  n: "team add/permissions strings and role labels DE/TR"
+- f: tests/team-and-countries.test.ts
+  a: add
+  n: "guards country list/options, migration security posture, role catalog alignment, owner gating in action layer"
 
 vfy:
 - c: "npm test"
@@ -47,10 +41,12 @@ vfy:
   r: pass
 
 db:
-- "No schema change. reservation statuses stay a fixed server-enforced enum; guest VIP/blacklist stay guest flags; invoice_sequences stay lazily created per hotel/year — none of these need seed rows."
-next: ["Add a TURKEY_DEFAULTS pack in lib/defaults/master-data.ts (taxes/currency/timezone) and return it from getCountryDefaults('TR') when Turkey defaults are specified."]
+- "New migration 202607020001 must be applied to Supabase before the team add form works; role update cast in settings.ts notes regenerating types via npm run supabase:types."
+auth:
+- "Member insertion only via SECURITY DEFINER add_hotel_member_by_email (owner-checked, auth.uid()); no client INSERT policy added on hotel_members. Role enforcement today: owner gates settings/team; other roles operational. Fine-grained per-role permissions are a later phase."
+next: ["If per-role permissions are requested, gate specific server actions on MEMBER_ROLES instead of the owner/non-owner split.", "TURKEY_DEFAULTS pack in getCountryDefaults('TR') when Turkish tax rates are provided."]
 avoid:
-- "do not make seedHotelDefaults overwrite existing rows — it must stay insert-missing-only"
-- "do not fork seeding logic per country; add packs in getCountryDefaults"
-- "do not bypass Supabase Auth/RLS/tenant scoping"
+- "do not add INSERT policies on hotel_members for authenticated clients"
+- "do not compute Intl country names in client components (hydration mismatch)"
+- "do not make seedHotelDefaults overwrite existing rows — insert-missing-only"
 - "final chat: output only `done` for normal success or `devam` when split approval is needed unless the user asks for a report"
