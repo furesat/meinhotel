@@ -2,7 +2,7 @@
 
 st: stable
 phase: done
-last: "premium standalone Bar POS terminal at /bar-pos (dark/gold, TR/DE/EN) on real PMS data; bar menu best sellers + floor plan pre-seeded as real rows via the shared country-pack seeder"
+last: "Bar POS light mode (warm-ivory, topbar toggle, html[data-pos-theme] + .bar-pos CSS vars, localStorage meinhotel_barpos_theme) and consistent per-product icons (explicit glyphs in catalog enrichment; check-item thumbnails resolved via ctrl.iconFor description→product match)"
 
 chg:
 - f: app/(pos)/layout.tsx + app/(pos)/bar-pos/page.tsx

@@ -30,6 +30,8 @@ const tr = {
     discountTitle: "Sipariş İndirimi",
     discountHint: "İndirim ödeme ekranında uygulanır.",
     close: "Kapat",
+    lightMode: "Açık Mod",
+    darkMode: "Koyu Mod",
   },
   roles: {
     owner: "Genel Müdür",
@@ -422,6 +424,8 @@ const de: BarPosStrings = {
     discountTitle: "Bestellrabatt",
     discountHint: "Der Rabatt wird im Zahlungsbildschirm angewendet.",
     close: "Schließen",
+    lightMode: "Heller Modus",
+    darkMode: "Dunkler Modus",
   },
   roles: {
     owner: "Direktor",
@@ -802,6 +806,8 @@ const en: BarPosStrings = {
     discountTitle: "Order discount",
     discountHint: "The discount is applied on the payment screen.",
     close: "Close",
+    lightMode: "Light Mode",
+    darkMode: "Dark Mode",
   },
   roles: {
     owner: "General Manager",

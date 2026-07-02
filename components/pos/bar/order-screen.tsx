@@ -92,7 +92,7 @@ export function ProductCard({ ctrl, product, compact }: { ctrl: BarPosController
           type="button"
           onClick={() => ctrl.openProductDetail(product)}
           aria-label={`${product.name} — ${s.product.customize}`}
-          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--pos-border)] bg-[rgba(10,8,6,0.75)] text-[13px] font-semibold text-[var(--pos-text-dim)] opacity-80 transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)] group-hover:opacity-100"
+          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)] text-[13px] font-semibold text-[var(--pos-text-dim)] opacity-80 transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)] group-hover:opacity-100"
         >
           ⓘ
         </button>

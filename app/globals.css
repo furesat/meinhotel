@@ -332,3 +332,61 @@ html .bar-pos select option {
   background-size: 14px 14px;
   background-repeat: repeat-x;
 }
+
+/* Product tile "image" backdrop + card shadows as tokens so both POS themes
+   restyle them without touching component classes. */
+.bar-pos {
+  --pos-glyph: radial-gradient(120% 120% at 30% 15%, rgba(212, 162, 78, 0.22), rgba(20, 15, 9, 0.9) 70%);
+  --pos-card-shadow: 0 10px 34px rgba(0, 0, 0, 0.35);
+  --pos-card-shadow-glow: 0 0 0 1px var(--pos-gold-soft), 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Bar POS light mode — warm ivory "daylight bar" variant. Toggled from the
+   terminal top bar; scoped by the html attribute so the PMS is unaffected. */
+html[data-pos-theme="light"] .bar-pos {
+  --pos-bg: #f2ecdf;
+  --pos-bg2: #ece3d0;
+  --pos-panel: #faf6ec;
+  --pos-panel2: #fdfaf2;
+  --pos-card: #f5eede;
+  --pos-card2: #efe6d1;
+  --pos-border: rgba(140, 105, 45, 0.18);
+  --pos-border-strong: rgba(140, 105, 45, 0.38);
+  --pos-gold: #a97b1e;
+  --pos-gold-strong: #7d5a10;
+  --pos-gold-soft: rgba(176, 128, 42, 0.14);
+  --pos-gold-softer: rgba(176, 128, 42, 0.08);
+  --pos-text: #2b2214;
+  --pos-text-dim: #6d5d40;
+  --pos-text-faint: #a08e6c;
+  --pos-green: #147a4b;
+  --pos-green-soft: rgba(20, 122, 75, 0.12);
+  --pos-red: #bd3a31;
+  --pos-red-soft: rgba(189, 58, 49, 0.1);
+  --pos-purple: #6f50b4;
+  --pos-purple-soft: rgba(111, 80, 180, 0.12);
+  --pos-amber: #a06e0a;
+  --pos-amber-soft: rgba(160, 110, 10, 0.14);
+  --pos-shadow: 0 18px 44px rgba(96, 74, 34, 0.22);
+  --pos-glyph: radial-gradient(120% 120% at 30% 15%, rgba(212, 162, 78, 0.3), rgba(244, 234, 213, 0.95) 70%);
+  --pos-card-shadow: 0 8px 26px rgba(96, 74, 34, 0.12);
+  --pos-card-shadow-glow: 0 0 0 1px var(--pos-gold-soft), 0 12px 32px rgba(96, 74, 34, 0.18);
+  color: var(--pos-text);
+  background-color: var(--pos-bg);
+  background-image:
+    radial-gradient(1100px 480px at 85% -10%, rgba(212, 162, 78, 0.16), transparent 62%),
+    radial-gradient(900px 420px at -10% 110%, rgba(212, 162, 78, 0.1), transparent 60%),
+    linear-gradient(180deg, #f6f0e3 0%, #f2ecdf 55%, #f4edde 100%);
+}
+
+html[data-pos-theme="light"] .bar-pos ::-webkit-scrollbar-thumb {
+  background: rgba(140, 105, 45, 0.3);
+}
+
+html[data-pos-theme="light"] .bar-pos .pos-receipt {
+  box-shadow: 0 12px 32px rgba(96, 74, 34, 0.25);
+}
+
+.bar-pos .pos-receipt-edge {
+  --edge: var(--pos-panel2);
+}

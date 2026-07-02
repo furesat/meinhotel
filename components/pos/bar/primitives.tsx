@@ -22,8 +22,8 @@ export function PosCard({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-panel2)]/80 shadow-[0_10px_34px_rgba(0,0,0,0.35)]",
-        glow && "border-[var(--pos-border-strong)] shadow-[0_0_0_1px_var(--pos-gold-soft),0_14px_40px_rgba(0,0,0,0.45)]",
+        "rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-panel2)]/80 shadow-[var(--pos-card-shadow)]",
+        glow && "border-[var(--pos-border-strong)] shadow-[var(--pos-card-shadow-glow)]",
         className,
       )}
     >
@@ -141,7 +141,7 @@ export function ProductGlyph({ icon, className }: { icon: string; className?: st
     <div
       aria-hidden
       className={cn(
-        "flex items-center justify-center rounded-xl border border-[var(--pos-border)] bg-[radial-gradient(120%_120%_at_30%_15%,rgba(212,162,78,0.22),rgba(20,15,9,0.9)_70%)] text-3xl",
+        "flex items-center justify-center rounded-xl border border-[var(--pos-border)] bg-[image:var(--pos-glyph)] text-3xl",
         className,
       )}
     >

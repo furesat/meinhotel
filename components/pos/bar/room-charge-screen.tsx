@@ -388,7 +388,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                 {(sourceCheck
                   ? sourceCheck.items.map((item) => ({
                       key: item.id,
-                      icon: "🍸",
+                      icon: ctrl.iconFor(item.description),
                       name: item.description,
                       quantity: item.quantity,
                       totalCents: item.lineGrossCents,

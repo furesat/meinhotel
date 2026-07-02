@@ -136,6 +136,8 @@ export type BarPosController = {
   setSelectedReservationId: (id: string | null) => void;
   // catalog
   syncMenu: () => Promise<void>;
+  /** product icon for a stored check-item description (name/code matching) */
+  iconFor: (description: string) => string;
   // ui
   busy: boolean;
   toastOk: (text: string) => void;
@@ -471,6 +473,16 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     setDetailProduct(null);
   };
 
+  // Stored check items only carry a text description ("CODE · Name · mods"),
+  // so thumbnails resolve back to the catalog product by name/code match —
+  // the same glyph then appears on cards, cart, detail and check lists.
+  function iconFor(description: string): string {
+    const product = data.products.find(
+      (candidate) => description === candidate.name || description.includes(candidate.name) || (candidate.code ? description.includes(candidate.code) : false),
+    );
+    return product?.icon ?? "🧾";
+  }
+
   const ctrl: BarPosController = {
     data,
     s,
@@ -509,6 +521,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     selectedReservationId,
     setSelectedReservationId,
     syncMenu,
+    iconFor,
     busy,
     toastOk,
     toastErr,

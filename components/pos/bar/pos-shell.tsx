@@ -72,6 +72,26 @@ const NAV_ICONS: Record<BarPosSection, React.ReactNode> = {
 
 const SECTIONS: BarPosSection[] = ["order", "tables", "roomCharge", "payments", "reservations", "reports", "stock", "settings"];
 
+const POS_THEME_KEY = "meinhotel_barpos_theme";
+
+/**
+ * Terminal theme (dark luxury default, warm-ivory light mode). Applied as an
+ * html attribute so the CSS variables of the .bar-pos scope switch; stored in
+ * localStorage and applied after mount, mirroring the PMS shell pattern.
+ */
+function usePosTheme() {
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    const stored = window.localStorage.getItem(POS_THEME_KEY);
+    if (stored === "light" || stored === "dark") setTheme(stored);
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.posTheme = theme;
+    window.localStorage.setItem(POS_THEME_KEY, theme);
+  }, [theme]);
+  return [theme, setTheme] as const;
+}
+
 function useClock(language: AppLanguage, timezone: string) {
   const [clock, setClock] = useState<{ time: string; date: string }>({ time: "", date: "" });
   useEffect(() => {
@@ -120,6 +140,8 @@ export function PosShell({
   children: React.ReactNode;
 }) {
   const clock = useClock(language, timezone);
+  const [theme, setTheme] = usePosTheme();
+  const themeLabel = theme === "dark" ? s.topbar.lightMode : s.topbar.darkMode;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
@@ -167,6 +189,15 @@ export function PosShell({
               className="h-10 w-44 rounded-xl border border-[var(--pos-border)] pl-9 pr-3 text-sm outline-none transition focus:border-[var(--pos-gold)] xl:w-56"
             />
           </label>
+          <button
+            type="button"
+            title={themeLabel}
+            aria-label={themeLabel}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)]/70 text-base text-[var(--pos-text)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+          >
+            {theme === "dark" ? "☀" : "☾"}
+          </button>
           {topActions}
         </div>
       </header>
