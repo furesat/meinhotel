@@ -167,3 +167,124 @@ export const DEFAULT_POS_TABLES: DefaultPosTable[] = Array.from({ length: 10 }, 
   name: `Table ${i + 1}`,
   capacity: 4,
 }));
+
+// Room type capacity defaults for the rate engine (`room_types`). Room
+// categories (the sellable inventory with prices) stay user-defined; these give
+// every hotel a standard capacity skeleton to link categories and rates to.
+export type DefaultRoomType = {
+  code: string;
+  name: string;
+  standard_occupancy: number;
+  max_adults: number;
+  max_children: number;
+  max_total: number;
+  max_infants: number;
+  allows_extra_bed: boolean;
+};
+
+export const DEFAULT_ROOM_TYPES: DefaultRoomType[] = [
+  { code: "SGL", name: "Single", standard_occupancy: 1, max_adults: 1, max_children: 0, max_total: 1, max_infants: 1, allows_extra_bed: false },
+  { code: "DBL", name: "Double", standard_occupancy: 2, max_adults: 2, max_children: 1, max_total: 3, max_infants: 1, allows_extra_bed: true },
+  { code: "TWN", name: "Twin", standard_occupancy: 2, max_adults: 2, max_children: 1, max_total: 3, max_infants: 1, allows_extra_bed: true },
+  { code: "TRP", name: "Triple", standard_occupancy: 3, max_adults: 3, max_children: 1, max_total: 4, max_infants: 1, allows_extra_bed: false },
+  { code: "SUI", name: "Suite", standard_occupancy: 2, max_adults: 3, max_children: 2, max_total: 5, max_infants: 1, allows_extra_bed: true },
+  { code: "FAM", name: "Family Room", standard_occupancy: 4, max_adults: 2, max_children: 3, max_total: 5, max_infants: 1, allows_extra_bed: true },
+];
+
+// Guest/age defaults (`age_bands`): drive child pricing and occupancy counting.
+// Internal guest_type values stay English enums; names are editable labels.
+// Bands must cover 0–99 without gaps so every guest age resolves to a band.
+export type DefaultAgeBand = {
+  name: string;
+  min_age: number;
+  max_age: number;
+  guest_type: "infant" | "child" | "teen" | "adult";
+  counts_as_occupant: boolean;
+  counts_as_adult: boolean;
+  sort_order: number;
+};
+
+export const DEFAULT_AGE_BANDS: DefaultAgeBand[] = [
+  { name: "Infant", min_age: 0, max_age: 2, guest_type: "infant", counts_as_occupant: false, counts_as_adult: false, sort_order: 10 },
+  { name: "Child", min_age: 3, max_age: 12, guest_type: "child", counts_as_occupant: true, counts_as_adult: false, sort_order: 20 },
+  { name: "Teen", min_age: 13, max_age: 17, guest_type: "teen", counts_as_occupant: true, counts_as_adult: false, sort_order: 30 },
+  { name: "Adult", min_age: 18, max_age: 99, guest_type: "adult", counts_as_occupant: true, counts_as_adult: true, sort_order: 40 },
+];
+
+// Rate plan defaults (`rate_plans`): the sellable price plans. `meal_plan` must
+// reference an existing board type code so folio meal posting stays linked.
+export type DefaultRatePlan = {
+  code: string;
+  name: string;
+  meal_plan: string; // must be a DEFAULT_BOARD_TYPES code
+  pricing_model: "PER_ROOM" | "PER_PERSON" | "OCCUPANCY_BASED" | "DERIVED" | "PACKAGE";
+  is_refundable: boolean;
+};
+
+export const DEFAULT_RATE_PLANS: DefaultRatePlan[] = [
+  { code: "RO", name: "Room Only", meal_plan: "RO", pricing_model: "PER_ROOM", is_refundable: true },
+  { code: "BB", name: "Bed & Breakfast", meal_plan: "BB", pricing_model: "PER_ROOM", is_refundable: true },
+  { code: "HB", name: "Half Board", meal_plan: "HB", pricing_model: "PER_ROOM", is_refundable: true },
+  { code: "FB", name: "Full Board", meal_plan: "FB", pricing_model: "PER_ROOM", is_refundable: true },
+  { code: "NREF", name: "Non-Refundable", meal_plan: "RO", pricing_model: "PER_ROOM", is_refundable: false },
+];
+
+// ---------------------------------------------------------------------------
+// Country default packs. A pack bundles every definition set a new hotel needs
+// plus the operational system defaults for that market. Austria (AT) is the
+// first implemented pack — the tax set above is the Austrian USt structure
+// (10% accommodation, 13% reduced, 20% standard, Ortstaxe). Additional
+// countries (e.g. TR) get their own pack here later instead of forking the
+// seeding logic.
+// ---------------------------------------------------------------------------
+
+export type CountryDefaults = {
+  country: string; // ISO 3166-1 alpha-2
+  timezone: string;
+  currency: string;
+  checkin_time: string; // HH:MM
+  checkout_time: string; // HH:MM
+  taxes: DefaultTax[];
+  departments: DefaultDepartment[];
+  revenueCodes: DefaultRevenueCode[];
+  products: DefaultProduct[];
+  posOutlets: DefaultOutlet[];
+  posTables: DefaultPosTable[];
+  boardTypes: DefaultBoardType[];
+  rateTypes: DefaultRateType[];
+  ratePlans: DefaultRatePlan[];
+  roomTypes: DefaultRoomType[];
+  ageBands: DefaultAgeBand[];
+  currencies: DefaultCurrency[];
+  paymentMethods: DefaultPaymentMethod[];
+};
+
+export const AUSTRIA_DEFAULTS: CountryDefaults = {
+  country: "AT",
+  timezone: "Europe/Vienna",
+  currency: "EUR",
+  checkin_time: "15:00",
+  checkout_time: "11:00",
+  taxes: DEFAULT_TAXES,
+  departments: DEFAULT_DEPARTMENTS,
+  revenueCodes: DEFAULT_REVENUE_CODES,
+  products: DEFAULT_PRODUCTS,
+  posOutlets: DEFAULT_POS_OUTLETS,
+  posTables: DEFAULT_POS_TABLES,
+  boardTypes: DEFAULT_BOARD_TYPES,
+  rateTypes: DEFAULT_RATE_TYPES,
+  ratePlans: DEFAULT_RATE_PLANS,
+  roomTypes: DEFAULT_ROOM_TYPES,
+  ageBands: DEFAULT_AGE_BANDS,
+  currencies: DEFAULT_CURRENCIES,
+  paymentMethods: DEFAULT_PAYMENT_METHODS,
+};
+
+// Austria is the only implemented pack; it also serves as the fallback until
+// other country packs (Turkey next) are defined, so seeding never leaves a
+// hotel without linked definitions.
+export function getCountryDefaults(country?: string | null): CountryDefaults {
+  const normalized = (country ?? "").trim().toUpperCase();
+  if (normalized === "AT") return AUSTRIA_DEFAULTS;
+  return AUSTRIA_DEFAULTS;
+}

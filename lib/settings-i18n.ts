@@ -12,7 +12,8 @@ const de = {
   confirms: { deleteTax:"Steuersatz löschen?", deleteCategory:"Zimmerart löschen? Falls genutzt bitte deaktivieren.", deleteRoom:"Zimmer endgültig löschen? Nur ohne Historie möglich.", removeMember:"Teammitglied entfernen?", deleteDefinition:"Datensatz löschen? Falls genutzt, wird er deaktiviert." },
   empty: { cats:"Noch keine Zimmerarten.", rooms:"Noch keine Zimmer.", tax:"Noch keine Steuersätze.", team:"Noch keine Mitglieder sichtbar.", definitions:"Noch keine Datensätze." },
   table: { uses:"Zimmer", history:"Historie", edit:"Bearbeiten" },
-  placeholders: { kbs:"KBS / Meldewesen kommt später. Hier werden noch keine Behördenmeldungen übertragen.", einvoice:"E‑Invoice kommt später. Hier werden noch keine Integrationen oder Signaturen ausgeführt.", channels:"Nur Stammdaten und Agentur-Zuordnung. Kein Channel-Manager-Sync." }
+  placeholders: { kbs:"KBS / Meldewesen kommt später. Hier werden noch keine Behördenmeldungen übertragen.", einvoice:"E‑Invoice kommt später. Hier werden noch keine Integrationen oder Signaturen ausgeführt.", channels:"Nur Stammdaten und Agentur-Zuordnung. Kein Channel-Manager-Sync." },
+  defaultsSeed: { title:"Standard-Definitionen (Länderpaket)", hint:"Lädt fehlende Standard-Definitionen des Länderpakets (Österreich: USt-Sätze, Ortstaxe, Abteilungen, Erlöscodes, Artikel, Zahlungsarten, Zimmertypen, Altersgruppen, Ratenpläne, Verpflegungsarten). Bestehende Einträge bleiben unverändert.", button:"Standard-Definitionen laden" }
 };
 const tr: typeof de = {
   sections: { property: "Genel otel bilgisi", billing: "Fatura & Vergi", definitions: "Tanımlamalar", categories: "Oda tipleri", rooms: "Odalar", products: "Ürünler", team: "Kullanıcılar / Ekip", operations: "Operasyon", boardTypes: "Pansiyon tipleri", rateTypes: "Fiyat tipleri", departments: "Departmanlar", revenueCodes: "Gelir kodları", agencies: "Acenteler", channels: "Kanallar", kbs: "KBS", einvoice: "E‑Fatura", currency: "Para birimleri", paymentMethods: "Ödeme yöntemleri" },
@@ -26,6 +27,7 @@ const tr: typeof de = {
   confirms: { deleteTax:"Vergi oranı silinsin mi?", deleteCategory:"Oda tipi silinsin mi? Kullanılıyorsa pasifleştirin.", deleteRoom:"Oda kalıcı silinsin mi? Yalnızca geçmiş yoksa mümkün.", removeMember:"Ekip üyesi kaldırılsın mı?", deleteDefinition:"Kayıt silinsin mi? Kullanılıyorsa pasifleştirilir." },
   empty: { cats:"Henüz oda tipi yok.", rooms:"Henüz oda yok.", tax:"Henüz vergi oranı yok.", team:"Görünen üye yok.", definitions:"Henüz kayıt yok." },
   table: { uses:"Oda", history:"Geçmiş", edit:"Düzenle" },
-  placeholders: { kbs:"KBS daha sonra gelecek. Şu anda resmi bildirim gönderilmez.", einvoice:"E‑Fatura daha sonra gelecek. Entegrasyon veya imzalama yapılmaz.", channels:"Sadece ana veri ve acente eşleştirmesi. Kanal yöneticisi senkronu yok." }
+  placeholders: { kbs:"KBS daha sonra gelecek. Şu anda resmi bildirim gönderilmez.", einvoice:"E‑Fatura daha sonra gelecek. Entegrasyon veya imzalama yapılmaz.", channels:"Sadece ana veri ve acente eşleştirmesi. Kanal yöneticisi senkronu yok." },
+  defaultsSeed: { title:"Varsayılan tanımlar (ülke paketi)", hint:"Ülke paketinin eksik varsayılan tanımlarını yükler (Avusturya: KDV oranları, şehir vergisi, departmanlar, gelir kodları, ürünler, ödeme yöntemleri, oda tipleri, yaş grupları, fiyat planları, pansiyon tipleri). Mevcut kayıtlar değiştirilmez.", button:"Varsayılan tanımları yükle" }
 };
 export function getSettingsStrings(language: AppLanguage) { return language === "tr" ? tr : de; }
