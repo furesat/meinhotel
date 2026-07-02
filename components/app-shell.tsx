@@ -325,9 +325,9 @@ export function AppShell({
       value === "expanded" ? "collapsed" : "expanded",
     );
 
-  if (embedded) {
+  if (embedded || pathname?.startsWith("/pos")) {
     return (
-      <main className="pms-touch-scroll min-h-screen overflow-auto bg-[var(--pms-bg)] p-3 font-sans text-[length:var(--pms-fs)] text-[var(--pms-text)] antialiased sm:p-4">
+      <main className="min-h-screen bg-[#080706] font-sans antialiased">
         {children}
       </main>
     );

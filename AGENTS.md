@@ -127,6 +127,32 @@ chg:
   r: pass|fail|skip
 ```
 
+
+## 2026-07-02 — Standalone luxury Bar POS shell
+
+chg:
+
+- f: app/(app)/pos/page.tsx
+  a: edit
+  n: protected `/pos` now loads hotel/user/PMS POS data into a standalone Aurora-style Bar POS terminal view with safe UI fallback when menu/table/check data is sparse
+- f: components/pos/bar-pos-shell.tsx
+  a: add
+  n: dark luxury touchscreen POS UI with order, tables, product detail, room charge, payments, receipt, reports, stock and settings sections
+- f: components/app-shell.tsx
+  a: edit
+  n: `/pos` stays under authenticated app layout but bypasses normal PMS sidebar/header chrome
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Optimistic UI for folio postings
 
 chg:
