@@ -13,7 +13,7 @@ type PaymentType = "charge" | "refund";
 export type ReservationOption = { id: string; label: string };
 export type InvoiceOption = { id: string; label: string };
 
-export function PaymentForm({ action, strings, currency, methods, returnTo, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false, openBalanceCents, defaultAmountCents }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean; openBalanceCents?: number | null; defaultAmountCents?: number | null }) {
+export function PaymentForm({ action, strings, currency, methods, returnTo, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false, openBalanceCents, defaultAmountCents, showInvoiceSelector = true }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean; openBalanceCents?: number | null; defaultAmountCents?: number | null; showInvoiceSelector?: boolean }) {
   // Prefill with the open balance so "take payment" is usually a single click.
   const [amount, setAmount] = useState(defaultAmountCents && defaultAmountCents > 0 ? centsToAmountInput(defaultAmountCents) : "");
   // One stable key per rendered form. A double-click or retry re-sends the same
@@ -35,7 +35,9 @@ export function PaymentForm({ action, strings, currency, methods, returnTo, rese
     {(reservationLocked || invoiceLocked) ? <p className="rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">{strings.prefilledContext}</p> : null}
     <div className={grid}>
       {!reservationLocked ? <SearchSelect name="reservation_id" label={strings.reservationSelector} help={strings.selectorHelp} emptyLabel={strings.noReservation} options={reservations} /> : null}
-      {!invoiceLocked ? <SearchSelect name="invoice_id" label={strings.invoiceSelector} help={strings.invoiceSelectorHelp} emptyLabel={strings.noInvoice} options={invoices} /> : null}
+      {/* Invoice linking is optional: a payment posts to the reservation folio
+          on its own. Screens that already know the context hide this field. */}
+      {showInvoiceSelector && !invoiceLocked ? <SearchSelect name="invoice_id" label={strings.invoiceSelector} help={strings.invoiceSelectorHelp} emptyLabel={strings.noInvoice} options={invoices} /> : null}
       <Select name="type" label={strings.type} defaultValue={defaultType} options={[["charge", strings.types.charge], ["refund", strings.types.refund]]} />
       <Select name="method" label={strings.method} options={methods.map((m) => [m, strings.methods[m]] as [string, string])} />
       <div>

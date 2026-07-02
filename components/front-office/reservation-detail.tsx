@@ -1095,6 +1095,7 @@ function PaymentsTab({
           defaultReservationId={reservation.id}
           openBalanceCents={openBalanceCents}
           defaultAmountCents={openBalanceCents}
+          showInvoiceSelector={false}
           compact
         />
         )}
