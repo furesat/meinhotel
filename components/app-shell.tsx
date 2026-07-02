@@ -140,6 +140,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.finance,
     },
     {
+      href: "/bar-pos",
+      label: nav.barPos,
+      icon: ShoppingCart,
+      section: nav.sections.finance,
+    },
+    {
       href: "/reports/revenue",
       label: nav.revenueReport,
       icon: BarChart3,

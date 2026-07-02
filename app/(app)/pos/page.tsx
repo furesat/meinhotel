@@ -71,10 +71,18 @@ export default async function PosPage() {
 
   return (
     <div className="space-y-4">
-      <header className="rounded-2xl border bg-card p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{s.eyebrow}</p>
-        <h1 className="text-3xl font-semibold">{s.title}</h1>
-        <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{s.subtitle}</p>
+      <header className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border bg-card p-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{s.eyebrow}</p>
+          <h1 className="text-3xl font-semibold">{s.title}</h1>
+          <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{s.subtitle}</p>
+        </div>
+        <Link
+          href="/bar-pos"
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-b from-[#f2c76b] to-[#bd8c3a] px-5 text-sm font-semibold text-[#241a09] shadow-sm transition hover:from-[#f7d187] hover:to-[#c9963e]"
+        >
+          🍸 {s.openTerminal}
+        </Link>
       </header>
 
       <section className="grid gap-3 sm:grid-cols-4">
