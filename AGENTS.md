@@ -128,6 +128,25 @@ chg:
 ```
 
 
+## 2026-07-02 — Bar POS mobile usability pass
+
+chg:
+
+- f: components/pos/bar-pos-shell.tsx
+  a: edit
+  n: mobile layout no longer keeps the desktop sidebar in view; adds compact top navigation, 100dvh shell, mobile scrolling, responsive grids and stacked order/payment/room/report panels
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Bar POS no-redirect fast operations
 
 chg:

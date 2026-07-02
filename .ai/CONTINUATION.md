@@ -2,21 +2,12 @@
 
 st: stable
 phase: done
-last: "made standalone Bar POS operations fast and no-redirect for add, close, void and room-charge transfer"
+last: "made standalone Bar POS usable on mobile by replacing desktop sidebar overflow with mobile navigation and responsive panels"
 
 chg:
-- f: server/actions/pos.ts
-  a: add
-  n: "quickOpenPosCheck, quickSettlePosCheck and quickVoidPosCheck return JSON-style results; settlement logic remains tenant scoped, RLS-aware, double-submit guarded and room folio posting stays atomic"
 - f: components/pos/bar-pos-shell.tsx
   a: edit
-  n: "standalone POS keeps check/items in local state; product taps optimistically add items through quick actions; +/-/remove sync without full page navigation; cash/card close, void and room-charge transfer complete inside POS"
-- f: app/(app)/pos/page.tsx
-  a: edit
-  n: "adapter passes product_id on order rows and check-in/check-out metadata on room-charge cards"
-- f: components/pos/bar-pos-types.ts
-  a: edit
-  n: "Bar POS item and room types include productId/checkIn/checkOut fields"
+  n: "mobile uses 100dvh terminal frame, hides the desktop sidebar below lg, adds horizontal mobile section tabs, enables content scrolling, stacks desktop grids, and resizes product cards/payment/room/report/detail panels for phones"
 
 seo:
 - "/pos remains protected and noindex; no public/indexable route changed"
@@ -36,13 +27,13 @@ vfy:
   n: "passes with existing Supabase Edge Runtime warning from middleware import trace"
 
 next:
+- "Run authenticated mobile browser QA on a seeded hotel and capture screenshots; local browser automation is not configured in this container."
 - "Replace remaining static Turkish Bar POS copy with a complete DE/EN/TR dictionary slice."
 - "Add real split/tip/discount/printer/device APIs; current buttons are UI placeholders unless backed by existing POS actions."
-- "Run authenticated browser QA against a seeded Supabase hotel and capture a screenshot when a real session is available."
 
 avoid:
+- "do not reintroduce fixed desktop-only POS grids/sidebar on small screens"
 - "do not redirect Bar POS cash/card/room charge flows back to /reservations or /pos/checks for normal cashier operation"
 - "do not show invented prices, products, table occupancy, stock warnings, trends or sales KPIs in production"
 - "do not add /pos to sitemap; it is a protected operational route"
 - "do not bypass RLS or active hotel scoping for POS orders/items/room charges"
-- "payments/invoices/room-charge settlement must remain confirmation-first and server-enforced"
