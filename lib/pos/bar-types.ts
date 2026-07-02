@@ -62,7 +62,7 @@ export type BarPosModifierGroup = {
 };
 
 export type BarPosTableArea = "salon" | "terrace" | "vip" | "bar";
-export type BarPosTableShape = "round" | "square" | "rectangle" | "banquet" | "highTop" | "sofa";
+export type BarPosTableShape = "round" | "square" | "rectangle" | "banquet" | "oval" | "highTop" | "sofa";
 
 export type BarPosFloorElement = {
   id: string;
@@ -72,6 +72,11 @@ export type BarPosFloorElement = {
   y: number;
   w: number;
   h: number;
+  rotation?: number;
+  zIndex?: number;
+  locked?: boolean;
+  style?: "solid" | "dashed" | "soft";
+  opacity?: number;
 };
 
 export type BarPosFloorLayout = {
@@ -93,6 +98,9 @@ export type BarPosTable = {
   w?: number;
   h?: number;
   zone?: string | null;
+  rotation?: number;
+  zIndex?: number;
+  locked?: boolean;
 };
 
 export type BarPosCheckItem = {

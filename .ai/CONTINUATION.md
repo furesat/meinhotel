@@ -1,16 +1,25 @@
 st: stable
 phase: done
-last: "Tightened Bar POS floor layout editor after review: added divider/label elements, element selection/editing and table/element resize controls."
+last: "Upgraded Bar POS table layout edit mode into a richer LEGO-style floor builder with pointer drag/resize, modular object metadata and persisted shape/rotation/layer/lock properties."
 chg:
 - f: components/pos/bar/tables-screen.tsx
   a: edit
-  n: "layout edit mode now supports dividers and labels in addition to walls/zones; layout elements can be selected, renamed, nudged, resized and deleted; tables can be resized from the detail panel"
+  n: "layout edit mode now has a large scrollable grid canvas, pointer drag-to-move, visible resize handles, keyboard nudge/delete/duplicate shortcuts, snap/chair toggles, and an inspector for dimensions, rotation, zone, z-index, lock and object style"
+- f: lib/pos/bar-types.ts
+  a: edit
+  n: "floor tables/elements now carry optional rotation, zIndex and locked metadata; elements also support style/opacity; oval table shape added"
+- f: app/(pos)/bar-pos/page.tsx
+  a: edit
+  n: "saved table layouts reload rotation, layer, lock and style metadata and include oval shape defaults"
+- f: server/actions/pos.ts
+  a: edit
+  n: "quickUpdatePosTableLayout sanitizes and persists new layout metadata while preserving hotel.settings"
 - f: lib/pos/bar-i18n.ts
   a: edit
-  n: "DE/EN/TR strings added for divider/label/element and resize controls"
+  n: "DE/EN/TR strings added for width, height, rotation, layer, lock, snap, chair visibility and object style controls"
 - f: tests/bar-pos-ux.test.ts
   a: edit
-  n: "static regression checks cover divider/label/resize editor controls and all new i18n keys"
+  n: "static coverage now guards pointer drag/resize handles, snap controls, oval shape and persisted metadata"
 vfy:
 - c: "npm test"
   r: pass
@@ -29,7 +38,7 @@ seo:
 map:
   route: "no route/entry-point structure change; .ai/MAP.md not required"
 next:
-- "If browser tooling is available later, screenshot-test the table layout editor in light/dark mode."
+- "Optional browser QA: use an authenticated hotel to drag, resize, rotate, lock, duplicate, save and reload a /bar-pos layout in dark/light mode."
 avoid:
 - "Do not reintroduce manual room-charge transfer categories or room-account policy blocks."
 - "Do not force no-table sales back to table_label 'Bar'."

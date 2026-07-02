@@ -62,7 +62,7 @@ function tableArea(name: string): BarPosTableArea {
 }
 
 function tableShape(index: number): BarPosTableShape {
-  return (["round", "square", "rectangle", "banquet", "highTop", "sofa"] as const)[index % 6];
+  return (["round", "square", "rectangle", "banquet", "oval", "highTop", "sofa"] as const)[index % 7];
 }
 
 function normalizeLayoutTable(table: BarPosTable, index: number): BarPosTable {
@@ -74,6 +74,9 @@ function normalizeLayoutTable(table: BarPosTable, index: number): BarPosTable {
     w: Number.isFinite(table.w) ? table.w : 16,
     h: Number.isFinite(table.h) ? table.h : 16,
     zone: table.zone ?? null,
+    rotation: Number.isFinite(table.rotation) ? table.rotation : 0,
+    zIndex: Number.isFinite(table.zIndex) ? table.zIndex : index + 20,
+    locked: Boolean(table.locked),
   };
 }
 
@@ -86,11 +89,11 @@ function parseTableLayout(settings: unknown, fallbackTables: BarPosTable[]): Bar
   const extras = rawTables.filter((table) => typeof table.id === "string" && !fallbackTables.some((base) => base.id === table.id));
   const extraTables = extras.map((table, index) => normalizeLayoutTable({
     id: table.id!, demo: true, name: String(table.name ?? `T${index + 1}`), capacity: Number(table.capacity ?? 4), area: (table.area ?? "salon") as BarPosTableArea,
-    shape: (table.shape ?? "round") as BarPosTableShape, x: Number(table.x ?? 10), y: Number(table.y ?? 10), w: Number(table.w ?? 16), h: Number(table.h ?? 16), zone: typeof table.zone === "string" ? table.zone : null,
+    shape: (table.shape ?? "round") as BarPosTableShape, x: Number(table.x ?? 10), y: Number(table.y ?? 10), w: Number(table.w ?? 16), h: Number(table.h ?? 16), zone: typeof table.zone === "string" ? table.zone : null, rotation: Number(table.rotation ?? 0), zIndex: Number(table.zIndex ?? index + 20), locked: Boolean(table.locked),
   }, merged.length + index));
   const rawElements = Array.isArray(raw.elements) ? raw.elements as Partial<BarPosFloorElement>[] : [];
   const elements = rawElements.flatMap((element): BarPosFloorElement[] => typeof element.id === "string" && typeof element.kind === "string" ? [{
-    id: element.id, kind: element.kind as BarPosFloorElement["kind"], label: String(element.label ?? ""), x: Number(element.x ?? 8), y: Number(element.y ?? 8), w: Number(element.w ?? 20), h: Number(element.h ?? 8),
+    id: element.id, kind: element.kind as BarPosFloorElement["kind"], label: String(element.label ?? ""), x: Number(element.x ?? 8), y: Number(element.y ?? 8), w: Number(element.w ?? 20), h: Number(element.h ?? 8), rotation: Number(element.rotation ?? 0), zIndex: Number(element.zIndex ?? 10), locked: Boolean(element.locked), style: element.style === "dashed" || element.style === "soft" ? element.style : "solid", opacity: Number(element.opacity ?? 18),
   }] : []);
   return { version: 1, tables: [...merged, ...extraTables], elements };
 }

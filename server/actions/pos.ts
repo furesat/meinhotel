@@ -56,7 +56,7 @@ export async function quickUpdatePosTableLayout(input: BarPosFloorLayout) {
   const role = (member as { role?: string } | null)?.role ?? "staff";
   if (!["owner", "admin", "general_manager", "manager"].includes(role)) return { ok: false as const, error: "Permission denied." };
   const areaSet = new Set<BarPosTableArea>(["salon", "terrace", "vip", "bar"]);
-  const shapeSet = new Set<BarPosTableShape>(["round", "square", "rectangle", "banquet", "highTop", "sofa"]);
+  const shapeSet = new Set<BarPosTableShape>(["round", "square", "rectangle", "banquet", "oval", "highTop", "sofa"]);
   const tables = (input.tables ?? []).slice(0, 80).map((table, index) => ({
     id: String(table.id || `layout-${index}`).slice(0, 80),
     demo: Boolean(table.demo),
@@ -69,6 +69,9 @@ export async function quickUpdatePosTableLayout(input: BarPosFloorLayout) {
     w: Math.max(8, Math.min(40, Number(table.w ?? 16))),
     h: Math.max(8, Math.min(40, Number(table.h ?? 16))),
     zone: table.zone ? String(table.zone).slice(0, 80) : null,
+    rotation: Math.max(-180, Math.min(180, Number(table.rotation ?? 0))),
+    zIndex: Math.max(0, Math.min(999, Math.round(Number(table.zIndex ?? index + 20)))),
+    locked: Boolean(table.locked),
   }));
   const elements = (input.elements ?? []).slice(0, 80).map((element, index) => ({
     id: String(element.id || `element-${index}`).slice(0, 80),
@@ -78,6 +81,11 @@ export async function quickUpdatePosTableLayout(input: BarPosFloorLayout) {
     y: Math.max(0, Math.min(100, Number(element.y ?? 10))),
     w: Math.max(4, Math.min(100, Number(element.w ?? 20))),
     h: Math.max(2, Math.min(100, Number(element.h ?? 8))),
+    rotation: Math.max(-180, Math.min(180, Number(element.rotation ?? 0))),
+    zIndex: Math.max(0, Math.min(999, Math.round(Number(element.zIndex ?? index + 10)))),
+    locked: Boolean(element.locked),
+    style: (["solid", "dashed", "soft"] as const).includes(element.style ?? "solid") ? element.style ?? "solid" : "solid",
+    opacity: Math.max(4, Math.min(45, Number(element.opacity ?? 18))),
   }));
   const posTableLayout: BarPosFloorLayout = { version: 1, tables, elements };
   const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};

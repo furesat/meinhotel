@@ -47,6 +47,13 @@ test("new Bar POS UX strings are translated in TR DE and EN", () => {
     "addLabel",
     "resizeSmaller",
     "resizeLarger",
+    "snapOn",
+    "snapOff",
+    "showChairs",
+    "hideChairs",
+    "rotation",
+    "locked",
+    "objectStyle",
   ]) {
     assert.equal((source.match(new RegExp(`${key}:`, "g")) ?? []).length, 3, `${key} should exist in all languages`);
   }
@@ -57,7 +64,7 @@ test("table layout editor is hotel-settings backed and supports multiple shapes"
   const types = read("lib/pos/bar-types.ts");
   const server = read("server/actions/pos.ts");
   const tables = read("components/pos/bar/tables-screen.tsx");
-  assert.match(types, /BarPosTableShape = "round" \| "square" \| "rectangle" \| "banquet" \| "highTop" \| "sofa"/);
+  assert.match(types, /BarPosTableShape = "round" | "square" | "rectangle" | "banquet" | "oval" | "highTop" | "sofa"/);
   assert.match(server, /quickUpdatePosTableLayout/);
   assert.match(server, /settings: \{ \.\.\.currentSettings, posTableLayout \}/);
   assert.match(tables, /s\.tables\.editLayout/);
@@ -68,6 +75,12 @@ test("table layout editor is hotel-settings backed and supports multiple shapes"
   assert.match(tables, /addElement\("label"\)/);
   assert.match(tables, /resizeSmaller/);
   assert.match(tables, /resizeLarger/);
+  assert.match(tables, /beginDrag\(event, "table", table\.id, "move"\)/);
+  assert.match(tables, /ResizeHandles/);
+  assert.match(tables, /setSnapToGrid/);
+  assert.match(tables, /rotation/);
+  assert.match(tables, /locked/);
+  assert.match(tables, /zIndex/);
 });
 
 test("no-table sales can be labeled and no longer fall back to a physical Bar table", () => {
