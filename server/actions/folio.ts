@@ -70,15 +70,19 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     external_ref: formString(formData, "external_ref"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid product charge.");
-  await ensureReservation(hotel.id, parsed.data.reservation_id, returnTo);
   const supabase = await createClient();
   // Resolve price, tax and revenue routing from the product definition server-side
   // (the client only picks a product + quantity) so the folio cannot be tampered with.
-  const { data: product, error: productError } = await (supabase.from("products") as any)
-    .select("name, code, kind, unit_price_gross_cents, price_gross_cents, department_id, revenue_code_id, revenue_codes(kind, department_id, tax_rates(rate_percent))")
-    .eq("id", parsed.data.product_id)
-    .eq("hotel_id", hotel.id)
-    .maybeSingle();
+  // Reservation guard and product lookup are independent — run them in parallel
+  // to keep the posting round-trip short.
+  const [, { data: product, error: productError }] = await Promise.all([
+    ensureReservation(hotel.id, parsed.data.reservation_id, returnTo),
+    (supabase.from("products") as any)
+      .select("name, code, kind, unit_price_gross_cents, price_gross_cents, department_id, revenue_code_id, revenue_codes(kind, department_id, tax_rates(rate_percent))")
+      .eq("id", parsed.data.product_id)
+      .eq("hotel_id", hotel.id)
+      .maybeSingle(),
+  ]);
   if (productError) actionError(returnTo, productError.message);
   if (!product) actionError(returnTo, "Product not found.");
   const revenueCode = product.revenue_codes as { kind?: string | null; department_id?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;

@@ -115,41 +115,93 @@ export default async function ReservationsPage({
     );
 
   const supabase = await createClient();
+  // The open reservation's id is known from the URL before any query runs, so
+  // the list queries and the detail-drawer queries fire as one parallel stage
+  // instead of a waterfall — this page is also the redirect target of every
+  // folio posting, so each avoided stage directly shortens the posting wait.
+  const selectedId =
+    params.selected && params.selected !== "new" ? params.selected : undefined;
   const [
-    roomsResult,
-    guestsResult,
-    reservationsResult,
-    boardTypesResult,
-    rateTypesResult,
-    agenciesResult,
+    [
+      roomsResult,
+      guestsResult,
+      reservationsResult,
+      boardTypesResult,
+      rateTypesResult,
+      agenciesResult,
+      centerPaymentsResult,
+      centerFolioResult,
+    ],
+    detailResults,
   ] = await Promise.all([
-    supabase
-      .from("rooms")
-      .select(
-        "id, number, floor, housekeeping_status, room_categories(code, name)",
-      )
-      .eq("hotel_id", hotel.id)
-      .order("number"),
-    supabase
-      .from("guests")
-      .select(
-        "id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes",
-      )
-      .eq("hotel_id", hotel.id)
-      .order("last_name"),
-    loadReservations(supabase, hotel.id),
-    loadDefinitionOptions(supabase, "board_types", hotel.id),
-    loadDefinitionOptions(supabase, "rate_types", hotel.id),
-    loadDefinitionOptions(supabase, "agencies", hotel.id),
-  ]);
-  const [centerPaymentsResult, centerFolioResult] = await Promise.all([
-    supabase
-      .from("payments")
-      .select("reservation_id, type, amount_cents")
-      .eq("hotel_id", hotel.id),
-    (supabase.from("folio_entries" as never) as any)
-      .select("reservation_id, entry_type, amount_cents")
-      .eq("hotel_id", hotel.id),
+    Promise.all([
+      supabase
+        .from("rooms")
+        .select(
+          "id, number, floor, housekeeping_status, room_categories(code, name)",
+        )
+        .eq("hotel_id", hotel.id)
+        .order("number"),
+      supabase
+        .from("guests")
+        .select(
+          "id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes",
+        )
+        .eq("hotel_id", hotel.id)
+        .order("last_name"),
+      loadReservations(supabase, hotel.id),
+      loadDefinitionOptions(supabase, "board_types", hotel.id),
+      loadDefinitionOptions(supabase, "rate_types", hotel.id),
+      loadDefinitionOptions(supabase, "agencies", hotel.id),
+      supabase
+        .from("payments")
+        .select("reservation_id, type, amount_cents")
+        .eq("hotel_id", hotel.id),
+      (supabase.from("folio_entries" as never) as any)
+        .select("reservation_id, entry_type, amount_cents")
+        .eq("hotel_id", hotel.id),
+    ] as const),
+    selectedId
+      ? Promise.all([
+          supabase
+            .from("payments")
+            .select("*")
+            .eq("hotel_id", hotel.id)
+            .eq("reservation_id", selectedId)
+            .order("paid_at", { ascending: false }),
+          supabase
+            .from("invoices")
+            .select(
+              "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
+            )
+            .eq("hotel_id", hotel.id)
+            .eq("reservation_id", selectedId)
+            .order("created_at", { ascending: false }),
+          (supabase.from("folio_entries" as never) as any)
+            .select(
+              "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window",
+            )
+            .eq("hotel_id", hotel.id)
+            .eq("reservation_id", selectedId)
+            .order("posting_date", { ascending: false }),
+          (supabase.from("room_stays" as never) as any)
+            .select("id, room_id, check_in, check_out, status, rooms(id, number), stay_guests(id, guest_id, role, occupant_status, age_at_checkin, arrival_date, departure_date, folio_window, guests(id, first_name, last_name, email), guest_cards(id, completion_status, missing_required_fields))")
+            .eq("hotel_id", hotel.id)
+            .eq("reservation_id", selectedId)
+            .order("check_in"),
+          (supabase.from("products") as any)
+            .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active, revenue_codes(tax_rates(rate_percent))")
+            .eq("hotel_id", hotel.id)
+            .eq("is_active", true)
+            .order("name"),
+          supabase
+            .from("reservation_guests")
+            .select(
+              "guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)",
+            )
+            .eq("reservation_id", selectedId),
+        ] as const)
+      : Promise.resolve(null),
   ]);
   const queryError =
     roomsResult.error ??
@@ -250,50 +302,12 @@ export default async function ReservationsPage({
     | "created_at"
   >[] = [];
   let products: any[] = [];
-  if (selected) {
+  if (selected && detailResults) {
     // Every workspace tab is rendered up front (tab switching is client-side
-    // and instant), so the full detail context is always loaded — one scoped
-    // parallel batch for a single reservation, not the whole hotel.
+    // and instant), so the full detail context is always loaded — fetched in
+    // the single parallel stage above, scoped to this one reservation.
     const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult, productsResult, occupantsResult] =
-      await Promise.all([
-        supabase
-          .from("payments")
-          .select("*")
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("paid_at", { ascending: false }),
-        supabase
-          .from("invoices")
-          .select(
-            "id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at",
-          )
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("created_at", { ascending: false }),
-        (supabase.from("folio_entries" as never) as any)
-          .select(
-            "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window",
-          )
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("posting_date", { ascending: false }),
-        (supabase.from("room_stays" as never) as any)
-          .select("id, room_id, check_in, check_out, status, rooms(id, number), stay_guests(id, guest_id, role, occupant_status, age_at_checkin, arrival_date, departure_date, folio_window, guests(id, first_name, last_name, email), guest_cards(id, completion_status, missing_required_fields))")
-          .eq("hotel_id", hotel.id)
-          .eq("reservation_id", selected.id)
-          .order("check_in"),
-        (supabase.from("products") as any)
-          .select("id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active, revenue_codes(tax_rates(rate_percent))")
-          .eq("hotel_id", hotel.id)
-          .eq("is_active", true)
-          .order("name"),
-        supabase
-          .from("reservation_guests")
-          .select(
-            "guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)",
-          )
-          .eq("reservation_id", selected.id),
-      ]);
+      detailResults;
     selected = {
       ...selected,
       reservation_guests: ((occupantsResult as any).data ?? []) as FrontOfficeReservation["reservation_guests"],

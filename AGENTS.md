@@ -127,6 +127,28 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-02 — Folio posting latency cut (query waterfall collapsed)
+
+chg:
+
+- f: server/actions/folio.ts
+  a: edit
+  n: postFolioChargeFromProduct runs reservation guard and product lookup in parallel
+- f: app/(app)/reservations/page.tsx
+  a: edit
+  n: list, balance and selected-reservation detail queries fire as one parallel stage keyed on the URL param instead of three sequential stages; this page is the redirect target of every folio posting
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Country dropdown + auto defaults on save, team add-by-email with roles
 
 chg:
