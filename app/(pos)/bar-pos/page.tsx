@@ -147,7 +147,7 @@ export default async function BarPosPage() {
           id: p.id,
           demo: false,
           code: p.code ?? null,
-          name: p.name ?? "—",
+          name: extra?.name ?? p.name ?? "—",
           category,
           priceCents: Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0),
           taxRatePercent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
