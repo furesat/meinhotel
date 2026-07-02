@@ -23,8 +23,11 @@ import {
   type BarPosProduct,
   type BarPosReservation,
   type BarPosSettledItem,
+  type BarPosFloorElement,
+  type BarPosFloorLayout,
   type BarPosTable,
   type BarPosTableArea,
+  type BarPosTableShape,
 } from "@/lib/pos/bar-types";
 import { BarPosApp } from "@/components/pos/bar/bar-pos-app";
 import { parsePosThemeConfig } from "@/lib/pos/theme";
@@ -56,6 +59,40 @@ function tableArea(name: string): BarPosTableArea {
   if (/teras|terrace|terrasse/.test(value)) return "terrace";
   if (/vip|lounge/.test(value)) return "vip";
   return "salon";
+}
+
+function tableShape(index: number): BarPosTableShape {
+  return (["round", "square", "rectangle", "banquet", "highTop", "sofa"] as const)[index % 6];
+}
+
+function normalizeLayoutTable(table: BarPosTable, index: number): BarPosTable {
+  return {
+    ...table,
+    shape: table.shape ?? tableShape(index),
+    x: Number.isFinite(table.x) ? table.x : 8 + (index % 4) * 22,
+    y: Number.isFinite(table.y) ? table.y : 12 + Math.floor(index / 4) * 24,
+    w: Number.isFinite(table.w) ? table.w : 16,
+    h: Number.isFinite(table.h) ? table.h : 16,
+    zone: table.zone ?? null,
+  };
+}
+
+function parseTableLayout(settings: unknown, fallbackTables: BarPosTable[]): BarPosFloorLayout {
+  const root = settings && typeof settings === "object" && !Array.isArray(settings) ? settings as Record<string, unknown> : {};
+  const raw = root.posTableLayout && typeof root.posTableLayout === "object" && !Array.isArray(root.posTableLayout) ? root.posTableLayout as Record<string, unknown> : {};
+  const rawTables = Array.isArray(raw.tables) ? raw.tables as Partial<BarPosTable>[] : [];
+  const byId = new Map(rawTables.filter((table) => typeof table.id === "string").map((table) => [table.id!, table]));
+  const merged = fallbackTables.map((table, index) => normalizeLayoutTable({ ...table, ...(byId.get(table.id) ?? {}) }, index));
+  const extras = rawTables.filter((table) => typeof table.id === "string" && !fallbackTables.some((base) => base.id === table.id));
+  const extraTables = extras.map((table, index) => normalizeLayoutTable({
+    id: table.id!, demo: true, name: String(table.name ?? `T${index + 1}`), capacity: Number(table.capacity ?? 4), area: (table.area ?? "salon") as BarPosTableArea,
+    shape: (table.shape ?? "round") as BarPosTableShape, x: Number(table.x ?? 10), y: Number(table.y ?? 10), w: Number(table.w ?? 16), h: Number(table.h ?? 16), zone: typeof table.zone === "string" ? table.zone : null,
+  }, merged.length + index));
+  const rawElements = Array.isArray(raw.elements) ? raw.elements as Partial<BarPosFloorElement>[] : [];
+  const elements = rawElements.flatMap((element): BarPosFloorElement[] => typeof element.id === "string" && typeof element.kind === "string" ? [{
+    id: element.id, kind: element.kind as BarPosFloorElement["kind"], label: String(element.label ?? ""), x: Number(element.x ?? 8), y: Number(element.y ?? 8), w: Number(element.w ?? 20), h: Number(element.h ?? 8),
+  }] : []);
+  return { version: 1, tables: [...merged, ...extraTables], elements };
 }
 
 export default async function BarPosPage() {
@@ -164,13 +201,19 @@ export default async function BarPosPage() {
       ];
     });
   const toTables = (rows: any[]): BarPosTable[] =>
-    rows.map((t) => ({
+    rows.map((t, index) => normalizeLayoutTable({
       id: t.id,
       demo: false,
       name: t.name,
       capacity: Number(t.capacity ?? 4),
       area: tableArea(String(t.name ?? "")),
-    }));
+      shape: tableShape(index),
+      x: 0,
+      y: 0,
+      w: 16,
+      h: 16,
+      zone: null,
+    }, index));
 
   let barProducts = toBarProducts((productsRes.data ?? []) as any[]);
   let realTables = toTables((tablesRes.data ?? []) as any[]);
@@ -192,7 +235,9 @@ export default async function BarPosPage() {
   const productsAreDemo = barProducts.length === 0;
   const products = productsAreDemo ? getDemoProducts(language) : barProducts;
   const tablesAreDemo = realTables.length === 0;
-  const tables = tablesAreDemo ? getDemoTables(language) : realTables;
+  const baseTables = tablesAreDemo ? getDemoTables(language).map((table, index) => normalizeLayoutTable(table as BarPosTable, index)) : realTables;
+  const tableLayout = parseTableLayout(hotel.settings, baseTables);
+  const tables = tableLayout.tables;
 
   // ---- Open checks -----------------------------------------------------------
   const openChecks: BarPosOpenCheck[] = ((openRes.data ?? []) as any[]).map((c) => ({
@@ -284,6 +329,7 @@ export default async function BarPosPage() {
     products,
     productsAreDemo,
     tables,
+    tableLayout,
     tablesAreDemo,
     outletId: outlets.find((o) => o.code === "BAR")?.id ?? outlets[0]?.id ?? null,
     openChecks,

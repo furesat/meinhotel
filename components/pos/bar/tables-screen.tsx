@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
-import type { BarPosTable, BarPosTableArea } from "@/lib/pos/bar-types";
+import type { BarPosFloorElement, BarPosFloorLayout, BarPosTable, BarPosTableArea, BarPosTableShape } from "@/lib/pos/bar-types";
 import { checkTotalsOf, type BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosChip, PosDot, PosRow } from "@/components/pos/bar/primitives";
 import { PosIcon } from "@/components/pos/bar/icons";
@@ -22,10 +22,13 @@ const STATUS_STYLE: Record<TableStatus, { ring: string; text: string; tone: "gre
 };
 
 const AREAS: BarPosTableArea[] = ["salon", "terrace", "vip", "bar"];
+const SHAPES: BarPosTableShape[] = ["round", "square", "rectangle", "banquet", "highTop", "sofa"];
 
 export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money } = ctrl;
   const [area, setArea] = useState<BarPosTableArea>("salon");
+  const [editMode, setEditMode] = useState(false);
+  const [draftLayout, setDraftLayout] = useState<BarPosFloorLayout>(ctrl.data.tableLayout);
   const [, forceTick] = useState(0);
 
   // Re-render every 30s so the "open for" duration in the detail panel ticks.
@@ -33,6 +36,11 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
     const id = window.setInterval(() => forceTick((value) => value + 1), 30_000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => setDraftLayout(ctrl.data.tableLayout), [ctrl.data.tableLayout]);
+
+  const layoutTables = editMode ? draftLayout.tables : ctrl.data.tables;
+  const layoutElements = editMode ? draftLayout.elements : ctrl.data.tableLayout.elements;
 
   const statusOf = (table: BarPosTable): TableStatus => {
     const check = ctrl.checkForTable(table.name);
@@ -43,12 +51,12 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
   const query = ctrl.searchQuery.trim().toLocaleLowerCase("tr");
   const areaTables = useMemo(() => {
     const source = query
-      ? ctrl.data.tables.filter((table) => table.name.toLocaleLowerCase("tr").includes(query))
-      : ctrl.data.tables.filter((table) => table.area === area);
+      ? layoutTables.filter((table) => table.name.toLocaleLowerCase("tr").includes(query))
+      : layoutTables.filter((table) => table.area === area);
     return source;
-  }, [ctrl.data.tables, area, query]);
+  }, [layoutTables, area, query]);
 
-  const selected = ctrl.data.tables.find((table) => table.id === ctrl.selectedTableId) ?? null;
+  const selected = layoutTables.find((table) => table.id === ctrl.selectedTableId) ?? null;
   const selectedCheck = selected ? ctrl.checkForTable(selected.name) : undefined;
   const selectedStatus: TableStatus | null = selected ? statusOf(selected) : null;
   const selectedTotals = selectedCheck ? checkTotalsOf(selectedCheck) : null;
@@ -60,6 +68,40 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
     const minutes = Math.max(0, Math.floor((Date.now() - new Date(openedAt).getTime()) / 60000));
     const hours = Math.floor(minutes / 60);
     return `${String(hours).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  }
+
+  function updateDraftTable(id: string, patch: Partial<BarPosTable>) {
+    setDraftLayout((current) => ({ ...current, tables: current.tables.map((table) => table.id === id ? { ...table, ...patch } : table) }));
+  }
+
+  function addDraftTable() {
+    const id = `custom-${Date.now()}`;
+    const table: BarPosTable = { id, demo: true, name: `T${draftLayout.tables.length + 1}`, capacity: 4, area, shape: "round", x: 12, y: 14, w: 16, h: 16, zone: s.areas[area] };
+    setDraftLayout((current) => ({ ...current, tables: [...current.tables, table] }));
+    ctrl.setSelectedTableId(id);
+  }
+
+  function addElement(kind: BarPosFloorElement["kind"]) {
+    const element: BarPosFloorElement = { id: `${kind}-${Date.now()}`, kind, label: kind === "zone" ? s.areas[area] : kind === "label" ? s.areas[area] : "", x: 8, y: kind === "wall" ? 4 : 8, w: kind === "wall" ? 72 : 28, h: kind === "wall" ? 3 : 10 };
+    setDraftLayout((current) => ({ ...current, elements: [...current.elements, element] }));
+  }
+
+  function duplicateSelected() {
+    if (!selected) return;
+    const copy = { ...selected, id: `custom-${Date.now()}`, name: `${selected.name} 2`, x: Math.min(92, (selected.x ?? 10) + 5), y: Math.min(92, (selected.y ?? 10) + 5), demo: true };
+    setDraftLayout((current) => ({ ...current, tables: [...current.tables, copy] }));
+    ctrl.setSelectedTableId(copy.id);
+  }
+
+  function deleteSelected() {
+    if (!selected || !window.confirm(s.tables.delete)) return;
+    setDraftLayout((current) => ({ ...current, tables: current.tables.filter((table) => table.id !== selected.id) }));
+    ctrl.setSelectedTableId(null);
+  }
+
+  async function saveLayout() {
+    const ok = await ctrl.saveTableLayout(draftLayout);
+    if (ok) setEditMode(false);
   }
 
   return (
@@ -87,6 +129,8 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
               <PosDot tone="amber" /> {s.tables.statuses.bill}
             </span>
             {ctrl.data.tablesAreDemo ? <PosBadge tone="dim">{s.demoBadge}</PosBadge> : null}
+            <PosButton className="min-h-9 px-3 text-xs" onClick={() => { ctrl.setCartTableName(s.order.walkIn); ctrl.goto("order"); }}><PosIcon name="bolt" /> {s.tables.quickSale}</PosButton>
+            <PosButton className="min-h-9 px-3 text-xs" onClick={() => setEditMode((value) => !value)}><PosIcon name="sliders" /> {editMode ? s.tables.serviceMode : s.tables.editLayout}</PosButton>
           </div>
         </div>
 
@@ -113,7 +157,23 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
               BAR
             </div>
           ) : null}
-          <div className="relative grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-6 py-2">
+          {editMode ? (
+            <div className="relative z-10 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-panel-glass)] p-2">
+              <PosButton className="min-h-9 px-3 text-xs" onClick={addDraftTable}><PosIcon name="plus" /> {s.tables.addTable}</PosButton>
+              <PosButton className="min-h-9 px-3 text-xs" onClick={() => addElement("wall")}><PosIcon name="minus" /> {s.tables.addWall}</PosButton>
+              <PosButton className="min-h-9 px-3 text-xs" onClick={() => addElement("zone")}><PosIcon name="map" /> {s.tables.addZone}</PosButton>
+              <PosButton className="min-h-9 px-3 text-xs" disabled={!selected} onClick={duplicateSelected}>{s.tables.duplicate}</PosButton>
+              <PosButton className="min-h-9 px-3 text-xs" disabled={!selected} onClick={deleteSelected}>{s.tables.delete}</PosButton>
+              <PosButton variant="gold" className="ml-auto min-h-9 px-3 text-xs" disabled={ctrl.busy} onClick={() => void saveLayout()}>{s.tables.saveLayout}</PosButton>
+              <PosButton className="min-h-9 px-3 text-xs" onClick={() => { setDraftLayout(ctrl.data.tableLayout); setEditMode(false); }}>{s.tables.discardLayout}</PosButton>
+            </div>
+          ) : null}
+          <div className="relative min-h-[24rem]">
+            {layoutElements.filter(() => !query).map((element) => (
+              <div key={element.id} className={cn("absolute rounded-xl border text-[11px] font-semibold uppercase tracking-[0.14em]", element.kind === "zone" ? "border-[var(--pos-border)] bg-[var(--pos-accent-bg)] text-[var(--pos-accent-text)]" : "border-[var(--pos-border-strong)] bg-[var(--pos-panel)] text-[var(--pos-text-dim)]")} style={{ left: `${element.x}%`, top: `${element.y}%`, width: `${element.w}%`, height: `${element.h}%` }}>
+                <span className="p-2">{element.label}</span>
+              </div>
+            ))}
             {areaTables.map((table) => {
               const status = statusOf(table);
               const style = STATUS_STYLE[status];
@@ -121,7 +181,7 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
               const isSelected = ctrl.selectedTableId === table.id;
               const seats = Math.min(Math.max(table.capacity, 2), 8);
               return (
-                <div key={table.id} className="relative mx-auto h-[8.6rem] w-[8.6rem]">
+                <div key={table.id} className="absolute" style={{ left: `${table.x ?? 10}%`, top: `${table.y ?? 10}%`, width: `${table.w ?? 16}%`, height: `${table.h ?? 16}%` }}>
                   {/* seat markers around the table */}
                   {Array.from({ length: seats }, (_, index) => (
                     <span
@@ -135,7 +195,8 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                     type="button"
                     onClick={() => ctrl.setSelectedTableId(table.id)}
                     className={cn(
-                      "absolute inset-2 flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-[radial-gradient(120%_120%_at_35%_20%,#241c12,#120e09_70%)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_10px_26px_rgba(0,0,0,0.5)] transition-all duration-150 hover:scale-[1.05]",
+                      "absolute inset-1 flex flex-col items-center justify-center gap-0.5 border-2 bg-[radial-gradient(120%_120%_at_35%_20%,#241c12,#120e09_70%)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_10px_26px_rgba(0,0,0,0.5)] transition-all duration-150 hover:scale-[1.05]",
+                      (table.shape ?? "round") === "round" || (table.shape ?? "round") === "highTop" ? "rounded-full" : (table.shape ?? "round") === "sofa" ? "rounded-[2rem]" : "rounded-xl",
                       style.ring,
                       isSelected && "scale-[1.05] border-[var(--pos-border-active)] shadow-[inset_0_1px_0_var(--pos-focus-ring),0_0_0_4px_var(--pos-accent-bg),0_14px_34px_rgba(0,0,0,0.55),0_0_30px_var(--pos-accent-glow)]",
                     )}
@@ -184,6 +245,21 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                 value={`${selected.capacity} ${s.tables.person}`}
               />
               <PosRow label={s.tables.staff} value={ctrl.data.staff.name} />
+              {editMode && selected ? (
+                <div className="grid gap-2 rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-card)]/45 p-3">
+                  <label className="text-[11px] text-[var(--pos-text-dim)]">{s.tables.tableName}<input value={selected.name} onChange={(event) => updateDraftTable(selected.id, { name: event.target.value })} className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" /></label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-[11px] text-[var(--pos-text-dim)]">{s.tables.tableCapacity}<input value={selected.capacity} type="number" min={1} max={40} onChange={(event) => updateDraftTable(selected.id, { capacity: Number(event.target.value) })} className="mt-1 h-10 w-full rounded-xl border px-3 text-sm" /></label>
+                    <label className="text-[11px] text-[var(--pos-text-dim)]">{s.tables.tableShape}<select value={selected.shape ?? "round"} onChange={(event) => updateDraftTable(selected.id, { shape: event.target.value as BarPosTableShape })} className="mt-1 h-10 w-full rounded-xl border px-3 text-sm">{SHAPES.map((shape) => <option key={shape} value={shape}>{s.tables.shapes[shape]}</option>)}</select></label>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    <PosButton className="min-h-9" onClick={() => updateDraftTable(selected.id, { y: Math.max(0, (selected.y ?? 0) - 4) })}>↑</PosButton>
+                    <PosButton className="min-h-9" onClick={() => updateDraftTable(selected.id, { x: Math.max(0, (selected.x ?? 0) - 4) })}>←</PosButton>
+                    <PosButton className="min-h-9" onClick={() => updateDraftTable(selected.id, { x: Math.min(92, (selected.x ?? 0) + 4) })}>→</PosButton>
+                    <PosButton className="min-h-9" onClick={() => updateDraftTable(selected.id, { y: Math.min(92, (selected.y ?? 0) + 4) })}>↓</PosButton>
+                  </div>
+                </div>
+              ) : null}
               {selectedCheck ? (
                 <>
                   <PosRow label={s.tables.openedAt} value={ctrl.formatTime(selectedCheck.openedAt)} />

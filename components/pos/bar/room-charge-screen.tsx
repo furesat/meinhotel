@@ -1,7 +1,7 @@
 "use client";
 
 // Oda Hesabı screen: guest/room search + room list on the left, guest card,
-// process steps, posting category, history and folio note in the middle, and
+// process steps, history and folio note in the middle, and
 // the order being transferred (open check or current cart) on the right.
 // The transfer posts real folio entries via the existing settle logic.
 
@@ -30,7 +30,6 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money } = ctrl;
   const [roomQuery, setRoomQuery] = useState("");
   const [nameQuery, setNameQuery] = useState("");
-  const [category, setCategory] = useState<"bar" | "minibar" | "other">("bar");
   const [signatureTaken, setSignatureTaken] = useState(false);
   const [folioNote, setFolioNote] = useState("");
 
@@ -150,7 +149,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
         </PosCard>
       </div>
 
-      {/* Column 2: guest info + steps + category + history + note */}
+      {/* Column 2: guest info + steps + history + note */}
       <div className="flex min-h-0 flex-col gap-3 overflow-auto">
         <PosCard glow className="p-4">
           <PosSectionTitle>{s.roomCharge.guestInfo}</PosSectionTitle>
@@ -255,46 +254,6 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
         </PosCard>
 
         <div className="grid gap-3 xl:grid-cols-2">
-          <PosCard className="p-4">
-            <PosSectionTitle>{s.roomCharge.postingCategory}</PosSectionTitle>
-            <div className="space-y-1.5">
-              {(
-                [
-                  ["bar", s.roomCharge.barCharge],
-                  ["minibar", s.roomCharge.minibar],
-                  ["other", s.roomCharge.otherCharge],
-                ] as const
-              ).map(([key, label]) => (
-                <label
-                  key={key}
-                  className={cn(
-                    "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm transition",
-                    category === key
-                      ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)]"
-                      : "border-[var(--pos-border)] text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)]",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="posting-category"
-                    checked={category === key}
-                    onChange={() => setCategory(key)}
-                    className="sr-only"
-                  />
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "flex h-4 w-4 items-center justify-center rounded-full border",
-                      category === key ? "border-[var(--pos-border-active)]" : "border-[var(--pos-border-strong)]",
-                    )}
-                  >
-                    {category === key ? <span className="h-2 w-2 rounded-full bg-[var(--pos-accent)]" /> : null}
-                  </span>
-                  {label}
-                </label>
-              ))}
-            </div>
-          </PosCard>
 
           <PosCard className="p-4">
             <PosSectionTitle>{s.roomCharge.history}</PosSectionTitle>

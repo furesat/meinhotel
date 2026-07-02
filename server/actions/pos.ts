@@ -7,6 +7,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
+import type { BarPosFloorLayout, BarPosTableArea, BarPosTableShape } from "@/lib/pos/bar-types";
 import { posLineGross } from "@/lib/pos/totals";
 import {
   addPosItemFromProductSchema,
@@ -44,6 +45,46 @@ export async function quickUpdatePosTheme(input: { preset: PosThemePresetId; cus
   if (error) return { ok: false as const, error: error.message };
   revalidatePath("/bar-pos");
   return { ok: true as const, posTheme };
+}
+
+export async function quickUpdatePosTableLayout(input: BarPosFloorLayout) {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) return { ok: false as const, error: "Create a hotel first." };
+  const supabase = await createClient();
+  const { data: member } = await supabase.from("hotel_members").select("role").eq("hotel_id", hotel.id).eq("user_id", user.id).maybeSingle();
+  const role = (member as { role?: string } | null)?.role ?? "staff";
+  if (!["owner", "admin", "general_manager", "manager"].includes(role)) return { ok: false as const, error: "Permission denied." };
+  const areaSet = new Set<BarPosTableArea>(["salon", "terrace", "vip", "bar"]);
+  const shapeSet = new Set<BarPosTableShape>(["round", "square", "rectangle", "banquet", "highTop", "sofa"]);
+  const tables = (input.tables ?? []).slice(0, 80).map((table, index) => ({
+    id: String(table.id || `layout-${index}`).slice(0, 80),
+    demo: Boolean(table.demo),
+    name: String(table.name || `T${index + 1}`).slice(0, 80),
+    capacity: Math.max(1, Math.min(40, Math.round(Number(table.capacity ?? 4)))),
+    area: areaSet.has(table.area) ? table.area : "salon",
+    shape: shapeSet.has(table.shape ?? "round") ? table.shape ?? "round" : "round",
+    x: Math.max(0, Math.min(100, Number(table.x ?? 10))),
+    y: Math.max(0, Math.min(100, Number(table.y ?? 10))),
+    w: Math.max(8, Math.min(40, Number(table.w ?? 16))),
+    h: Math.max(8, Math.min(40, Number(table.h ?? 16))),
+    zone: table.zone ? String(table.zone).slice(0, 80) : null,
+  }));
+  const elements = (input.elements ?? []).slice(0, 80).map((element, index) => ({
+    id: String(element.id || `element-${index}`).slice(0, 80),
+    kind: (["wall", "divider", "zone", "label"] as const).includes(element.kind) ? element.kind : "label",
+    label: String(element.label ?? "").slice(0, 80),
+    x: Math.max(0, Math.min(100, Number(element.x ?? 10))),
+    y: Math.max(0, Math.min(100, Number(element.y ?? 10))),
+    w: Math.max(4, Math.min(100, Number(element.w ?? 20))),
+    h: Math.max(2, Math.min(100, Number(element.h ?? 8))),
+  }));
+  const posTableLayout: BarPosFloorLayout = { version: 1, tables, elements };
+  const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
+  const { error } = await supabase.from("hotels").update({ settings: { ...currentSettings, posTableLayout } }).eq("id", hotel.id);
+  if (error) return { ok: false as const, error: error.message };
+  revalidatePath("/bar-pos");
+  return { ok: true as const, tableLayout: posTableLayout };
 }
 
 // ---- Quick (JSON) actions --------------------------------------------------

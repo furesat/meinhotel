@@ -8,7 +8,8 @@ test("room charge screen lists only checked-in posting targets and omits policy 
   const source = read("components/pos/bar/room-charge-screen.tsx");
   assert.match(source, /reservation\.status === "checked_in" && reservation\.roomNumber/);
   assert.doesNotMatch(source, /policyTitle|policy1|policy2|policy3|policy4|policy5/);
-  assert.doesNotMatch(read("lib/pos/bar-i18n.ts"), /Zimmerkonto-Richtlinie|Barumsätze|Room Charge Policy|Oda Hesabı Politikası/);
+  assert.doesNotMatch(source, /postingCategory|barCharge|minibar|otherCharge|name="posting-category"/);
+  assert.doesNotMatch(read("lib/pos/bar-i18n.ts"), /Zimmerkonto-Richtlinie|Barumsätze|Room Charge Policy|Oda Hesabı Politikası|Buchungskategorie|Posting Category|Aktarım Kategorisi/);
   assert.match(source, /noGuestSelectedTitle/);
 });
 
@@ -38,7 +39,36 @@ test("new Bar POS UX strings are translated in TR DE and EN", () => {
     "fillRemaining",
     "remainingMustBeZero",
     "openStudio",
+    "quickSale",
+    "editLayout",
+    "saveLayout",
+    "walkIn",
   ]) {
     assert.equal((source.match(new RegExp(`${key}:`, "g")) ?? []).length, 3, `${key} should exist in all languages`);
   }
+});
+
+
+test("table layout editor is hotel-settings backed and supports multiple shapes", () => {
+  const types = read("lib/pos/bar-types.ts");
+  const server = read("server/actions/pos.ts");
+  const tables = read("components/pos/bar/tables-screen.tsx");
+  assert.match(types, /BarPosTableShape = "round" \| "square" \| "rectangle" \| "banquet" \| "highTop" \| "sofa"/);
+  assert.match(server, /quickUpdatePosTableLayout/);
+  assert.match(server, /settings: \{ \.\.\.currentSettings, posTableLayout \}/);
+  assert.match(tables, /s\.tables\.editLayout/);
+  assert.match(tables, /s\.tables\.saveLayout/);
+  assert.match(tables, /addElement\("wall"\)/);
+  assert.match(tables, /addElement\("zone"\)/);
+});
+
+test("no-table sales can be labeled and no longer fall back to a physical Bar table", () => {
+  const app = read("components/pos/bar/bar-pos-app.tsx");
+  const activeOrder = read("components/pos/bar/active-order-panel.tsx");
+  const tables = read("components/pos/bar/tables-screen.tsx");
+  assert.match(app, /cartTableName \?\? s\.order\.walkIn/);
+  assert.doesNotMatch(app, /cartTableName \?\? "Bar"/);
+  assert.match(activeOrder, /s\.order\.quickLabels\.map/);
+  assert.match(activeOrder, /customSaleLabel/);
+  assert.match(tables, /s\.tables\.quickSale/);
 });
