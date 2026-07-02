@@ -114,7 +114,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                         <button
                           type="button"
                           onClick={() => ctrl.setPayCheckId(candidate.id)}
-                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm transition hover:border-[var(--pos-gold)]"
+                          className="flex w-full items-center justify-between gap-2 rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm transition hover:border-[var(--pos-border-active)]"
                         >
                           <span className="min-w-0">
                             <span className="block truncate font-semibold text-[var(--pos-text)]">{candidate.tableLabel ?? "—"}</span>
@@ -123,7 +123,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                               {candidate.guestName ? ` · ${candidate.guestName}` : ""}
                             </span>
                           </span>
-                          <span className="shrink-0 font-semibold tabular-nums text-[var(--pos-gold-strong)]">{money(candidateTotals.grossCents)}</span>
+                          <span className="shrink-0 font-semibold tabular-nums text-[var(--pos-accent-text)]">{money(candidateTotals.grossCents)}</span>
                         </button>
                       </li>
                     );
@@ -142,7 +142,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                 <button
                   type="button"
                   onClick={() => ctrl.setPayCheckId(null)}
-                  className="rounded-lg border border-[var(--pos-border)] px-2.5 py-1.5 text-xs text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+                  className="rounded-lg border border-[var(--pos-border)] px-2.5 py-1.5 text-xs text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
                 >
                   ⇄ {s.payments.openChecks}
                 </button>
@@ -171,7 +171,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                 />
                 <div className="flex items-center justify-between border-t border-[var(--pos-border)] pt-2">
                   <span className="text-sm font-bold tracking-wide">{s.payments.grandTotal}</span>
-                  <span className="bar-pos-serif text-2xl font-semibold tabular-nums text-[var(--pos-gold-strong)]">{money(totals.totalCents)}</span>
+                  <span className="bar-pos-serif text-2xl font-semibold tabular-nums text-[var(--pos-accent-text)]">{money(totals.totalCents)}</span>
                 </div>
               </div>
             </>
@@ -191,7 +191,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                   className={cn(
                     "flex min-h-[4.6rem] flex-col items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition",
                     method === tile.key
-                      ? "border-[var(--pos-gold)] bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)] shadow-[inset_0_0_0_1px_rgba(212,162,78,0.2)]"
+                      ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)] shadow-[var(--pos-active-shadow)]"
                       : "border-[var(--pos-border)] bg-[var(--pos-card)]/60 text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)] hover:text-[var(--pos-text)]",
                   )}
                 >
@@ -222,7 +222,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                     <input
                       inputMode="decimal"
                       placeholder="0,00"
-                      className="h-11 w-32 rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-gold)]"
+                      className="h-11 w-32 rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
                       onKeyDown={(event) => {
                         if (event.key !== "Enter") return;
                         const parsed = Number.parseFloat((event.target as HTMLInputElement).value.replace(",", "."));
@@ -260,7 +260,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                   className={cn(
                     "flex min-h-[3.4rem] flex-col items-center justify-center rounded-xl border text-sm font-semibold transition",
                     tipPercent === value
-                      ? "border-[var(--pos-gold)] bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)]"
+                      ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)]"
                       : "border-[var(--pos-border)] text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)]",
                   )}
                 >
@@ -274,7 +274,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                 className={cn(
                   "flex min-h-[3.4rem] flex-col items-center justify-center rounded-xl border text-sm font-semibold transition",
                   tipPercent === "other"
-                    ? "border-[var(--pos-gold)] bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)]"
+                    ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)]"
                     : "border-[var(--pos-border)] text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)]",
                 )}
               >
@@ -288,7 +288,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                 inputMode="decimal"
                 placeholder="0,00"
                 aria-label={s.payments.tipAmount}
-                className="mt-2 h-11 w-full rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-gold)]"
+                className="mt-2 h-11 w-full rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
               />
             ) : null}
             <div className="mt-2.5 space-y-1 border-t border-[var(--pos-border)] pt-2">
@@ -335,10 +335,10 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                   const parsed = Number.parseFloat(value.replace(",", "."));
                   if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 30) ctrl.setServiceRatePercent(Math.round(parsed));
                 }}
-                className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
+                className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm text-[var(--pos-text)] transition hover:border-[var(--pos-border-active)]"
               >
                 <span className="inline-flex items-center gap-2"><PosIcon name="pencil" className="h-4 w-4" /> {s.payments.editService}</span>
-                <span className="tabular-nums text-[var(--pos-gold-strong)]">%{ctrl.serviceRatePercent}</span>
+                <span className="tabular-nums text-[var(--pos-accent-text)]">%{ctrl.serviceRatePercent}</span>
               </button>
               <button
                 type="button"
@@ -348,10 +348,10 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                   const parsed = Number.parseFloat(value.replace(",", "."));
                   if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) ctrl.setDiscountPercent(Math.round(parsed));
                 }}
-                className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
+                className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm text-[var(--pos-text)] transition hover:border-[var(--pos-border-active)]"
               >
                 <span className="inline-flex items-center gap-2"><PosIcon name="pencil" className="h-4 w-4" /> {s.payments.applyDiscount}</span>
-                <span className="tabular-nums text-[var(--pos-gold-strong)]">{ctrl.discountPercent > 0 ? `−${money(totals.discountCents)}` : "—"}</span>
+                <span className="tabular-nums text-[var(--pos-accent-text)]">{ctrl.discountPercent > 0 ? `−${money(totals.discountCents)}` : "—"}</span>
               </button>
               <div className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm">
                 <span className="text-[var(--pos-text)]">{s.payments.discountApproval}</span>
@@ -439,13 +439,13 @@ function SplitTile({
       className={cn(
         "flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
         active
-          ? "border-[var(--pos-gold)] bg-[var(--pos-gold-soft)]"
+          ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] shadow-[var(--pos-active-shadow)]"
           : "border-[var(--pos-border)] bg-[var(--pos-card)]/50 hover:border-[var(--pos-border-strong)]",
       )}
     >
-      <PosIcon name={icon} className="h-5 w-5 shrink-0 text-[var(--pos-gold)]" />
+      <PosIcon name={icon} className="h-5 w-5 shrink-0 text-[var(--pos-accent)]" />
       <span className="min-w-0">
-        <span className={cn("block text-sm font-semibold", active ? "text-[var(--pos-gold-strong)]" : "text-[var(--pos-text)]")}>{label}</span>
+        <span className={cn("block text-sm font-semibold", active ? "text-[var(--pos-accent-text)]" : "text-[var(--pos-text)]")}>{label}</span>
         <span className="block truncate text-[11px] text-[var(--pos-text-dim)]">{hint}</span>
       </span>
     </button>

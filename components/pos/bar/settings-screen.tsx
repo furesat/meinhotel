@@ -74,7 +74,8 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
   }
 
   return (
-    <PosCard glow className="p-4">
+    <div style={posThemeStyle(effectiveDraft)}>
+      <PosCard glow className="p-4">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <PosSectionTitle>{s.settings.theme.title}</PosSectionTitle>
@@ -100,7 +101,7 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
                       setDraft({ ...draft, preset: preset.id, customAccent: preset.accent });
                       setCustomInput(preset.accent);
                     }}
-                    className={`rounded-2xl border p-3 text-left transition ${active ? "border-[var(--pos-border-active)] bg-[var(--pos-accent-bg)] shadow-[0_0_24px_var(--pos-accent-glow)]" : "border-[var(--pos-border)] bg-[var(--pos-glass)] hover:border-[var(--pos-border-strong)]"}`}
+                    className={`rounded-2xl border p-3 text-left transition ${active ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] shadow-[0_0_24px_var(--pos-accent-glow)]" : "border-[var(--pos-border)] bg-[var(--pos-glass)] hover:border-[var(--pos-border-strong)]"}`}
                   >
                     <span className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[var(--pos-text)]">{preset.name}</span>
@@ -123,8 +124,8 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
           <section className="rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-glass)] p-3">
             <label className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--pos-text-faint)]" htmlFor="pos-custom-accent">{s.settings.theme.customColor}</label>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <input id="pos-custom-accent" value={customInput} disabled={!canEdit} onChange={(e) => { setCustomInput(e.target.value); const n = normalizeHex(e.target.value); setDraft({ ...draft, preset: "custom", customAccent: n ?? e.target.value }); }} className="h-11 w-40 rounded-xl border px-3 font-mono text-sm outline-none focus:border-[var(--pos-border-active)] focus:shadow-[0_0_0_3px_var(--pos-focus-ring)]" placeholder="#D6A852" />
-              <input aria-label={s.settings.theme.customColor} type="color" disabled={!canEdit} value={normalizedCustom ?? "#D6A852"} onChange={(e) => { setCustomInput(e.target.value); setDraft({ ...draft, preset: "custom", customAccent: normalizeHex(e.target.value) ?? e.target.value }); }} className="h-11 w-14 rounded-xl border border-[var(--pos-border)] p-1" />
+              <input id="pos-custom-accent" value={customInput} disabled={!canEdit} onChange={(e) => { setCustomInput(e.target.value); const n = normalizeHex(e.target.value); setDraft({ ...draft, preset: "custom", customAccent: n ?? e.target.value }); }} className="h-11 w-40 rounded-xl border px-3 font-mono text-sm outline-none focus:border-[var(--pos-border-active)] focus:shadow-[0_0_0_3px_var(--pos-focus-ring)]" placeholder={DEFAULT_POS_THEME.customAccent} />
+              <input aria-label={s.settings.theme.customColor} type="color" disabled={!canEdit} value={normalizedCustom ?? DEFAULT_POS_THEME.customAccent} onChange={(e) => { setCustomInput(e.target.value); setDraft({ ...draft, preset: "custom", customAccent: normalizeHex(e.target.value) ?? e.target.value }); }} className="h-11 w-14 rounded-xl border border-[var(--pos-border)] p-1" />
               {customInvalid ? <span className="text-sm font-semibold text-[var(--pos-red)]">{s.settings.theme.invalidHex}</span> : normalizedCustom ? <PosBadge tone="gold">{normalizedCustom}</PosBadge> : null}
             </div>
             {!canEdit ? <p className="mt-2 text-xs text-[var(--pos-amber)]">{s.settings.theme.permissionDenied}</p> : null}
@@ -136,7 +137,8 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
         </div>
         <ThemePreview theme={effectiveDraft} label={s.settings.theme.livePreview} />
       </div>
-    </PosCard>
+      </PosCard>
+    </div>
   );
 }
 
@@ -233,7 +235,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             </thead>
             <tbody className="divide-y divide-[var(--pos-border)]">
               <tr>
-                <td className="py-2.5 font-semibold text-[var(--pos-gold-strong)]">
+                <td className="py-2.5 font-semibold text-[var(--pos-accent-text)]">
                   <span className="inline-flex items-center gap-2">
                     <PosIcon name="user" className="h-4 w-4" />
                     {data.staff.name}
@@ -268,7 +270,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             <PosBadge tone="dim">{s.demoBadge}</PosBadge>
             <Link
               href="/settings"
-              className="rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+              className="rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
             >
               {s.settings.roleManagement}
             </Link>
@@ -315,7 +317,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
               ].map(([role, max, approval]) => (
                 <tr key={String(role)}>
                   <td className="py-2 text-[var(--pos-text)]">{role}</td>
-                  <td className="py-2 text-right tabular-nums text-[var(--pos-gold-strong)]">{max}</td>
+                  <td className="py-2 text-right tabular-nums text-[var(--pos-accent-text)]">{max}</td>
                   <td className="py-2 text-right text-[var(--pos-text-dim)]">{approval ? s.settings.yes : s.settings.no}</td>
                 </tr>
               ))}
@@ -348,7 +350,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
           </PosButton>
           <p className="mt-3 border-t border-[var(--pos-border)] pt-3 text-xs text-[var(--pos-text-dim)]">
             {s.settings.posAdminHint}{" "}
-            <Link href="/pos" className="font-semibold text-[var(--pos-gold-strong)] underline-offset-2 hover:underline">
+            <Link href="/pos" className="font-semibold text-[var(--pos-accent-text)] underline-offset-2 hover:underline">
               {s.settings.posAdmin}
             </Link>
           </p>

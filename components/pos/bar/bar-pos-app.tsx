@@ -586,7 +586,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
             rows={3}
             maxLength={150}
             placeholder={s.topbar.orderNotePlaceholder}
-            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-gold)]"
+            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-border-active)]"
           />
           <div className="mt-2 flex justify-end">
             <PosButton variant="gold" className="min-h-9 px-3 text-xs" onClick={() => setNotePopover(false)}>

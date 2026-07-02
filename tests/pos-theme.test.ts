@@ -34,9 +34,24 @@ test("safe POS palette keeps extreme custom colors readable", () => {
     const theme = generateSafePosTheme(color);
     assert.equal(theme["--pos-bg"], "#070503");
     assert.match(theme["--pos-primary-button-bg"], /linear-gradient/);
+    assert.match(theme["--pos-light-primary-button-bg"], /linear-gradient/);
     const button = hexToRgb(String(theme["--pos-accent"]))!;
     const text = hexToRgb(String(theme["--pos-primary-button-text"]))!;
     assert.ok(contrastRatio(button, text) >= 4.5, `${color} button text contrast should pass`);
     assert.notEqual(theme["--pos-accent"], "#FF00FF");
   }
+});
+
+test("preset accents remain visibly distinct in dark and light theme variables", () => {
+  const darkAccents = new Set<string>();
+  const lightAccents = new Set<string>();
+  for (const preset of POS_THEME_PRESETS) {
+    const theme = generateSafePosTheme(preset.accent);
+    darkAccents.add(String(theme["--pos-accent"]));
+    lightAccents.add(String(theme["--pos-light-accent"]));
+    assert.notEqual(theme["--pos-active-bg"], theme["--pos-light-active-bg"]);
+    assert.notEqual(theme["--pos-card-surface"], theme["--pos-light-card-surface"]);
+  }
+  assert.equal(darkAccents.size, POS_THEME_PRESETS.length);
+  assert.equal(lightAccents.size, POS_THEME_PRESETS.length);
 });

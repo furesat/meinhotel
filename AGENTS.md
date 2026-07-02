@@ -115,6 +115,32 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
 
+
+## 2026-07-02 — POS Theme Studio deep visual integration
+
+chg:
+
+- f: lib/pos/theme.ts + app/globals.css
+  a: edit
+  n: theme generator now emits stronger active/chart variables plus generated light-mode variables; /bar-pos light mode remaps to hotel accent variables instead of fixed beige/gold
+- f: components/pos/bar/*
+  a: edit
+  n: POS shell, settings, order/product, tables, room charge, payments, reports, stock, reservations and receipt modal now use semantic POS theme variables for selected/active/focus/accent states
+- f: tests/pos-theme.test.ts
+  a: edit
+  n: covers distinct preset accents and light-mode variable generation in addition to HEX safety
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — POS Theme Studio
 
 chg:

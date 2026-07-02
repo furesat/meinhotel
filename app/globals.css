@@ -304,9 +304,9 @@ html[data-pms-theme="dark"] tr {
   color: var(--pos-text);
   background-color: var(--pos-bg);
   background-image:
-    radial-gradient(1200px 520px at 82% -12%, rgba(214, 168, 82, 0.12), transparent 60%),
-    radial-gradient(1000px 480px at -12% 112%, rgba(150, 104, 38, 0.09), transparent 58%),
-    radial-gradient(700px 380px at 50% 118%, rgba(214, 168, 82, 0.05), transparent 65%),
+    radial-gradient(1200px 520px at 82% -12%, var(--pos-accent-bg), transparent 60%),
+    radial-gradient(1000px 480px at -12% 112%, var(--pos-accent-soft), transparent 58%),
+    radial-gradient(700px 380px at 50% 118%, var(--pos-accent-bg), transparent 65%),
     linear-gradient(180deg, #0a0705 0%, #070503 50%, #090603 100%);
 }
 
@@ -337,7 +337,7 @@ html .bar-pos select option {
   height: 8px;
 }
 .bar-pos ::-webkit-scrollbar-thumb {
-  background: rgba(214, 178, 110, 0.18);
+  background: var(--pos-accent-border);
   border-radius: 999px;
 }
 .bar-pos ::-webkit-scrollbar-track {
@@ -368,58 +368,66 @@ html .bar-pos select option {
    layered: gradient surface + hairline top highlight + deep drop shadow. */
 .bar-pos {
   --pos-glyph:
-    radial-gradient(130% 110% at 30% 12%, rgba(214, 168, 82, 0.26), transparent 55%),
-    radial-gradient(120% 130% at 78% 95%, rgba(150, 104, 38, 0.18), transparent 60%),
+    radial-gradient(130% 110% at 30% 12%, var(--pos-accent-soft), transparent 55%),
+    radial-gradient(120% 130% at 78% 95%, var(--pos-accent-bg), transparent 60%),
     linear-gradient(180deg, #221a11 0%, #120d08 100%);
-  --pos-card-surface: linear-gradient(180deg, rgba(214, 168, 82, 0.05) 0%, rgba(214, 168, 82, 0.015) 22%, transparent 55%),
+  --pos-card-surface: linear-gradient(180deg, var(--pos-accent-bg) 0%, rgba(255,255,255,0.01) 22%, transparent 55%),
     linear-gradient(180deg, #17120d 0%, #100c08 100%);
-  --pos-card-shadow: inset 0 1px 0 rgba(242, 199, 107, 0.09), 0 14px 38px rgba(0, 0, 0, 0.5);
-  --pos-card-shadow-glow: inset 0 1px 0 rgba(242, 199, 107, 0.14), 0 0 0 1px rgba(214, 168, 82, 0.14),
-    0 18px 48px rgba(0, 0, 0, 0.6), 0 0 34px rgba(214, 168, 82, 0.06);
+  --pos-card-shadow: inset 0 1px 0 var(--pos-focus-ring), 0 14px 38px rgba(0, 0, 0, 0.5);
+  --pos-card-shadow-glow: inset 0 1px 0 var(--pos-focus-ring), 0 0 0 1px var(--pos-accent-bg),
+    0 18px 48px rgba(0, 0, 0, 0.6), 0 0 34px var(--pos-accent-glow);
 }
 
-/* Bar POS light mode — warm ivory "daylight bar" variant. Toggled from the
-   terminal top bar; scoped by the html attribute so the PMS is unaffected. */
-html[data-pos-theme="light"] .bar-pos {
-  --pos-bg: #f2ecdf;
-  --pos-bg2: #ece3d0;
-  --pos-panel: #faf6ec;
-  --pos-panel2: #fdfaf2;
-  --pos-card: #f5eede;
-  --pos-card2: #efe6d1;
-  --pos-border: rgba(140, 105, 45, 0.18);
-  --pos-border-strong: rgba(140, 105, 45, 0.38);
-  --pos-border-active: rgba(140, 105, 45, 0.7);
-  --pos-glass: rgba(250, 246, 236, 0.6);
-  --pos-red-deep: #a03028;
-  --pos-gold: #a97b1e;
-  --pos-gold-strong: #7d5a10;
-  --pos-gold-soft: rgba(176, 128, 42, 0.14);
-  --pos-gold-softer: rgba(176, 128, 42, 0.08);
-  --pos-text: #2b2214;
-  --pos-text-dim: #6d5d40;
-  --pos-text-faint: #a08e6c;
-  --pos-green: #147a4b;
-  --pos-green-soft: rgba(20, 122, 75, 0.12);
-  --pos-red: #bd3a31;
-  --pos-red-soft: rgba(189, 58, 49, 0.1);
-  --pos-purple: #6f50b4;
-  --pos-purple-soft: rgba(111, 80, 180, 0.12);
-  --pos-amber: #a06e0a;
-  --pos-amber-soft: rgba(160, 110, 10, 0.14);
-  --pos-shadow: 0 18px 44px rgba(96, 74, 34, 0.22);
-  --pos-glyph:
-    radial-gradient(130% 110% at 30% 12%, rgba(212, 162, 78, 0.32), transparent 55%),
-    linear-gradient(180deg, #f3ead6 0%, #ece0c6 100%);
-  --pos-card-surface: linear-gradient(180deg, #fdfaf2 0%, #f6efdf 100%);
-  --pos-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 26px rgba(96, 74, 34, 0.12);
-  --pos-card-shadow-glow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px var(--pos-gold-soft), 0 12px 32px rgba(96, 74, 34, 0.18);
+/* Bar POS light mode — clean premium daylight variant. The hotel theme is
+   still sourced from .pos-theme-root inline variables, then remapped here so
+   light mode remains visibly themed without leaking into the PMS shell. */
+html[data-pos-theme="light"] .bar-pos .pos-theme-root {
+  --pos-bg: var(--pos-light-bg) !important;
+  --pos-bg2: var(--pos-light-bg-subtle) !important;
+  --pos-bg-subtle: var(--pos-light-bg-subtle) !important;
+  --pos-panel: var(--pos-light-panel) !important;
+  --pos-panel2: var(--pos-light-panel-elevated) !important;
+  --pos-panel-elevated: var(--pos-light-panel-elevated) !important;
+  --pos-panel-glass: var(--pos-light-panel-glass) !important;
+  --pos-card: var(--pos-light-card) !important;
+  --pos-card2: var(--pos-light-card2) !important;
+  --pos-glass: var(--pos-light-panel-glass) !important;
+  --pos-border: var(--pos-light-border) !important;
+  --pos-border-strong: var(--pos-light-border-strong) !important;
+  --pos-border-active: var(--pos-light-accent-border) !important;
+  --pos-text: var(--pos-light-text-primary) !important;
+  --pos-text-primary: var(--pos-light-text-primary) !important;
+  --pos-text-dim: var(--pos-light-text-secondary) !important;
+  --pos-text-secondary: var(--pos-light-text-secondary) !important;
+  --pos-text-faint: var(--pos-light-text-muted) !important;
+  --pos-text-muted: var(--pos-light-text-muted) !important;
+  --pos-accent: var(--pos-light-accent) !important;
+  --pos-accent-soft: var(--pos-light-accent-soft) !important;
+  --pos-accent-strong: var(--pos-light-accent-strong) !important;
+  --pos-accent-bg: var(--pos-light-accent-bg) !important;
+  --pos-accent-border: var(--pos-light-accent-border) !important;
+  --pos-accent-glow: var(--pos-light-accent-glow) !important;
+  --pos-accent-text: var(--pos-light-accent-strong) !important;
+  --pos-gold: var(--pos-light-accent) !important;
+  --pos-gold-strong: var(--pos-light-accent-strong) !important;
+  --pos-gold-soft: var(--pos-light-accent-soft) !important;
+  --pos-gold-softer: var(--pos-light-accent-bg) !important;
+  --pos-primary-button-bg: var(--pos-light-primary-button-bg) !important;
+  --pos-primary-button-text: var(--pos-light-primary-button-text) !important;
+  --pos-focus-ring: var(--pos-light-focus-ring) !important;
+  --pos-card-surface: var(--pos-light-card-surface) !important;
+  --pos-card-shadow: var(--pos-light-card-shadow) !important;
+  --pos-card-shadow-glow: var(--pos-light-card-shadow-glow) !important;
+  --pos-glyph: var(--pos-light-glyph) !important;
+  --pos-active-bg: var(--pos-light-active-bg) !important;
+  --pos-active-shadow: var(--pos-light-active-shadow) !important;
+  --pos-chart-bar: var(--pos-light-chart-bar) !important;
   color: var(--pos-text);
   background-color: var(--pos-bg);
   background-image:
-    radial-gradient(1100px 480px at 85% -10%, rgba(212, 162, 78, 0.16), transparent 62%),
-    radial-gradient(900px 420px at -10% 110%, rgba(212, 162, 78, 0.1), transparent 60%),
-    linear-gradient(180deg, #f6f0e3 0%, #f2ecdf 55%, #f4edde 100%);
+    radial-gradient(1100px 480px at 85% -10%, var(--pos-accent-bg), transparent 62%),
+    radial-gradient(900px 420px at -10% 110%, var(--pos-accent-soft), transparent 60%),
+    linear-gradient(180deg, var(--pos-panel) 0%, var(--pos-bg) 55%, var(--pos-bg2) 100%);
 }
 
 html[data-pos-theme="light"] .bar-pos ::-webkit-scrollbar-thumb {

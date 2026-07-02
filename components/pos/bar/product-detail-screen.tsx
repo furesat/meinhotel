@@ -63,13 +63,13 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
             <button
               type="button"
               onClick={ctrl.closeProductDetail}
-              className="mb-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-sm text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+              className="mb-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-sm text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
             >
               <PosIcon name="chevronLeft" className="h-4 w-4" /> {s.product.back}
             </button>
             <ProductGlyph icon={product.icon} className="h-56 w-full text-7xl" />
             <h2 className="bar-pos-serif mt-4 text-2xl text-[var(--pos-text)]">{product.name}</h2>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--pos-gold-strong)]">{money(product.priceCents)}</p>
+            <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--pos-accent-text)]">{money(product.priceCents)}</p>
             {product.description ? <p className="mt-2 text-sm leading-relaxed text-[var(--pos-text-dim)]">{product.description}</p> : null}
 
             <dl className="mt-4 space-y-2 border-t border-[var(--pos-border)] pt-3 text-sm">
@@ -109,7 +109,7 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
                         >
                           {option.label}
                           {option.priceDeltaCents > 0 ? (
-                            <span className="ml-1 tabular-nums text-[var(--pos-gold-strong)]">(+{money(option.priceDeltaCents)})</span>
+                            <span className="ml-1 tabular-nums text-[var(--pos-accent-text)]">(+{money(option.priceDeltaCents)})</span>
                           ) : null}
                         </PosChip>
                       ))}
@@ -127,7 +127,7 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
                 rows={2}
                 maxLength={120}
                 placeholder={s.product.notePlaceholder}
-                className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-gold)]"
+                className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-border-active)]"
               />
               <p className="mt-0.5 text-right text-[10px] tabular-nums text-[var(--pos-text-faint)]">{note.length}/120</p>
             </div>
@@ -138,7 +138,7 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
                   type="button"
                   aria-label={`${s.order.quantity} −`}
                   onClick={() => setQuantity((value) => Math.max(1, value - 1))}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--pos-border)] text-lg font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--pos-border)] text-lg font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
                 >
                   −
                 </button>
@@ -147,7 +147,7 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
                   type="button"
                   aria-label={`${s.order.quantity} +`}
                   onClick={() => setQuantity((value) => value + 1)}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--pos-border)] text-lg font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--pos-border)] text-lg font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]"
                 >
                   +
                 </button>
@@ -173,13 +173,13 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
                   <ProductGlyph icon={candidate.icon} className="h-12 w-12 shrink-0 text-2xl" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-[var(--pos-text)]">{candidate.name}</p>
-                    <p className="text-xs font-semibold tabular-nums text-[var(--pos-gold-strong)]">{money(candidate.priceCents)}</p>
+                    <p className="text-xs font-semibold tabular-nums text-[var(--pos-accent-text)]">{money(candidate.priceCents)}</p>
                   </div>
                   <button
                     type="button"
                     aria-label={`${candidate.name} ＋`}
                     onClick={() => ctrl.addToCart(candidate)}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--pos-border-strong)] text-base font-semibold text-[var(--pos-gold-strong)] transition hover:bg-[var(--pos-gold-soft)]"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--pos-border-strong)] text-base font-semibold text-[var(--pos-accent-text)] transition hover:bg-[var(--pos-accent-bg)]"
                   >
                     +
                   </button>
