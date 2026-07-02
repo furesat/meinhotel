@@ -43,6 +43,10 @@ test("new Bar POS UX strings are translated in TR DE and EN", () => {
     "editLayout",
     "saveLayout",
     "walkIn",
+    "addDivider",
+    "addLabel",
+    "resizeSmaller",
+    "resizeLarger",
   ]) {
     assert.equal((source.match(new RegExp(`${key}:`, "g")) ?? []).length, 3, `${key} should exist in all languages`);
   }
@@ -59,7 +63,11 @@ test("table layout editor is hotel-settings backed and supports multiple shapes"
   assert.match(tables, /s\.tables\.editLayout/);
   assert.match(tables, /s\.tables\.saveLayout/);
   assert.match(tables, /addElement\("wall"\)/);
+  assert.match(tables, /addElement\("divider"\)/);
   assert.match(tables, /addElement\("zone"\)/);
+  assert.match(tables, /addElement\("label"\)/);
+  assert.match(tables, /resizeSmaller/);
+  assert.match(tables, /resizeLarger/);
 });
 
 test("no-table sales can be labeled and no longer fall back to a physical Bar table", () => {

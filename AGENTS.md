@@ -116,6 +116,31 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+
+## 2026-07-02 — Bar POS layout editor review tightening
+
+chg:
+
+- f: components/pos/bar/tables-screen.tsx + lib/pos/bar-i18n.ts
+  a: edit
+  n: floor layout edit mode now includes dividers, labels, selectable/editable layout elements and resize controls for tables/elements with DE/EN/TR labels
+- f: tests/bar-pos-ux.test.ts
+  a: edit
+  n: guards divider/label/resize editor affordances and translation coverage
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
 ## 2026-07-02 — Bar POS floor layout and no-table sales
 
 chg:
