@@ -21,6 +21,7 @@ import { buildFolio } from "@/lib/payments/folio";
 import { FolioCard } from "@/components/payments/folio-card";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { PaymentForm } from "@/components/payments/payment-form";
+import { QuickCollect } from "@/components/payments/quick-collect";
 import type { AppLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -399,7 +400,7 @@ function ReservationWorkspaceTabs({
           />
         ),
         guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />,
-        folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} />,
+        folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} methods={methods} />,
         pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} />,
         invoices: (
           <InvoicesTab
@@ -407,6 +408,7 @@ function ReservationWorkspaceTabs({
             invoices={invoices}
             ps={ps}
             currency={folio.currency}
+            t={t}
           />
         ),
         payments: (
@@ -431,7 +433,7 @@ function ReservationWorkspaceTabs({
             ) : null}
           </>
         ),
-        notes: <NotesTab reservation={reservation} />,
+        notes: <NotesTab reservation={reservation} t={t} />,
         history: <HistoryTab reservation={reservation} t={t} />,
       }}
     />
@@ -455,92 +457,93 @@ function ReservationInfoTab({
   rateTypes: DefinitionOption[];
   agencies: DefinitionOption[];
 }) {
+  const d = t.workspace.detail;
   const source =
     definitionName(agencies, (reservation as any).agency_id) !== "—"
       ? definitionName(agencies, (reservation as any).agency_id)
-      : "Direct Booking";
+      : d.directBooking;
   return (
     <div className="space-y-4">
       {/* Mobile: list-style cards (Stay Details, Rate & Package, Quick Actions). */}
       <div className="space-y-4 lg:hidden">
-        <ListSection title="Stay Details">
+        <ListSection title={d.stayDetails}>
           <ListRow
             icon={<Icon name="calendar" />}
-            label="Arrival"
+            label={t.workspace.fields.arrival}
             value={reservation.check_in}
           />
           <ListRow
             icon={<Icon name="calendar" />}
-            label="Departure"
+            label={t.workspace.fields.departure}
             value={reservation.check_out}
           />
           <ListRow
             icon={<Icon name="bed" />}
-            label="Room"
+            label={t.workspace.fields.room}
             value={reservation.rooms?.number ?? "—"}
           />
           <ListRow
             icon={<Icon name="check" />}
-            label="Status"
+            label={t.reservations.headers.status}
             value={<StatusBadge status={reservation.status} />}
           />
           <ListRow
             icon={<Icon name="users" />}
-            label="Guests"
-            value={`${reservation.adults} Adults, ${reservation.children} Children`}
+            label={t.workspace.fields.guest}
+            value={`${reservation.adults} ${t.reservations.headers.adults}, ${reservation.children} ${t.reservations.headers.children}`}
           />
         </ListSection>
-        <ListSection title="Rate & Package">
+        <ListSection title={d.ratePackage}>
           <ListRow
             icon={<Icon name="tag" />}
-            label="Board Type"
+            label={d.boardType}
             value={definitionName(boardTypes, (reservation as any).board_type_id)}
           />
           <ListRow
             icon={<Icon name="tag" />}
-            label="Rate Type"
+            label={d.rateType}
             value={definitionName(rateTypes, (reservation as any).rate_type_id)}
           />
           <ListRow
             icon={<Icon name="briefcase" />}
-            label="Agency / Source"
+            label={d.agencySource}
             value={source}
           />
         </ListSection>
         <section>
           <h3 className="px-1 pb-2 text-sm font-semibold text-slate-900">
-            Quick Actions
+            {d.quickActions}
           </h3>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             <ActionCard
               icon={<Icon name="edit" />}
-              label="Edit Reservation"
+              label={t.calendarMenu.edit}
               href={`#reservation-form-${reservation.id}`}
             />
             <ActionCard
               icon={<Icon name="bed" />}
-              label="Move Room"
+              label={t.calendarMenu.moveRoom}
               href={`#reservation-form-${reservation.id}`}
             />
             <ActionCard
               icon={<Icon name="userPlus" />}
-              label="Add Guest"
+              label={t.calendarMenu.addGuest}
               tab="guest"
             />
             <ActionCard
               icon={<Icon name="plus" />}
-              label="Add Service"
+              label={d.addService}
               tab="folio"
               scrollTo="add-charge"
             />
             <ActionCard
               icon={<Icon name="mail" />}
-              label="Send Confirmation"
+              label={t.calendarMenu.sendConfirmation}
               href={`/reservations/${reservation.id}/registration`}
             />
             <ActionCard
               icon={<Icon name="note" />}
-              label="Add Note"
+              label={t.workspace.actions.addNote}
               tab="notes"
             />
           </div>
@@ -549,24 +552,24 @@ function ReservationInfoTab({
       {/* Desktop: icon-rich Stay Details, Reservation Details and Quick Actions. */}
       <div className="hidden space-y-5 lg:block">
         <section>
-          <SectionHeading icon="calendar" title="Stay Details" />
+          <SectionHeading icon="calendar" title={d.stayDetails} />
           <div className="grid grid-cols-4 gap-3">
             <StatCell
               icon={<Icon name="planeArrival" />}
               tone="blue"
-              label="Arrival"
+              label={t.workspace.fields.arrival}
               value={reservation.check_in}
             />
             <StatCell
               icon={<Icon name="planeDeparture" />}
               tone="indigo"
-              label="Departure"
+              label={t.workspace.fields.departure}
               value={reservation.check_out}
             />
             <StatCell
               icon={<Icon name="moon" />}
               tone="amber"
-              label="Nights"
+              label={t.reservations.headers.nights}
               value={String(
                 nights(reservation.check_in, reservation.check_out),
               )}
@@ -574,57 +577,57 @@ function ReservationInfoTab({
             <StatCell
               icon={<Icon name="bed" />}
               tone="slate"
-              label="Room"
+              label={t.workspace.fields.room}
               value={reservation.rooms?.number ?? "—"}
             />
             <StatCell
               icon={<Icon name="users" />}
               tone="slate"
-              label="Adults"
+              label={t.reservations.headers.adults}
               value={String(reservation.adults)}
             />
             <StatCell
               icon={<Icon name="users" />}
               tone="slate"
-              label="Children"
+              label={t.reservations.headers.children}
               value={String(reservation.children)}
             />
             <StatCell
               icon={<Icon name="check" />}
               tone="green"
-              label="Status"
+              label={t.reservations.headers.status}
               value={<StatusBadge status={reservation.status} />}
             />
             <StatCell
               icon={<Icon name="hash" />}
               tone="slate"
-              label="Confirmation No."
+              label={d.confirmationNo}
               value={reservation.id.slice(0, 8).toUpperCase()}
             />
           </div>
         </section>
         <section>
-          <SectionHeading icon="briefcase" title="Reservation Details" />
+          <SectionHeading icon="briefcase" title={d.reservationDetails} />
           <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border bg-white p-4 xl:grid-cols-3">
-            <Info label="Agency / Source" value={source} />
+            <Info label={d.agencySource} value={source} />
             <Info
-              label="Board Type"
+              label={d.boardType}
               value={definitionName(boardTypes, (reservation as any).board_type_id)}
             />
             <Info
-              label="Rate Type"
+              label={d.rateType}
               value={definitionName(rateTypes, (reservation as any).rate_type_id)}
             />
             <Info
-              label="Confirmation No."
+              label={d.confirmationNo}
               value={reservation.id.slice(0, 8).toUpperCase()}
             />
-            <Info label="Status" value={reservation.status} />
-            <Info label="Special Requests" value={reservation.notes || "—"} />
+            <Info label={t.reservations.headers.status} value={t.status[reservation.status]} />
+            <Info label={d.specialRequests} value={reservation.notes || "—"} />
           </dl>
         </section>
         <section>
-          <SectionHeading icon="bolt" title="Quick Actions" />
+          <SectionHeading icon="bolt" title={d.quickActions} />
           <div className="grid grid-cols-4 gap-3">
             <form action={changeReservationStatus} className="contents">
               <input type="hidden" name="id" value={reservation.id} />
@@ -664,7 +667,7 @@ function ReservationInfoTab({
           </div>
         </section>
       </div>
-      <AvailableRooms rooms={rooms} reservation={reservation} />
+      <AvailableRooms rooms={rooms} reservation={reservation} t={t} />
       <div className="hidden lg:block">
         <ReservationLines reservation={reservation} t={t} />
       </div>
@@ -695,24 +698,25 @@ function GuestInfoTab({
   t: Dictionary;
   roomStays: any[];
 }) {
+  const d = t.workspace.detail;
   return (
     <div className="space-y-4">
       <div className="rounded-xl border p-3">
-        <h3 className="font-semibold">Guest Info</h3>
+        <h3 className="font-semibold">{d.guestInfo}</h3>
         <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-          <Info label="Guest" value={formatGuestName(reservation.guests)} />
-          <Info label="Email" value={reservation.guests?.email ?? "—"} />
-          <Info label="Phone" value={reservation.guests?.phone ?? "—"} />
+          <Info label={t.workspace.fields.guest} value={formatGuestName(reservation.guests)} />
+          <Info label={t.guests.headers.email} value={reservation.guests?.email ?? "—"} />
+          <Info label={t.guests.headers.phone} value={reservation.guests?.phone ?? "—"} />
           <Info
-            label="Nationality"
+            label={t.guests.headers.nationality}
             value={reservation.guests?.nationality ?? "—"}
           />
           <Info
-            label="Company"
+            label={d.company}
             value={reservation.guests?.company_name ?? "—"}
           />
           <Info
-            label="Document"
+            label={d.document}
             value={reservation.guests?.document_number ?? "—"}
           />
         </dl>
@@ -723,7 +727,7 @@ function GuestInfoTab({
             variant="secondary"
             href={`/guests?selected=${reservation.primary_guest_id}`}
           >
-            Open guest card
+            {d.openGuestCard}
           </Button>
           <Button
             asChild
@@ -731,11 +735,11 @@ function GuestInfoTab({
             variant="ghost"
             href={`/reservations/${reservation.id}/registration`}
           >
-            Print registration form
+            {d.printRegistration}
           </Button>
         </div>
       </div>
-      <RoomStayGuests roomStays={roomStays} />
+      <RoomStayGuests roomStays={roomStays} t={t} />
       <AdditionalGuests reservation={reservation} guests={guests} t={t} />
     </div>
   );
@@ -747,14 +751,17 @@ function FolioTab({
   ps,
   products = [],
   today,
+  methods = [],
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
   products?: SaleProduct[];
   today?: string;
+  methods?: ("cash" | "card" | "bank_transfer" | "online")[];
 }) {
   const locked = Boolean(reservation.folio_locked);
+  const quickMethods = methods.filter((m): m is "cash" | "card" => m === "cash" || m === "card");
   return (
     <div className="space-y-3">
       {/* One summary strip; the ledger below intentionally repeats nothing. */}
@@ -769,6 +776,16 @@ function FolioTab({
           hint={`${ps.status}: ${ps.statuses[folio.status]}${locked ? ` · ${ps.folioLocked}` : ""}`}
         />
       </div>
+      {!locked ? (
+        <QuickCollect
+          reservationId={reservation.id}
+          currency={folio.currency}
+          openBalanceCents={folio.openBalanceCents}
+          methods={quickMethods}
+          returnTo={`/reservations?selected=${reservation.id}&tab=folio`}
+          strings={ps}
+        />
+      ) : null}
       <div id="add-charge">
         {locked ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ps.folioLockedHint}</p>
@@ -785,11 +802,11 @@ function FolioTab({
       <FolioCard
         folio={folio}
         strings={ps}
-        pdfHref={`/reservations/${reservation.id}/folio`}
         variant="ledger"
         locked={locked}
         showMetrics={false}
         showRecord={false}
+        showHeader={false}
         reservationId={reservation.id}
         today={today ?? reservation.check_in}
         returnTo={`/reservations?selected=${reservation.id}&tab=folio`}
@@ -816,6 +833,14 @@ function FolioTab({
           />
           <SubmitButton size="sm" variant="secondary">{ps.createInvoice}</SubmitButton>
         </form>
+        <a
+          className="inline-flex h-8 items-center justify-center rounded-xl border bg-card px-3 text-xs font-medium transition hover:bg-muted"
+          href={`/reservations/${reservation.id}/folio`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {ps.downloadFolio}
+        </a>
         <form action={locked ? unlockFolio : lockFolio} className="ml-auto">
           <input type="hidden" name="id" value={reservation.id} />
           <input type="hidden" name="return_to" value={`/reservations?selected=${reservation.id}&tab=folio`} />
@@ -949,6 +974,7 @@ function InvoicesTab({
   invoices,
   ps,
   currency,
+  t,
 }: {
   reservation: FrontOfficeReservation;
   invoices: Pick<
@@ -964,6 +990,7 @@ function InvoicesTab({
   >[];
   ps: ReturnType<typeof getPaymentStrings>;
   currency: string;
+  t: Dictionary;
 }) {
   return (
     <div className="space-y-3">
@@ -1016,7 +1043,7 @@ function InvoicesTab({
         ))}
         {!invoices.length ? (
           <p className="rounded-xl border p-4 text-sm text-muted-foreground">
-            No invoices yet.
+            {t.workspace.detail.noInvoices}
           </p>
         ) : null}
       </div>
@@ -1109,12 +1136,12 @@ function PaymentsTab({
   );
 }
 
-function NotesTab({ reservation }: { reservation: FrontOfficeReservation }) {
+function NotesTab({ reservation, t }: { reservation: FrontOfficeReservation; t: Dictionary }) {
   return (
     <div className="rounded-xl border p-3">
-      <h3 className="font-semibold">Notes</h3>
+      <h3 className="font-semibold">{t.workspace.detailTabs.notes}</h3>
       <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
-        {reservation.notes || "No reservation notes yet."}
+        {reservation.notes || t.workspace.detail.noNotes}
       </p>
     </div>
   );
@@ -1129,12 +1156,9 @@ function HistoryTab({
 }) {
   return (
     <div className="space-y-3">
-      <h3 className="font-semibold">History</h3>
+      <h3 className="font-semibold">{t.workspace.detailTabs.history}</h3>
       <ReservationLines reservation={reservation} t={t} />
-      <p className="text-sm text-muted-foreground">
-        Status and audit history will appear here when history storage is
-        available.
-      </p>
+      <p className="text-sm text-muted-foreground">{t.workspace.detail.historyEmpty}</p>
     </div>
   );
 }
@@ -1679,10 +1703,13 @@ function StatusActions({
 function AvailableRooms({
   rooms,
   reservation,
+  t,
 }: {
   rooms: RoomOption[];
   reservation: FrontOfficeReservation;
+  t: Dictionary;
 }) {
+  const d = t.workspace.detail;
   const assigned = Boolean(reservation.room_id);
   return (
     <details
@@ -1690,9 +1717,7 @@ function AvailableRooms({
       className="rounded-2xl border border-blue-200 bg-blue-50 p-3"
     >
       <summary className="cursor-pointer font-semibold">
-        {assigned
-          ? "Zimmer wechseln / Oda değiştir"
-          : "Freie Zimmer / Boş odalar"}
+        {assigned ? d.changeRoom : d.freeRooms}
       </summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {assigned ? (
@@ -1707,17 +1732,10 @@ function AvailableRooms({
               value={`/reservations?selected=${reservation.id}`}
             />
             <p className="text-lg font-bold">—</p>
-            <p className="text-xs text-muted-foreground">
-              Zuweisung aufheben / Odasız bırak
-            </p>
-            <Button
-              className="mt-2 w-full"
-              size="sm"
-              variant="secondary"
-              type="submit"
-            >
-              Odasız bırak
-            </Button>
+            <p className="text-xs text-muted-foreground">{d.unassignRoom}</p>
+            <SubmitButton className="mt-2 w-full" size="sm" variant="secondary">
+              {d.unassignRoom}
+            </SubmitButton>
           </form>
         ) : null}
         {rooms.map((room) => {
@@ -1743,22 +1761,13 @@ function AvailableRooms({
                 {room.number}
                 {current ? " ✓" : ""}
               </p>
-              <p className="text-xs text-muted-foreground">
-                Etage/Kategorie nach Zimmerstamm · {room.housekeeping_status}
-              </p>
+              <p className="text-xs text-muted-foreground">{room.housekeeping_status}</p>
               {reservation.adults + reservation.children > 2 ? (
-                <p className="mt-1 text-xs text-amber-700">
-                  Belegungswarnung prüfen
-                </p>
+                <p className="mt-1 text-xs text-amber-700">{d.occupancyWarning}</p>
               ) : null}
-              <Button
-                className="mt-2 w-full"
-                size="sm"
-                type="submit"
-                disabled={current}
-              >
-                {current ? "Aktuelles Zimmer" : "Zimmer zuweisen / Oda ata"}
-              </Button>
+              <SubmitButton className="mt-2 w-full" size="sm" disabled={current}>
+                {current ? d.currentRoom : d.assignRoom}
+              </SubmitButton>
             </form>
           );
         })}
@@ -1791,18 +1800,19 @@ function FolioActions({
   );
 }
 
-function RoomStayGuests({ roomStays }: { roomStays: any[] }) {
+function RoomStayGuests({ roomStays, t }: { roomStays: any[]; t: Dictionary }) {
+  const d = t.workspace.detail;
   if (!roomStays.length) {
     return (
       <div className="rounded-xl border p-3">
-        <h3 className="font-semibold">Rooms & occupants</h3>
-        <p className="mt-2 text-sm text-muted-foreground">No room stay occupants have been created yet.</p>
+        <h3 className="font-semibold">{d.roomsOccupants}</h3>
+        <p className="mt-2 text-sm text-muted-foreground">{d.roomsOccupantsEmpty}</p>
       </div>
     );
   }
   return (
     <div className="rounded-xl border p-3">
-      <h3 className="font-semibold">Rooms & occupants</h3>
+      <h3 className="font-semibold">{d.roomsOccupants}</h3>
       <div className="mt-3 space-y-3">
         {roomStays.map((stay) => {
           const occupants = (stay.stay_guests ?? []).filter((guest: any) => guest.occupant_status !== "REMOVED");

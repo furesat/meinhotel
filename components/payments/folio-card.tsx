@@ -14,6 +14,7 @@ export function FolioCard({
   variant = "card",
   locked = false,
   showMetrics = true,
+  showHeader = true,
   showRecord = true,
   recordHref,
   reservationId,
@@ -28,6 +29,8 @@ export function FolioCard({
   locked?: boolean;
   /** Hide the totals row when the surrounding screen already shows it. */
   showMetrics?: boolean;
+  /** Hide the card header when the surrounding screen provides its own. */
+  showHeader?: boolean;
   /** Hide the "record payment" button when the screen offers its own. */
   showRecord?: boolean;
   /** Where the "record payment" button goes; defaults to the local #payment-form anchor. */
@@ -61,8 +64,15 @@ export function FolioCard({
         strings={rowActionStrings}
       />
     ) : null;
+  const typeTone = (type: FolioRow["type"]) =>
+    type === "payment" || type === "deposit"
+      ? "bg-emerald-50 text-emerald-700"
+      : type === "refund" || type === "credit_note" || type === "discount"
+        ? "bg-amber-50 text-amber-700"
+        : "bg-slate-100 text-slate-700";
   return (
     <Card className="overflow-hidden">
+      {showHeader ? (
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <CardTitle className="text-base">
@@ -92,6 +102,7 @@ export function FolioCard({
           </div>
         ) : null}
       </CardHeader>
+      ) : null}
       <CardContent className="space-y-4">
         {showMetrics ? (
           <div className="grid gap-2 sm:grid-cols-4">
@@ -133,13 +144,17 @@ export function FolioCard({
               {folio.rows.map((row) => (
                 <tr key={row.id} className="border-b">
                   <td className="p-2 tabular-nums">{row.date}</td>
-                  <td className="p-2">{strings.rowTypes[row.type]}</td>
+                  <td className="p-2">
+                    <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${typeTone(row.type)}`}>
+                      {strings.rowTypes[row.type]}
+                    </span>
+                  </td>
                   <td className="p-2">{row.description}</td>
                   <td className="p-2 text-right tabular-nums">
                     {row.debit_cents ? fmt(row.debit_cents) : "—"}
                   </td>
-                  <td className="p-2 text-right tabular-nums">
-                    {row.credit_cents ? fmt(row.credit_cents) : "—"}
+                  <td className="p-2 text-right tabular-nums text-emerald-600">
+                    {row.credit_cents ? fmt(row.credit_cents) : <span className="text-muted-foreground">—</span>}
                   </td>
                   <td className="p-2 text-right font-medium tabular-nums">
                     {fmt(row.balance_cents)}
@@ -185,8 +200,10 @@ export function FolioCard({
             <div key={row.id} className="rounded-xl border p-3 text-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-semibold">{strings.rowTypes[row.type]}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${typeTone(row.type)}`}>
+                    {strings.rowTypes[row.type]}
+                  </span>
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {row.date} · {row.description}
                   </p>
                 </div>
