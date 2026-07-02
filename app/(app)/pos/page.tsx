@@ -79,7 +79,7 @@ export default async function PosPage() {
         </div>
         <Link
           href="/bar-pos"
-          className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-b from-[#e9c887] to-[#c99a4b] px-5 text-sm font-semibold text-[#241a09] shadow-sm transition hover:from-[#f0d49b] hover:to-[#d3a558]"
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-b from-[#f2c76b] to-[#bd8c3a] px-5 text-sm font-semibold text-[#241a09] shadow-sm transition hover:from-[#f7d187] hover:to-[#c9963e]"
         >
           🍸 {s.openTerminal}
         </Link>

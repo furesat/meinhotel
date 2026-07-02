@@ -5,6 +5,7 @@
 // actions. Shared by the order screen and the product detail screen.
 
 import { PosButton, PosCard, PosRow, ProductGlyph } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 
 export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
@@ -23,7 +24,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
           className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-[var(--pos-gold-strong)] transition hover:bg-[var(--pos-gold-soft)]"
         >
           {ctrl.cartTableName ? ctrl.cartTableName : s.order.noTable}
-          <span aria-hidden>🪑</span>
+          <PosIcon name="table" />
         </button>
       </div>
 
@@ -99,7 +100,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
 
       <div className="grid gap-2 border-t border-[var(--pos-border)] px-4 py-3.5">
         <PosButton variant="gold" disabled={cart.length === 0 || ctrl.busy} onClick={() => void ctrl.sendOrder()} className="min-h-12 text-base">
-          <span aria-hidden>📨</span> {ctrl.busy ? s.order.sending : s.order.send}
+          <PosIcon name="send" /> {ctrl.busy ? s.order.sending : s.order.send}
         </PosButton>
         <div className="grid grid-cols-2 gap-2">
           <PosButton
@@ -116,10 +117,10 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
               })
             }
           >
-            <span aria-hidden>🖨️</span> {s.order.print}
+            <PosIcon name="printer" /> {s.order.print}
           </PosButton>
           <PosButton disabled={cart.length === 0 || ctrl.busy} onClick={() => void ctrl.sendOrderToRoom()}>
-            <span aria-hidden>🛎️</span> {s.order.chargeRoom}
+            <PosIcon name="bell" /> {s.order.chargeRoom}
           </PosButton>
         </div>
         <PosButton

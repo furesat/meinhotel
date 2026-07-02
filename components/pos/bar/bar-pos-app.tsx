@@ -25,6 +25,7 @@ import {
 } from "@/server/actions/pos";
 import { PosShell, type BarPosSection } from "@/components/pos/bar/pos-shell";
 import { PosButton, PosToast, posMoney } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 import { OrderScreen } from "@/components/pos/bar/order-screen";
 import { ProductDetailScreen } from "@/components/pos/bar/product-detail-screen";
 import { TablesScreen } from "@/components/pos/bar/tables-screen";
@@ -480,7 +481,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     const product = data.products.find(
       (candidate) => description === candidate.name || description.includes(candidate.name) || (candidate.code ? description.includes(candidate.code) : false),
     );
-    return product?.icon ?? "🧾";
+    return product?.icon ?? "receipt";
   }
 
   const ctrl: BarPosController = {
@@ -533,13 +534,13 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const topActions = (
     <div className="relative flex items-center gap-2">
       <PosButton onClick={() => (setNotePopover((v) => !v), setDiscountPopover(false), setMorePopover(false))} className="hidden sm:inline-flex">
-        <span aria-hidden>📝</span> {s.topbar.addNote}
+        <PosIcon name="note" /> {s.topbar.addNote}
       </PosButton>
       <PosButton onClick={() => (setDiscountPopover((v) => !v), setNotePopover(false), setMorePopover(false))} className="hidden sm:inline-flex">
-        <span aria-hidden>%</span> {s.topbar.discount}
+        <PosIcon name="percent" /> {s.topbar.discount}
       </PosButton>
       <PosButton onClick={() => (setMorePopover((v) => !v), setNotePopover(false), setDiscountPopover(false))}>
-        <span aria-hidden>⋯</span> {s.topbar.more}
+        <PosIcon name="dots" /> {s.topbar.more}
       </PosButton>
 
       {notePopover ? (

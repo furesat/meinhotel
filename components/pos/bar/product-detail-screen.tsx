@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { DEMO_UPSELL_NAMES, getModifierGroups } from "@/lib/pos/bar-demo";
 import type { BarPosProduct } from "@/lib/pos/bar-types";
 import { PosBadge, PosButton, PosCard, PosChip, PosDot, ProductGlyph } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 import { ActiveOrderPanel } from "@/components/pos/bar/active-order-panel";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 
@@ -64,28 +65,28 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
               onClick={ctrl.closeProductDetail}
               className="mb-3 inline-flex items-center gap-1.5 rounded-lg border border-[var(--pos-border)] px-3 py-1.5 text-sm text-[var(--pos-text-dim)] transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)]"
             >
-              ‹ {s.product.back}
+              <PosIcon name="chevronLeft" className="h-4 w-4" /> {s.product.back}
             </button>
-            <ProductGlyph icon={product.icon} className="h-52 w-full text-7xl" />
+            <ProductGlyph icon={product.icon} className="h-56 w-full text-7xl" />
             <h2 className="bar-pos-serif mt-4 text-2xl text-[var(--pos-text)]">{product.name}</h2>
             <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--pos-gold-strong)]">{money(product.priceCents)}</p>
             {product.description ? <p className="mt-2 text-sm leading-relaxed text-[var(--pos-text-dim)]">{product.description}</p> : null}
 
             <dl className="mt-4 space-y-2 border-t border-[var(--pos-border)] pt-3 text-sm">
-              <FactRow icon="⏱" label={s.product.prepTime} value={product.prepMinutes != null ? `${product.prepMinutes} ${s.product.minutes}` : "—"} />
-              <FactRow icon="🥂" label={s.product.portion} value={product.portion ?? "—"} />
-              <FactRow icon="🗂" label={s.product.category} value={s.categories[product.category]} />
-              <FactRow icon="🧾" label={s.product.ingredients} value={product.ingredients ?? "—"} />
-              <FactRow icon="⚠️" label={s.product.allergens} value={product.allergens ?? s.product.none} />
+              <FactRow icon="clock" label={s.product.prepTime} value={product.prepMinutes != null ? `${product.prepMinutes} ${s.product.minutes}` : "—"} />
+              <FactRow icon="portion" label={s.product.portion} value={product.portion ?? "—"} />
+              <FactRow icon="tag" label={s.product.category} value={s.categories[product.category]} />
+              <FactRow icon="list" label={s.product.ingredients} value={product.ingredients ?? "—"} />
+              <FactRow icon="alert" label={s.product.allergens} value={product.allergens ?? s.product.none} />
               <div className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2 text-[var(--pos-text-dim)]">
-                  <span aria-hidden>📦</span> {s.product.stockStatus}
+                  <PosIcon name="box" className="h-4 w-4 text-[var(--pos-text-faint)]" /> {s.product.stockStatus}
                 </dt>
                 <dd className="flex items-center gap-1.5 font-medium text-[var(--pos-green)]">
                   <PosDot tone="green" /> {s.product.inStock}
                 </dd>
               </div>
-              <FactRow icon="✨" label={s.product.pairing} value={product.pairing ?? "—"} />
+              <FactRow icon="sparkle" label={s.product.pairing} value={product.pairing ?? "—"} />
             </dl>
           </PosCard>
 
@@ -206,7 +207,7 @@ function FactRow({ icon, label, value }: { icon: string; label: string; value: s
   return (
     <div className="flex items-start justify-between gap-3">
       <dt className="flex shrink-0 items-center gap-2 text-[var(--pos-text-dim)]">
-        <span aria-hidden>{icon}</span> {label}
+        <PosIcon name={icon} className="h-4 w-4 text-[var(--pos-text-faint)]" /> {label}
       </dt>
       <dd className="min-w-0 text-right font-medium text-[var(--pos-text)]">{value}</dd>
     </div>

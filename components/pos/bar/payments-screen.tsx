@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { netFromGross } from "@/lib/invoices/money";
 import { checkTotalsOf, type BarPosController, type CartTotals } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosRow, PosSectionTitle } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 import { ReceiptPreview } from "@/components/pos/bar/receipt-preview";
 
 type PayMethod = "cash" | "card" | "contactless" | "room" | "multi" | "quick";
@@ -86,12 +87,12 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
   }
 
   const methodTiles: { key: PayMethod; label: string; icon: string }[] = [
-    { key: "cash", label: s.payments.cash, icon: "💵" },
-    { key: "card", label: s.payments.card, icon: "💳" },
-    { key: "contactless", label: s.payments.contactless, icon: "📶" },
-    { key: "room", label: s.payments.roomAccount, icon: "🛎️" },
-    { key: "multi", label: s.payments.multi, icon: "🧩" },
-    { key: "quick", label: s.payments.quick, icon: "⚡" },
+    { key: "cash", label: s.payments.cash, icon: "banknote" },
+    { key: "card", label: s.payments.card, icon: "card" },
+    { key: "contactless", label: s.payments.contactless, icon: "contactless" },
+    { key: "room", label: s.payments.roomAccount, icon: "bell" },
+    { key: "multi", label: s.payments.multi, icon: "multi" },
+    { key: "quick", label: s.payments.quick, icon: "bolt" },
   ];
 
   return (
@@ -160,7 +161,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
               </div>
               <div className="space-y-1.5 border-t border-[var(--pos-border)] px-4 py-3">
                 <PosRow label={s.payments.subtotal} value={money(totals.itemsGrossCents)} />
-                <PosRow label={`${s.payments.serviceCharge} (%${ctrl.serviceRatePercent}) ✎`} value={money(totals.serviceCents)} />
+                <PosRow label={`${s.payments.serviceCharge} (%${ctrl.serviceRatePercent})`} value={money(totals.serviceCents)} />
                 {totals.discountCents > 0 ? (
                   <PosRow label={`${s.payments.discount} (%${ctrl.discountPercent})`} value={`−${money(totals.discountCents)}`} tone="red" />
                 ) : null}
@@ -194,9 +195,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                       : "border-[var(--pos-border)] bg-[var(--pos-card)]/60 text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)] hover:text-[var(--pos-text)]",
                   )}
                 >
-                  <span aria-hidden className="text-xl">
-                    {tile.icon}
-                  </span>
+                  <PosIcon name={tile.icon} className="h-6 w-6" />
                   {tile.label}
                 </button>
               ))}
@@ -204,9 +203,9 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
             {method === "room" ? (
               <p className="mt-2 text-xs text-[var(--pos-text-dim)]">
                 {guest ? (
-                  <>
-                    🛏️ {s.roomCharge.room} {guest.roomNumber ?? "—"} · {guest.guestName}
-                  </>
+                  <span className="inline-flex items-center gap-1.5">
+                    <PosIcon name="bed" className="h-4 w-4" /> {s.roomCharge.room} {guest.roomNumber ?? "—"} · {guest.guestName}
+                  </span>
                 ) : (
                   s.payments.roomNeedsGuest
                 )}
@@ -305,7 +304,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
             <PosSectionTitle>{s.payments.splitTitle}</PosSectionTitle>
             <div className="space-y-1.5">
               <SplitTile
-                icon="👥"
+                icon="users"
                 label={s.payments.splitEqual}
                 hint={
                   splitMode === "equal"
@@ -318,9 +317,9 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                   setSplitMode("equal");
                 }}
               />
-              <SplitTile icon="🧍" label={s.payments.splitByPerson} hint={s.payments.splitByPersonHint} active={splitMode === "person"} onClick={() => setSplitMode("person")} />
-              <SplitTile icon="🍸" label={s.payments.splitByItem} hint={s.payments.splitByItemHint} active={splitMode === "item"} onClick={() => setSplitMode("item")} />
-              <SplitTile icon="⚙️" label={s.payments.splitCustom} hint={s.payments.splitCustomHint} active={splitMode === "custom"} onClick={() => setSplitMode("custom")} />
+              <SplitTile icon="user" label={s.payments.splitByPerson} hint={s.payments.splitByPersonHint} active={splitMode === "person"} onClick={() => setSplitMode("person")} />
+              <SplitTile icon="glass" label={s.payments.splitByItem} hint={s.payments.splitByItemHint} active={splitMode === "item"} onClick={() => setSplitMode("item")} />
+              <SplitTile icon="sliders" label={s.payments.splitCustom} hint={s.payments.splitCustomHint} active={splitMode === "custom"} onClick={() => setSplitMode("custom")} />
             </div>
             {splitMode ? <PosBadge tone="dim" className="mt-2">{s.payments.notPersisted}</PosBadge> : null}
           </PosCard>
@@ -338,7 +337,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                 }}
                 className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
               >
-                <span>✎ {s.payments.editService}</span>
+                <span className="inline-flex items-center gap-2"><PosIcon name="pencil" className="h-4 w-4" /> {s.payments.editService}</span>
                 <span className="tabular-nums text-[var(--pos-gold-strong)]">%{ctrl.serviceRatePercent}</span>
               </button>
               <button
@@ -351,7 +350,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
                 }}
                 className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
               >
-                <span>✎ {s.payments.applyDiscount}</span>
+                <span className="inline-flex items-center gap-2"><PosIcon name="pencil" className="h-4 w-4" /> {s.payments.applyDiscount}</span>
                 <span className="tabular-nums text-[var(--pos-gold-strong)]">{ctrl.discountPercent > 0 ? `−${money(totals.discountCents)}` : "—"}</span>
               </button>
               <div className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm">
@@ -378,7 +377,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
       {/* Action row */}
       <div className="grid shrink-0 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
         <PosButton variant="danger" disabled onClick={() => undefined}>
-          ↩ {s.payments.refund}
+          <PosIcon name="undo" /> {s.payments.refund}
         </PosButton>
         <PosButton
           disabled={!check}
@@ -387,10 +386,10 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
             ctrl.openReceipt({ title: check.tableLabel ?? "—", lines: receiptLines, totals, tipCents })
           }
         >
-          🖨️ {s.payments.printReceipt}
+          <PosIcon name="printer" /> {s.payments.printReceipt}
         </PosButton>
         <PosButton disabled={!check} onClick={() => ctrl.toastErr(s.tables.comingSoon)}>
-          🧾 {s.payments.eInvoice}
+          <PosIcon name="receipt" /> {s.payments.eInvoice}
         </PosButton>
         <PosButton
           variant="gold"
@@ -398,7 +397,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
           disabled={!check || ctrl.busy || check.items.length === 0}
           onClick={() => void complete()}
         >
-          ✓ {ctrl.busy ? s.payments.completing : s.payments.completePayment}
+          <PosIcon name="check" /> {ctrl.busy ? s.payments.completing : s.payments.completePayment}
         </PosButton>
         <PosButton
           disabled={!check}
@@ -410,10 +409,10 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
             setPartialPaidCents(0);
           }}
         >
-          🕐 {s.payments.cancelTransaction}
+          <PosIcon name="clock" /> {s.payments.cancelTransaction}
         </PosButton>
         <PosButton variant="danger" disabled={!check || ctrl.busy} onClick={() => check && void ctrl.voidCheck(check.id)}>
-          ✕ {s.payments.closeBill}
+          <PosIcon name="close" /> {s.payments.closeBill}
         </PosButton>
       </div>
     </div>
@@ -444,9 +443,7 @@ function SplitTile({
           : "border-[var(--pos-border)] bg-[var(--pos-card)]/50 hover:border-[var(--pos-border-strong)]",
       )}
     >
-      <span aria-hidden className="text-lg">
-        {icon}
-      </span>
+      <PosIcon name={icon} className="h-5 w-5 shrink-0 text-[var(--pos-gold)]" />
       <span className="min-w-0">
         <span className={cn("block text-sm font-semibold", active ? "text-[var(--pos-gold-strong)]" : "text-[var(--pos-text)]")}>{label}</span>
         <span className="block truncate text-[11px] text-[var(--pos-text-dim)]">{hint}</span>

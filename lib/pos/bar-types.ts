@@ -172,24 +172,24 @@ export function mapCategory(raw: string | null | undefined): BarPosCategoryKey |
   return null;
 }
 
-/** Icon used for a product when the catalog does not define one. */
+/** DrinkIcon glyph key used for a product when the catalog defines none. */
 export function categoryIcon(category: BarPosCategoryKey): string {
   switch (category) {
     case "cocktails":
-      return "🍸";
+      return "martini";
     case "wine":
-      return "🍷";
+      return "wine";
     case "beer":
-      return "🍺";
+      return "beer";
     case "coffee":
-      return "☕";
+      return "coffee";
     case "dessert":
-      return "🍰";
+      return "dessert";
     case "snack":
-      return "🥪";
+      return "sandwich";
     case "premium":
-      return "🥃";
+      return "rocks";
     case "soft":
-      return "🥤";
+      return "highball";
   }
 }

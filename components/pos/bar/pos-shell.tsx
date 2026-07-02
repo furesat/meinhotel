@@ -146,8 +146,9 @@ export function PosShell({
   return (
     <div className="flex h-screen flex-col overflow-hidden">
       {/* Top bar */}
-      <header className="z-30 flex shrink-0 items-center gap-3 border-b border-[var(--pos-border)] bg-[var(--pos-panel)]/90 px-4 py-3 backdrop-blur lg:gap-5 lg:px-6">
-        <h1 className="bar-pos-serif min-w-0 truncate text-xl font-medium tracking-wide text-[var(--pos-gold-strong)] lg:text-2xl">
+      <header className="relative z-30 flex shrink-0 items-center gap-3 border-b border-[var(--pos-border)] bg-gradient-to-b from-[var(--pos-panel2)] to-[var(--pos-panel)] px-4 py-3 shadow-[0_1px_0_rgba(242,199,107,0.06)_inset,0_10px_30px_rgba(0,0,0,0.35)] lg:gap-5 lg:px-6">
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[rgba(242,199,107,0.35)] to-transparent" />
+        <h1 className="bar-pos-serif min-w-0 truncate text-xl font-medium tracking-[0.02em] text-[var(--pos-gold-strong)] drop-shadow-[0_2px_10px_rgba(214,168,82,0.25)] lg:text-2xl">
           {hotelName} <span className="text-[var(--pos-gold)]">{s.brandSuffix}</span>
         </h1>
 
@@ -186,7 +187,7 @@ export function PosShell({
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder={s.topbar.searchPlaceholder}
-              className="h-10 w-44 rounded-xl border border-[var(--pos-border)] pl-9 pr-3 text-sm outline-none transition focus:border-[var(--pos-gold)] xl:w-56"
+              className="h-10 w-44 rounded-xl border border-[var(--pos-border)] pl-9 pr-3 text-sm shadow-[inset_0_2px_6px_rgba(0,0,0,0.35)] outline-none transition focus:border-[var(--pos-border-active)] focus:shadow-[inset_0_2px_6px_rgba(0,0,0,0.35),0_0_0_3px_rgba(214,168,82,0.12)] xl:w-56"
             />
           </label>
           <button
@@ -204,7 +205,7 @@ export function PosShell({
 
       <div className="flex min-h-0 flex-1">
         {/* Sidebar */}
-        <aside className="flex w-[92px] shrink-0 flex-col border-r border-[var(--pos-border)] bg-[var(--pos-panel)]/70 py-3 lg:w-[190px]">
+        <aside className="flex w-[92px] shrink-0 flex-col border-r border-[var(--pos-border)] bg-gradient-to-b from-[var(--pos-panel)] to-[var(--pos-bg2)] py-3 lg:w-[190px]">
           <nav className="flex flex-1 flex-col gap-1 px-2.5" aria-label="POS">
             {SECTIONS.map((key) => {
               const active = section === key;
@@ -215,30 +216,35 @@ export function PosShell({
                   onClick={() => onSectionChange(key)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-12 items-center justify-center gap-3 rounded-xl border px-2 text-sm font-medium transition lg:justify-start lg:px-3.5",
+                    "relative flex min-h-12 items-center justify-center gap-3 rounded-xl border px-2 text-sm font-medium transition-all duration-150 lg:justify-start lg:px-3.5",
                     active
-                      ? "border-[var(--pos-border-strong)] bg-[var(--pos-gold-soft)] text-[var(--pos-gold-strong)] shadow-[inset_0_0_0_1px_rgba(212,162,78,0.12)]"
+                      ? "border-[var(--pos-border-strong)] bg-gradient-to-r from-[rgba(214,168,82,0.16)] to-[rgba(214,168,82,0.05)] text-[var(--pos-gold-strong)] shadow-[inset_0_1px_0_rgba(242,199,107,0.14),0_0_22px_rgba(214,168,82,0.10)]"
                       : "border-transparent text-[var(--pos-text-dim)] hover:bg-[var(--pos-card)] hover:text-[var(--pos-text)]",
                   )}
                 >
+                  {active ? (
+                    <span aria-hidden className="absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--pos-gold)] shadow-[0_0_10px_rgba(214,168,82,0.7)]" />
+                  ) : null}
                   <span className={cn(active ? "text-[var(--pos-gold)]" : "text-[var(--pos-text-faint)]")}>{NAV_ICONS[key]}</span>
                   <span className="hidden truncate lg:inline">{s.nav[key]}</span>
                 </button>
               );
             })}
           </nav>
-          <div className="mt-auto space-y-1.5 px-4 pt-3">
-            <p className="flex items-center gap-2 text-[11px] text-[var(--pos-text-dim)]">
+          <div className="mx-2.5 mt-auto rounded-xl border border-[var(--pos-border)] bg-[var(--pos-glass)] px-3 py-2.5">
+            <p className="flex min-w-0 items-center justify-center gap-2 text-[11px] text-[var(--pos-text-dim)] lg:justify-start">
               <PosDot tone="green" />
-              <span className="hidden lg:inline">{s.systemOnline}</span>
+              <span className="hidden truncate whitespace-nowrap lg:inline">{s.systemOnline}</span>
             </p>
-            <p className="hidden text-[11px] text-[var(--pos-text-faint)] lg:block">{s.version}</p>
-            <Link
-              href="/dashboard"
-              className="mt-1 hidden text-[11px] font-medium text-[var(--pos-text-faint)] underline-offset-2 transition hover:text-[var(--pos-gold)] hover:underline lg:block"
-            >
-              ← {s.backToPms}
-            </Link>
+            <div className="mt-1.5 hidden items-center justify-between gap-2 lg:flex">
+              <Link
+                href="/dashboard"
+                className="min-w-0 truncate text-[11px] font-medium text-[var(--pos-text-faint)] underline-offset-2 transition hover:text-[var(--pos-gold)] hover:underline"
+              >
+                ← {s.backToPms}
+              </Link>
+              <span className="shrink-0 text-[10px] text-[var(--pos-text-faint)]">{s.version}</span>
+            </div>
           </div>
         </aside>
 

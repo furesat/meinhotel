@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import type { BarPosReservation } from "@/lib/pos/bar-types";
 import { checkTotalsOf, type BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosDot, PosRow, PosSectionTitle, ProductGlyph } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 
 function nightsBetween(checkIn: string, checkOut: string): number {
   const ms = new Date(`${checkOut}T00:00:00Z`).getTime() - new Date(`${checkIn}T00:00:00Z`).getTime();
@@ -128,7 +129,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                           : "border-[var(--pos-border)] bg-[var(--pos-card)]/50 hover:border-[var(--pos-border-strong)]",
                       )}
                     >
-                      <span aria-hidden>🛏️</span>
+                      <PosIcon name="bed" className="h-5 w-5 shrink-0 text-[var(--pos-gold)]" />
                       <span className="min-w-0 flex-1">
                         <span className={cn("block truncate text-sm font-semibold", active ? "text-[var(--pos-gold-strong)]" : "text-[var(--pos-text)]")}>
                           {reservation.roomNumber ? `${s.roomCharge.room} ${reservation.roomNumber}` : reservation.guestName}
@@ -437,7 +438,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
               disabled={!guest || !hasOrder || ctrl.busy || Boolean(guest?.folioLocked)}
               onClick={() => void transfer()}
             >
-              🛎️ {ctrl.busy ? s.roomCharge.transferring : s.roomCharge.transfer}
+              <PosIcon name="bell" /> {ctrl.busy ? s.roomCharge.transferring : s.roomCharge.transfer}
             </PosButton>
           </div>
         </PosCard>

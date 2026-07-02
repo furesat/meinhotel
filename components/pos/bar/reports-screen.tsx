@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 import { getDemoStock } from "@/lib/pos/bar-demo";
 import { BAR_POS_CATEGORIES } from "@/lib/pos/bar-types";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
-import { PosBadge, PosButton, PosCard, PosSectionTitle } from "@/components/pos/bar/primitives";
+import { PosBadge, PosButton, PosCard, PosMetricCard, PosSectionTitle } from "@/components/pos/bar/primitives";
+import { DrinkIcon, PosIcon } from "@/components/pos/bar/icons";
 
 const DEMO_HOURLY = [0, 0, 0, 0, 0, 0, 0, 0, 120, 260, 340, 520, 780, 640, 560, 720, 980, 1240, 1560, 1880, 1620, 1140, 680, 240].map(
   (value) => value * 100,
@@ -43,10 +44,10 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
     <div className="flex min-h-0 flex-col gap-3 overflow-auto">
       {/* KPI row */}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_minmax(220px,260px)]">
-        <KpiCard icon="🪙" label={s.reports.dailyRevenue} value={money(dayTotal)} sub={!hasSales ? s.demoBadge : `${s.reports.today}`} accent />
-        <KpiCard icon="🧾" label={s.reports.openChecks} value={String(ctrl.checks.length)} sub={`${s.reports.totalAmount}: ${money(openTotal)}`} />
-        <KpiCard icon="📈" label={s.reports.avgCheck} value={money(avgCents)} sub={!hasSales ? s.demoBadge : s.reports.today} />
-        <KpiCard icon="🧮" label={s.reports.totalChecks} value={String(checkCount)} sub={!hasSales ? s.demoBadge : s.reports.today} />
+        <PosMetricCard icon="coins" label={s.reports.dailyRevenue} value={money(dayTotal)} sub={!hasSales ? s.demoBadge : `${s.reports.today}`} accent />
+        <PosMetricCard icon="receipt" label={s.reports.openChecks} value={String(ctrl.checks.length)} sub={`${s.reports.totalAmount}: ${money(openTotal)}`} />
+        <PosMetricCard icon="chart" label={s.reports.avgCheck} value={money(avgCents)} sub={!hasSales ? s.demoBadge : s.reports.today} />
+        <PosMetricCard icon="list" label={s.reports.totalChecks} value={String(checkCount)} sub={!hasSales ? s.demoBadge : s.reports.today} />
         <PosCard className="p-4">
           <PosSectionTitle>{s.reports.topSellers}</PosSectionTitle>
           <ol className="space-y-1.5 text-sm">
@@ -81,7 +82,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
             {hourly.map((value, hour) => (
               <div key={hour} className="group relative flex-1">
                 <div
-                  className={cn("w-full rounded-t-sm", value > 0 ? "bg-gradient-to-t from-[#9a7433] to-[#e2b667]" : "bg-[var(--pos-card2)]")}
+                  className={cn("w-full rounded-t-sm", value > 0 ? "bg-gradient-to-t from-[#8a6a2c] via-[#c99a45] to-[#f0c46a]" : "bg-[var(--pos-card2)]")}
                   style={{ height: `${Math.max(value > 0 ? 6 : 2, Math.round((value / maxHour) * 160))}px` }}
                 />
                 <span className="pointer-events-none absolute -top-6 left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[var(--pos-panel)] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--pos-text)] shadow group-hover:block">
@@ -114,8 +115,10 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
               {stock.slice(0, 6).map((row) => (
                 <tr key={row.name}>
                   <td className="py-2 text-[var(--pos-text)]">
-                    <span aria-hidden className="mr-1.5">{row.icon}</span>
-                    {row.name}
+                    <span className="inline-flex items-center gap-2">
+                      <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-gold)]" />
+                      {row.name}
+                    </span>
                   </td>
                   <td className="py-2 text-right tabular-nums">{row.onHand}</td>
                   <td className="py-2 pl-3 text-[var(--pos-text-dim)]">{row.unit}</td>
@@ -201,30 +204,12 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
             </tbody>
           </table>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <PosButton onClick={() => ctrl.goto("stock")}>📦 {s.reports.updateStock}</PosButton>
-            <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}>⤓ {s.reports.downloadReport}</PosButton>
+            <PosButton onClick={() => ctrl.goto("stock")}><PosIcon name="box" /> {s.reports.updateStock}</PosButton>
+            <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}><PosIcon name="download" /> {s.reports.downloadReport}</PosButton>
           </div>
         </PosCard>
       </div>
     </div>
-  );
-}
-
-function KpiCard({ icon, label, value, sub, accent }: { icon: string; label: string; value: string; sub?: string; accent?: boolean }) {
-  return (
-    <PosCard glow={accent} className="p-4">
-      <p className="flex items-center gap-2 text-[12px] font-medium text-[var(--pos-text-dim)]">
-        <span
-          aria-hidden
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--pos-border)] bg-[var(--pos-gold-softer)] text-base"
-        >
-          {icon}
-        </span>
-        {label}
-      </p>
-      <p className={cn("bar-pos-serif mt-2 text-3xl tabular-nums", accent ? "text-[var(--pos-gold-strong)]" : "text-[var(--pos-text)]")}>{value}</p>
-      {sub ? <p className="mt-1 text-[11px] text-[var(--pos-text-faint)]">{sub}</p> : null}
-    </PosCard>
   );
 }
 

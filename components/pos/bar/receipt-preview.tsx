@@ -4,6 +4,7 @@
 // by the Yazdır actions across the terminal.
 
 import type { CartTotals, BarPosController } from "@/components/pos/bar/bar-pos-app";
+import { PosIcon } from "@/components/pos/bar/icons";
 
 export type ReceiptLine = { description: string; quantity: number; totalCents: number };
 
@@ -108,14 +109,14 @@ export function ReceiptModal({
           <button
             type="button"
             onClick={() => window.print()}
-            className="rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)] px-5 py-2.5 text-sm font-semibold text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--pos-border-strong)] bg-[var(--pos-card)] px-5 py-2.5 text-sm font-semibold text-[var(--pos-text)] transition hover:border-[var(--pos-gold)]"
           >
-            🖨️ {ctrl.s.payments.printReceipt}
+            <PosIcon name="printer" /> {ctrl.s.payments.printReceipt}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-gradient-to-b from-[#e9c887] to-[#c99a4b] px-5 py-2.5 text-sm font-semibold text-[#241a09]"
+            className="rounded-xl bg-gradient-to-b from-[#f2c76b] to-[#bd8c3a] px-5 py-2.5 text-sm font-semibold text-[#241a09]"
           >
             {ctrl.s.topbar.close}
           </button>

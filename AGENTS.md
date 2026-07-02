@@ -114,6 +114,34 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
+## 2026-07-02 — Bar POS premium visual system (design pass, no logic changes)
+
+chg:
+
+- f: app/globals.css
+  a: edit
+  n: deeper near-black/gold POS tokens (bg #070503, gold #d6a852/#f2c76b), layered card surface/shadow/glass tokens, textured receipt paper; light theme kept in sync
+- f: components/pos/bar/icons.tsx
+  a: add
+  n: stroke-SVG icon system — PosIcon (UI actions/payment methods) + DrinkIcon (drink/food product glyphs); replaces all emoji across the terminal
+- f: components/pos/bar/primitives.tsx
+  a: edit
+  n: layered PosCard, premium PosButton variants (gold gradient / dark glass / deep red / green) with hover-active-disabled states, PosMetricCard, glyph tiles rendering DrinkIcon
+- f: components/pos/bar/* (all screens) + pos-shell.tsx
+  a: edit
+  n: icon swaps + density/hierarchy polish; atmospheric table floor map (blueprint grid, seat markers, serif area headline); refined topbar/sidebar active states
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Standalone Bar POS terminal (/bar-pos)
 
 chg:

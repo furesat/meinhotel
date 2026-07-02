@@ -41,6 +41,7 @@ const DEMO_ITEMS: DemoItem[] = [
     name: "Espresso Martini",
     category: "cocktails",
     priceCents: 42000,
+    icon: "coupe",
     popular: true,
     prepMinutes: 5,
     portion: "150 ml",
@@ -61,7 +62,7 @@ const DEMO_ITEMS: DemoItem[] = [
     name: "Negroni",
     category: "cocktails",
     priceCents: 39000,
-    icon: "🥃",
+    icon: "rocks",
     prepMinutes: 4,
     portion: "120 ml",
     pairing: "Karışık Kuruyemiş",
@@ -81,7 +82,7 @@ const DEMO_ITEMS: DemoItem[] = [
     name: "Mojito",
     category: "cocktails",
     priceCents: 36000,
-    icon: "🧉",
+    icon: "highball",
     prepMinutes: 5,
     portion: "300 ml",
     pairing: "Club Sandwich",
@@ -104,7 +105,7 @@ const DEMO_ITEMS: DemoItem[] = [
     popular: true,
     prepMinutes: 3,
     portion: "250 ml",
-    icon: "🍹",
+    icon: "spritz",
     pairing: "Zeytin Tabağı",
     description: {
       tr: "Aperol, prosecco ve soda ile hafif, turuncu renkli aperatif kokteyl.",
@@ -124,7 +125,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 34000,
     prepMinutes: 4,
     portion: "180 ml",
-    icon: "🍸",
+    icon: "martini",
     description: {
       tr: "Tekila, portakal likörü ve taze misket limonu; tuz kenarlı klasik.",
       de: "Tequila, Orangenlikör und frische Limette; Klassiker mit Salzrand.",
@@ -143,7 +144,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 37000,
     prepMinutes: 4,
     portion: "160 ml",
-    icon: "🥃",
+    icon: "rocks",
     allergens: { tr: "Yumurta", de: "Ei", en: "Egg" },
     description: {
       tr: "Burbon, taze limon ve şeker şurubu; ipeksi köpüğüyle dengeli ekşi klasik.",
@@ -178,7 +179,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 29000,
     portion: "150 ml",
     prepMinutes: 2,
-    icon: "🥂",
+    icon: "wine",
     pairing: "Cheesecake (Frambuazlı)",
     allergens: { tr: "Sülfit", de: "Sulfite", en: "Sulphites" },
     description: {
@@ -194,7 +195,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 30000,
     portion: "150 ml",
     prepMinutes: 2,
-    icon: "🌸",
+    icon: "wine",
     allergens: { tr: "Sülfit", de: "Sulfite", en: "Sulphites" },
     description: {
       tr: "Ferah ve meyvemsi roze; yaz akşamları için ideal.",
@@ -209,7 +210,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 32000,
     portion: "125 ml",
     prepMinutes: 2,
-    icon: "🍾",
+    icon: "flute",
     allergens: { tr: "Sülfit", de: "Sulfite", en: "Sulphites" },
     description: {
       tr: "İnce baloncuklu, kuru İtalyan köpüklü şarabı.",
@@ -222,6 +223,7 @@ const DEMO_ITEMS: DemoItem[] = [
     name: "Premium Bira",
     category: "beer",
     priceCents: 26000,
+    icon: "bottle",
     portion: "330 ml",
     prepMinutes: 1,
     popular: true,
@@ -253,7 +255,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 28000,
     portion: "330 ml",
     prepMinutes: 1,
-    icon: "🍻",
+    icon: "beer",
     allergens: { tr: "Gluten", de: "Gluten", en: "Gluten" },
     description: {
       tr: "Yoğun şerbetçiotu aromalı, turunçgil notalı craft bira.",
@@ -281,7 +283,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 16000,
     portion: "180 ml",
     prepMinutes: 3,
-    icon: "☕",
+    icon: "coffee",
     allergens: { tr: "Süt", de: "Milch", en: "Milk" },
     description: {
       tr: "Espresso, buharda ısıtılmış süt ve kadifemsi süt köpüğü.",
@@ -296,7 +298,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 17000,
     portion: "240 ml",
     prepMinutes: 3,
-    icon: "🥛",
+    icon: "coffee",
     allergens: { tr: "Süt", de: "Milch", en: "Milk" },
     description: {
       tr: "Bol sütlü yumuşak içimli espresso bazlı kahve.",
@@ -311,7 +313,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 13000,
     portion: "70 ml",
     prepMinutes: 6,
-    icon: "🫖",
+    icon: "teacup",
     pairing: "Çikolatalı Sufle",
     description: {
       tr: "Közde pişirilmiş geleneksel Türk kahvesi; lokum ile servis.",
@@ -327,7 +329,7 @@ const DEMO_ITEMS: DemoItem[] = [
     portion: "140 g",
     prepMinutes: 3,
     popular: true,
-    icon: "🍰",
+    icon: "dessert",
     pairing: "Espresso Martini",
     allergens: { tr: "Süt, Gluten, Yumurta", de: "Milch, Gluten, Ei", en: "Milk, gluten, egg" },
     description: {
@@ -343,7 +345,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 34000,
     portion: "120 g",
     prepMinutes: 12,
-    icon: "🍫",
+    icon: "dessert",
     allergens: { tr: "Süt, Gluten, Yumurta", de: "Milch, Gluten, Ei", en: "Milk, gluten, egg" },
     description: {
       tr: "Akışkan çikolata dolgulu sıcak sufle; vanilyalı dondurma ile.",
@@ -358,7 +360,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 31000,
     portion: "150 g",
     prepMinutes: 3,
-    icon: "🍮",
+    icon: "dessert",
     allergens: { tr: "Süt, Gluten, Yumurta", de: "Milch, Gluten, Ei", en: "Milk, gluten, egg" },
     description: {
       tr: "Mascarpone ve espresso ile geleneksel İtalyan tatlısı.",
@@ -374,7 +376,7 @@ const DEMO_ITEMS: DemoItem[] = [
     portion: "350 g",
     prepMinutes: 12,
     popular: true,
-    icon: "🥪",
+    icon: "sandwich",
     pairing: "Premium Bira",
     allergens: { tr: "Gluten, Yumurta", de: "Gluten, Ei", en: "Gluten, egg" },
     description: {
@@ -390,7 +392,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 21000,
     portion: "120 g",
     prepMinutes: 1,
-    icon: "🥜",
+    icon: "bowl",
     allergens: { tr: "Sert Kabuklu Yemişler", de: "Schalenfrüchte", en: "Tree nuts" },
     description: {
       tr: "Kavrulmuş premium kuruyemiş karışımı.",
@@ -405,7 +407,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 42000,
     portion: "220 g",
     prepMinutes: 8,
-    icon: "🧀",
+    icon: "cheese",
     pairing: "Kadeh Şarap (Kırmızı)",
     allergens: { tr: "Süt, Gluten", de: "Milch, Gluten", en: "Milk, gluten" },
     description: {
@@ -421,7 +423,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 16000,
     portion: "150 g",
     prepMinutes: 3,
-    icon: "🫒",
+    icon: "bowl",
     description: {
       tr: "Marine edilmiş Akdeniz zeytinleri; zeytinyağı ve kekik ile.",
       de: "Marinierte mediterrane Oliven mit Olivenöl und Thymian.",
@@ -449,7 +451,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 48000,
     portion: "300 ml",
     prepMinutes: 3,
-    icon: "🍸",
+    icon: "balloon",
     description: {
       tr: "Botanik aromalı premium cin, özel tonik ve ardıç ile.",
       de: "Botanischer Premium-Gin mit Spezial-Tonic und Wacholder.",
@@ -463,7 +465,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 62000,
     portion: "125 ml",
     prepMinutes: 2,
-    icon: "🍾",
+    icon: "flute",
     allergens: { tr: "Sülfit", de: "Sulfite", en: "Sulphites" },
     description: {
       tr: "Fransız şampanyası; iyi soğutulmuş kadeh servisi.",
@@ -478,7 +480,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 58000,
     portion: "40 ml",
     prepMinutes: 1,
-    icon: "🥃",
+    icon: "balloon",
     description: {
       tr: "VSOP konyak; balon kadehte oda sıcaklığında.",
       de: "VSOP-Cognac im Schwenker bei Zimmertemperatur.",
@@ -492,7 +494,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 9000,
     portion: "750 ml",
     prepMinutes: 1,
-    icon: "💧",
+    icon: "water",
     description: {
       tr: "Doğal maden suyu; soğuk servis.",
       de: "Natürliches Mineralwasser, kalt serviert.",
@@ -519,7 +521,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 15000,
     portion: "250 ml",
     prepMinutes: 4,
-    icon: "🍊",
+    icon: "highball",
     description: {
       tr: "Sıkma taze portakal suyu.",
       de: "Frisch gepresster Orangensaft.",
@@ -533,7 +535,7 @@ const DEMO_ITEMS: DemoItem[] = [
     priceCents: 14000,
     portion: "300 ml",
     prepMinutes: 3,
-    icon: "🍋",
+    icon: "highball",
     description: {
       tr: "Nane ile tazelenen ev yapımı limonata.",
       de: "Hausgemachte Limonade, mit Minze verfeinert.",
@@ -703,15 +705,15 @@ export type DemoStockRow = {
 export function getDemoStock(language: AppLanguage): DemoStockRow[] {
   const l = { unitPiece: language === "de" ? "Stk." : language === "en" ? "pcs" : "Adet" };
   return [
-    { name: "Gin", icon: "🍸", onHand: "4,20", unit: "L", minimum: "6 L", status: "low", suggested: "6 L" },
-    { name: "Votka", icon: "🍶", onHand: "3,10", unit: "L", minimum: "5 L", status: "low", suggested: "6 L" },
-    { name: "Aperol", icon: "🍹", onHand: "0,45", unit: "L", minimum: "1 L", status: "critical", suggested: "2 L" },
-    { name: "Kırmızı Şarap", icon: "🍷", onHand: "2,30", unit: "L", minimum: "4 L", status: "low", suggested: "6 L" },
-    { name: "Bira (Premium)", icon: "🍺", onHand: "9", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "ok", suggested: null },
-    { name: "Kahve Çekirdeği", icon: "☕", onHand: "0,60", unit: "kg", minimum: "2 kg", status: "critical", suggested: "2 kg" },
-    { name: "Lime", icon: "🍋", onHand: "3", unit: l.unitPiece, minimum: `10 ${l.unitPiece}`, status: "low", suggested: "2 kg" },
-    { name: "Nane", icon: "🌿", onHand: "10", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "low", suggested: "100 g" },
-    { name: "Cheesecake", icon: "🍰", onHand: "2", unit: l.unitPiece, minimum: `6 ${l.unitPiece}`, status: "low", suggested: `6 ${l.unitPiece}` },
+    { name: "Gin", icon: "balloon", onHand: "4,20", unit: "L", minimum: "6 L", status: "low", suggested: "6 L" },
+    { name: "Votka", icon: "bottle", onHand: "3,10", unit: "L", minimum: "5 L", status: "low", suggested: "6 L" },
+    { name: "Aperol", icon: "spritz", onHand: "0,45", unit: "L", minimum: "1 L", status: "critical", suggested: "2 L" },
+    { name: "Kırmızı Şarap", icon: "wine", onHand: "2,30", unit: "L", minimum: "4 L", status: "low", suggested: "6 L" },
+    { name: "Bira (Premium)", icon: "beer", onHand: "9", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "ok", suggested: null },
+    { name: "Kahve Çekirdeği", icon: "coffee", onHand: "0,60", unit: "kg", minimum: "2 kg", status: "critical", suggested: "2 kg" },
+    { name: "Lime", icon: "highball", onHand: "3", unit: l.unitPiece, minimum: `10 ${l.unitPiece}`, status: "low", suggested: "2 kg" },
+    { name: "Nane", icon: "bowl", onHand: "10", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "low", suggested: "100 g" },
+    { name: "Cheesecake", icon: "dessert", onHand: "2", unit: l.unitPiece, minimum: `6 ${l.unitPiece}`, status: "low", suggested: `6 ${l.unitPiece}` },
   ];
 }
 
@@ -719,11 +721,11 @@ export type DemoSupplyRow = { name: string; icon: string; qty: string; supplier:
 
 export function getDemoSupplies(): DemoSupplyRow[] {
   return [
-    { name: "Aperol", icon: "🍹", qty: "2 L", supplier: "BarMarket", eta: "+2" },
-    { name: "Kırmızı Şarap", icon: "🍷", qty: "6 L", supplier: "Wine&Co", eta: "+3" },
-    { name: "Premium Bira", icon: "🍺", qty: "30", supplier: "Beverage Ltd.", eta: "+2" },
-    { name: "Lime", icon: "🍋", qty: "2 kg", supplier: "FreshLine", eta: "+1" },
-    { name: "Nane", icon: "🌿", qty: "100 g", supplier: "FreshLine", eta: "+1" },
+    { name: "Aperol", icon: "spritz", qty: "2 L", supplier: "BarMarket", eta: "+2" },
+    { name: "Kırmızı Şarap", icon: "wine", qty: "6 L", supplier: "Wine&Co", eta: "+3" },
+    { name: "Premium Bira", icon: "bottle", qty: "30", supplier: "Beverage Ltd.", eta: "+2" },
+    { name: "Lime", icon: "highball", qty: "2 kg", supplier: "FreshLine", eta: "+1" },
+    { name: "Nane", icon: "bowl", qty: "100 g", supplier: "FreshLine", eta: "+1" },
   ];
 }
 
@@ -736,12 +738,12 @@ export function getDemoDevices(language: AppLanguage): DemoDeviceRow[] {
   const barcode = language === "de" ? "Barcodescanner" : language === "en" ? "Barcode Scanner" : "Barkod Yazıcı";
   const terminal = language === "de" ? "Handterminal" : language === "en" ? "Handheld Terminal" : "El Terminali";
   return [
-    { name: main, icon: "🖨️", status: "connected" },
-    { name: kitchen, icon: "🖨️", status: "connected" },
-    { name: receipt, icon: "🧾", status: "paperLow" },
-    { name: barcode, icon: "📠", status: "offline" },
-    { name: `${terminal} 01`, icon: "📱", status: "connected" },
-    { name: `${terminal} 02`, icon: "📱", status: "connected" },
+    { name: main, icon: "printer", status: "connected" },
+    { name: kitchen, icon: "printer", status: "connected" },
+    { name: receipt, icon: "receipt", status: "paperLow" },
+    { name: barcode, icon: "barcode", status: "offline" },
+    { name: `${terminal} 01`, icon: "tablet", status: "connected" },
+    { name: `${terminal} 02`, icon: "tablet", status: "connected" },
   ];
 }
 

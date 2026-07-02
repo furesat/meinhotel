@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { getDemoDevices, getDemoRoles } from "@/lib/pos/bar-demo";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosDot, PosRow, PosSectionTitle } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 
 export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money, data } = ctrl;
@@ -36,7 +37,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
               ctrl.toastOk(`${s.settings.openShift} ✓`);
             }}
           >
-            🕐 {s.settings.openShift}
+            <PosIcon name="clock" /> {s.settings.openShift}
           </PosButton>
           <PosButton
             variant="danger"
@@ -46,12 +47,12 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
               ctrl.toastOk(`${s.settings.closeShift} ✓`);
             }}
           >
-            ⏻ {s.settings.closeShift}
+            <PosIcon name="power" /> {s.settings.closeShift}
           </PosButton>
-          <PosButton onClick={() => ctrl.goto("stock")}>📦 {s.settings.updateStock}</PosButton>
-          <PosButton onClick={() => ctrl.toastOk(`${s.settings.printerTest} ✓`)}>🖨️ {s.settings.printerTest}</PosButton>
-          <PosButton disabled={ctrl.busy} onClick={() => void ctrl.syncMenu()}>🔄 {s.settings.syncMenu}</PosButton>
-          <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}>🔑 {s.settings.grantAccess}</PosButton>
+          <PosButton onClick={() => ctrl.goto("stock")}><PosIcon name="box" /> {s.settings.updateStock}</PosButton>
+          <PosButton onClick={() => ctrl.toastOk(`${s.settings.printerTest} ✓`)}><PosIcon name="printer" /> {s.settings.printerTest}</PosButton>
+          <PosButton disabled={ctrl.busy} onClick={() => void ctrl.syncMenu()}><PosIcon name="sync" /> {s.settings.syncMenu}</PosButton>
+          <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}><PosIcon name="key" /> {s.settings.grantAccess}</PosButton>
         </div>
       </PosCard>
 
@@ -62,9 +63,9 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
           <ul className="space-y-1.5 text-sm">
             {devices.map((device) => (
               <li key={device.name} className="flex items-center justify-between gap-2 rounded-lg border border-[var(--pos-border)] px-3 py-2.5">
-                <span className="min-w-0 truncate text-[var(--pos-text)]">
-                  <span aria-hidden className="mr-1.5">{device.icon}</span>
-                  {device.name}
+                <span className="flex min-w-0 items-center gap-2 truncate text-[var(--pos-text)]">
+                  <PosIcon name={device.icon} className="h-4 w-4 shrink-0 text-[var(--pos-text-faint)]" />
+                  <span className="truncate">{device.name}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold">
                   {device.status === "connected" ? (
@@ -85,7 +86,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             ))}
           </ul>
           <PosButton className="mt-3 w-full" onClick={() => ctrl.toastOk(`${s.settings.printerTest} ✓`)}>
-            🖨️ {s.settings.runPrinterTest}
+            <PosIcon name="printer" /> {s.settings.runPrinterTest}
           </PosButton>
         </PosCard>
 
@@ -103,8 +104,10 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             <tbody className="divide-y divide-[var(--pos-border)]">
               <tr>
                 <td className="py-2.5 font-semibold text-[var(--pos-gold-strong)]">
-                  <span aria-hidden className="mr-1.5">👤</span>
-                  {data.staff.name}
+                  <span className="inline-flex items-center gap-2">
+                    <PosIcon name="user" className="h-4 w-4" />
+                    {data.staff.name}
+                  </span>
                 </td>
                 <td className="py-2.5 text-[var(--pos-text)]">{currentRole}</td>
                 <td className="py-2.5 text-right">
@@ -116,8 +119,10 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
               {demoRoles.map((row) => (
                 <tr key={row.name} className="opacity-75">
                   <td className="py-2.5 text-[var(--pos-text)]">
-                    <span aria-hidden className="mr-1.5">👤</span>
-                    {row.name}
+                    <span className="inline-flex items-center gap-2">
+                      <PosIcon name="user" className="h-4 w-4 text-[var(--pos-text-faint)]" />
+                      {row.name}
+                    </span>
                   </td>
                   <td className="py-2.5 text-[var(--pos-text-dim)]">{row.role}</td>
                   <td className="py-2.5 text-right">
@@ -153,7 +158,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             <PosRow label={s.settings.closingBalance} value={shiftOpen ? "—" : money(500000 + collected)} />
           </div>
           <PosButton className="mt-3 w-full" onClick={() => ctrl.toastErr(s.tables.comingSoon)}>
-            🧾 {s.settings.shiftReport}
+            <PosIcon name="receipt" /> {s.settings.shiftReport}
           </PosButton>
         </PosCard>
       </div>
@@ -187,7 +192,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             </tbody>
           </table>
           <PosButton className="mt-3 w-full" onClick={() => ctrl.toastErr(s.tables.comingSoon)}>
-            ✎ {s.settings.editPerms}
+            <PosIcon name="pencil" /> {s.settings.editPerms}
           </PosButton>
         </PosCard>
 
@@ -209,7 +214,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
             <PosRow label={s.settings.removedProducts} value="0" />
           </div>
           <PosButton className="mt-3 w-full" disabled={ctrl.busy} onClick={() => void ctrl.syncMenu()}>
-            🔄 {s.settings.syncNow}
+            <PosIcon name="sync" /> {s.settings.syncNow}
           </PosButton>
           <p className="mt-3 border-t border-[var(--pos-border)] pt-3 text-xs text-[var(--pos-text-dim)]">
             {s.settings.posAdminHint}{" "}

@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { BAR_POS_CATEGORIES, type BarPosCategoryKey, type BarPosProduct } from "@/lib/pos/bar-types";
 import { PosBadge, PosChip, ProductGlyph } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 import { ActiveOrderPanel } from "@/components/pos/bar/active-order-panel";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 
@@ -66,7 +67,7 @@ export function ProductCard({ ctrl, product, compact }: { ctrl: BarPosController
   return (
     <div
       className={cn(
-        "group relative rounded-2xl border border-[var(--pos-border)] bg-[var(--pos-card)]/70 p-2.5 transition hover:border-[var(--pos-border-strong)] hover:bg-[var(--pos-card2)]",
+        "group relative rounded-2xl border border-[var(--pos-border)] bg-[image:var(--pos-card-surface)] p-2.5 shadow-[var(--pos-card-shadow)] transition-all duration-150 hover:-translate-y-0.5 hover:border-[var(--pos-border-active)] hover:shadow-[var(--pos-card-shadow-glow)]",
         compact && "p-2",
       )}
     >
@@ -76,15 +77,15 @@ export function ProductCard({ ctrl, product, compact }: { ctrl: BarPosController
         className="block w-full text-left"
         aria-label={`${product.name} — ${money(product.priceCents)}`}
       >
-        <ProductGlyph icon={product.icon} className={cn("w-full", compact ? "h-16 text-3xl" : "h-24 text-4xl sm:h-28")} />
+        <ProductGlyph icon={product.icon} className={cn("w-full", compact ? "h-16 text-3xl" : "h-28 text-4xl sm:h-32")} />
         <p className={cn("mt-2 truncate text-center font-medium text-[var(--pos-text)]", compact ? "text-xs" : "text-sm")}>{product.name}</p>
         <p className={cn("text-center font-semibold tabular-nums text-[var(--pos-gold-strong)]", compact ? "text-xs" : "text-sm")}>
           {money(product.priceCents)}
         </p>
       </button>
       {product.popular ? (
-        <span aria-hidden className="absolute left-2 top-2 text-sm text-[var(--pos-gold-strong)] drop-shadow">
-          ★
+        <span aria-hidden className="absolute left-2.5 top-2.5 text-[var(--pos-gold-strong)] drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]">
+          <PosIcon name="starFill" className="h-4 w-4" />
         </span>
       ) : null}
       {!compact ? (
@@ -92,9 +93,9 @@ export function ProductCard({ ctrl, product, compact }: { ctrl: BarPosController
           type="button"
           onClick={() => ctrl.openProductDetail(product)}
           aria-label={`${product.name} — ${s.product.customize}`}
-          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)] text-[13px] font-semibold text-[var(--pos-text-dim)] opacity-80 transition hover:border-[var(--pos-gold)] hover:text-[var(--pos-gold-strong)] group-hover:opacity-100"
+          className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)]/90 text-[var(--pos-text-dim)] opacity-80 backdrop-blur transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-gold-strong)] group-hover:opacity-100"
         >
-          ⓘ
+          <PosIcon name="info" className="h-4 w-4" />
         </button>
       ) : null}
     </div>

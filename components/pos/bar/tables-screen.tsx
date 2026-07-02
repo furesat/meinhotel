@@ -10,13 +10,14 @@ import { cn } from "@/lib/utils";
 import type { BarPosTable, BarPosTableArea } from "@/lib/pos/bar-types";
 import { checkTotalsOf, type BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosChip, PosDot, PosRow } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 import { ProductCard } from "@/components/pos/bar/order-screen";
 
 type TableStatus = "free" | "occupied" | "bill";
 
 const STATUS_STYLE: Record<TableStatus, { ring: string; text: string; tone: "green" | "red" | "amber" }> = {
-  free: { ring: "border-[rgba(79,206,141,0.55)]", text: "text-[var(--pos-green)]", tone: "green" },
-  occupied: { ring: "border-[rgba(228,104,95,0.6)]", text: "text-[var(--pos-red)]", tone: "red" },
+  free: { ring: "border-[rgba(57,182,122,0.55)]", text: "text-[var(--pos-green)]", tone: "green" },
+  occupied: { ring: "border-[rgba(224,119,106,0.6)]", text: "text-[var(--pos-red)]", tone: "red" },
   bill: { ring: "border-[rgba(229,169,61,0.65)]", text: "text-[var(--pos-amber)]", tone: "amber" },
 };
 
@@ -89,45 +90,68 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
           </div>
         </div>
 
-        {/* Floor map */}
-        <PosCard className="relative min-h-[300px] flex-1 overflow-auto p-5">
+        {/* Floor map: blueprint grid + vignette, area headline, seat markers */}
+        <PosCard className="relative min-h-[300px] flex-1 overflow-auto p-6">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 rounded-2xl"
+            style={{
+              backgroundImage:
+                "linear-gradient(rgba(214,168,82,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(214,168,82,0.045) 1px, transparent 1px), radial-gradient(80% 90% at 50% 10%, transparent 55%, rgba(0,0,0,0.4) 100%)",
+              backgroundSize: "44px 44px, 44px 44px, 100% 100%",
+            }}
+          />
           <div
             aria-hidden
             className="pointer-events-none absolute inset-3 rounded-2xl border border-dashed border-[var(--pos-border)]"
           />
+          <p aria-hidden className="bar-pos-serif pointer-events-none absolute right-6 top-4 text-2xl uppercase tracking-[0.35em] text-[var(--pos-gold)]/25">
+            {query ? "" : s.areas[area]}
+          </p>
           {area === "bar" && !query ? (
-            <div className="bar-pos-serif relative mb-5 flex h-14 w-56 items-center justify-center rounded-b-[2.5rem] rounded-t-lg border border-[var(--pos-border-strong)] bg-[var(--pos-card2)] text-sm tracking-[0.3em] text-[var(--pos-gold)]">
+            <div className="bar-pos-serif relative mb-6 flex h-14 w-60 items-center justify-center rounded-b-[2.5rem] rounded-t-lg border border-[var(--pos-border-strong)] bg-gradient-to-b from-[var(--pos-card2)] to-[var(--pos-panel)] text-sm tracking-[0.35em] text-[var(--pos-gold)] shadow-[inset_0_1px_0_rgba(242,199,107,0.15),0_12px_28px_rgba(0,0,0,0.45)]">
               BAR
             </div>
           ) : null}
-          <div className="relative grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-5">
+          <div className="relative grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-6 py-2">
             {areaTables.map((table) => {
               const status = statusOf(table);
               const style = STATUS_STYLE[status];
               const check = ctrl.checkForTable(table.name);
               const isSelected = ctrl.selectedTableId === table.id;
+              const seats = Math.min(Math.max(table.capacity, 2), 8);
               return (
-                <button
-                  key={table.id}
-                  type="button"
-                  onClick={() => ctrl.setSelectedTableId(table.id)}
-                  className={cn(
-                    "mx-auto flex h-28 w-28 flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-[var(--pos-card)]/80 transition hover:scale-[1.04]",
-                    style.ring,
-                    isSelected && "shadow-[0_0_0_3px_var(--pos-gold-soft),0_10px_30px_rgba(0,0,0,0.45)] scale-[1.04] border-[var(--pos-gold)]",
-                  )}
-                  aria-pressed={isSelected}
-                >
-                  <span className="max-w-[6.4rem] truncate text-sm font-semibold text-[var(--pos-text)]">{table.name}</span>
-                  <span className={cn("text-[11px] font-medium", style.text)}>{s.tables.statuses[status]}</span>
-                  {check ? (
-                    <span className="text-[10px] tabular-nums text-[var(--pos-text-dim)]">{money(checkTotalsOf(check).grossCents)}</span>
-                  ) : (
-                    <span className="text-[10px] text-[var(--pos-text-faint)]">
-                      {table.capacity} {s.tables.person}
-                    </span>
-                  )}
-                </button>
+                <div key={table.id} className="relative mx-auto h-[8.6rem] w-[8.6rem]">
+                  {/* seat markers around the table */}
+                  {Array.from({ length: seats }, (_, index) => (
+                    <span
+                      key={index}
+                      aria-hidden
+                      className="absolute left-1/2 top-1/2 h-[7px] w-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--pos-card2)] shadow-[inset_0_1px_0_rgba(242,199,107,0.12)]"
+                      style={{ transform: `translate(-50%,-50%) rotate(${(index * 360) / seats}deg) translateY(-4.05rem)` }}
+                    />
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => ctrl.setSelectedTableId(table.id)}
+                    className={cn(
+                      "absolute inset-2 flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-[radial-gradient(120%_120%_at_35%_20%,#241c12,#120e09_70%)] shadow-[inset_0_1px_0_rgba(242,199,107,0.1),0_10px_26px_rgba(0,0,0,0.5)] transition-all duration-150 hover:scale-[1.05]",
+                      style.ring,
+                      isSelected && "scale-[1.05] border-[var(--pos-gold)] shadow-[inset_0_1px_0_rgba(242,199,107,0.18),0_0_0_4px_var(--pos-gold-soft),0_14px_34px_rgba(0,0,0,0.55),0_0_30px_rgba(214,168,82,0.18)]",
+                    )}
+                    aria-pressed={isSelected}
+                  >
+                    <span className="max-w-[6.4rem] truncate text-sm font-semibold text-[var(--pos-text)]">{table.name}</span>
+                    <span className={cn("text-[11px] font-medium", style.text)}>{s.tables.statuses[status]}</span>
+                    {check ? (
+                      <span className="text-[10px] tabular-nums text-[var(--pos-text-dim)]">{money(checkTotalsOf(check).grossCents)}</span>
+                    ) : (
+                      <span className="text-[10px] text-[var(--pos-text-faint)]">
+                        {table.capacity} {s.tables.person}
+                      </span>
+                    )}
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -201,7 +225,7 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                   ctrl.goto("order");
                 }}
               >
-                🧾 {s.tables.openOrder}
+                <PosIcon name="receipt" /> {s.tables.openOrder}
               </PosButton>
               <div className="grid grid-cols-2 gap-2">
                 <PosButton
@@ -212,10 +236,10 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                     if (next && next.trim() && next.trim() !== selected.name) void ctrl.moveCheck(selectedCheck.id, next.trim());
                   }}
                 >
-                  ⇄ {s.tables.moveTable}
+                  <PosIcon name="move" /> {s.tables.moveTable}
                 </PosButton>
-                <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}>⧉ {s.tables.merge}</PosButton>
-                <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}>⑂ {s.tables.split}</PosButton>
+                <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}><PosIcon name="merge" /> {s.tables.merge}</PosButton>
+                <PosButton onClick={() => ctrl.toastErr(s.tables.comingSoon)}><PosIcon name="split" /> {s.tables.split}</PosButton>
                 <PosButton
                   disabled={!selectedCheck}
                   onClick={() => {
@@ -224,7 +248,7 @@ export function TablesScreen({ ctrl }: { ctrl: BarPosController }) {
                     ctrl.goto("roomCharge");
                   }}
                 >
-                  🛎️ {s.tables.transferRoom}
+                  <PosIcon name="bell" /> {s.tables.transferRoom}
                 </PosButton>
               </div>
               <PosButton

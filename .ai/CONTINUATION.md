@@ -2,7 +2,7 @@
 
 st: stable
 phase: done
-last: "Bar POS light mode (warm-ivory, topbar toggle, html[data-pos-theme] + .bar-pos CSS vars, localStorage meinhotel_barpos_theme) and consistent per-product icons (explicit glyphs in catalog enrichment; check-item thumbnails resolved via ctrl.iconFor description→product match)"
+last: "Bar POS premium visual pass: deeper near-black/gold token set (bg #070503, gold #d6a852/#f2c76b, layered --pos-card-surface/-shadow tokens, --pos-glass), custom stroke-SVG icon system in components/pos/bar/icons.tsx (PosIcon UI set + DrinkIcon product glyphs) replacing ALL emoji, layered PosCard/PosButton (gold gradient / dark glass / deep red) with hover-active-disabled states, PosMetricCard extracted to primitives, atmospheric floor map (blueprint grid, vignette, serif area headline, seat markers around tables), textured receipt paper, refined topbar (hairline gold highlight, glass search) and sidebar (gold left-bar active state, glass status footer). No logic changes; both themes still work."
 
 chg:
 - f: app/(pos)/layout.tsx + app/(pos)/bar-pos/page.tsx

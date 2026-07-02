@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { getDemoStock, getDemoSupplies } from "@/lib/pos/bar-demo";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosRow, PosSectionTitle, ProductGlyph } from "@/components/pos/bar/primitives";
+import { DrinkIcon, PosIcon } from "@/components/pos/bar/icons";
 import { StockStatus } from "@/components/pos/bar/reports-screen";
 
 export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
@@ -43,8 +44,10 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
               {stock.map((row) => (
                 <tr key={row.name}>
                   <td className="py-2.5 text-[var(--pos-text)]">
-                    <span aria-hidden className="mr-1.5">{row.icon}</span>
-                    {row.name}
+                    <span className="inline-flex items-center gap-2">
+                      <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-gold)]" />
+                      {row.name}
+                    </span>
                   </td>
                   <td className="py-2.5 text-right tabular-nums">
                     {row.onHand} {row.unit}
@@ -66,7 +69,7 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
           <PosCard className="p-4">
             <PosSectionTitle>{s.stock.recipeCost}</PosSectionTitle>
             <div className="flex items-center gap-4">
-              <ProductGlyph icon={spritz?.icon ?? "🍹"} className="h-24 w-24 shrink-0 text-4xl" />
+              <ProductGlyph icon={spritz?.icon ?? "spritz"} className="h-24 w-24 shrink-0 text-4xl" />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <p className="bar-pos-serif text-lg text-[var(--pos-text)]">{spritz?.name ?? "Aperol Spritz"}</p>
                 <PosRow label={s.stock.salePrice} value={money(salePriceCents)} />
@@ -95,8 +98,10 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
                 {supplies.map((row) => (
                   <tr key={row.name}>
                     <td className="py-2 text-[var(--pos-text)]">
-                      <span aria-hidden className="mr-1.5">{row.icon}</span>
-                      {row.name}
+                      <span className="inline-flex items-center gap-2">
+                        <DrinkIcon name={row.icon} className="h-5 w-5 text-[var(--pos-gold)]" />
+                        {row.name}
+                      </span>
                     </td>
                     <td className="py-2 text-right tabular-nums">{row.qty}</td>
                     <td className="py-2 pl-3 text-[var(--pos-text-dim)]">{row.supplier}</td>
@@ -106,7 +111,7 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
               </tbody>
             </table>
             <PosButton variant="gold" className="mt-3 w-full" onClick={() => ctrl.toastErr(s.tables.comingSoon)}>
-              🛒 {s.stock.createOrder}
+              <PosIcon name="box" /> {s.stock.createOrder}
             </PosButton>
           </PosCard>
         </div>

@@ -5,6 +5,7 @@
 
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosSectionTitle } from "@/components/pos/bar/primitives";
+import { PosIcon } from "@/components/pos/bar/icons";
 
 export function ReservationsScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money } = ctrl;
@@ -68,7 +69,7 @@ export function ReservationsScreen({ ctrl }: { ctrl: BarPosController }) {
                       ctrl.goto("roomCharge");
                     }}
                   >
-                    🛎️ {s.reservations.chargeThis}
+                    <PosIcon name="bell" /> {s.reservations.chargeThis}
                   </PosButton>
                 </td>
               </tr>
