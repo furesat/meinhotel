@@ -4,7 +4,9 @@ const uuid = z.string().uuid("Invalid record id.");
 const optionalUuid = z.string().uuid().optional().or(z.literal("")).transform((v) => v || null);
 const optionalText = z.string().trim().max(1000).optional().transform((v) => v || null);
 
-function displayToCents(value: unknown) {
+// Exported so the optimistic folio preview can show the same amount the server
+// will parse; the server-side schema below stays the source of truth.
+export function displayToCents(value: unknown) {
   if (typeof value !== "string") return undefined;
   const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
   const parsed = Number.parseFloat(normalized);

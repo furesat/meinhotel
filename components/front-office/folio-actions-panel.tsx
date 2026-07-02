@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { postFolioCharge, postFolioCorrection } from "@/server/actions/folio";
+import { usePendingFolio } from "@/components/front-office/folio-pending";
+import { displayToCents } from "@/lib/validations/folio";
 import { ProductChargePicker } from "@/components/front-office/product-charge-picker";
 import type { getPaymentStrings } from "@/lib/payments/i18n";
 import type { SaleProduct } from "@/components/front-office/reservation-detail";
@@ -30,6 +32,34 @@ export function FolioActionsPanel({
   const ff = ps.folioForm;
   const [mode, setMode] = useState<Mode>("product");
   const returnTo = `/reservations?selected=${reservationId}&tab=folio`;
+  const pendingFolio = usePendingFolio();
+
+  // Optimistic previews mirror the server's parsing (displayToCents); the
+  // server-validated posting remains the source of truth and the pending row
+  // reverts automatically when the action completes.
+  const submitCharge = async (formData: FormData) => {
+    const quantity = Number(formData.get("quantity") || 1);
+    const unitCents = displayToCents(String(formData.get("unit_price_display") ?? ""));
+    pendingFolio?.addPending({
+      key: `charge-${Date.now()}`,
+      description: String(formData.get("description") ?? ""),
+      amountCents: unitCents != null && Number.isFinite(quantity) ? Math.round(unitCents * quantity) : null,
+      postingDate: String(formData.get("posting_date") ?? today),
+    });
+    await postFolioCharge(formData);
+  };
+  const submitCorrection = async (formData: FormData) => {
+    const entryType = String(formData.get("entry_type") ?? "refund");
+    const amountCents = displayToCents(String(formData.get("amount_display") ?? ""));
+    const sign = entryType === "transfer" || entryType === "split" ? 1 : -1;
+    pendingFolio?.addPending({
+      key: `correction-${Date.now()}`,
+      description: String(formData.get("description") ?? ""),
+      amountCents: amountCents != null ? sign * amountCents : null,
+      postingDate: String(formData.get("posting_date") ?? today),
+    });
+    await postFolioCorrection(formData);
+  };
 
   const modes: { id: Mode; label: string }[] = [
     { id: "product", label: ff.sellProduct },
@@ -78,7 +108,7 @@ export function FolioActionsPanel({
       ) : null}
 
       {mode === "manual" ? (
-        <form action={postFolioCharge} className="grid gap-2">
+        <form action={submitCharge} className="grid gap-2">
           <input type="hidden" name="reservation_id" value={reservationId} />
           <input type="hidden" name="return_to" value={returnTo} />
           <input type="hidden" name="target_window" value="main" />
@@ -130,7 +160,7 @@ export function FolioActionsPanel({
       ) : null}
 
       {mode === "correction" ? (
-        <form action={postFolioCorrection} className="grid gap-2">
+        <form action={submitCorrection} className="grid gap-2">
           <input type="hidden" name="reservation_id" value={reservationId} />
           <input type="hidden" name="return_to" value={returnTo} />
           <div className="grid gap-2 sm:grid-cols-2">
