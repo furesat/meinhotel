@@ -2,9 +2,15 @@
 
 st: stable
 phase: done
-last: "country default packs (Austria/AT first) with linked seed data plus idempotent backfill for existing hotels"
+last: "fixed React #418 hydration errors on /dashboard: time/locale-derived text now renders only after mount"
 
 chg:
+- f: components/dashboard/dashboard-screen.tsx
+  a: fix
+  n: "greeting/date/clock/shift header renders a stable placeholder until mounted; was computed from `now ?? new Date()` so server (UTC) and client text diverged"
+- f: components/app-shell.tsx
+  a: fix
+  n: "top-bar `today` date moved from render-time Intl.format(new Date()) into the clock effect; Node vs Safari ICU/timezone output differed"
 - f: lib/defaults/master-data.ts
   a: add
   n: "adds DEFAULT_ROOM_TYPES, DEFAULT_AGE_BANDS, DEFAULT_RATE_PLANS and the AUSTRIA_DEFAULTS country pack + getCountryDefaults(country); AT is the only pack and the fallback until TR is added"

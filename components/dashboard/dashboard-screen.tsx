@@ -82,8 +82,13 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
     return () => window.clearInterval(id);
   }, []);
 
+  // Time-derived text must not render before mount: the server clock (UTC on
+  // Vercel) and the visitor's clock produce different text, which breaks
+  // hydration (React #418). `now` stays null during SSR and the first client
+  // render, so a stable placeholder is shown until the effect sets it.
   const header = useMemo(() => {
-    const d = now ?? new Date();
+    if (!now) return null;
+    const d = now;
     const hr = d.getHours();
     return {
       clock:
@@ -122,17 +127,23 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex-1">
           <div className="text-[19px] font-bold tracking-[0.2px]">
-            {header.greeting}
+            {header ? header.greeting : "Hoş geldiniz"}
           </div>
-          <div className="mt-0.5 flex items-center gap-2 text-[12.5px] text-[var(--pms-text-dim)]">
-            <span>{header.dateStr}</span>
-            <span className="h-[3px] w-[3px] rounded-full bg-[var(--pms-text-faint)]" />
-            <span className="font-semibold tabular-nums text-[var(--pms-text)]">
-              {header.clock}
-            </span>
-            <span className="rounded-md bg-[var(--pms-accent-soft)] px-2 py-0.5 font-semibold text-[var(--pms-accent)]">
-              {header.shift}
-            </span>
+          <div className="mt-0.5 flex min-h-[21px] items-center gap-2 text-[12.5px] text-[var(--pms-text-dim)]">
+            {header ? (
+              <>
+                <span>{header.dateStr}</span>
+                <span className="h-[3px] w-[3px] rounded-full bg-[var(--pms-text-faint)]" />
+                <span className="font-semibold tabular-nums text-[var(--pms-text)]">
+                  {header.clock}
+                </span>
+                <span className="rounded-md bg-[var(--pms-accent-soft)] px-2 py-0.5 font-semibold text-[var(--pms-accent)]">
+                  {header.shift}
+                </span>
+              </>
+            ) : (
+              <span>&nbsp;</span>
+            )}
           </div>
         </div>
         <Link
@@ -192,7 +203,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
           <div className="mb-3.5 flex items-center justify-between">
             <span className="text-sm font-semibold">Bugünün Operasyonu</span>
             <span className="text-[11px] text-[var(--pms-text-dim)]">
-              {header.dateStr.split(",")[0]}
+              {header ? header.dateStr.split(",")[0] : " "}
             </span>
           </div>
           <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">

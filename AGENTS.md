@@ -127,6 +127,28 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-02 — Dashboard hydration fix (React #418)
+
+chg:
+
+- f: components/dashboard/dashboard-screen.tsx
+  a: fix
+  n: time-derived header text (greeting, date, clock, shift) renders a stable placeholder until mounted instead of `now ?? new Date()`, so server and client markup match
+- f: components/app-shell.tsx
+  a: fix
+  n: top-bar date moved from render-time Intl.DateTimeFormat(new Date()) into the mounted clock effect (server vs Safari ICU/timezone output differed)
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Country default packs (Austria) + idempotent backfill
 
 chg:

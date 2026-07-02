@@ -217,6 +217,7 @@ export function AppShell({
   );
   const [query, setQuery] = useState("");
   const [clock, setClock] = useState("");
+  const [today, setToday] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarState, setSidebarState] = useState<"expanded" | "collapsed">(
     "expanded",
@@ -246,16 +247,27 @@ export function AppShell({
     const storedSidebar = window.localStorage.getItem(SIDEBAR_KEY);
     if (storedSidebar === "expanded" || storedSidebar === "collapsed")
       setSidebarState(storedSidebar);
-    const tick = () =>
+    // Clock and date are set only after mount: server time/locale output and
+    // the visitor's browser output differ (timezone, ICU), which would break
+    // hydration if rendered on the server.
+    const locale =
+      language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE";
+    const tick = () => {
       setClock(
-        new Intl.DateTimeFormat(
-          language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE",
-          {
-            hour: "2-digit",
-            minute: "2-digit",
-          },
-        ).format(new Date()),
+        new Intl.DateTimeFormat(locale, {
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(new Date()),
       );
+      setToday(
+        new Intl.DateTimeFormat(locale, {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+          weekday: "short",
+        }).format(new Date()),
+      );
+    };
     tick();
     const id = window.setInterval(tick, 30_000);
     return () => window.clearInterval(id);
@@ -293,15 +305,6 @@ export function AppShell({
       performance.mark("pms-menu-click");
   }
 
-  const today = new Intl.DateTimeFormat(
-    language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE",
-    {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      weekday: "short",
-    },
-  ).format(new Date());
   const effectivePath = optimisticPath ?? pathname;
   const filteredNav = query.trim()
     ? navItems.filter((item) =>
