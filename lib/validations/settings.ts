@@ -10,7 +10,7 @@ export const propertySettingsSchema = z.object({
   address_street: nullableTrimmed,
   address_zip: nullableTrimmed,
   address_city: nullableTrimmed,
-  country: nullableTrimmed,
+  country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Use ISO country code, e.g. AT").optional().or(z.literal("")).transform((v) => v || null),
   contact_phone: nullableTrimmed,
   contact_email: z.string().trim().email().optional().or(z.literal("")).transform((v) => v || null),
   website: nullableTrimmed,
@@ -62,8 +62,10 @@ export const productSchema = z.object({
 });
 export const updateProductSchema = productSchema.extend({ id: uuid });
 
-export const memberRoleSchema = z.object({ member_id: uuid, role: z.enum(["owner", "staff"]) });
+export const MEMBER_ROLES = ["owner", "manager", "front_office", "housekeeping", "accounting", "staff"] as const;
+export const memberRoleSchema = z.object({ member_id: uuid, role: z.enum(MEMBER_ROLES) });
 export const memberRemoveSchema = z.object({ member_id: uuid });
+export const memberAddSchema = z.object({ email: z.string().trim().email("Enter a valid email."), role: z.enum(MEMBER_ROLES) });
 
 const code = z.string().trim().min(1, "Code is required.").max(40).transform((v) => v.toUpperCase());
 const money = z.coerce.number().int().min(0);
