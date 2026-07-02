@@ -135,16 +135,22 @@ export function generateSafePosTheme(baseAccentHex: string, mode: PosThemeMode =
   const restrained = clampSaturation(raw);
   const lum = relativeLuminance(restrained);
   let accent = lum > 0.68 ? darken(restrained, 0.22) : lum < 0.12 ? lighten(restrained, 0.34) : restrained;
-  for (let i = 0; i < 6 && contrastRatio(accent, { r: 24, g: 16, b: 6 }) < 4.5; i += 1) accent = darken(accent, 0.08);
+  for (let i = 0; i < 6 && contrastRatio(accent, { r: 24, g: 16, b: 6 }) < 4.5; i += 1) accent = lighten(accent, 0.08);
   const strong = relativeLuminance(accent) > 0.58 ? lighten(accent, 0.08) : lighten(accent, 0.28);
-  const button = relativeLuminance(accent) > 0.62 ? darken(accent, 0.28) : relativeLuminance(accent) < 0.2 ? lighten(accent, 0.25) : accent;
+  let button = relativeLuminance(accent) > 0.62 ? darken(accent, 0.28) : relativeLuminance(accent) < 0.2 ? lighten(accent, 0.25) : accent;
   const darkText = { r: 24, g: 16, b: 6 };
   const lightText = { r: 255, g: 248, b: 232 };
-  const buttonText = contrastRatio(button, darkText) >= 4.5 && contrastRatio(accent, darkText) >= 4.5
-    ? rgbToHex(darkText)
-    : contrastRatio(button, lightText) >= 4.5 && contrastRatio(accent, lightText) >= 4.5
-      ? rgbToHex(lightText)
-      : getReadableTextColor(button);
+  const pureBlack = { r: 0, g: 0, b: 0 };
+  const pureWhite = { r: 255, g: 255, b: 255 };
+  const readableButtonText = (bg: Rgb) => [darkText, lightText, pureBlack, pureWhite]
+    .map((text) => ({ text, ratio: contrastRatio(bg, text) }))
+    .sort((a, b) => b.ratio - a.ratio)[0]!;
+  let buttonTextChoice = readableButtonText(button);
+  for (let i = 0; i < 8 && buttonTextChoice.ratio < 4.5; i += 1) {
+    button = relativeLuminance(button) > 0.5 ? darken(button, 0.08) : lighten(button, 0.08);
+    buttonTextChoice = readableButtonText(button);
+  }
+  const buttonText = rgbToHex(buttonTextChoice.text);
 
   return {
     "--pos-accent": rgbToHex(accent),
@@ -187,6 +193,7 @@ export function generateSafePosTheme(baseAccentHex: string, mode: PosThemeMode =
     "--pos-purple": "#A98FE3",
     "--pos-purple-soft": "rgba(169, 143, 227, 0.16)",
     "--pos-receipt-bg": "#F8F3E6",
+    "--pos-primary-button-solid": rgbToHex(button),
     "--pos-primary-button-bg": `linear-gradient(180deg, ${rgbToHex(lighten(button, 0.2))} 0%, ${rgbToHex(button)} 58%, ${rgbToHex(darken(button, 0.18))} 100%)`,
     "--pos-primary-button-text": buttonText,
     "--pos-focus-ring": rgba(accent, 0.28),
@@ -219,6 +226,7 @@ export function generateSafePosTheme(baseAccentHex: string, mode: PosThemeMode =
     "--pos-light-accent-strong": rgbToHex(relativeLuminance(strong) > 0.62 ? darken(strong, 0.22) : strong),
     "--pos-light-accent-border": rgba(accent, 0.62),
     "--pos-light-accent-glow": rgba(accent, 0.28),
+    "--pos-light-primary-button-solid": rgbToHex(button),
     "--pos-light-primary-button-bg": `linear-gradient(180deg, ${rgbToHex(lighten(button, 0.22))} 0%, ${rgbToHex(button)} 56%, ${rgbToHex(darken(button, 0.20))} 100%)`,
     "--pos-light-primary-button-text": buttonText,
     "--pos-light-focus-ring": rgba(accent, 0.30),

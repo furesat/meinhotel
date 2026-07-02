@@ -1,19 +1,25 @@
 st: stable
 phase: done
-last: "Refined Bar POS light-mode Theme Studio visuals without changing POS logic or persistence."
+last: "Fixed POS Theme Studio review issues without redesigning POS flows."
 chg:
 - f: lib/pos/theme.ts
-  a: edit
-  n: "light palette now derives ivory/pearl themed surfaces, stronger borders/glows, receipt surface, active shadows and chart accents from the selected safe accent"
+  a: fix
+  n: "contrast repair now lightens low-contrast accents against dark POS text/background; primary button text chooses the best readable candidate and exposes solid contrast-check variables"
 - f: app/globals.css
-  a: edit
-  n: "light /bar-pos remap now uses themed receipt surface plus premium page, topbar, sidebar, main, input and scrollbar depth treatments"
+  a: fix
+  n: "light-mode remap includes the generated primary button solid variable so inline dark variables cannot pin button contrast state"
 - f: components/pos/bar/settings-screen.tsx
-  a: edit
-  n: "Theme Studio live preview now participates in light-mode remapping and shows selected category, chart bars, focus, receipt CTA and stronger themed elevation"
+  a: fix
+  n: "ThemePreview labels are localized through existing POS strings; reset is available for saved non-default themes and persists DEFAULT_POS_THEME"
+- f: server/actions/settings.ts
+  a: fix
+  n: "operations settings save merges existing hotel.settings and preserves hotels.settings.posTheme"
 - f: tests/pos-theme.test.ts
   a: edit
-  n: "unit coverage guards light-mode layered surfaces, receipt variable and themed chart/active elevation outputs"
+  n: "regression coverage for extreme custom colors, button contrast, light-mode remap, and operations settings posTheme preservation"
+- f: AGENTS.md
+  a: docs
+  n: "records the POS Theme Studio review-fix pass"
 vfy:
 - c: "npm test"
   r: pass
@@ -23,15 +29,19 @@ vfy:
   r: pass
 - c: "npm run build"
   r: pass
-- c: "sed -n '1,140p' app/sitemap.ts && sed -n '1,140p' app/robots.ts"
+- c: "git diff --check"
   r: pass
+- c: "rg -n '#d6a852|#f2c76b|bg-\[[^\]]*gold|text-\[[^\]]*gold|border-\[[^\]]*gold' components/pos/bar 'app/(pos)' lib/pos app/globals.css"
+  r: pass
+  next: ["matches are the intentional default POS CSS tokens only; no component-level hardcoded gold active styling found"]
 seo:
-  route: "/bar-pos remains protected; no public/indexable route changed"
+  route: "/bar-pos remains auth-protected; no public/indexable route changed"
 map:
   route: "no route/entry-point structure change; .ai/MAP.md not required"
 next:
-- "If further visual tuning is requested, start with authenticated browser screenshots for /bar-pos light mode presets."
+- "If a browser is available later, smoke-test /bar-pos dark/light mode with saved custom #0000BB and reset-to-default."
 avoid:
-- "Do not change hotels.settings.posTheme persistence shape."
-- "Do not alter POS order/table/payment/room-charge/report logic for styling-only follow-ups."
+- "Do not redesign POS screens for this review-fix branch."
+- "Do not change POS order/payment/table/room-charge business logic."
+- "Do not replace hotels.settings wholesale from settings writers that share the JSON object."
 - "Do not add protected POS routes to sitemap."

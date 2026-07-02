@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { getDemoDevices, getDemoRoles } from "@/lib/pos/bar-demo";
+import type { BarPosStrings } from "@/lib/pos/bar-i18n";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosDot, PosRow, PosSectionTitle } from "@/components/pos/bar/primitives";
 import { PosIcon } from "@/components/pos/bar/icons";
@@ -18,31 +19,31 @@ function sameTheme(a: PosThemeConfig, b: PosThemeConfig) {
   return a.preset === b.preset && a.customAccent === b.customAccent;
 }
 
-function ThemePreview({ theme, label }: { theme: PosThemeConfig; label: string }) {
+function ThemePreview({ theme, label, s }: { theme: PosThemeConfig; label: string; s: BarPosStrings }) {
   return (
     <div className="pos-theme-root rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-bg)] p-3 shadow-[var(--pos-card-shadow)]" style={posThemeStyle(theme)}>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--pos-text-dim)]">{label}</p>
       <div className="grid grid-cols-[88px_1fr] gap-3">
         <div className="space-y-2 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-panel)] p-2">
-          <div className="rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-accent-bg)] px-2 py-2 text-[10px] font-semibold text-[var(--pos-accent-text)]">● Menü</div>
-          <div className="rounded-lg bg-[var(--pos-card)] px-2 py-2 text-[10px] text-[var(--pos-text-dim)]">Rapor</div>
+          <div className="rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-accent-bg)] px-2 py-2 text-[10px] font-semibold text-[var(--pos-accent-text)]">● {s.settings.theme.previewSidebar}</div>
+          <div className="rounded-lg bg-[var(--pos-card)] px-2 py-2 text-[10px] text-[var(--pos-text-dim)]">{s.nav.reports}</div>
         </div>
         <div className="space-y-2">
           <div className="rounded-xl border border-[var(--pos-border)] bg-[image:var(--pos-card-surface)] p-3 shadow-[var(--pos-card-shadow)]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--pos-text)]">Order</span>
-              <span className="rounded-full border border-[var(--pos-accent-border)] bg-[var(--pos-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pos-accent-text)]">Open</span>
+              <span className="text-xs font-semibold text-[var(--pos-text)]">{s.settings.theme.previewOrder}</span>
+              <span className="rounded-full border border-[var(--pos-accent-border)] bg-[var(--pos-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pos-accent-text)]">{s.settings.theme.previewBadge}</span>
             </div>
             <div className="mt-3 flex gap-2">
-              <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] px-3 text-xs font-semibold text-[var(--pos-primary-button-text)]">Pay</button>
-              <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-glass)] px-3 text-xs text-[var(--pos-text)]">Split</button>
+              <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-accent-border)] bg-[image:var(--pos-primary-button-bg)] px-3 text-xs font-semibold text-[var(--pos-primary-button-text)]">{s.payments.completePayment}</button>
+              <button type="button" className="min-h-8 rounded-lg border border-[var(--pos-border-strong)] bg-[var(--pos-glass)] px-3 text-xs text-[var(--pos-text)]">{s.tables.split}</button>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-1.5">
               <span className="rounded-full border border-[var(--pos-accent-border)] bg-[var(--pos-accent-bg)] px-2 py-1 text-center text-[9px] font-semibold text-[var(--pos-accent-text)]">Bar</span>
               <span className="rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)] px-2 py-1 text-center text-[9px] text-[var(--pos-text-dim)]">Lounge</span>
               <span className="rounded-full border border-[var(--pos-border)] bg-[var(--pos-panel)] px-2 py-1 text-center text-[9px] text-[var(--pos-text-dim)]">VIP</span>
             </div>
-            <div className="mt-3 rounded-lg border border-[var(--pos-border-active)] bg-[var(--pos-card2)] px-2 py-1.5 text-[11px] text-[var(--pos-text-dim)] shadow-[0_0_0_3px_var(--pos-focus-ring)]">Focus</div>
+            <div className="mt-3 rounded-lg border border-[var(--pos-border-active)] bg-[var(--pos-card2)] px-2 py-1.5 text-[11px] text-[var(--pos-text-dim)] shadow-[0_0_0_3px_var(--pos-focus-ring)]">{s.settings.theme.previewInput}</div>
             <div className="mt-3 flex h-8 items-end gap-1.5 rounded-lg border border-[var(--pos-border)] bg-[var(--pos-panel)] px-2 pb-1.5">
               <span className="h-3 w-4 rounded-t bg-[image:var(--pos-chart-bar)]" />
               <span className="h-5 w-4 rounded-t bg-[image:var(--pos-chart-bar)] opacity-80" />
@@ -50,7 +51,7 @@ function ThemePreview({ theme, label }: { theme: PosThemeConfig; label: string }
               <span className="ml-auto h-1.5 w-10 rounded-full bg-[var(--pos-accent)]" />
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--pos-accent-border)] bg-[var(--pos-receipt-bg)] px-3 py-2 text-[11px] font-semibold text-[#2a2417] shadow-[0_8px_22px_var(--pos-accent-glow)]">Receipt · €42,00 <span className="float-right text-[var(--pos-accent)]">Pay</span></div>
+          <div className="rounded-xl border border-[var(--pos-accent-border)] bg-[var(--pos-receipt-bg)] px-3 py-2 text-[11px] font-semibold text-[#2a2417] shadow-[0_8px_22px_var(--pos-accent-glow)]">{s.settings.theme.previewReceipt} · €42,00 <span className="float-right text-[var(--pos-accent)]">{s.payments.completePayment}</span></div>
         </div>
       </div>
     </div>
@@ -67,6 +68,7 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
   const effectiveDraft = draft.preset === "custom" && normalizedCustom ? { ...draft, customAccent: normalizedCustom } : draft;
   const dirty = !sameTheme(effectiveDraft, data.posTheme);
   const canEdit = data.staff.canManagePosTheme;
+  const canReset = canEdit && !saving && !ctrl.busy && !sameTheme(data.posTheme, DEFAULT_POS_THEME);
 
   async function save() {
     if (!canEdit) return ctrl.toastErr(s.settings.theme.permissionDenied);
@@ -78,10 +80,18 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
     if (ok) setDraft(effectiveDraft);
   }
 
-  function reset() {
+  async function reset() {
+    if (!canReset) return;
     if (!window.confirm(s.settings.theme.reset)) return;
     setDraft(DEFAULT_POS_THEME);
     setCustomInput(DEFAULT_POS_THEME.customAccent);
+    setSaving(true);
+    const ok = await ctrl.savePosTheme(DEFAULT_POS_THEME);
+    setSaving(false);
+    if (!ok) {
+      setDraft(data.posTheme);
+      setCustomInput(data.posTheme.customAccent);
+    }
   }
 
   return (
@@ -143,10 +153,10 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
           </section>
           <div className="flex flex-wrap gap-2">
             <PosButton variant="gold" disabled={!canEdit || saving || !dirty || customInvalid || ctrl.busy} onClick={() => void save()}><PosIcon name="save" /> {saving ? s.order.sending : s.settings.theme.save}</PosButton>
-            <PosButton disabled={!canEdit || saving || !dirty} onClick={reset}>{s.settings.theme.reset}</PosButton>
+            <PosButton disabled={!canReset} onClick={() => void reset()}>{s.settings.theme.reset}</PosButton>
           </div>
         </div>
-        <ThemePreview theme={effectiveDraft} label={s.settings.theme.livePreview} />
+        <ThemePreview theme={effectiveDraft} label={s.settings.theme.livePreview} s={s} />
       </div>
       </PosCard>
     </div>

@@ -116,6 +116,33 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+## 2026-07-02 — POS Theme Studio review fixes
+
+chg:
+
+- f: lib/pos/theme.ts + app/globals.css + tests/pos-theme.test.ts
+  a: fix
+  n: custom accent contrast now lightens away from dark backgrounds, guards extreme colors, guarantees readable primary button text across presets, and keeps light-mode runtime variables mapped to generated light variables
+- f: components/pos/bar/settings-screen.tsx
+  a: fix
+  n: ThemePreview labels use DE/EN/TR POS strings and reset is enabled/persisted for saved non-default themes
+- f: server/actions/settings.ts
+  a: fix
+  n: operations settings saves now merge existing hotel.settings so saved POS themes are preserved
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
 ## 2026-07-02 — POS Theme Studio light-mode premium polish
 
 chg:

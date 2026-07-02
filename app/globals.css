@@ -412,6 +412,7 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root {
   --pos-gold-strong: var(--pos-light-accent-strong) !important;
   --pos-gold-soft: var(--pos-light-accent-soft) !important;
   --pos-gold-softer: var(--pos-light-accent-bg) !important;
+  --pos-primary-button-solid: var(--pos-light-primary-button-solid) !important;
   --pos-primary-button-bg: var(--pos-light-primary-button-bg) !important;
   --pos-primary-button-text: var(--pos-light-primary-button-text) !important;
   --pos-receipt-bg: var(--pos-light-receipt-bg) !important;
