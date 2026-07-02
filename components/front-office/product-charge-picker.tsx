@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { postFolioChargeFromProduct } from "@/server/actions/folio";
+import { usePendingFolio } from "@/components/front-office/folio-pending";
 import { ProductSearchPicker } from "@/components/pos/product-search-picker";
 import type { SaleProduct } from "@/components/front-office/reservation-detail";
 
@@ -40,6 +41,7 @@ export function ProductChargePicker({
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [postingDate, setPostingDate] = useState(today);
+  const pendingFolio = usePendingFolio();
 
   const priceOf = (p: SaleProduct) => Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0);
   const pickerProducts = useMemo(() => products.map((p) => ({ id: p.id, code: p.code, name: p.name, price_gross_cents: priceOf(p) })), [products]);
@@ -48,8 +50,23 @@ export function ProductChargePicker({
   const taxRate = Number(selected?.tax_rate_percent ?? 0);
   const taxCents = taxRate > 0 ? lineGross - Math.round(lineGross / (1 + taxRate / 100)) : 0;
 
+  // Optimistic: show the row immediately; the server still resolves the real
+  // price/tax from the product definition and the refreshed ledger replaces
+  // the pending row when the action completes (or reverts it on error).
+  const submit = async (formData: FormData) => {
+    if (selected) {
+      pendingFolio?.addPending({
+        key: `product-${Date.now()}`,
+        description: [selected.code, selected.name].filter(Boolean).join(" · ") || selected.name,
+        amountCents: lineGross || null,
+        postingDate,
+      });
+    }
+    await postFolioChargeFromProduct(formData);
+  };
+
   return (
-    <form action={postFolioChargeFromProduct} className="grid gap-2 md:col-span-2">
+    <form action={submit} className="grid gap-2 md:col-span-2">
       <input type="hidden" name="reservation_id" value={reservationId} />
       <input type="hidden" name="return_to" value={`/reservations?selected=${reservationId}&tab=folio`} />
       <input type="hidden" name="product_id" value={productId} />

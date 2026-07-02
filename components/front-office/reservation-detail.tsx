@@ -13,6 +13,7 @@ import {
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
 import { FolioActionsPanel } from "@/components/front-office/folio-actions-panel";
+import { PendingFolioProvider, PendingFolioRows } from "@/components/front-office/folio-pending";
 import { WorkspaceTabs, WorkspaceTabButton } from "@/components/front-office/workspace-tabs";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { getPaymentStrings } from "@/lib/payments/i18n";
@@ -786,31 +787,36 @@ function FolioTab({
           strings={ps}
         />
       ) : null}
-      <div id="add-charge">
-        {locked ? (
-          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ps.folioLockedHint}</p>
-        ) : (
-          <FolioActions
-            reservationId={reservation.id}
-            today={today ?? reservation.check_in}
-            ps={ps}
-            products={products}
-            currency={folio.currency}
-          />
-        )}
-      </div>
-      <FolioCard
-        folio={folio}
-        strings={ps}
-        variant="ledger"
-        locked={locked}
-        showMetrics={false}
-        showRecord={false}
-        showHeader={false}
-        reservationId={reservation.id}
-        today={today ?? reservation.check_in}
-        returnTo={`/reservations?selected=${reservation.id}&tab=folio`}
-      />
+      {/* Charges and corrections show instantly as an optimistic pending row
+          above the ledger; payments (QuickCollect above) stay confirmation-first. */}
+      <PendingFolioProvider>
+        <div id="add-charge">
+          {locked ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ps.folioLockedHint}</p>
+          ) : (
+            <FolioActions
+              reservationId={reservation.id}
+              today={today ?? reservation.check_in}
+              ps={ps}
+              products={products}
+              currency={folio.currency}
+            />
+          )}
+        </div>
+        <PendingFolioRows currency={folio.currency} label={ps.folioForm.posting} />
+        <FolioCard
+          folio={folio}
+          strings={ps}
+          variant="ledger"
+          locked={locked}
+          showMetrics={false}
+          showRecord={false}
+          showHeader={false}
+          reservationId={reservation.id}
+          today={today ?? reservation.check_in}
+          returnTo={`/reservations?selected=${reservation.id}&tab=folio`}
+        />
+      </PendingFolioProvider>
       <div className="flex flex-wrap items-center gap-2">
         {!locked ? (
           <WorkspaceTabButton

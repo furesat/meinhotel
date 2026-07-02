@@ -127,6 +127,36 @@ chg:
   r: pass|fail|skip
 ```
 
+## 2026-07-02 — Optimistic UI for folio postings
+
+chg:
+
+- f: components/front-office/folio-pending.tsx
+  a: add
+  n: useOptimistic pending layer (provider/hook/row strip) for folio charges and corrections; reverts automatically when the action's transition completes
+- f: components/front-office/product-charge-picker.tsx
+  a: edit
+  n: product sale posts an instant pending row before awaiting the server action
+- f: components/front-office/folio-actions-panel.tsx
+  a: edit
+  n: manual charge and correction forms post pending rows; amounts previewed via shared displayToCents
+- f: lib/validations/folio.ts
+  a: edit
+  n: displayToCents exported for client preview; server schema remains source of truth
+
+Policy: payments, invoices, reservation status transitions and room assignment stay confirmation-first — never make money/inventory actions optimistic. Housekeeping board and POS check panel already had optimistic updates.
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Folio posting latency cut (query waterfall collapsed)
 
 chg:

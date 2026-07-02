@@ -2,15 +2,30 @@
 
 st: stable
 phase: done
-last: "cut the folio posting wait: parallelized the posting action's queries and collapsed the reservations page query waterfall to one stage"
+last: "optimistic UI for folio postings (product/manual charge/correction); housekeeping and POS were already optimistic; payments intentionally stay confirmation-first"
 
 chg:
-- f: server/actions/folio.ts
+- f: components/front-office/folio-pending.tsx
+  a: add
+  n: "useOptimistic-based pending layer: provider + hook + pending row strip; reverts automatically when the form action's transition completes"
+- f: components/front-office/product-charge-picker.tsx
   a: edit
-  n: "postFolioChargeFromProduct runs the reservation guard and product lookup in parallel instead of sequentially"
-- f: app/(app)/reservations/page.tsx
+  n: "form action wrapped: adds pending row (product name + client-side gross preview) before awaiting postFolioChargeFromProduct"
+- f: components/front-office/folio-actions-panel.tsx
   a: edit
-  n: "list queries, hotel-wide balance queries and the selected reservation's detail queries now fire as one parallel stage keyed on the URL param; previously three sequential stages, and this page is the redirect target of every folio posting"
+  n: "manual charge and correction forms wrapped the same way; amounts previewed with the shared displayToCents parser"
+- f: components/front-office/reservation-detail.tsx
+  a: edit
+  n: "FolioTab composes PendingFolioProvider around forms + PendingFolioRows above the ledger"
+- f: lib/validations/folio.ts
+  a: edit
+  n: "displayToCents exported for the client-side amount preview; server schema stays source of truth"
+- f: lib/payments/i18n.ts
+  a: edit
+  n: "folioForm.posting label DE/EN/TR"
+- f: tests/folio-optimistic.test.ts
+  a: add
+  n: "guards optimistic wiring, payments exclusion, row placement, money parsing, i18n coverage"
 
 vfy:
 - c: "npm test"
@@ -22,7 +37,8 @@ vfy:
 - c: "npm run build"
   r: pass
 
-next: ["If posting still feels slow, the remaining costs are the auth round trip + full page re-render; consider client-side optimistic folio rows or narrowing the guests/payments list queries."]
+next: ["Remaining low-risk optimistic candidates if wanted: notes editing, reservation list tag toggles. Do NOT make payments/invoices/check-in-out/room assignment optimistic."]
 avoid:
+- "do not make payments, invoices, status transitions or availability-affecting actions optimistic"
 - "do not fetch reservation detail context in a second await stage — keep the single parallel stage"
 - "final chat: output only `done` for normal success or `devam` when split approval is needed unless the user asks for a report"
