@@ -1,0 +1,637 @@
+"use client";
+
+// Root client component of the Bar POS terminal. Owns the cart, the section
+// router, the topbar quick actions and every server mutation (open check, add
+// items, settle, void, move). Screens receive a single controller object.
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getBarPosStrings, type BarPosStrings } from "@/lib/pos/bar-i18n";
+import { netFromGross } from "@/lib/invoices/money";
+import type {
+  BarPosBootstrap,
+  BarPosOpenCheck,
+  BarPosProduct,
+} from "@/lib/pos/bar-types";
+import {
+  quickAddPosItemFromProduct,
+  quickAddPosItemManual,
+  quickMovePosCheck,
+  quickOpenPosCheck,
+  quickSettlePosCheck,
+  quickSyncBarMenu,
+  quickVoidPosCheck,
+} from "@/server/actions/pos";
+import { PosShell, type BarPosSection } from "@/components/pos/bar/pos-shell";
+import { PosButton, PosToast, posMoney } from "@/components/pos/bar/primitives";
+import { OrderScreen } from "@/components/pos/bar/order-screen";
+import { ProductDetailScreen } from "@/components/pos/bar/product-detail-screen";
+import { TablesScreen } from "@/components/pos/bar/tables-screen";
+import { RoomChargeScreen } from "@/components/pos/bar/room-charge-screen";
+import { PaymentsScreen } from "@/components/pos/bar/payments-screen";
+import { ReportsScreen } from "@/components/pos/bar/reports-screen";
+import { StockScreen } from "@/components/pos/bar/stock-screen";
+import { SettingsScreen } from "@/components/pos/bar/settings-screen";
+import { ReservationsScreen } from "@/components/pos/bar/reservations-screen";
+import { ReceiptModal } from "@/components/pos/bar/receipt-preview";
+
+export type CartLine = {
+  key: string;
+  product: BarPosProduct;
+  quantity: number;
+  note: string;
+  modifierLabels: string[];
+  unitPriceCents: number;
+};
+
+export type CartTotals = {
+  itemsGrossCents: number;
+  serviceCents: number;
+  discountCents: number;
+  vatCents: number;
+  totalCents: number;
+  dominantRate: number | null;
+};
+
+export function centsToInput(cents: number): string {
+  return (cents / 100).toFixed(2);
+}
+
+export function computeCartTotals(cart: CartLine[], serviceRatePercent: number, discountPercent: number): CartTotals {
+  let itemsGrossCents = 0;
+  let vatCents = 0;
+  const rateGross = new Map<number, number>();
+  for (const line of cart) {
+    const gross = Math.round(line.unitPriceCents * line.quantity);
+    itemsGrossCents += gross;
+    vatCents += gross - netFromGross(gross, line.product.taxRatePercent);
+    rateGross.set(line.product.taxRatePercent, (rateGross.get(line.product.taxRatePercent) ?? 0) + gross);
+  }
+  let dominantRate: number | null = null;
+  let max = -1;
+  for (const [rate, gross] of rateGross) if (gross > max) [dominantRate, max] = [rate, gross];
+  const serviceCents = Math.round((itemsGrossCents * serviceRatePercent) / 100);
+  const discountCents = Math.round((itemsGrossCents * discountPercent) / 100);
+  const adjust = serviceCents - discountCents;
+  if (adjust !== 0 && dominantRate != null) vatCents += adjust - netFromGross(adjust, dominantRate);
+  return { itemsGrossCents, serviceCents, discountCents, vatCents, totalCents: itemsGrossCents + serviceCents - discountCents, dominantRate };
+}
+
+export function checkTotalsOf(check: BarPosOpenCheck): { grossCents: number; vatCents: number; itemCount: number } {
+  let grossCents = 0;
+  let vatCents = 0;
+  for (const it of check.items) {
+    grossCents += it.lineGrossCents;
+    vatCents += it.lineGrossCents - netFromGross(it.lineGrossCents, it.taxRatePercent);
+  }
+  return { grossCents, vatCents, itemCount: check.items.length };
+}
+
+export type BarPosController = {
+  data: BarPosBootstrap;
+  s: BarPosStrings;
+  money: (cents: number) => string;
+  formatTime: (iso: string) => string;
+  formatDate: (iso: string) => string;
+  // cart / order
+  cart: CartLine[];
+  cartTableName: string | null;
+  setCartTableName: (name: string | null) => void;
+  addToCart: (product: BarPosProduct, opts?: { quantity?: number; note?: string; modifierLabels?: string[]; unitPriceCents?: number }) => void;
+  updateQuantity: (key: string, quantity: number) => void;
+  removeLine: (key: string) => void;
+  clearCart: () => void;
+  cartTotals: CartTotals;
+  orderNote: string;
+  serviceRatePercent: number;
+  setServiceRatePercent: (value: number) => void;
+  discountPercent: number;
+  setDiscountPercent: (value: number) => void;
+  sendOrder: () => Promise<void>;
+  sendOrderToRoom: () => Promise<void>;
+  // product detail
+  detailProduct: BarPosProduct | null;
+  openProductDetail: (product: BarPosProduct) => void;
+  closeProductDetail: () => void;
+  // tables / checks
+  checks: BarPosOpenCheck[];
+  checkForTable: (tableName: string) => BarPosOpenCheck | undefined;
+  selectedTableId: string | null;
+  setSelectedTableId: (id: string | null) => void;
+  billRequested: ReadonlySet<string>;
+  requestBill: (tableName: string) => void;
+  moveCheck: (checkId: string, newLabel: string) => Promise<void>;
+  // payments
+  payCheckId: string | null;
+  setPayCheckId: (id: string | null) => void;
+  settleCheck: (
+    checkId: string,
+    method: "cash" | "card" | "room",
+    opts?: { reservationId?: string | null; serviceCents?: number; discountCents?: number; serviceLabel?: string; discountLabel?: string; dominantRate?: number | null },
+  ) => Promise<boolean>;
+  voidCheck: (checkId: string) => Promise<boolean>;
+  // room charge
+  selectedReservationId: string | null;
+  setSelectedReservationId: (id: string | null) => void;
+  // catalog
+  syncMenu: () => Promise<void>;
+  // ui
+  busy: boolean;
+  toastOk: (text: string) => void;
+  toastErr: (text: string) => void;
+  goto: (section: BarPosSection) => void;
+  searchQuery: string;
+  openReceipt: (payload: { title: string; lines: { description: string; quantity: number; totalCents: number }[]; totals: CartTotals; tipCents?: number }) => void;
+};
+
+let keySeq = 0;
+
+export function BarPosApp({ data }: { data: BarPosBootstrap }) {
+  const router = useRouter();
+  const s = useMemo(() => getBarPosStrings(data.language), [data.language]);
+  const money = (cents: number) => posMoney(cents, data.hotel.currency, data.language);
+  const locale = data.language === "tr" ? "tr-TR" : data.language === "en" ? "en-GB" : "de-DE";
+  const formatTime = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone: data.hotel.timezone }).format(new Date(iso));
+  const formatDate = (iso: string) =>
+    new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: data.hotel.timezone }).format(new Date(iso));
+
+  const [section, setSection] = useState<BarPosSection>("order");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [cartTableName, setCartTableName] = useState<string | null>(null);
+  const [orderNote, setOrderNote] = useState("");
+  const [serviceRatePercent, setServiceRatePercent] = useState(10);
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [detailProduct, setDetailProduct] = useState<BarPosProduct | null>(null);
+  const [checks, setChecks] = useState(data.openChecks);
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [billRequested, setBillRequested] = useState<ReadonlySet<string>>(new Set());
+  const [payCheckId, setPayCheckId] = useState<string | null>(null);
+  const [selectedReservationId, setSelectedReservationId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [notePopover, setNotePopover] = useState(false);
+  const [discountPopover, setDiscountPopover] = useState(false);
+  const [morePopover, setMorePopover] = useState(false);
+  const [receipt, setReceipt] = useState<Parameters<BarPosController["openReceipt"]>[0] | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => setChecks(data.openChecks), [data.openChecks]);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  function showToast(kind: "ok" | "err", text: string) {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ kind, text });
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
+  }
+  const toastOk = (text: string) => showToast("ok", text);
+  const toastErr = (text: string) => showToast("err", text);
+
+  const cartTotals = useMemo(() => computeCartTotals(cart, serviceRatePercent, discountPercent), [cart, serviceRatePercent, discountPercent]);
+
+  function addToCart(product: BarPosProduct, opts?: { quantity?: number; note?: string; modifierLabels?: string[]; unitPriceCents?: number }) {
+    const note = opts?.note?.trim() ?? "";
+    const modifierLabels = opts?.modifierLabels ?? [];
+    const unitPriceCents = opts?.unitPriceCents ?? product.priceCents;
+    setCart((current) => {
+      const mergeable = current.find(
+        (line) =>
+          line.product.id === product.id &&
+          line.note === note &&
+          line.unitPriceCents === unitPriceCents &&
+          line.modifierLabels.join("|") === modifierLabels.join("|"),
+      );
+      if (mergeable) {
+        return current.map((line) => (line === mergeable ? { ...line, quantity: line.quantity + (opts?.quantity ?? 1) } : line));
+      }
+      return [...current, { key: `line-${++keySeq}`, product, quantity: opts?.quantity ?? 1, note, modifierLabels, unitPriceCents }];
+    });
+  }
+
+  function updateQuantity(key: string, quantity: number) {
+    setCart((current) =>
+      quantity <= 0 ? current.filter((line) => line.key !== key) : current.map((line) => (line.key === key ? { ...line, quantity } : line)),
+    );
+  }
+
+  const removeLine = (key: string) => setCart((current) => current.filter((line) => line.key !== key));
+  const clearCart = () => {
+    setCart([]);
+    setOrderNote("");
+    setDiscountPercent(0);
+  };
+
+  const checkForTable = (tableName: string) => checks.find((check) => check.tableLabel === tableName);
+
+  function lineDescription(line: CartLine): string {
+    const parts = [line.product.name];
+    if (line.modifierLabels.length > 0) parts.push(line.modifierLabels.join(", "));
+    if (line.note) parts.push(`${s.order.note}: ${line.note}`);
+    return parts.join(" · ").slice(0, 300);
+  }
+
+  async function pushCartLines(checkId: string): Promise<string | null> {
+    for (const line of cart) {
+      const customized =
+        line.product.demo || line.note !== "" || line.modifierLabels.length > 0 || line.unitPriceCents !== line.product.priceCents;
+      const result = customized
+        ? await quickAddPosItemManual({
+            check_id: checkId,
+            description: lineDescription(line),
+            quantity: String(line.quantity),
+            unit_price: centsToInput(line.unitPriceCents),
+            tax_rate_percent: String(line.product.taxRatePercent),
+          })
+        : await quickAddPosItemFromProduct({ check_id: checkId, product_id: line.product.id, quantity: line.quantity });
+      if (!result.ok) return result.error;
+    }
+    if (orderNote.trim()) {
+      // The order-level note travels as a zero-priced line so it reaches the
+      // bar/kitchen printout without a schema change.
+      await quickAddPosItemManual({
+        check_id: checkId,
+        description: `${s.order.note}: ${orderNote.trim()}`.slice(0, 300),
+        quantity: "1",
+        unit_price: "0",
+        tax_rate_percent: "0",
+      });
+    }
+    return null;
+  }
+
+  async function resolveCheckId(target: { tableLabel: string | null; reservationId?: string | null }): Promise<{ checkId?: string; error?: string }> {
+    if (target.tableLabel) {
+      const existing = checkForTable(target.tableLabel);
+      if (existing) return { checkId: existing.id };
+    }
+    const result = await quickOpenPosCheck({
+      outlet_id: data.outletId,
+      table_label: target.tableLabel,
+      reservation_id: target.reservationId ?? null,
+    });
+    if (!result.ok) return { error: result.error };
+    return { checkId: result.checkId };
+  }
+
+  async function sendOrder() {
+    if (cart.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      const tableLabel = cartTableName ?? "Bar";
+      const resolved = await resolveCheckId({ tableLabel });
+      if (!resolved.checkId) {
+        toastErr(resolved.error ?? s.errors.generic);
+        return;
+      }
+      const error = await pushCartLines(resolved.checkId);
+      if (error) {
+        toastErr(error);
+        return;
+      }
+      clearCart();
+      toastOk(s.order.sent);
+      router.refresh();
+    } catch {
+      toastErr(s.errors.refresh);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendOrderToRoom() {
+    if (cart.length === 0 || busy) return;
+    if (!selectedReservationId) {
+      toastErr(s.order.pickRoomFirst);
+      setSection("roomCharge");
+      return;
+    }
+    setBusy(true);
+    try {
+      const resolved = await resolveCheckId({ tableLabel: cartTableName, reservationId: selectedReservationId });
+      if (!resolved.checkId) {
+        toastErr(resolved.error ?? s.errors.generic);
+        return;
+      }
+      const error = await pushCartLines(resolved.checkId);
+      if (error) {
+        toastErr(error);
+        return;
+      }
+      const ok = await settleCheckInternal(resolved.checkId, "room", {
+        reservationId: selectedReservationId,
+        serviceCents: cartTotals.serviceCents,
+        discountCents: cartTotals.discountCents,
+        dominantRate: cartTotals.dominantRate,
+      });
+      if (ok) {
+        clearCart();
+        toastOk(s.roomCharge.transferred);
+        router.refresh();
+      }
+    } catch {
+      toastErr(s.errors.refresh);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function settleCheckInternal(
+    checkId: string,
+    method: "cash" | "card" | "room",
+    opts?: { reservationId?: string | null; serviceCents?: number; discountCents?: number; serviceLabel?: string; discountLabel?: string; dominantRate?: number | null },
+  ): Promise<boolean> {
+    const rate = String(opts?.dominantRate ?? 0);
+    if (opts?.serviceCents) {
+      const label = opts.serviceLabel ?? `${s.payments.serviceCharge} (%${serviceRatePercent})`;
+      const added = await quickAddPosItemManual({
+        check_id: checkId,
+        description: label,
+        quantity: "1",
+        unit_price: centsToInput(opts.serviceCents),
+        tax_rate_percent: rate,
+      });
+      if (!added.ok) {
+        toastErr(added.error);
+        return false;
+      }
+    }
+    if (opts?.discountCents) {
+      const label = opts.discountLabel ?? s.payments.discount;
+      const added = await quickAddPosItemManual({
+        check_id: checkId,
+        description: label,
+        quantity: "1",
+        unit_price: centsToInput(-Math.abs(opts.discountCents)),
+        tax_rate_percent: rate,
+      });
+      if (!added.ok) {
+        toastErr(added.error);
+        return false;
+      }
+    }
+    const result = await quickSettlePosCheck({ check_id: checkId, method, reservation_id: opts?.reservationId ?? null });
+    if (!result.ok) {
+      toastErr(result.error);
+      return false;
+    }
+    return true;
+  }
+
+  async function settleCheck(
+    checkId: string,
+    method: "cash" | "card" | "room",
+    opts?: Parameters<BarPosController["settleCheck"]>[2],
+  ): Promise<boolean> {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      const ok = await settleCheckInternal(checkId, method, opts);
+      if (ok) {
+        if (payCheckId === checkId) setPayCheckId(null);
+        router.refresh();
+      }
+      return ok;
+    } catch {
+      toastErr(s.errors.refresh);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function voidCheck(checkId: string): Promise<boolean> {
+    if (busy) return false;
+    if (!window.confirm(s.payments.confirmVoid)) return false;
+    setBusy(true);
+    try {
+      const result = await quickVoidPosCheck({ check_id: checkId });
+      if (!result.ok) {
+        toastErr(result.error);
+        return false;
+      }
+      if (payCheckId === checkId) setPayCheckId(null);
+      setChecks((current) => current.filter((check) => check.id !== checkId));
+      toastOk(s.payments.voided);
+      router.refresh();
+      return true;
+    } catch {
+      toastErr(s.errors.refresh);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function moveCheck(checkId: string, newLabel: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await quickMovePosCheck({ check_id: checkId, table_label: newLabel });
+      if (!result.ok) {
+        toastErr(result.error);
+        return;
+      }
+      setChecks((current) => current.map((check) => (check.id === checkId ? { ...check, tableLabel: newLabel } : check)));
+      router.refresh();
+    } catch {
+      toastErr(s.errors.refresh);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function requestBill(tableName: string) {
+    setBillRequested((current) => new Set(current).add(tableName));
+  }
+
+  async function syncMenu() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await quickSyncBarMenu();
+      if (!result.ok) {
+        toastErr(result.error);
+        return;
+      }
+      toastOk(`${s.settings.syncMenu} ✓`);
+      router.refresh();
+    } catch {
+      toastErr(s.errors.refresh);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const goto = (next: BarPosSection) => {
+    setSection(next);
+    setDetailProduct(null);
+  };
+
+  const ctrl: BarPosController = {
+    data,
+    s,
+    money,
+    formatTime,
+    formatDate,
+    cart,
+    cartTableName,
+    setCartTableName,
+    addToCart,
+    updateQuantity,
+    removeLine,
+    clearCart,
+    cartTotals,
+    orderNote,
+    serviceRatePercent,
+    setServiceRatePercent,
+    discountPercent,
+    setDiscountPercent,
+    sendOrder,
+    sendOrderToRoom,
+    detailProduct,
+    openProductDetail: setDetailProduct,
+    closeProductDetail: () => setDetailProduct(null),
+    checks,
+    checkForTable,
+    selectedTableId,
+    setSelectedTableId,
+    billRequested,
+    requestBill,
+    moveCheck,
+    payCheckId,
+    setPayCheckId,
+    settleCheck,
+    voidCheck,
+    selectedReservationId,
+    setSelectedReservationId,
+    syncMenu,
+    busy,
+    toastOk,
+    toastErr,
+    goto,
+    searchQuery,
+    openReceipt: setReceipt,
+  };
+
+  const topActions = (
+    <div className="relative flex items-center gap-2">
+      <PosButton onClick={() => (setNotePopover((v) => !v), setDiscountPopover(false), setMorePopover(false))} className="hidden sm:inline-flex">
+        <span aria-hidden>📝</span> {s.topbar.addNote}
+      </PosButton>
+      <PosButton onClick={() => (setDiscountPopover((v) => !v), setNotePopover(false), setMorePopover(false))} className="hidden sm:inline-flex">
+        <span aria-hidden>%</span> {s.topbar.discount}
+      </PosButton>
+      <PosButton onClick={() => (setMorePopover((v) => !v), setNotePopover(false), setDiscountPopover(false))}>
+        <span aria-hidden>⋯</span> {s.topbar.more}
+      </PosButton>
+
+      {notePopover ? (
+        <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] p-3 shadow-[var(--pos-shadow)]">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--pos-text-dim)]">{s.topbar.addNote}</p>
+          <textarea
+            value={orderNote}
+            onChange={(event) => setOrderNote(event.target.value)}
+            rows={3}
+            maxLength={150}
+            placeholder={s.topbar.orderNotePlaceholder}
+            className="w-full rounded-xl border p-2.5 text-sm outline-none focus:border-[var(--pos-gold)]"
+          />
+          <div className="mt-2 flex justify-end">
+            <PosButton variant="gold" className="min-h-9 px-3 text-xs" onClick={() => setNotePopover(false)}>
+              {s.topbar.close}
+            </PosButton>
+          </div>
+        </div>
+      ) : null}
+
+      {discountPopover ? (
+        <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] p-3 shadow-[var(--pos-shadow)]">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--pos-text-dim)]">{s.topbar.discountTitle}</p>
+          <div className="grid grid-cols-4 gap-1.5">
+            {[0, 5, 10, 15].map((value) => (
+              <PosButton
+                key={value}
+                variant={discountPercent === value ? "gold" : "outline"}
+                className="min-h-10 px-0 text-sm"
+                onClick={() => setDiscountPercent(value)}
+              >
+                %{value}
+              </PosButton>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-[var(--pos-text-faint)]">{s.topbar.discountHint}</p>
+          <div className="mt-2 flex items-center justify-between">
+            <span className="text-[11px] text-[var(--pos-text-dim)]">
+              {s.payments.discountApproval}: {s.payments.approvedByGm} ✓
+            </span>
+            <PosButton variant="gold" className="min-h-9 px-3 text-xs" onClick={() => setDiscountPopover(false)}>
+              {s.topbar.close}
+            </PosButton>
+          </div>
+        </div>
+      ) : null}
+
+      {morePopover ? (
+        <div className="absolute right-0 top-12 z-50 w-60 rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] p-2 shadow-[var(--pos-shadow)]">
+          <Link
+            href="/pos"
+            className="block rounded-xl px-3 py-2.5 text-sm text-[var(--pos-text)] transition hover:bg-[var(--pos-card)]"
+            onClick={() => setMorePopover(false)}
+          >
+            {s.settings.posAdmin}
+          </Link>
+          <Link
+            href="/dashboard"
+            className="block rounded-xl px-3 py-2.5 text-sm text-[var(--pos-text)] transition hover:bg-[var(--pos-card)]"
+            onClick={() => setMorePopover(false)}
+          >
+            ← {s.backToPms}
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <PosShell
+      s={s}
+      hotelName={data.hotel.name}
+      language={data.language}
+      timezone={data.hotel.timezone}
+      staffName={data.staff.name}
+      staffRole={s.roles[data.staff.role] ?? s.roles.staff}
+      section={section}
+      onSectionChange={goto}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      topActions={topActions}
+    >
+      {section === "order" && detailProduct ? (
+        <ProductDetailScreen ctrl={ctrl} product={detailProduct} />
+      ) : section === "order" ? (
+        <OrderScreen ctrl={ctrl} />
+      ) : section === "tables" ? (
+        <TablesScreen ctrl={ctrl} />
+      ) : section === "roomCharge" ? (
+        <RoomChargeScreen ctrl={ctrl} />
+      ) : section === "payments" ? (
+        <PaymentsScreen ctrl={ctrl} />
+      ) : section === "reservations" ? (
+        <ReservationsScreen ctrl={ctrl} />
+      ) : section === "reports" ? (
+        <ReportsScreen ctrl={ctrl} />
+      ) : section === "stock" ? (
+        <StockScreen ctrl={ctrl} />
+      ) : (
+        <SettingsScreen ctrl={ctrl} />
+      )}
+
+      {toast ? <PosToast kind={toast.kind} text={toast.text} /> : null}
+      {receipt ? <ReceiptModal ctrl={ctrl} payload={receipt} onClose={() => setReceipt(null)} /> : null}
+    </PosShell>
+  );
+}

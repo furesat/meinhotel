@@ -103,7 +103,7 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 - **Stack:** Next.js App Router (`next` 15.5.7); React 19.1.1 / React DOM 19.1.1; TypeScript strict mode; npm with committed `package-lock.json`; Tailwind CSS 3.4 with CSS variables in `app/globals.css`; Supabase Postgres migrations in `supabase/migrations/`; Supabase Auth via `@supabase/ssr`; protected routes under `app/(app)/`; Server Actions in `server/actions/`; selected API routes under `app/api/`; no CMS found; Vercel deployment documented in `README.md`; no `vercel.json` found; `pdf-lib` dependency; no analytics/payment gateway secrets documented.
 - **Commands:** install `npm install`; dev `npm run dev`; build `npm run build`; start `npm run start`; lint `npm run lint`; test `npm test` (`tsx --test tests/*.test.ts`); typecheck `npm run typecheck`; Supabase types `npm run supabase:types` requires `SUPABASE_PROJECT_ID` and Supabase CLI/project access.
 - **Structure:** `app/` routes/layout/metadata/sitemap/robots; `app/(auth)/` public auth; `app/(app)/` protected PMS; `app/api/` app API routes; `components/` shared UI/app composition; `components/ui/` primitives; `components/front-office/`, `components/housekeeping/`, `components/payments/`, `components/system/`, `components/windows/`; `lib/` helpers/i18n/dates/Supabase/domain utilities; `server/actions/` write layer; `server/seed-hotel-defaults.ts`; `supabase/` config and SQL migrations; `tests/`; `types/database.ts`; `types/domain.ts`; `docs/`; `newdesign/` reference assets excluded from ESLint; `AGENTS.md`; `.ai/CONTINUATION.md`.
-- **Routes:** `/` redirects to `/dashboard`, not in sitemap; `/login` Supabase email/password auth UI, public and indexed in `app/sitemap.ts`; `/auth/confirm` Supabase auth confirmation callback, not indexed; protected app routes under `app/(app)/` are not indexed: `/dashboard`, `/reception`, `/calendar`, `/reservations`, `/reservations/[id]/registration`, `/reservations/[id]/folio`, `/reservations/groups`, `/reservations/groups/[id]/name-list`, `/room-rack`, `/rooms`, `/rooms/[id]`, `/rooms/categories`, `/rooms/available`, `/rooms/type-availability`, `/guests`, `/housekeeping`, `/settings`, `/dashboard/rates`, `/dashboard/rates/calendar`, `/dashboard/rates/rate-plans`, `/dashboard/rates/child-pricing`, `/dashboard/rates/age-policy`, `/invoices`, `/invoices/bulk-create`, `/invoices/credit-control`, `/invoices/[id]`, `/invoices/[id]/pdf`, `/payments`, `/payments/[id]/receipt`, `/front-cash`, `/pos`, `/pos/checks/[id]`, `/reports/revenue`, `/reports/folio-operations`; app API routes are not SEO pages: `/api/currencies/sync`, `/api/geo`, `/api/pos/charge`, `/api/rates/quote`, `/api/system/error-log`.
+- **Routes:** `/` redirects to `/dashboard`, not in sitemap; `/login` Supabase email/password auth UI, public and indexed in `app/sitemap.ts`; `/auth/confirm` Supabase auth confirmation callback, not indexed; protected app routes under `app/(app)/` are not indexed: `/dashboard`, `/reception`, `/calendar`, `/reservations`, `/reservations/[id]/registration`, `/reservations/[id]/folio`, `/reservations/groups`, `/reservations/groups/[id]/name-list`, `/room-rack`, `/rooms`, `/rooms/[id]`, `/rooms/categories`, `/rooms/available`, `/rooms/type-availability`, `/guests`, `/housekeeping`, `/settings`, `/dashboard/rates`, `/dashboard/rates/calendar`, `/dashboard/rates/rate-plans`, `/dashboard/rates/child-pricing`, `/dashboard/rates/age-policy`, `/invoices`, `/invoices/bulk-create`, `/invoices/credit-control`, `/invoices/[id]`, `/invoices/[id]/pdf`, `/payments`, `/payments/[id]/receipt`, `/front-cash`, `/pos`, `/pos/checks/[id]`, `/bar-pos` (dedicated full-screen bar POS terminal in the `(pos)` route group, auth-protected but outside the PMS shell), `/reports/revenue`, `/reports/folio-operations`; app API routes are not SEO pages: `/api/currencies/sync`, `/api/geo`, `/api/pos/charge`, `/api/rates/quote`, `/api/system/error-log`.
 - **SEO / sitemap:** root metadata in `app/layout.tsx` has title `Hotel PMS MVP` and description `Phase 1 foundation for a multi-tenant hotel PMS`; `<html lang>` comes from `getAppLanguage()` in `lib/i18n.ts`; `app/sitemap.ts` uses `NEXT_PUBLIC_SITE_URL` or fallback `https://meinhotel.vercel.app` and currently includes only `/login`; `app/robots.ts` allows `/` and references `${baseUrl}/sitemap.xml`; no Open Graph/Twitter metadata system found beyond default metadata; no structured data system found; no public hreflang system found; protected routes must not be added to sitemap.
 - **Env:** `NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"` for Supabase project URL; `NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-key"` for browser-safe anon key; `NEXT_PUBLIC_SITE_URL="https://your-production-domain.example"` optional SEO/deployment base URL; `SUPABASE_PROJECT_ID="your-supabase-project-ref"` for `npm run supabase:types`; never use or document Supabase service-role keys in user-facing app code.
 - **Conventions / UI:** App Router route groups `(auth)` and `(app)`; protected PMS routes must remain behind auth checks in `app/(app)/layout.tsx`; global styles in `app/globals.css`; shared primitives in `components/ui/`; app shell in `components/app-shell.tsx`; Tailwind semantic CSS-variable colors include `border`, `background`, `foreground`, `muted`, `card`, `primary`, `destructive`; Supabase clients live under `lib/supabase/`; Server Actions are preferred for PMS writes; use existing validation patterns and `zod` where appropriate; query/load errors should be visible; destructive deletes should use confirmation patterns such as `components/ui/confirm-submit.tsx`; keep internal enum values English and localize labels through i18n helpers/dictionaries; when touching user-facing language, produce DE/EN/TR translations together; pass plain serializable dictionary slices to client components.
@@ -113,6 +113,37 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 ## Recent Changes
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
+
+## 2026-07-02 — Standalone Bar POS terminal (/bar-pos)
+
+chg:
+
+- f: app/(pos)/bar-pos/page.tsx
+  a: add
+  n: dedicated full-screen bar POS route outside the PMS shell (own (pos) route group, auth via middleware + requireUser/getCurrentHotel); serves real products, pos_tables, open checks, in-house reservations with folio balances and today's settled sales
+- f: components/pos/bar/
+  a: add
+  n: client terminal (dark/gold, TR/DE/EN) with order, product detail (modifiers/upsell), table map, room charge, payments (cash/card/room settle), reports, stock, settings, reservations screens
+- f: lib/defaults/master-data.ts
+  a: edit
+  n: default pack pre-loads the bar menu best sellers (products with category) and the bar floor plan tables; /bar-pos backfills them via seedHotelDefaults when missing
+- f: server/actions/pos.ts
+  a: edit
+  n: settle logic extracted to a single settlePosCheckCore; JSON quick actions added for open/settle/void/move/sync used by the terminal
+- f: components/app-shell.tsx
+  a: edit
+  n: nav entry "Bar POS Terminal" (finance section) opens /bar-pos; legacy /pos stays as POS admin
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run build
+  r: pass
 
 ```md
 ## YYYY-MM-DD — short title

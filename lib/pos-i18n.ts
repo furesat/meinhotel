@@ -66,6 +66,7 @@ const de = {
   syncError: "Änderung konnte nicht gespeichert werden. Bitte Seite aktualisieren.",
   searchProduct: "Artikel suchen…",
   noProductsFound: "Keine Artikel gefunden.",
+  openTerminal: "Bar-POS-Terminal öffnen",
 };
 
 export type PosStrings = typeof de;
@@ -136,6 +137,7 @@ const en: PosStrings = {
   syncError: "Could not save the change. Please refresh the page.",
   searchProduct: "Search article…",
   noProductsFound: "No articles found.",
+  openTerminal: "Open the Bar POS terminal",
 };
 
 const tr: PosStrings = {
@@ -204,6 +206,7 @@ const tr: PosStrings = {
   syncError: "Değişiklik kaydedilemedi. Lütfen sayfayı yenileyin.",
   searchProduct: "Ürün ara…",
   noProductsFound: "Ürün bulunamadı.",
+  openTerminal: "Bar POS terminalini aç",
 };
 
 const dictionaries: Record<AppLanguage, PosStrings> = { de, en, tr };

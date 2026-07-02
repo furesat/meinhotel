@@ -246,3 +246,89 @@ html[data-pms-theme="dark"] tr {
   position: -webkit-sticky;
   position: sticky;
 }
+
+/* ---------------------------------------------------------------------------
+   Bar POS terminal (dedicated /bar-pos route) — dark luxury hotel-bar theme.
+   Scoped under .bar-pos so it never leaks into the PMS shell, and defined last
+   so equal-specificity PMS dark-theme element overrides do not restyle it. */
+
+.bar-pos {
+  --pos-bg: #0a0806;
+  --pos-bg2: #14100a;
+  --pos-panel: #131009;
+  --pos-panel2: #191409;
+  --pos-card: #1c160d;
+  --pos-card2: #221a0f;
+  --pos-border: rgba(214, 178, 110, 0.13);
+  --pos-border-strong: rgba(214, 178, 110, 0.32);
+  --pos-gold: #d4a24e;
+  --pos-gold-strong: #ecc989;
+  --pos-gold-soft: rgba(212, 162, 78, 0.14);
+  --pos-gold-softer: rgba(212, 162, 78, 0.07);
+  --pos-text: #f2e9d6;
+  --pos-text-dim: #b3a482;
+  --pos-text-faint: #7c6f55;
+  --pos-green: #4fce8d;
+  --pos-green-soft: rgba(79, 206, 141, 0.14);
+  --pos-red: #e4685f;
+  --pos-red-soft: rgba(228, 104, 95, 0.13);
+  --pos-purple: #a98fe3;
+  --pos-purple-soft: rgba(169, 143, 227, 0.16);
+  --pos-amber: #e5a93d;
+  --pos-amber-soft: rgba(229, 169, 61, 0.15);
+  --pos-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+  color: var(--pos-text);
+  background-color: var(--pos-bg);
+  background-image:
+    radial-gradient(1100px 480px at 85% -10%, rgba(212, 162, 78, 0.10), transparent 62%),
+    radial-gradient(900px 420px at -10% 110%, rgba(212, 162, 78, 0.07), transparent 60%),
+    linear-gradient(180deg, #0c0a07 0%, #0a0806 55%, #0d0a06 100%);
+}
+
+.bar-pos-serif {
+  font-family: "Didot", "Bodoni MT", "Playfair Display", Georgia, "Times New Roman", serif;
+}
+
+html .bar-pos input,
+html .bar-pos select,
+html .bar-pos textarea {
+  background-color: var(--pos-card2);
+  color: var(--pos-text);
+  border-color: var(--pos-border);
+}
+
+html .bar-pos input::placeholder,
+html .bar-pos textarea::placeholder {
+  color: var(--pos-text-faint);
+}
+
+html .bar-pos select option {
+  background-color: var(--pos-panel);
+  color: var(--pos-text);
+}
+
+.bar-pos ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.bar-pos ::-webkit-scrollbar-thumb {
+  background: rgba(214, 178, 110, 0.18);
+  border-radius: 999px;
+}
+.bar-pos ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Receipt paper — the one intentionally light surface inside the POS. */
+.bar-pos .pos-receipt {
+  background: linear-gradient(180deg, #faf6ec 0%, #f4eedd 100%);
+  color: #2a2417;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+.bar-pos .pos-receipt-edge {
+  --edge: #0f0c08;
+  background-image: linear-gradient(45deg, var(--edge) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--edge) 25%, transparent 25%);
+  background-size: 14px 14px;
+  background-repeat: repeat-x;
+}

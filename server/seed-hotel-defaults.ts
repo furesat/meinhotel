@@ -164,6 +164,7 @@ export async function seedHotelDefaults(
       defaults.products.map((p) => ({
         code: p.code,
         name: p.name,
+        category: p.category ?? null,
         department_id: deptIdByCode.get(p.departmentCode) ?? null,
         revenue_code_id: revIdByCode.get(p.revenueCode) ?? null,
         tax_rate_id: taxIdByKey.get(p.taxKey) ?? null,
@@ -187,9 +188,10 @@ export async function seedHotelDefaults(
       })),
     );
 
-    // POS tables → attached to the first outlet (e.g. Restaurant); only seeded
-    // when the hotel has none yet (table names are free-form, not stable codes).
-    const firstOutletId = outletRows[0]?.id ?? null;
+    // POS tables → attached to the Bar outlet when present (they form the bar
+    // floor plan); only seeded when the hotel has none yet (table names are
+    // free-form, not stable codes).
+    const firstOutletId = outletRows.find((o) => o.code === "BAR")?.id ?? outletRows[0]?.id ?? null;
     try {
       const { data: existingTables } = await db.from("pos_tables").select("id").eq("hotel_id", hotelId).limit(1);
       if (!existingTables || existingTables.length === 0) {
