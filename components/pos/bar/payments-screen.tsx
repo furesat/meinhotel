@@ -15,6 +15,7 @@ import { PosIcon } from "@/components/pos/bar/icons";
 import { ReceiptPreview } from "@/components/pos/bar/receipt-preview";
 
 type PayMethod = "cash" | "card" | "contactless" | "room" | "multi" | "quick";
+type PaymentLine = { id: string; method: Exclude<PayMethod, "multi" | "quick">; amountCents: number };
 
 export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money } = ctrl;
@@ -23,7 +24,10 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
   const [tipCustom, setTipCustom] = useState("");
   const [splitCount, setSplitCount] = useState(2);
   const [splitMode, setSplitMode] = useState<"equal" | "person" | "item" | "custom" | null>(null);
-  const [partialPaidCents, setPartialPaidCents] = useState(0);
+  const [paymentLines, setPaymentLines] = useState<PaymentLine[]>([]);
+  const [allocationMethod, setAllocationMethod] = useState<PaymentLine["method"]>("cash");
+  const [allocationAmount, setAllocationAmount] = useState("");
+  const [editingPayment, setEditingPayment] = useState(false);
 
   const check = ctrl.checks.find((candidate) => candidate.id === ctrl.payCheckId) ?? null;
 
@@ -51,8 +55,9 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
     return Math.round((totals.totalCents * tipPercent) / 100);
   }, [tipPercent, tipCustom, totals.totalCents]);
 
-  const paidCents = method === "multi" ? partialPaidCents : totals.totalCents + tipCents;
-  const remainingCents = Math.max(0, totals.totalCents + tipCents - paidCents);
+  const payableCents = totals.totalCents + tipCents;
+  const paidCents = method === "multi" ? paymentLines.reduce((sum, line) => sum + line.amountCents, 0) : payableCents;
+  const remainingCents = Math.max(0, payableCents - paidCents);
 
   const guest = ctrl.data.reservations.find((reservation) => reservation.id === (check?.reservationId ?? ctrl.selectedReservationId)) ?? null;
 
@@ -62,15 +67,45 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
     totalCents: item.lineGrossCents,
   }));
 
+  function addPaymentLine() {
+    const parsed = Number.parseFloat(allocationAmount.replace(",", "."));
+    if (!Number.isFinite(parsed) || parsed <= 0) return ctrl.toastErr(s.payments.invalidAmount);
+    const amountCents = Math.min(remainingCents, Math.round(parsed * 100));
+    if (amountCents <= 0) return ctrl.toastErr(s.payments.nothingRemaining);
+    setPaymentLines((current) => [...current, { id: `${Date.now()}-${current.length}`, method: allocationMethod, amountCents }]);
+    setAllocationAmount("");
+  }
+
+  function fillRemaining() {
+    if (remainingCents <= 0) return;
+    setAllocationAmount((remainingCents / 100).toFixed(2));
+  }
+
+  function resetPaymentEditing() {
+    setMethod("multi");
+    setPaymentLines([]);
+    setAllocationAmount("");
+    setEditingPayment(true);
+  }
+
   async function complete() {
     if (!check) return;
     if (method === "room" && !guest) {
       ctrl.toastErr(s.payments.roomNeedsGuest);
       return;
     }
-    const dbMethod: "cash" | "card" | "room" = method === "room" ? "room" : method === "cash" || method === "quick" ? "cash" : "card";
+    if (method === "multi") {
+      if (paymentLines.length === 0) return ctrl.toastErr(s.payments.addPaymentLineFirst);
+      if (remainingCents !== 0) return ctrl.toastErr(s.payments.remainingMustBeZero);
+      if (paymentLines.some((line) => line.method === "room") && !guest) return ctrl.toastErr(s.payments.roomNeedsGuest);
+    }
+    const dbMethod: "cash" | "card" | "room" = method === "room"
+      ? "room"
+      : method === "multi"
+        ? paymentLines.every((line) => line.method === "room") ? "room" : paymentLines.some((line) => line.method === "card" || line.method === "contactless") ? "card" : "cash"
+        : method === "cash" || method === "quick" ? "cash" : "card";
     const ok = await ctrl.settleCheck(check.id, dbMethod, {
-      reservationId: method === "room" ? guest?.id ?? null : null,
+      reservationId: dbMethod === "room" ? guest?.id ?? null : null,
       serviceCents: totals.serviceCents,
       discountCents: totals.discountCents,
       serviceLabel: `${s.payments.serviceCharge} (%${ctrl.serviceRatePercent})`,
@@ -80,7 +115,9 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
     if (ok) {
       ctrl.setDiscountPercent(0);
       setTipPercent(0);
-      setPartialPaidCents(0);
+      setPaymentLines([]);
+      setAllocationAmount("");
+      setEditingPayment(false);
       setSplitMode(null);
       ctrl.toastOk(s.payments.completed);
     }
@@ -214,27 +251,52 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
           </PosCard>
 
           <PosCard className="p-4">
-            <PosSectionTitle>{s.payments.detail}</PosSectionTitle>
+            <PosSectionTitle right={editingPayment ? <PosBadge tone="gold">{s.payments.editing}</PosBadge> : null}>{s.payments.detail}</PosSectionTitle>
             <div className="space-y-1.5">
               {method === "multi" ? (
                 <>
-                  <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-[1fr_8rem_auto] gap-2">
+                    <select
+                      value={allocationMethod}
+                      onChange={(event) => setAllocationMethod(event.target.value as PaymentLine["method"])}
+                      className="h-11 rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
+                      aria-label={s.payments.paymentMethod}
+                    >
+                      <option value="cash">{s.payments.cash}</option>
+                      <option value="card">{s.payments.card}</option>
+                      <option value="contactless">{s.payments.contactless}</option>
+                      <option value="room">{s.payments.roomAccount}</option>
+                    </select>
                     <input
+                      value={allocationAmount}
+                      onChange={(event) => setAllocationAmount(event.target.value)}
                       inputMode="decimal"
                       placeholder="0,00"
-                      className="h-11 w-32 rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter") return;
-                        const parsed = Number.parseFloat((event.target as HTMLInputElement).value.replace(",", "."));
-                        if (Number.isFinite(parsed) && parsed > 0) {
-                          setPartialPaidCents((current) => Math.min(totals.totalCents + tipCents, current + Math.round(parsed * 100)));
-                          (event.target as HTMLInputElement).value = "";
-                        }
-                      }}
+                      aria-label={s.payments.paymentAmount}
+                      className="h-11 rounded-xl border px-3 text-sm outline-none focus:border-[var(--pos-border-active)]"
                     />
-                    <span className="text-xs text-[var(--pos-text-faint)]">↵</span>
-                    <PosBadge tone="dim" className="ml-auto">{s.payments.notPersisted}</PosBadge>
+                    <PosButton className="min-h-11 px-3" disabled={!check || remainingCents <= 0} onClick={addPaymentLine}>
+                      <PosIcon name="plus" /> {s.payments.addLine}
+                    </PosButton>
                   </div>
+                  <button type="button" onClick={fillRemaining} className="text-xs font-semibold text-[var(--pos-accent-text)] hover:underline">
+                    {s.payments.fillRemaining}
+                  </button>
+                  {paymentLines.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-[var(--pos-border)] px-3 py-2 text-xs text-[var(--pos-text-dim)]">{s.payments.noPaymentLines}</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {paymentLines.map((line) => (
+                        <li key={line.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--pos-border)] bg-[var(--pos-card)]/50 px-3 py-2 text-sm">
+                          <span className="font-medium text-[var(--pos-text)]">{line.method === "cash" ? s.payments.cash : line.method === "card" ? s.payments.card : line.method === "contactless" ? s.payments.contactless : s.payments.roomAccount}</span>
+                          <span className="ml-auto font-semibold tabular-nums text-[var(--pos-accent-text)]">{money(line.amountCents)}</span>
+                          <button type="button" onClick={() => setPaymentLines((current) => current.filter((item) => item.id !== line.id))} className="rounded-lg px-2 py-1 text-xs text-[var(--pos-text-dim)] hover:bg-[var(--pos-card2)] hover:text-[var(--pos-red)]">
+                            {s.order.remove}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <PosRow label={s.payments.paidTotal} value={money(paidCents)} tone="green" />
                 </>
               ) : (
@@ -376,8 +438,8 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
 
       {/* Action row */}
       <div className="grid shrink-0 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-        <PosButton variant="danger" disabled onClick={() => undefined}>
-          <PosIcon name="undo" /> {s.payments.refund}
+        <PosButton disabled={!check} onClick={resetPaymentEditing}>
+          <PosIcon name="pencil" /> {s.payments.editPayment}
         </PosButton>
         <PosButton
           disabled={!check}
@@ -394,7 +456,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
         <PosButton
           variant="gold"
           className="min-h-12"
-          disabled={!check || ctrl.busy || check.items.length === 0}
+          disabled={!check || ctrl.busy || check.items.length === 0 || (method === "multi" && remainingCents !== 0)}
           onClick={() => void complete()}
         >
           <PosIcon name="check" /> {ctrl.busy ? s.payments.completing : s.payments.completePayment}
@@ -406,7 +468,9 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
             ctrl.setDiscountPercent(0);
             setTipPercent(0);
             setSplitMode(null);
-            setPartialPaidCents(0);
+            setPaymentLines([]);
+            setAllocationAmount("");
+            setEditingPayment(false);
           }}
         >
           <PosIcon name="clock" /> {s.payments.cancelTransaction}

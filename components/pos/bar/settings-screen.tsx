@@ -58,7 +58,7 @@ function ThemePreview({ theme, label, s }: { theme: PosThemeConfig; label: strin
   );
 }
 
-function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
+function PosThemeStudio({ ctrl, open, onToggle }: { ctrl: BarPosController; open: boolean; onToggle: () => void }) {
   const { s, data } = ctrl;
   const [draft, setDraft] = useState<PosThemeConfig>(data.posTheme);
   const [customInput, setCustomInput] = useState(data.posTheme.customAccent);
@@ -96,16 +96,19 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
 
   return (
     <div style={posThemeStyle(effectiveDraft)}>
-      <PosCard glow className="p-4">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <PosCard glow={open} className="p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PosSectionTitle>{s.settings.theme.title}</PosSectionTitle>
           <p className="max-w-2xl text-sm text-[var(--pos-text-dim)]">{s.settings.theme.description}</p>
-          <p className="mt-2 text-xs text-[var(--pos-accent-text)]">{s.settings.theme.optimizedNotice}</p>
+          {open ? <p className="mt-2 text-xs text-[var(--pos-accent-text)]">{s.settings.theme.optimizedNotice}</p> : null}
         </div>
-        {dirty ? <PosBadge tone="gold">{s.settings.theme.unsaved}</PosBadge> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {dirty ? <PosBadge tone="gold">{s.settings.theme.unsaved}</PosBadge> : null}
+          <PosButton onClick={onToggle}>{open ? s.topbar.close : s.settings.theme.openStudio}</PosButton>
+        </div>
       </div>
-      <div className="grid gap-4 2xl:grid-cols-[1.25fr_0.75fr]">
+      {!open ? null : <div className="mt-4 grid gap-4 2xl:grid-cols-[1.25fr_0.75fr]">
         <div className="space-y-4">
           <section>
             <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--pos-text-faint)]">{s.settings.theme.presets}</h3>
@@ -157,7 +160,7 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
           </div>
         </div>
         <ThemePreview theme={effectiveDraft} label={s.settings.theme.livePreview} s={s} />
-      </div>
+      </div>}
       </PosCard>
     </div>
   );
@@ -166,6 +169,7 @@ function PosThemeStudio({ ctrl }: { ctrl: BarPosController }) {
 export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money, data } = ctrl;
   const [shiftOpen, setShiftOpen] = useState(true);
+  const [themeStudioOpen, setThemeStudioOpen] = useState(false);
   const devices = useMemo(() => getDemoDevices(data.language), [data.language]);
   const demoRoles = useMemo(() => getDemoRoles(s), [s]);
   const currentRole = s.roles[data.staff.role] ?? s.roles.staff;
@@ -176,7 +180,7 @@ export function SettingsScreen({ ctrl }: { ctrl: BarPosController }) {
 
   return (
     <div className="flex min-h-0 flex-col gap-3 overflow-auto">
-      <PosThemeStudio ctrl={ctrl} />
+      <PosThemeStudio ctrl={ctrl} open={themeStudioOpen} onToggle={() => setThemeStudioOpen((value) => !value)} />
 
       {/* Quick actions */}
       <PosCard className="p-4">

@@ -116,6 +116,39 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+## 2026-07-02 — Bar POS operational UX polish
+
+chg:
+
+- f: components/pos/bar/room-charge-screen.tsx + lib/pos/bar-i18n.ts
+  a: fix
+  n: room-account posting now lists only checked-in in-house rooms, removes the policy block, and uses compact localized empty/selection states
+- f: components/pos/bar/payments-screen.tsx
+  a: edit
+  n: payment flow now has editable mixed-payment allocation lines with live paid/remaining totals and completion blocked until remaining balance is zero
+- f: components/pos/bar/settings-screen.tsx
+  a: edit
+  n: Theme Studio is collapsed behind an open/close settings action instead of occupying the settings screen by default
+- f: components/pos/bar/reservations-screen.tsx + app/globals.css
+  a: edit
+  n: denser in-house reservation rows, stronger room-charge CTA, and light-mode card/input tactile polish
+- f: tests/bar-pos-ux.test.ts
+  a: add
+  n: static regression coverage for policy removal, checked-in room filtering, mixed payment edit flow, collapsible Theme Studio, and DE/EN/TR keys
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
 ## 2026-07-02 — POS Theme Studio review fixes
 
 chg:

@@ -1,25 +1,31 @@
 st: stable
 phase: done
-last: "Fixed POS Theme Studio review issues without redesigning POS flows."
+last: "Polished Bar POS room-charge, payment, reservations, Theme Studio, and light-mode UX without rebuilding POS logic."
 chg:
-- f: lib/pos/theme.ts
+- f: components/pos/bar/room-charge-screen.tsx
   a: fix
-  n: "contrast repair now lightens low-contrast accents against dark POS text/background; primary button text chooses the best readable candidate and exposes solid contrast-check variables"
-- f: app/globals.css
-  a: fix
-  n: "light-mode remap includes the generated primary button solid variable so inline dark variables cannot pin button contrast state"
-- f: components/pos/bar/settings-screen.tsx
-  a: fix
-  n: "ThemePreview labels are localized through existing POS strings; reset is available for saved non-default themes and persists DEFAULT_POS_THEME"
-- f: server/actions/settings.ts
-  a: fix
-  n: "operations settings save merges existing hotel.settings and preserves hotels.settings.posTheme"
-- f: tests/pos-theme.test.ts
+  n: "removed room-account policy block; room-charge target list now filters to checked-in reservations with room numbers; empty/guest selection state and process steps are more compact"
+- f: components/pos/bar/payments-screen.tsx
   a: edit
-  n: "regression coverage for extreme custom colors, button contrast, light-mode remap, and operations settings posTheme preservation"
+  n: "added editable mixed-payment allocation lines with method/amount, live paid and remaining totals, fill-remaining, line removal, and zero-remaining completion guard"
+- f: components/pos/bar/settings-screen.tsx
+  a: edit
+  n: "Theme Studio opens/closes from a settings action and remains collapsed by default while preserving presets/custom HEX/preview/save/reset"
+- f: components/pos/bar/reservations-screen.tsx
+  a: edit
+  n: "in-house reservations table is denser with row cards and stronger room-charge CTA"
+- f: app/globals.css
+  a: edit
+  n: "light-mode POS inputs/cards/buttons get subtle tactile separation and clearer elevation"
+- f: lib/pos/bar-i18n.ts
+  a: edit
+  n: "added DE/EN/TR strings for in-house room targets, mixed payments, edit action, and Theme Studio open action; removed unused policy-copy keys"
+- f: tests/bar-pos-ux.test.ts
+  a: add
+  n: "guards policy removal, checked-in room filtering, mixed-payment edit flow, collapsible Theme Studio, and new i18n keys"
 - f: AGENTS.md
   a: docs
-  n: "records the POS Theme Studio review-fix pass"
+  n: "records the Bar POS operational UX polish pass"
 vfy:
 - c: "npm test"
   r: pass
@@ -31,17 +37,16 @@ vfy:
   r: pass
 - c: "git diff --check"
   r: pass
-- c: "rg -n '#d6a852|#f2c76b|bg-\[[^\]]*gold|text-\[[^\]]*gold|border-\[[^\]]*gold' components/pos/bar 'app/(pos)' lib/pos app/globals.css"
+- c: "rg -n 'Zimmerkonto-Richtlinie|Barumsätze|Oda Hesabı Politikası|Room Charge Policy|policyTitle|policy1|policy2|policy3|policy4|policy5' components/pos/bar lib/pos app || true"
   r: pass
-  next: ["matches are the intentional default POS CSS tokens only; no component-level hardcoded gold active styling found"]
 seo:
-  route: "/bar-pos remains auth-protected; no public/indexable route changed"
+  route: "/bar-pos remains auth-protected and no public/indexable route changed"
 map:
   route: "no route/entry-point structure change; .ai/MAP.md not required"
 next:
-- "If a browser is available later, smoke-test /bar-pos dark/light mode with saved custom #0000BB and reset-to-default."
+- "If browser tooling is available later, take authenticated /bar-pos screenshots in light and dark mode for room-charge, payments, reservations, and settings."
 avoid:
-- "Do not redesign POS screens for this review-fix branch."
-- "Do not change POS order/payment/table/room-charge business logic."
-- "Do not replace hotels.settings wholesale from settings writers that share the JSON object."
+- "Do not add vacant rooms back to the room-charge posting target list."
+- "Do not bypass existing quickSettlePosCheck/settleCheck flow for POS payment completion."
+- "Do not make Theme Studio always-expanded again."
 - "Do not add protected POS routes to sitemap."
