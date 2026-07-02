@@ -12,6 +12,7 @@ import { posThemeStyle, type PosThemeConfig } from "@/lib/pos/theme";
 import { netFromGross } from "@/lib/invoices/money";
 import type {
   BarPosBootstrap,
+  BarPosFloorLayout,
   BarPosOpenCheck,
   BarPosProduct,
 } from "@/lib/pos/bar-types";
@@ -24,6 +25,7 @@ import {
   quickSyncBarMenu,
   quickVoidPosCheck,
   quickUpdatePosTheme,
+  quickUpdatePosTableLayout,
 } from "@/server/actions/pos";
 import { PosShell, type BarPosSection } from "@/components/pos/bar/pos-shell";
 import { PosButton, PosToast, posMoney } from "@/components/pos/bar/primitives";
@@ -148,6 +150,7 @@ export type BarPosController = {
   goto: (section: BarPosSection) => void;
   searchQuery: string;
   savePosTheme: (theme: PosThemeConfig) => Promise<boolean>;
+  saveTableLayout: (layout: BarPosFloorLayout) => Promise<boolean>;
   openReceipt: (payload: { title: string; lines: { description: string; quantity: number; totalCents: number }[]; totals: CartTotals; tipCents?: number }) => void;
 };
 
@@ -183,9 +186,12 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const [morePopover, setMorePopover] = useState(false);
   const [receipt, setReceipt] = useState<Parameters<BarPosController["openReceipt"]>[0] | null>(null);
   const [posTheme, setPosTheme] = useState(data.posTheme);
+  const [tables, setTables] = useState(data.tables);
+  const [tableLayout, setTableLayout] = useState(data.tableLayout);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => setChecks(data.openChecks), [data.openChecks]);
+  useEffect(() => { setTables(data.tables); setTableLayout(data.tableLayout); }, [data.tables, data.tableLayout]);
   useEffect(() => () => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
@@ -222,6 +228,40 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
       return true;
     } catch {
       setPosTheme(previous);
+      toastErr(s.errors.generic);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+  async function saveTableLayout(layout: BarPosFloorLayout): Promise<boolean> {
+    if (!data.staff.canManagePosTheme) {
+      toastErr(s.settings.theme.permissionDenied);
+      return false;
+    }
+    setBusy(true);
+    const previousTables = tables;
+    const previousLayout = tableLayout;
+    setTables(layout.tables);
+    setTableLayout(layout);
+    try {
+      const result = await quickUpdatePosTableLayout(layout);
+      if (!result.ok) {
+        setTables(previousTables);
+        setTableLayout(previousLayout);
+        toastErr(result.error || s.errors.generic);
+        return false;
+      }
+      setTables(result.tableLayout.tables);
+      setTableLayout(result.tableLayout);
+      toastOk(s.tables.layoutSaved);
+      router.refresh();
+      return true;
+    } catch {
+      setTables(previousTables);
+      setTableLayout(previousLayout);
       toastErr(s.errors.generic);
       return false;
     } finally {
@@ -317,7 +357,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     if (cart.length === 0 || busy) return;
     setBusy(true);
     try {
-      const tableLabel = cartTableName ?? "Bar";
+      const tableLabel = cartTableName ?? s.order.walkIn;
       const resolved = await resolveCheckId({ tableLabel });
       if (!resolved.checkId) {
         toastErr(resolved.error ?? s.errors.generic);
@@ -518,7 +558,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   }
 
   const ctrl: BarPosController = {
-    data,
+    data: { ...data, tables, tableLayout },
     s,
     money,
     formatTime,
@@ -562,6 +602,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     goto,
     searchQuery,
     savePosTheme,
+    saveTableLayout,
     openReceipt: setReceipt,
   };
 

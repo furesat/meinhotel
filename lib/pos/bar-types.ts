@@ -62,6 +62,28 @@ export type BarPosModifierGroup = {
 };
 
 export type BarPosTableArea = "salon" | "terrace" | "vip" | "bar";
+export type BarPosTableShape = "round" | "square" | "rectangle" | "banquet" | "oval" | "highTop" | "sofa";
+
+export type BarPosFloorElement = {
+  id: string;
+  kind: "wall" | "divider" | "zone" | "label";
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation?: number;
+  zIndex?: number;
+  locked?: boolean;
+  style?: "solid" | "dashed" | "soft";
+  opacity?: number;
+};
+
+export type BarPosFloorLayout = {
+  version: 1;
+  tables: BarPosTable[];
+  elements: BarPosFloorElement[];
+};
 
 export type BarPosTable = {
   id: string;
@@ -70,6 +92,15 @@ export type BarPosTable = {
   name: string;
   capacity: number;
   area: BarPosTableArea;
+  shape?: BarPosTableShape;
+  x?: number;
+  y?: number;
+  w?: number;
+  h?: number;
+  zone?: string | null;
+  rotation?: number;
+  zIndex?: number;
+  locked?: boolean;
 };
 
 export type BarPosCheckItem = {
@@ -146,6 +177,7 @@ export type BarPosBootstrap = {
   products: BarPosProduct[];
   productsAreDemo: boolean;
   tables: BarPosTable[];
+  tableLayout: BarPosFloorLayout;
   tablesAreDemo: boolean;
   /** preferred outlet for new checks; null → server auto-provisions a bar outlet */
   outletId: string | null;

@@ -116,6 +116,153 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+
+
+
+## 2026-07-02 — Bar POS LEGO floor builder upgrade
+
+chg:
+
+- f: components/pos/bar/tables-screen.tsx + lib/pos/bar-types.ts
+  a: edit
+  n: floor layout editor now uses modular table/element objects with pointer drag, resize handles, rotation/layer/lock properties, snap toggle, chair toggle and richer inspector controls
+- f: app/(pos)/bar-pos/page.tsx + server/actions/pos.ts
+  a: edit
+  n: saved posTableLayout parsing/sanitizing preserves rotation, zIndex, locked/style metadata and adds oval table shape support while preserving hotel settings
+- f: lib/pos/bar-i18n.ts + tests/bar-pos-ux.test.ts
+  a: edit
+  n: DE/EN/TR labels and static regression coverage for LEGO-style floor builder controls and persisted metadata
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
+## 2026-07-02 — Bar POS layout editor review tightening
+
+chg:
+
+- f: components/pos/bar/tables-screen.tsx + lib/pos/bar-i18n.ts
+  a: edit
+  n: floor layout edit mode now includes dividers, labels, selectable/editable layout elements and resize controls for tables/elements with DE/EN/TR labels
+- f: tests/bar-pos-ux.test.ts
+  a: edit
+  n: guards divider/label/resize editor affordances and translation coverage
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
+## 2026-07-02 — Bar POS floor layout and no-table sales
+
+chg:
+
+- f: components/pos/bar/room-charge-screen.tsx + lib/pos/bar-i18n.ts
+  a: fix
+  n: removed manual transfer category selection; Bar POS room charges now rely on existing POS item department/revenue context and only valid in-house rooms remain listed
+- f: lib/pos/bar-types.ts + app/(pos)/bar-pos/page.tsx + server/actions/pos.ts
+  a: edit
+  n: hotel-scoped posTableLayout settings model with multiple table shapes, layout elements and sanitized save action preserving other hotel settings
+- f: components/pos/bar/tables-screen.tsx
+  a: edit
+  n: visual floor-layout edit mode with move/nudge, create, duplicate, delete, shape/capacity/name edits, walls/zones, save/discard and quick no-table sale action
+- f: components/pos/bar/active-order-panel.tsx + components/pos/bar/bar-pos-app.tsx
+  a: edit
+  n: no-table sales use localized quick/custom labels and no longer force unlabeled orders onto a physical Bar table label
+- f: tests/bar-pos-ux.test.ts
+  a: edit
+  n: guards room-charge category removal, floor layout persistence/shapes, and no-table label flow
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
+## 2026-07-02 — Bar POS operational UX polish
+
+chg:
+
+- f: components/pos/bar/room-charge-screen.tsx + lib/pos/bar-i18n.ts
+  a: fix
+  n: room-account posting now lists only checked-in in-house rooms, removes the policy block, and uses compact localized empty/selection states
+- f: components/pos/bar/payments-screen.tsx
+  a: edit
+  n: payment flow now has editable mixed-payment allocation lines with live paid/remaining totals and completion blocked until remaining balance is zero
+- f: components/pos/bar/settings-screen.tsx
+  a: edit
+  n: Theme Studio is collapsed behind an open/close settings action instead of occupying the settings screen by default
+- f: components/pos/bar/reservations-screen.tsx + app/globals.css
+  a: edit
+  n: denser in-house reservation rows, stronger room-charge CTA, and light-mode card/input tactile polish
+- f: tests/bar-pos-ux.test.ts
+  a: add
+  n: static regression coverage for policy removal, checked-in room filtering, mixed payment edit flow, collapsible Theme Studio, and DE/EN/TR keys
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
+## 2026-07-02 — POS Theme Studio review fixes
+
+chg:
+
+- f: lib/pos/theme.ts + app/globals.css + tests/pos-theme.test.ts
+  a: fix
+  n: custom accent contrast now lightens away from dark backgrounds, guards extreme colors, guarantees readable primary button text across presets, and keeps light-mode runtime variables mapped to generated light variables
+- f: components/pos/bar/settings-screen.tsx
+  a: fix
+  n: ThemePreview labels use DE/EN/TR POS strings and reset is enabled/persisted for saved non-default themes
+- f: server/actions/settings.ts
+  a: fix
+  n: operations settings saves now merge existing hotel.settings so saved POS themes are preserved
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+- c: git diff --check
+  r: pass
+
 ## 2026-07-02 — POS Theme Studio light-mode premium polish
 
 chg:

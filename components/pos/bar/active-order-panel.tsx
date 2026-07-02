@@ -13,7 +13,8 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
 
   return (
     <PosCard glow className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--pos-border)] px-4 py-3.5">
+      <div className="border-b border-[var(--pos-border)] px-4 py-3.5">
+        <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-[var(--pos-text)]">{s.order.activeOrder}</h2>
         <button
           type="button"
@@ -26,6 +27,17 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
           {ctrl.cartTableName ? ctrl.cartTableName : s.order.noTable}
           <PosIcon name="table" />
         </button>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {s.order.quickLabels.map((label) => (
+            <button key={label} type="button" onClick={() => ctrl.setCartTableName(label)} className="rounded-full border border-[var(--pos-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--pos-text-dim)] transition hover:border-[var(--pos-border-active)] hover:text-[var(--pos-accent-text)]">
+              {label}
+            </button>
+          ))}
+          <button type="button" onClick={() => { const label = window.prompt(s.order.customSaleLabel, ctrl.cartTableName ?? s.order.walkIn); if (label != null) ctrl.setCartTableName(label.trim() || s.order.walkIn); }} className="rounded-full border border-[var(--pos-accent-border)] bg-[var(--pos-accent-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--pos-accent-text)]">
+            + {s.order.customSaleLabel}
+          </button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-3 py-2">
@@ -107,7 +119,7 @@ export function ActiveOrderPanel({ ctrl }: { ctrl: BarPosController }) {
             disabled={cart.length === 0}
             onClick={() =>
               ctrl.openReceipt({
-                title: ctrl.cartTableName ?? s.order.activeOrder,
+                title: ctrl.cartTableName ?? s.order.walkIn,
                 lines: cart.map((line) => ({
                   description: line.product.name,
                   quantity: line.quantity,

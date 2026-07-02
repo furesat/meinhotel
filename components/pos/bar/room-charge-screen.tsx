@@ -1,7 +1,7 @@
 "use client";
 
 // Oda Hesabı screen: guest/room search + room list on the left, guest card,
-// process steps, posting category, history and folio note in the middle, and
+// process steps, history and folio note in the middle, and
 // the order being transferred (open check or current cart) on the right.
 // The transfer posts real folio entries via the existing settle logic.
 
@@ -30,11 +30,10 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money } = ctrl;
   const [roomQuery, setRoomQuery] = useState("");
   const [nameQuery, setNameQuery] = useState("");
-  const [category, setCategory] = useState<"bar" | "minibar" | "other">("bar");
   const [signatureTaken, setSignatureTaken] = useState(false);
   const [folioNote, setFolioNote] = useState("");
 
-  const reservations = ctrl.data.reservations;
+  const reservations = useMemo(() => ctrl.data.reservations.filter((reservation) => reservation.status === "checked_in" && reservation.roomNumber), [ctrl.data.reservations]);
   const filtered = useMemo(() => {
     const room = roomQuery.trim().toLocaleLowerCase("tr");
     const name = nameQuery.trim().toLocaleLowerCase("tr");
@@ -84,7 +83,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
 
   return (
     <div className="grid h-full min-h-0 gap-3 lg:grid-cols-[minmax(240px,290px)_1fr_minmax(300px,350px)]">
-      {/* Column 1: search + room list + policy */}
+      {/* Column 1: search + in-house room list */}
       <div className="flex min-h-0 flex-col gap-3 overflow-auto">
         <PosCard className="p-4">
           <PosSectionTitle>{s.roomCharge.searchTitle}</PosSectionTitle>
@@ -110,7 +109,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
         </PosCard>
 
         <PosCard className="min-h-0 flex-1 p-4">
-          <PosSectionTitle>{s.roomCharge.roomList}</PosSectionTitle>
+          <PosSectionTitle right={<PosBadge tone="green">{filtered.length}</PosBadge>}>{s.roomCharge.inHouseRooms}</PosSectionTitle>
           {filtered.length === 0 ? (
             <p className="text-sm text-[var(--pos-text-dim)]">{s.roomCharge.noGuests}</p>
           ) : (
@@ -138,8 +137,8 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                           {reservation.roomCategory ?? reservation.guestName}
                         </span>
                       </span>
-                      <span className={cn("shrink-0 text-[11px] font-semibold", reservation.status === "checked_in" ? "text-[var(--pos-red)]" : "text-[var(--pos-green)]")}>
-                        {reservation.status === "checked_in" ? s.roomCharge.occupied : s.roomCharge.available}
+                      <span className={cn("shrink-0 text-[11px] font-semibold", "text-[var(--pos-green)]")}>
+                        {s.roomCharge.inHouse}
                       </span>
                     </button>
                   </li>
@@ -148,26 +147,17 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
             </ul>
           )}
         </PosCard>
-
-        <PosCard className="p-4">
-          <PosSectionTitle>{s.roomCharge.policyTitle}</PosSectionTitle>
-          <ul className="space-y-1.5 text-[12px] leading-relaxed text-[var(--pos-text-dim)]">
-            {[s.roomCharge.policy1, s.roomCharge.policy2, s.roomCharge.policy3, s.roomCharge.policy4, s.roomCharge.policy5].map((line) => (
-              <li key={line} className="flex gap-2">
-                <span aria-hidden className="text-[var(--pos-accent)]">✦</span>
-                {line}
-              </li>
-            ))}
-          </ul>
-        </PosCard>
       </div>
 
-      {/* Column 2: guest info + steps + category + history + note */}
+      {/* Column 2: guest info + steps + history + note */}
       <div className="flex min-h-0 flex-col gap-3 overflow-auto">
         <PosCard glow className="p-4">
           <PosSectionTitle>{s.roomCharge.guestInfo}</PosSectionTitle>
           {!guest ? (
-            <p className="py-4 text-sm text-[var(--pos-text-dim)]">{s.roomCharge.selectGuestFirst}</p>
+            <div className="rounded-2xl border border-dashed border-[var(--pos-border-strong)] bg-[var(--pos-card)]/45 px-4 py-5 text-sm text-[var(--pos-text-dim)]">
+              <p className="font-semibold text-[var(--pos-text)]">{s.roomCharge.noGuestSelectedTitle}</p>
+              <p className="mt-1 leading-relaxed">{s.roomCharge.noGuestSelectedHint}</p>
+            </div>
           ) : (
             <div>
               <div className="flex items-start gap-3">
@@ -229,7 +219,7 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
 
         <PosCard className="p-4">
           <PosSectionTitle>{s.roomCharge.steps}</PosSectionTitle>
-          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-4">
             {stepLabels.map(([label, hint], index) => {
               const done = stepStates[index];
               const isSignature = index === 2;
@@ -240,14 +230,14 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                   disabled={!isSignature}
                   onClick={isSignature ? () => setSignatureTaken((value) => !value) : undefined}
                   className={cn(
-                    "rounded-xl border p-3 text-left transition",
+                    "rounded-xl border px-2.5 py-2 text-left transition",
                     done ? "border-[rgba(79,206,141,0.4)] bg-[rgba(79,206,141,0.07)]" : "border-[var(--pos-border)] bg-[var(--pos-card)]/50",
                     isSignature && "cursor-pointer hover:border-[var(--pos-border-active)]",
                   )}
                 >
                   <span
                     className={cn(
-                      "mb-1.5 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-bold",
+                      "mb-1 flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-bold",
                       done
                         ? "border-[var(--pos-green)] bg-[var(--pos-green-soft)] text-[var(--pos-green)]"
                         : "border-[var(--pos-border-strong)] text-[var(--pos-accent-text)]",
@@ -255,8 +245,8 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
                   >
                     {done ? "✓" : index + 1}
                   </span>
-                  <p className="text-[13px] font-semibold text-[var(--pos-text)]">{label}</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--pos-text-dim)]">{hint}</p>
+                  <p className="text-xs font-semibold text-[var(--pos-text)]">{label}</p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-[var(--pos-text-dim)]">{hint}</p>
                 </button>
               );
             })}
@@ -264,46 +254,6 @@ export function RoomChargeScreen({ ctrl }: { ctrl: BarPosController }) {
         </PosCard>
 
         <div className="grid gap-3 xl:grid-cols-2">
-          <PosCard className="p-4">
-            <PosSectionTitle>{s.roomCharge.postingCategory}</PosSectionTitle>
-            <div className="space-y-1.5">
-              {(
-                [
-                  ["bar", s.roomCharge.barCharge],
-                  ["minibar", s.roomCharge.minibar],
-                  ["other", s.roomCharge.otherCharge],
-                ] as const
-              ).map(([key, label]) => (
-                <label
-                  key={key}
-                  className={cn(
-                    "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-sm transition",
-                    category === key
-                      ? "border-[var(--pos-border-active)] bg-[image:var(--pos-active-bg)] text-[var(--pos-accent-text)]"
-                      : "border-[var(--pos-border)] text-[var(--pos-text-dim)] hover:border-[var(--pos-border-strong)]",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="posting-category"
-                    checked={category === key}
-                    onChange={() => setCategory(key)}
-                    className="sr-only"
-                  />
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "flex h-4 w-4 items-center justify-center rounded-full border",
-                      category === key ? "border-[var(--pos-border-active)]" : "border-[var(--pos-border-strong)]",
-                    )}
-                  >
-                    {category === key ? <span className="h-2 w-2 rounded-full bg-[var(--pos-accent)]" /> : null}
-                  </span>
-                  {label}
-                </label>
-              ))}
-            </div>
-          </PosCard>
 
           <PosCard className="p-4">
             <PosSectionTitle>{s.roomCharge.history}</PosSectionTitle>

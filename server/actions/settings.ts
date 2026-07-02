@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema, boardTypeSchema, updateBoardTypeSchema, rateTypeSchema, updateRateTypeSchema, departmentSchema, updateDepartmentSchema, revenueCodeSchema, updateRevenueCodeSchema, definitionProductSchema, updateDefinitionProductSchema, agencySchema, updateAgencySchema, channelSchema, updateChannelSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
+import type { Json } from "@/types/database";
 
 const path = "/settings";
 const ok = (section: string) => `${path}?section=${section}&message=${encodeURIComponent("Saved.")}`;
@@ -115,7 +116,14 @@ export async function updateOperationalSettingsAction(formData: FormData) {
   const parsed = operationalSettingsSchema.safeParse({ auto_dirty_on_checkout: formData.get("auto_dirty_on_checkout") ?? false, require_inspection_before_sellable: formData.get("require_inspection_before_sellable") ?? false, default_reservation_status: f(formData,"default_reservation_status") || "confirmed", cash_handling_enabled: formData.get("cash_handling_enabled") ?? false, fiscalization_mode: f(formData,"fiscalization_mode") || "none", fiscal_provider_name: f(formData,"fiscal_provider_name"), fiscal_provider_credentials: f(formData,"fiscal_provider_credentials") });
   if (!parsed.success) fail("operations", parsed.error.issues[0]?.message ?? "Invalid operational settings.");
   const supabase = await createClient();
-  const { error } = await supabase.from("hotels").update({ settings: parsed.data! }).eq("id", hotel.id);
+  const currentSettings: Record<string, Json | undefined> = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? hotel.settings : {};
+  const { error } = await supabase.from("hotels").update({
+    settings: {
+      ...currentSettings,
+      ...parsed.data!,
+      posTheme: currentSettings.posTheme,
+    },
+  }).eq("id", hotel.id);
   if (error) fail("operations", error.message);
   revalidateSettings(); redirect(ok("operations"));
 }
