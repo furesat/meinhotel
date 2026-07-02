@@ -15,6 +15,37 @@ import { categoryIcon } from "@/lib/pos/bar-types";
 
 type Localized = { tr: string; de: string; en: string };
 
+const CATALOG_NAME_TRANSLATIONS: Record<string, Localized> = {
+  "Kadeh Şarap (Kırmızı)": { tr: "Kadeh Şarap (Kırmızı)", de: "Rotwein im Glas", en: "Red Wine by the Glass" },
+  "Kadeh Şarap (Beyaz)": { tr: "Kadeh Şarap (Beyaz)", de: "Weißwein im Glas", en: "White Wine by the Glass" },
+  "Kadeh Şarap (Roze)": { tr: "Kadeh Şarap (Roze)", de: "Roséwein im Glas", en: "Rosé Wine by the Glass" },
+  "Prosecco Kadeh": { tr: "Prosecco Kadeh", de: "Prosecco im Glas", en: "Prosecco by the Glass" },
+  "Premium Bira": { tr: "Premium Bira", de: "Premium-Bier", en: "Premium Beer" },
+  "Yerli Bira": { tr: "Yerli Bira", de: "Hausbier", en: "Local Beer" },
+  "El Yapımı IPA": { tr: "El Yapımı IPA", de: "Craft IPA", en: "Craft IPA" },
+  "Türk Kahvesi": { tr: "Türk Kahvesi", de: "Türkischer Kaffee", en: "Turkish Coffee" },
+  "Cheesecake (Frambuazlı)": { tr: "Cheesecake (Frambuazlı)", de: "Cheesecake mit Himbeere", en: "Raspberry Cheesecake" },
+  "Çikolatalı Sufle": { tr: "Çikolatalı Sufle", de: "Schokoladensoufflé", en: "Chocolate Soufflé" },
+  "Karışık Kuruyemiş": { tr: "Karışık Kuruyemiş", de: "Nussmischung", en: "Mixed Nuts" },
+  "Peynir Tabağı": { tr: "Peynir Tabağı", de: "Käseplatte", en: "Cheese Plate" },
+  "Zeytin Tabağı": { tr: "Zeytin Tabağı", de: "Oliventeller", en: "Olive Plate" },
+  "Single Malt Viski": { tr: "Single Malt Viski", de: "Single Malt Whisky", en: "Single Malt Whisky" },
+  "Premium Cin Tonik": { tr: "Premium Cin Tonik", de: "Premium Gin Tonic", en: "Premium Gin & Tonic" },
+  "Şampanya Kadeh": { tr: "Şampanya Kadeh", de: "Champagner im Glas", en: "Champagne by the Glass" },
+  "Konyak": { tr: "Konyak", de: "Cognac", en: "Cognac" },
+  "Mineral Su (750 ml)": { tr: "Mineral Su (750 ml)", de: "Mineralwasser (750 ml)", en: "Mineral Water (750 ml)" },
+  "Taze Portakal Suyu": { tr: "Taze Portakal Suyu", de: "Frischer Orangensaft", en: "Fresh Orange Juice" },
+  "Ev Yapımı Limonata": { tr: "Ev Yapımı Limonata", de: "Hausgemachte Limonade", en: "Homemade Lemonade" },
+  "Kırmızı Şarap": { tr: "Kırmızı Şarap", de: "Rotwein", en: "Red Wine" },
+  "Bira (Premium)": { tr: "Bira (Premium)", de: "Bier (Premium)", en: "Beer (Premium)" },
+  "Kahve Çekirdeği": { tr: "Kahve Çekirdeği", de: "Kaffeebohnen", en: "Coffee Beans" },
+  "Nane": { tr: "Nane", de: "Minze", en: "Mint" },
+};
+
+function localizeCatalogName(name: string, language: AppLanguage): string {
+  return CATALOG_NAME_TRANSLATIONS[name]?.[language] ?? name;
+}
+
 function pick(value: Localized | null, language: AppLanguage): string | null {
   if (!value) return null;
   return value[language] ?? value.tr;
@@ -551,7 +582,7 @@ export function getDemoProducts(language: AppLanguage): BarPosProduct[] {
     id: `demo-${item.slug}`,
     demo: true,
     code: null,
-    name: item.name,
+    name: localizeCatalogName(item.name, language),
     category: item.category,
     priceCents: item.priceCents,
     taxRatePercent: DEMO_TAX_RATE,
@@ -561,13 +592,15 @@ export function getDemoProducts(language: AppLanguage): BarPosProduct[] {
     portion: item.portion ?? null,
     ingredients: pick(item.ingredients ?? null, language),
     allergens: pick(item.allergens ?? null, language),
-    pairing: item.pairing ?? null,
+    pairing: item.pairing ? localizeCatalogName(item.pairing, language) : null,
     popular: Boolean(item.popular),
   }));
 }
 
 /** Names of the three upsell items shown under the product detail. */
-export const DEMO_UPSELL_NAMES = ["Cheesecake (Frambuazlı)", "Karışık Kuruyemiş", "Premium Bira"];
+export function getDemoUpsellNames(language: AppLanguage): string[] {
+  return ["Cheesecake (Frambuazlı)", "Karışık Kuruyemiş", "Premium Bira"].map((name) => localizeCatalogName(name, language));
+}
 
 export type BarCatalogEnrichment = {
   icon: string;
@@ -577,6 +610,7 @@ export type BarCatalogEnrichment = {
   ingredients: string | null;
   allergens: string | null;
   pairing: string | null;
+  name: string;
   popular: boolean;
 };
 
@@ -590,13 +624,14 @@ export function getBarCatalogEnrichment(language: AppLanguage): Map<string, BarC
   const map = new Map<string, BarCatalogEnrichment>();
   for (const item of DEMO_ITEMS) {
     map.set(item.name, {
+      name: localizeCatalogName(item.name, language),
       icon: item.icon ?? categoryIcon(item.category),
       description: pick(item.description ?? null, language),
       prepMinutes: item.prepMinutes ?? null,
       portion: item.portion ?? null,
       ingredients: pick(item.ingredients ?? null, language),
       allergens: pick(item.allergens ?? null, language),
-      pairing: item.pairing ?? null,
+      pairing: item.pairing ? localizeCatalogName(item.pairing, language) : null,
       popular: Boolean(item.popular),
     });
   }
@@ -708,24 +743,24 @@ export function getDemoStock(language: AppLanguage): DemoStockRow[] {
     { name: "Gin", icon: "balloon", onHand: "4,20", unit: "L", minimum: "6 L", status: "low", suggested: "6 L" },
     { name: "Votka", icon: "bottle", onHand: "3,10", unit: "L", minimum: "5 L", status: "low", suggested: "6 L" },
     { name: "Aperol", icon: "spritz", onHand: "0,45", unit: "L", minimum: "1 L", status: "critical", suggested: "2 L" },
-    { name: "Kırmızı Şarap", icon: "wine", onHand: "2,30", unit: "L", minimum: "4 L", status: "low", suggested: "6 L" },
-    { name: "Bira (Premium)", icon: "beer", onHand: "9", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "ok", suggested: null },
-    { name: "Kahve Çekirdeği", icon: "coffee", onHand: "0,60", unit: "kg", minimum: "2 kg", status: "critical", suggested: "2 kg" },
+    { name: localizeCatalogName("Kırmızı Şarap", language), icon: "wine", onHand: "2,30", unit: "L", minimum: "4 L", status: "low", suggested: "6 L" },
+    { name: localizeCatalogName("Bira (Premium)", language), icon: "beer", onHand: "9", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "ok", suggested: null },
+    { name: localizeCatalogName("Kahve Çekirdeği", language), icon: "coffee", onHand: "0,60", unit: "kg", minimum: "2 kg", status: "critical", suggested: "2 kg" },
     { name: "Lime", icon: "highball", onHand: "3", unit: l.unitPiece, minimum: `10 ${l.unitPiece}`, status: "low", suggested: "2 kg" },
-    { name: "Nane", icon: "bowl", onHand: "10", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "low", suggested: "100 g" },
+    { name: localizeCatalogName("Nane", language), icon: "bowl", onHand: "10", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "low", suggested: "100 g" },
     { name: "Cheesecake", icon: "dessert", onHand: "2", unit: l.unitPiece, minimum: `6 ${l.unitPiece}`, status: "low", suggested: `6 ${l.unitPiece}` },
   ];
 }
 
 export type DemoSupplyRow = { name: string; icon: string; qty: string; supplier: string; eta: string };
 
-export function getDemoSupplies(): DemoSupplyRow[] {
+export function getDemoSupplies(language: AppLanguage): DemoSupplyRow[] {
   return [
     { name: "Aperol", icon: "spritz", qty: "2 L", supplier: "BarMarket", eta: "+2" },
-    { name: "Kırmızı Şarap", icon: "wine", qty: "6 L", supplier: "Wine&Co", eta: "+3" },
-    { name: "Premium Bira", icon: "bottle", qty: "30", supplier: "Beverage Ltd.", eta: "+2" },
+    { name: localizeCatalogName("Kırmızı Şarap", language), icon: "wine", qty: "6 L", supplier: "Wine&Co", eta: "+3" },
+    { name: localizeCatalogName("Premium Bira", language), icon: "bottle", qty: "30", supplier: "Beverage Ltd.", eta: "+2" },
     { name: "Lime", icon: "highball", qty: "2 kg", supplier: "FreshLine", eta: "+1" },
-    { name: "Nane", icon: "bowl", qty: "100 g", supplier: "FreshLine", eta: "+1" },
+    { name: localizeCatalogName("Nane", language), icon: "bowl", qty: "100 g", supplier: "FreshLine", eta: "+1" },
   ];
 }
 

@@ -5,7 +5,7 @@
 // the bottom — matching the reference layout.
 
 import { useMemo, useState } from "react";
-import { DEMO_UPSELL_NAMES, getModifierGroups } from "@/lib/pos/bar-demo";
+import { getDemoUpsellNames, getModifierGroups } from "@/lib/pos/bar-demo";
 import type { BarPosProduct } from "@/lib/pos/bar-types";
 import { PosBadge, PosButton, PosCard, PosChip, PosDot, ProductGlyph } from "@/components/pos/bar/primitives";
 import { PosIcon } from "@/components/pos/bar/icons";
@@ -39,7 +39,7 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
 
   const upsells = useMemo(() => {
     const byName = new Map(ctrl.data.products.map((candidate) => [candidate.name, candidate]));
-    const picked = DEMO_UPSELL_NAMES.map((name) => byName.get(name)).filter((candidate): candidate is BarPosProduct => Boolean(candidate));
+    const picked = getDemoUpsellNames(ctrl.data.language).map((name) => byName.get(name)).filter((candidate): candidate is BarPosProduct => Boolean(candidate));
     const fallback = ctrl.data.products.filter((candidate) => candidate.id !== product.id && candidate.category !== product.category);
     const result = picked.filter((candidate) => candidate.id !== product.id);
     for (const candidate of fallback) {
@@ -47,7 +47,7 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
       if (!result.includes(candidate)) result.push(candidate);
     }
     return result.slice(0, 3);
-  }, [ctrl.data.products, product]);
+  }, [ctrl.data.language, ctrl.data.products, product]);
 
   function addAndClose() {
     ctrl.addToCart(product, { quantity, note, modifierLabels, unitPriceCents });

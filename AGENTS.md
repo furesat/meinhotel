@@ -114,6 +114,34 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
+## 2026-07-02 — Bar POS German catalog presentation
+
+chg:
+
+- f: lib/pos/bar-demo.ts
+  a: edit
+  n: adds DE/EN/TR catalog display-name translations for Turkish seeded/demo bar products, pairings, upsells, stock and supply sample rows; German names are served without changing stored product rows
+- f: app/(pos)/bar-pos/page.tsx
+  a: edit
+  n: maps matched seeded bar products through localized presentation names from catalog enrichment
+- f: components/pos/bar/product-detail-screen.tsx + components/pos/bar/stock-screen.tsx
+  a: edit
+  n: upsell and stock/supply demo rows follow active terminal language
+- f: tests/bar-pos-i18n.test.ts
+  a: add
+  n: guards German display names for demo and seeded catalog presentation
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Bar POS premium visual system (design pass, no logic changes)
 
 chg:

@@ -14,7 +14,7 @@ import { StockStatus } from "@/components/pos/bar/reports-screen";
 export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money, data } = ctrl;
   const stock = useMemo(() => getDemoStock(data.language), [data.language]);
-  const supplies = useMemo(() => getDemoSupplies(), []);
+  const supplies = useMemo(() => getDemoSupplies(data.language), [data.language]);
   const spritz = data.products.find((product) => product.name === "Aperol Spritz") ?? data.products[0];
   const salePriceCents = spritz?.priceCents ?? 38000;
   const costCents = Math.round(salePriceCents * 0.2854);
