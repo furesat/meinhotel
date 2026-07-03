@@ -119,6 +119,36 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+## 2026-07-03 — Departments / department groups / revenue codes (Setup 04/05/06)
+
+chg:
+
+- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
+  a: add
+  n: department_groups master table (RLS + trigger); Eptera-parity nullable/defaulted columns on departments (department_group_id FK + invoice/account/extra codes, warehouses, pos order/bkm, 7 pos/service toggles) and revenue_codes (extra code, tax2/tax3, accommodation_tax, discount_allowed, cash register type, revenue main/invoice groups, tax exemption code)
+- f: lib/validations/settings.ts + server/actions/settings.ts
+  a: edit
+  n: departmentGroupSchema + extended department/revenue schemas; department-group CRUD actions; BOOLEAN_DEFINITION_KEYS drives checkbox parsing; extended action key lists
+- f: app/(app)/settings/page.tsx + lib/settings-i18n.ts
+  a: edit
+  n: new department-groups section; Departments form gains group select + all fields; RevenueCodes form gains tax/group/exemption fields; DE/TR labels
+- f: tests/definition-fields.test.ts
+  a: add
+  n: guards department group / department / revenue-code schema coercion, bounds and uuid links
+
+Note: apply the migration before these fields persist against a real DB. departments/revenue_codes/department_groups are accessed untyped, so no type regen needed.
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-03 — Hotel definition settings (Setup 01/02/03)
 
 chg:

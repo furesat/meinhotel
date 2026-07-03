@@ -70,14 +70,24 @@ export const memberAddSchema = z.object({ email: z.string().trim().email("Enter 
 const code = z.string().trim().min(1, "Code is required.").max(40).transform((v) => v.toUpperCase());
 const money = z.coerce.number().int().min(0);
 const optionalUuid = z.string().uuid().optional().or(z.literal("")).transform((v) => v || null);
+const optionalPercent = z.union([z.literal(""), z.coerce.number().min(0).max(100)]).optional().transform((v) => (v === "" || v === undefined ? null : v));
+const optionalInt = z.union([z.literal(""), z.coerce.number().int().min(0)]).optional().transform((v) => (v === "" || v === undefined ? null : v));
 
 export const boardTypeSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), description: nullableTrimmed, adult_extra_price_cents: money, child_extra_price_cents: money, unit_extra_price_cents: money, is_active: checkbox });
 export const updateBoardTypeSchema = boardTypeSchema.extend({ id: uuid });
 export const rateTypeSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), description: nullableTrimmed, currency: z.string().trim().regex(/^[A-Z]{3}$/), is_active: checkbox, is_default: checkbox });
 export const updateRateTypeSchema = rateTypeSchema.extend({ id: uuid });
-export const departmentSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), type: z.enum(["revenue","payment","operational"]), default_revenue_code_id: optionalUuid, is_active: checkbox });
+
+// Departman Grup Tanımları (Setup 05)
+export const departmentGroupSchema = z.object({ hotel_id: uuid, name: z.string().trim().min(1).max(120), is_active: checkbox });
+export const updateDepartmentGroupSchema = departmentGroupSchema.extend({ id: uuid });
+
+// Departman Tanımları (Setup 04) — Eptera-parity fields, all optional/defaulted.
+export const departmentSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), type: z.enum(["revenue","payment","operational"]), default_revenue_code_id: optionalUuid, department_group_id: optionalUuid, invoice_name: nullableTrimmed, account_code: nullableTrimmed, extra_code: nullableTrimmed, department_group2: nullableTrimmed, food_warehouse: nullableTrimmed, beverage_warehouse: nullableTrimmed, pos_display_order: optionalInt, bkm_id: nullableTrimmed, mobile_pos_active: checkbox, digital_pos_active: checkbox, printer_service: checkbox, cloud_printer: checkbox, document_number_required: checkbox, spa_active: checkbox, golf_active: checkbox, is_active: checkbox });
 export const updateDepartmentSchema = departmentSchema.extend({ id: uuid });
-export const revenueCodeSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), department_id: optionalUuid, kind: z.enum(["accommodation","food","beverage","extra","city_tax","payment","refund"]), tax_rate_id: optionalUuid, default_price_cents: money, is_active: checkbox, posts_to_folio: checkbox });
+
+// Gelir Kodu Tanımları (Setup 06) — Eptera-parity fields.
+export const revenueCodeSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), department_id: optionalUuid, kind: z.enum(["accommodation","food","beverage","extra","city_tax","payment","refund"]), tax_rate_id: optionalUuid, default_price_cents: money, extra_code: nullableTrimmed, tax2_percent: optionalPercent, tax3_percent: optionalPercent, accommodation_tax: checkbox, discount_allowed: checkbox, cash_register_type: nullableTrimmed, revenue_main_group: nullableTrimmed, invoice_revenue_group: nullableTrimmed, tax_exemption_code: nullableTrimmed, is_active: checkbox, posts_to_folio: checkbox });
 export const updateRevenueCodeSchema = revenueCodeSchema.extend({ id: uuid });
 export const definitionProductSchema = z.object({ hotel_id: uuid, code: nullableTrimmed, name: z.string().trim().min(1).max(160), department_id: optionalUuid, revenue_code_id: optionalUuid, tax_rate_id: optionalUuid, price_gross_cents: money, unit: nullableTrimmed, is_active: checkbox, description: nullableTrimmed });
 export const updateDefinitionProductSchema = definitionProductSchema.extend({ id: uuid });

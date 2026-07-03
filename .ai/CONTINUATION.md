@@ -1,31 +1,25 @@
 st: stable
 phase: done
-last: "Hotel definition settings — Setup 01 (Hotel Profile), Setup 02 (Default Hotel Settings) and Setup 03 (Varsayılan Otel Ayarları 2, ~200 settings across 21 groups) built as new /settings sections. All persist in hotels.settings.hotelDefinition JSONB and connect to real definitions (departments, revenue codes, room types, agencies, board/rate types, payment methods, currencies). Setup 03 is data-driven from a field catalog that generates both Zod schemas and the UI, all sharing one save action."
+last: "Setup 04/05/06 — Departman Tanımları, Departman Grup Tanımları, Gelir Kodu Tanımları. New department_groups master table + Eptera-parity fields on departments and revenue_codes, all editable in /settings and connected (department → group + default revenue code; revenue code → department + tax). Builds on merged main (PR #104)."
 chg:
-- f: lib/hotel-definition-i18n.ts
+- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
   a: add
-  n: "DE/EN/TR strings: profile + 9 default groups (typed HotelDefinitionStrings) AND a self-contained Setup03Strings dict (title/subtitle/groups/labels-by-field-key/opts-by-option-value) with getSetup03Strings"
-- f: lib/validations/hotel-definition.ts
-  a: add
-  n: "Setup 01/02 per-group Zod schemas + hotelDefinitionSchemas map; exports sharedFieldHelpers so the Setup-03 catalog reuses trimmed/checkbox/optInt/optionalUuid/etc."
-- f: lib/validations/hotel-definition-fields.ts
-  a: add
-  n: "Setup 03 field catalog SETUP03_CATALOG (21 groups) + FieldType/FieldDef; buildGroupSchema turns a field list into a ZodObject; setup03Schemas + SETUP03_GROUPS. Reference field types (department/revenue/roomType/agency/boardType/rateType/paymentMethod) store definition UUIDs; currency stores a code"
-- f: server/actions/hotel-definition.ts
-  a: add
-  n: "single saveHotelDefinitionGroupAction over allSchemas = {...core, ...setup03}; reads hidden __group, validates, deep-merges into settings.hotelDefinition[group] preserving other keys; sectionFor routes profile→hotel-profile, setup03 groups→hotel-defaults-2, else hotel-defaults; redirects ?section=&open=&message"
-- f: components/settings/hotel-definition.tsx
-  a: add
-  n: "HotelProfileSection (card) + HotelDefaultsSection (9-panel <details> accordion) with connected ref selects"
-- f: components/settings/hotel-defaults-2.tsx
-  a: add
-  n: "HotelDefaults2Section — generic renderer that maps SETUP03_CATALOG to an accordion; one <Field> switch handles toggle/text/number/email/time/date/textarea/currency/select + all ref types"
+  n: "department_groups table (RLS + updated_at trigger, unique(hotel_id,name)); departments +department_group_id FK (on delete set null) + invoice_name/account_code/extra_code/department_group2/food+beverage_warehouse/pos_display_order/bkm_id + 7 pos/service toggles; revenue_codes +extra_code/tax2_percent/tax3_percent/accommodation_tax/discount_allowed(default true)/cash_register_type/revenue_main_group/invoice_revenue_group/tax_exemption_code. All nullable/defaulted — existing + seeded rows keep working."
+- f: lib/validations/settings.ts
+  a: edit
+  n: "departmentGroupSchema(+update); departmentSchema/revenueCodeSchema extended with the new fields; added optionalPercent/optionalInt helpers"
+- f: server/actions/settings.ts
+  a: edit
+  n: "createDepartmentGroupAction/update/delete; department + revenue-code action key lists extended (departmentKeys/revenueCodeKeys); BOOLEAN_DEFINITION_KEYS set drives checkbox parsing in valuesFor; DefinitionSection adds 'department-groups'"
 - f: app/(app)/settings/page.tsx
   a: edit
-  n: "added hotel-profile / hotel-defaults / hotel-defaults-2 sections + nav labels; reuses already-loaded departments/revenueCodes/roomTypes/agencies/boardTypes/rateTypes/paymentMethods/currencies; reads ?open param"
-- f: tests/hotel-definition.test.ts
+  n: "new 'department-groups' section + nav label; loads department_groups; Departments form gains group select + all Eptera fields; new DepartmentGroups component; RevenueCodes form gains tax2/tax3/extra/main-group/invoice-group/cash-register/exemption + accommodation_tax/discount_allowed toggles"
+- f: lib/settings-i18n.ts
+  a: edit
+  n: "DE/TR labels for all new department/revenue fields + sections.departmentGroups (en falls back to de via getSettingsStrings)"
+- f: tests/definition-fields.test.ts
   a: add
-  n: "DE/EN/TR key parity for both dicts, no empty label, every catalog field has a label, every group has title+schema, every select option translated, catalog-built schema coerces toggles/refs/selects + rejects bad enum/uuid"
+  n: "department group name required; department coerces order/toggles/nulls + rejects non-uuid group link; revenue code tax2/tax3 bounds + exemption + discount flag"
 vfy:
 - c: "npm run typecheck"
   r: pass
@@ -36,12 +30,10 @@ vfy:
 - c: "npm run build"
   r: pass
 db:
-- "No migration: everything lives in hotels.settings.hotelDefinition (JSONB), same pattern as operational settings + posTheme. Promoting hot profile fields (star_rating, subdomain, lat/lng) to real columns is a later option."
-map:
-  route: "no route/entry-point change; new sub-sections inside existing /settings"
+- "Migration must be applied (supabase db push / migration) before these fields save against a real DB. departments/revenue_codes/department_groups are accessed untyped (as any) so no generated-type regen is needed; app typecheck/build already green."
 next:
-- "Optional: authenticated QA against a real hotel (save/reload each group in DE/EN/TR). Optional: wire selected defaults into the actual flows that consume them (reservation create → default room type/board/rate/agency; day-end checklist → dayEnd toggles; invoice render → invoiceLines toggles). Add later Eptera screens by extending SETUP03_CATALOG + labels only."
+- "Optional: seed a default department-group set in the country pack + link seeded departments (only affects fresh hotels). Optional: consume new fields downstream (POS display order → POS ordering; printer_service/cloud_printer → KDS/printer routing; revenue tax2/tax3 → folio tax calc; discount_allowed → block discounts on that revenue). Continue Eptera definition screens (currencies detail, agencies parity, room types, etc.) with the same table+form pattern."
 avoid:
-- "Do not add per-group server actions — extend the catalog + labels and reuse saveHotelDefinitionGroupAction."
-- "Do not overwrite unrelated hotels.settings keys (posTheme, operational flags) — always merge."
-- "Keep internal enum/field-key values English; translate only labels/options. Every new catalog field key needs a DE/EN/TR label or the parity test fails."
+- "New department/revenue columns must stay nullable/defaulted — never NOT NULL without default (breaks existing + seeded rows)."
+- "Keep department_group_id ON DELETE SET NULL so deleting a group unlinks departments instead of failing."
+- "Add new boolean form fields to BOOLEAN_DEFINITION_KEYS in server/actions/settings.ts or they parse as text."
