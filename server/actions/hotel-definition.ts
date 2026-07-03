@@ -1,0 +1,79 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { hotelDefinitionSchemas, type HotelDefinitionGroup } from "@/lib/validations/hotel-definition";
+import type { Json } from "@/types/database";
+
+const path = "/settings";
+// The hotel-profile group lives in its own settings section; every other group
+// is an accordion panel inside "hotel-defaults".
+function sectionFor(group: string) {
+  return group === "profile" ? "hotel-profile" : "hotel-defaults";
+}
+function ok(group: string) {
+  return `${path}?section=${sectionFor(group)}&open=${group}&message=${encodeURIComponent("Saved.")}`;
+}
+function fail(group: string, message: string): never {
+  redirect(`${path}?section=${sectionFor(group)}&open=${group}&error=${encodeURIComponent(message)}`);
+}
+function revalidate() {
+  revalidatePath(path);
+  revalidatePath("/dashboard");
+  revalidatePath("/reservations");
+}
+
+function settingsObject(value: unknown): Record<string, Json | undefined> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, Json | undefined>) : {};
+}
+
+// Deep-merge a parsed group into hotels.settings.hotelDefinition[group] while
+// preserving every other settings key (posTheme, operational flags, other
+// definition groups). Never overwrites unrelated data.
+function mergeHotelDefinition(current: Record<string, Json | undefined>, group: string, data: Record<string, unknown>): Record<string, Json | undefined> {
+  const existing = settingsObject(current.hotelDefinition);
+  return {
+    ...current,
+    hotelDefinition: {
+      ...existing,
+      [group]: data as Json,
+    },
+  };
+}
+
+// One server action drives every hotel-definition group. The form carries a
+// hidden `__group` field naming which schema to validate against, so new
+// settings groups need only a schema entry and a form — no new action.
+export async function saveHotelDefinitionGroupAction(formData: FormData) {
+  await requireUser();
+  const group = String(formData.get("__group") ?? "") as HotelDefinitionGroup;
+  const schema = hotelDefinitionSchemas[group];
+  if (!schema) fail("profile", "Unknown settings group.");
+
+  const hotel = await getCurrentHotel();
+  if (!hotel) fail(group, "Create a hotel first.");
+
+  const shape = (schema as unknown as z.ZodObject<z.ZodRawShape>).shape;
+  const raw: Record<string, unknown> = {};
+  for (const key of Object.keys(shape)) {
+    const value = formData.get(key);
+    // Absent (unchecked checkbox) → undefined so optional/checkbox rules apply.
+    raw[key] = value === null ? undefined : value;
+  }
+
+  const parsed = (schema as any).safeParse(raw);
+  if (!parsed.success) fail(group, parsed.error.issues[0]?.message ?? "Invalid settings.");
+
+  const supabase = await createClient();
+  const currentSettings = settingsObject((hotel as any).settings);
+  const nextSettings = mergeHotelDefinition(currentSettings, group, parsed.data);
+  const { error } = await supabase.from("hotels").update({ settings: nextSettings as Json }).eq("id", hotel.id);
+  if (error) fail(group, error.message);
+
+  revalidate();
+  redirect(ok(group));
+}
