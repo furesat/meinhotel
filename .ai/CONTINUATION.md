@@ -1,52 +1,47 @@
 st: stable
 phase: done
-last: "Rebuilt the Bar POS floor layout editor into a zoomable mini floor-planner: fixed-size world canvas scaled inside an internal scroll viewport (no more horizontal shell overflow), rotation handles + rotation-aware anchored resize, undo/redo draft history, per-kind property inspector in the right panel, per-area walls/dividers/zones/labels, booth shape, zone tones, unsaved-changes guards."
+last: "Hotel definition settings — Setup 01 (Hotel Profile), Setup 02 (Default Hotel Settings) and Setup 03 (Varsayılan Otel Ayarları 2, ~200 settings across 21 groups) built as new /settings sections. All persist in hotels.settings.hotelDefinition JSONB and connect to real definitions (departments, revenue codes, room types, agencies, board/rate types, payment methods, currencies). Setup 03 is data-driven from a field catalog that generates both Zod schemas and the UI, all sharing one save action."
 chg:
-- f: components/pos/bar/tables-screen.tsx
+- f: lib/hotel-definition-i18n.ts
+  a: add
+  n: "DE/EN/TR strings: profile + 9 default groups (typed HotelDefinitionStrings) AND a self-contained Setup03Strings dict (title/subtitle/groups/labels-by-field-key/opts-by-option-value) with getSetup03Strings"
+- f: lib/validations/hotel-definition.ts
+  a: add
+  n: "Setup 01/02 per-group Zod schemas + hotelDefinitionSchemas map; exports sharedFieldHelpers so the Setup-03 catalog reuses trimmed/checkbox/optInt/optionalUuid/etc."
+- f: lib/validations/hotel-definition-fields.ts
+  a: add
+  n: "Setup 03 field catalog SETUP03_CATALOG (21 groups) + FieldType/FieldDef; buildGroupSchema turns a field list into a ZodObject; setup03Schemas + SETUP03_GROUPS. Reference field types (department/revenue/roomType/agency/boardType/rateType/paymentMethod) store definition UUIDs; currency stores a code"
+- f: server/actions/hotel-definition.ts
+  a: add
+  n: "single saveHotelDefinitionGroupAction over allSchemas = {...core, ...setup03}; reads hidden __group, validates, deep-merges into settings.hotelDefinition[group] preserving other keys; sectionFor routes profile→hotel-profile, setup03 groups→hotel-defaults-2, else hotel-defaults; redirects ?section=&open=&message"
+- f: components/settings/hotel-definition.tsx
+  a: add
+  n: "HotelProfileSection (card) + HotelDefaultsSection (9-panel <details> accordion) with connected ref selects"
+- f: components/settings/hotel-defaults-2.tsx
+  a: add
+  n: "HotelDefaults2Section — generic renderer that maps SETUP03_CATALOG to an accordion; one <Field> switch handles toggle/text/number/email/time/date/textarea/currency/select + all ref types"
+- f: app/(app)/settings/page.tsx
   a: edit
-  n: "service vs edit mode split; 1040×640 world canvas with zoom/fit + internal scroll; pointer drag/resize/rotate with 15° snap and px grid snap; undo/redo; keyboard shortcuts (arrows, R, Del, Ctrl+Z/D, Esc); inspector per object kind; delete/discard confirmations; elements filtered per area"
-- f: lib/pos/bar-types.ts
-  a: edit
-  n: "booth shape; element area/tone/fontSize; style union +glass/rail/plant; layout version 1|2"
-- f: server/actions/pos.ts
-  a: edit
-  n: "sanitizer persists new fields (area/tone/fontSize/styles/booth), table w/h clamp 4–72, writes version 2"
-- f: app/(pos)/bar-pos/page.tsx
-  a: edit
-  n: "runtime migration: legacy v1 elements default to area 'salon'; parses tone/fontSize/extended styles; demo shape cycle includes booth"
-- f: lib/pos/bar-i18n.ts
-  a: edit
-  n: "~40 new editor keys in TR/DE/EN (undo/redo, grid vs snap, zoom/fit, thickness/length, tones, help copy, unsaved warnings)"
-- f: components/pos/bar/icons.tsx
-  a: edit
-  n: "added plus/minus/map/edit (previously referenced but missing) + redo/grid/magnet/rotate/zoomIn/zoomOut/frame/lock/unlock/trash/copy/chair/wall/layers"
-- f: app/globals.css
-  a: edit
-  n: "theme-aware editor vars: --pos-table-surface/-inset, --pos-canvas-grid/-bg, --pos-chair-fill, --pos-wall-fill for dark + light"
-- f: tests/bar-pos-ux.test.ts
-  a: edit
-  n: "static coverage for new shape set, v2 sanitizer, per-area elements, zoom/rotate/undo/unsaved-guard markers, new i18n keys ×3"
+  n: "added hotel-profile / hotel-defaults / hotel-defaults-2 sections + nav labels; reuses already-loaded departments/revenueCodes/roomTypes/agencies/boardTypes/rateTypes/paymentMethods/currencies; reads ?open param"
+- f: tests/hotel-definition.test.ts
+  a: add
+  n: "DE/EN/TR key parity for both dicts, no empty label, every catalog field has a label, every group has title+schema, every select option translated, catalog-built schema coerces toggles/refs/selects + rejects bad enum/uuid"
 vfy:
-- c: "npm test"
+- c: "npm run typecheck"
   r: pass
 - c: "npm run lint"
   r: pass
-- c: "npm run typecheck"
+- c: "npm test"
   r: pass
 - c: "npm run build"
   r: pass
-- c: "git diff --check"
-  r: pass
-- c: "browser harness (real BarPosApp bundled with mock bootstrap, Chromium): 46/46 steps — no horizontal overflow at 1366/1440/1536/1680/1920 in service+edit+zoomed+light, drag/rotate/resize handles, aspect lock, undo/redo, save persistence incl. rotation, unsaved+delete confirms, keyboard shortcuts"
-  r: pass
-seo:
-  route: "/bar-pos remains auth-protected; no public/indexable route changed"
+db:
+- "No migration: everything lives in hotels.settings.hotelDefinition (JSONB), same pattern as operational settings + posTheme. Promoting hot profile fields (star_rating, subdomain, lat/lng) to real columns is a later option."
 map:
-  route: "no route/entry-point structure change"
+  route: "no route/entry-point change; new sub-sections inside existing /settings"
 next:
-- "Optional authenticated QA on a real hotel: save/reload layouts per area in dark+light, touch device drag check."
+- "Optional: authenticated QA against a real hotel (save/reload each group in DE/EN/TR). Optional: wire selected defaults into the actual flows that consume them (reservation create → default room type/board/rate/agency; day-end checklist → dayEnd toggles; invoice render → invoiceLines toggles). Add later Eptera screens by extending SETUP03_CATALOG + labels only."
 avoid:
-- "Do not reintroduce manual room-charge transfer categories or room-account policy blocks."
-- "Do not force no-table sales back to table_label 'Bar'."
-- "Do not add protected POS routes to sitemap."
-- "Keep element.area default 'salon' when parsing legacy layouts (v1 payloads had global elements)."
+- "Do not add per-group server actions — extend the catalog + labels and reuse saveHotelDefinitionGroupAction."
+- "Do not overwrite unrelated hotels.settings keys (posTheme, operational flags) — always merge."
+- "Keep internal enum/field-key values English; translate only labels/options. Every new catalog field key needs a DE/EN/TR label or the parity test fails."

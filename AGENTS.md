@@ -119,6 +119,34 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+## 2026-07-03 — Hotel definition settings (Setup 01/02/03)
+
+chg:
+
+- f: lib/hotel-definition-i18n.ts + lib/validations/hotel-definition.ts + lib/validations/hotel-definition-fields.ts
+  a: add
+  n: DE/EN/TR strings, Setup 01/02 per-group Zod schemas, and a Setup-03 field catalog (21 groups, ~200 fields) that generates both schemas and UI; reference fields store real definition UUIDs
+- f: server/actions/hotel-definition.ts
+  a: add
+  n: one saveHotelDefinitionGroupAction for all groups (hidden __group), deep-merges into hotels.settings.hotelDefinition preserving other settings keys (posTheme, operational flags)
+- f: components/settings/hotel-definition.tsx + components/settings/hotel-defaults-2.tsx + app/(app)/settings/page.tsx
+  a: add
+  n: new /settings sections hotel-profile, hotel-defaults, hotel-defaults-2; native <details> accordions; selects wired to existing departments/revenue/room-types/agencies/board+rate types/payment methods/currencies
+- f: tests/hotel-definition.test.ts
+  a: add
+  n: DE/EN/TR key parity, per-field label coverage, group/schema coverage, select-option coverage, catalog schema coercion
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-02 — Bar POS LEGO floor builder upgrade
 
 chg:
