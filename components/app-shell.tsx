@@ -364,9 +364,8 @@ export function AppShell({
             href="/dashboard"
             className="flex min-w-0 shrink items-center gap-2 sm:gap-3 lg:min-w-[230px] lg:shrink-0"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--pms-accent)] text-sm font-bold tracking-wide text-white shadow-sm">
-              GM
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icon.png" alt="MeinHotel" className="h-9 w-9 shrink-0 rounded-[10px] object-contain shadow-sm" />
             <div className="min-w-0 max-w-[12rem] sm:max-w-[16rem] lg:max-w-none">
               <p className="truncate text-sm font-semibold tracking-[0.01em]">
                 {hotelName ?? shell.noHotelYet}

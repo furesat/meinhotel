@@ -23,6 +23,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <Card className="w-full max-w-md shadow-soft">
       <CardHeader>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="MeinHotel — MyHotel PMS" className="mb-4 h-12 w-auto self-start object-contain" />
         <CardTitle>{t.auth.title}</CardTitle>
         <CardDescription>{t.auth.subtitle}</CardDescription>
       </CardHeader>

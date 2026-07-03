@@ -4,8 +4,9 @@ import { getAppLanguage } from "@/lib/i18n";
 import { GlobalErrorBoundary } from "@/components/system/global-error-boundary";
 
 export const metadata: Metadata = {
-  title: "Hotel PMS MVP",
-  description: "Phase 1 foundation for a multi-tenant hotel PMS",
+  title: "MeinHotel — MyHotel PMS",
+  description: "MeinHotel — multi-tenant hotel property management system",
+  icons: { icon: "/icon.png", apple: "/apple-icon.png" },
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
