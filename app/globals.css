@@ -301,6 +301,13 @@ html[data-pms-theme="dark"] tr {
   --pos-amber-soft: rgba(229, 169, 61, 0.15);
   --pos-shadow: 0 26px 70px rgba(0, 0, 0, 0.65);
   --pos-glass: rgba(22, 17, 12, 0.55);
+  /* floor editor: table top, canvas grid, chairs, walls (theme-aware) */
+  --pos-table-surface: radial-gradient(120% 120% at 35% 20%, #241c12, #120e09 70%);
+  --pos-table-inset: rgba(0, 0, 0, 0.28);
+  --pos-canvas-grid: rgba(214, 168, 82, 0.09);
+  --pos-canvas-bg: rgba(10, 8, 5, 0.35);
+  --pos-chair-fill: #2c2318;
+  --pos-wall-fill: #55483a;
   color: var(--pos-text);
   background-color: var(--pos-bg);
   background-image:
@@ -424,6 +431,12 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root {
   --pos-active-bg: var(--pos-light-active-bg) !important;
   --pos-active-shadow: var(--pos-light-active-shadow) !important;
   --pos-chart-bar: var(--pos-light-chart-bar) !important;
+  --pos-table-surface: radial-gradient(120% 120% at 35% 20%, #fffdf6, #eee2c9 78%) !important;
+  --pos-table-inset: rgba(96, 78, 50, 0.14) !important;
+  --pos-canvas-grid: rgba(122, 98, 62, 0.14) !important;
+  --pos-canvas-bg: rgba(250, 245, 233, 0.55) !important;
+  --pos-chair-fill: #d9cbae !important;
+  --pos-wall-fill: #b3a184 !important;
   color: var(--pos-text);
   background-color: var(--pos-bg);
   background-image:

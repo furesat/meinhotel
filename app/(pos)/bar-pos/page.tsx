@@ -62,7 +62,7 @@ function tableArea(name: string): BarPosTableArea {
 }
 
 function tableShape(index: number): BarPosTableShape {
-  return (["round", "square", "rectangle", "banquet", "oval", "highTop", "sofa"] as const)[index % 7];
+  return (["round", "square", "rectangle", "banquet", "oval", "highTop", "sofa", "booth"] as const)[index % 8];
 }
 
 function normalizeLayoutTable(table: BarPosTable, index: number): BarPosTable {
@@ -92,10 +92,21 @@ function parseTableLayout(settings: unknown, fallbackTables: BarPosTable[]): Bar
     shape: (table.shape ?? "round") as BarPosTableShape, x: Number(table.x ?? 10), y: Number(table.y ?? 10), w: Number(table.w ?? 16), h: Number(table.h ?? 16), zone: typeof table.zone === "string" ? table.zone : null, rotation: Number(table.rotation ?? 0), zIndex: Number(table.zIndex ?? index + 20), locked: Boolean(table.locked),
   }, merged.length + index));
   const rawElements = Array.isArray(raw.elements) ? raw.elements as Partial<BarPosFloorElement>[] : [];
+  const styleSet = new Set(["solid", "dashed", "soft", "glass", "rail", "plant"]);
+  const toneSet = new Set(["gold", "green", "purple", "rose", "slate"]);
+  const areaSet = new Set(["salon", "terrace", "vip", "bar"]);
+  // Runtime migration: v1 elements had no per-area assignment — they land in "salon".
   const elements = rawElements.flatMap((element): BarPosFloorElement[] => typeof element.id === "string" && typeof element.kind === "string" ? [{
-    id: element.id, kind: element.kind as BarPosFloorElement["kind"], label: String(element.label ?? ""), x: Number(element.x ?? 8), y: Number(element.y ?? 8), w: Number(element.w ?? 20), h: Number(element.h ?? 8), rotation: Number(element.rotation ?? 0), zIndex: Number(element.zIndex ?? 10), locked: Boolean(element.locked), style: element.style === "dashed" || element.style === "soft" ? element.style : "solid", opacity: Number(element.opacity ?? 18),
+    id: element.id, kind: element.kind as BarPosFloorElement["kind"], label: String(element.label ?? ""),
+    area: (element.area && areaSet.has(element.area) ? element.area : "salon") as BarPosTableArea,
+    x: Number(element.x ?? 8), y: Number(element.y ?? 8), w: Number(element.w ?? 20), h: Number(element.h ?? 8),
+    rotation: Number(element.rotation ?? 0), zIndex: Number(element.zIndex ?? 10), locked: Boolean(element.locked),
+    style: element.style && styleSet.has(element.style) ? element.style : "solid",
+    opacity: Number(element.opacity ?? 18),
+    fontSize: Number.isFinite(element.fontSize) ? Number(element.fontSize) : 18,
+    tone: (element.tone && toneSet.has(element.tone) ? element.tone : "gold") as BarPosFloorElement["tone"],
   }] : []);
-  return { version: 1, tables: [...merged, ...extraTables], elements };
+  return { version: 2, tables: [...merged, ...extraTables], elements };
 }
 
 export default async function BarPosPage() {
