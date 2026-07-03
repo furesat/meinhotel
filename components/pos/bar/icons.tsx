@@ -105,6 +105,104 @@ const UI_PATHS: Record<string, React.ReactNode> = {
       <path d="M4 9.5h10a6 6 0 0 1 0 12h-3" />
     </>
   ),
+  redo: (
+    <>
+      <path d="M15.5 14 20 9.5 15.5 5" />
+      <path d="M20 9.5H10a6 6 0 0 0 0 12h3" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  edit: (
+    <>
+      <path d="M14.5 4.5 19.5 9.5 8 21H3v-5L14.5 4.5Z" />
+      <path d="m12 7 5 5" />
+    </>
+  ),
+  map: (
+    <>
+      <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" />
+      <path d="M9 4v14M15 6v14" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="1.5" />
+      <path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" />
+    </>
+  ),
+  magnet: (
+    <>
+      <path d="M6 4v8a6 6 0 0 0 12 0V4" />
+      <path d="M6 4h4v5H6M14 4h4v5h-4" />
+    </>
+  ),
+  rotate: (
+    <>
+      <path d="M20 5v5h-5" />
+      <path d="M20 10a8 8 0 1 0 2 5.3" />
+    </>
+  ),
+  zoomIn: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5M8 11h6M11 8v6" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5M8 11h6" />
+    </>
+  ),
+  frame: (
+    <>
+      <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" />
+      <rect x="9" y="9" width="6" height="6" rx="1" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 7.8-1.2" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13" />
+      <path d="M10 11v5M14 11v5" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+    </>
+  ),
+  chair: (
+    <>
+      <path d="M7 11V4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5V11" />
+      <path d="M5 14a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2H5v-2ZM6.5 16v5M17.5 16v5" />
+    </>
+  ),
+  wall: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="1" />
+      <path d="M3 12h18M9 6v6M15 12v6" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="m12 3 9 5-9 5-9-5 9-5Z" />
+      <path d="m3 13 9 5 9-5" />
+    </>
+  ),
   check: <path d="m4.5 12.5 5 5L20 6.5" />,
   pencil: (
     <>

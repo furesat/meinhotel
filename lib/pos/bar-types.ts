@@ -62,12 +62,19 @@ export type BarPosModifierGroup = {
 };
 
 export type BarPosTableArea = "salon" | "terrace" | "vip" | "bar";
-export type BarPosTableShape = "round" | "square" | "rectangle" | "banquet" | "oval" | "highTop" | "sofa";
+export type BarPosTableShape = "round" | "square" | "rectangle" | "banquet" | "oval" | "highTop" | "sofa" | "booth";
+
+export type BarPosFloorElementKind = "wall" | "divider" | "zone" | "label";
+/** walls: solid/soft/glass/dashed · dividers: solid(line)/dashed/rail/plant */
+export type BarPosFloorElementStyle = "solid" | "dashed" | "soft" | "glass" | "rail" | "plant";
+export type BarPosZoneTone = "gold" | "green" | "purple" | "rose" | "slate";
 
 export type BarPosFloorElement = {
   id: string;
-  kind: "wall" | "divider" | "zone" | "label";
+  kind: BarPosFloorElementKind;
   label: string;
+  /** area tab the element belongs to; legacy payloads without area load as "salon" */
+  area?: BarPosTableArea;
   x: number;
   y: number;
   w: number;
@@ -75,12 +82,18 @@ export type BarPosFloorElement = {
   rotation?: number;
   zIndex?: number;
   locked?: boolean;
-  style?: "solid" | "dashed" | "soft";
+  style?: BarPosFloorElementStyle;
+  /** zone tint strength in percent (4–60) */
   opacity?: number;
+  /** label text size in world px */
+  fontSize?: number;
+  /** zone tint color */
+  tone?: BarPosZoneTone;
 };
 
 export type BarPosFloorLayout = {
-  version: 1;
+  /** v1: tables+elements without element.area · v2: adds per-area elements, booth shape, tone/fontSize */
+  version: 1 | 2;
   tables: BarPosTable[];
   elements: BarPosFloorElement[];
 };
