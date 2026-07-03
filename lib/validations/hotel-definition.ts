@@ -62,6 +62,10 @@ const optInt = (min = 0, max?: number) => {
 const optFloat = (min: number, max: number) =>
   z.union([z.literal(""), z.coerce.number().min(min).max(max)]).optional().transform((v) => (v === "" || v === undefined ? null : (v as number)));
 
+// Shared so the data-driven Setup-03 field catalog can build group schemas
+// from the same primitives without re-implementing them.
+export const sharedFieldHelpers = { trimmed, longText, checkbox, optionalUuid, optionalEmail, optionalCurrency, optionalTime, optionalDate, optInt, optFloat };
+
 export const OWNERSHIP_TYPES = ["hotel", "apart", "hostel", "resort", "boutique", "villa", "pension", "other"] as const;
 export const KBS_MODES = ["police", "gendarmerie", "none"] as const;
 export const BOARD_SPLIT_METHODS = ["active", "passive"] as const;

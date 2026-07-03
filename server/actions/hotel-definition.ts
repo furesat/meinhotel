@@ -6,14 +6,26 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { hotelDefinitionSchemas, type HotelDefinitionGroup } from "@/lib/validations/hotel-definition";
+import { hotelDefinitionSchemas } from "@/lib/validations/hotel-definition";
+import { setup03Schemas, SETUP03_GROUPS } from "@/lib/validations/hotel-definition-fields";
 import type { Json } from "@/types/database";
+
+const setup03Set = new Set(SETUP03_GROUPS);
+
+// Setup 01/02 hand-written groups + Setup 03 catalog-built groups share one
+// lookup and one save action.
+const allSchemas: Record<string, z.ZodObject<z.ZodRawShape>> = {
+  ...(hotelDefinitionSchemas as unknown as Record<string, z.ZodObject<z.ZodRawShape>>),
+  ...setup03Schemas,
+};
 
 const path = "/settings";
 // The hotel-profile group lives in its own settings section; every other group
 // is an accordion panel inside "hotel-defaults".
 function sectionFor(group: string) {
-  return group === "profile" ? "hotel-profile" : "hotel-defaults";
+  if (group === "profile") return "hotel-profile";
+  if (setup03Set.has(group)) return "hotel-defaults-2";
+  return "hotel-defaults";
 }
 function ok(group: string) {
   return `${path}?section=${sectionFor(group)}&open=${group}&message=${encodeURIComponent("Saved.")}`;
@@ -50,14 +62,14 @@ function mergeHotelDefinition(current: Record<string, Json | undefined>, group: 
 // settings groups need only a schema entry and a form — no new action.
 export async function saveHotelDefinitionGroupAction(formData: FormData) {
   await requireUser();
-  const group = String(formData.get("__group") ?? "") as HotelDefinitionGroup;
-  const schema = hotelDefinitionSchemas[group];
+  const group = String(formData.get("__group") ?? "");
+  const schema = allSchemas[group];
   if (!schema) fail("profile", "Unknown settings group.");
 
   const hotel = await getCurrentHotel();
   if (!hotel) fail(group, "Create a hotel first.");
 
-  const shape = (schema as unknown as z.ZodObject<z.ZodRawShape>).shape;
+  const shape = schema.shape;
   const raw: Record<string, unknown> = {};
   for (const key of Object.keys(shape)) {
     const value = formData.get(key);
