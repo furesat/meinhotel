@@ -1,25 +1,31 @@
 st: stable
 phase: done
-last: "Setup 04/05/06 — Departman Tanımları, Departman Grup Tanımları, Gelir Kodu Tanımları. New department_groups master table + Eptera-parity fields on departments and revenue_codes, all editable in /settings and connected (department → group + default revenue code; revenue code → department + tax). Builds on merged main (PR #104)."
+last: "Reservation classification & rules master data (markets, segment groups, segments, source codes, reasons, cancellation & option rules) added as 6 collapsible /settings sections, connected to Setup 03 reservation defaults (resDefMarket/resDefSegment/resDefSource now reference the real tables). Also addressed PR #105 review: decimal step on percent/rate fields, DB-level same-hotel guard for department/segment group FKs. On PR #105 branch."
 chg:
-- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
+- f: supabase/migrations/202607030002_reservation_classification.sql
   a: add
-  n: "department_groups table (RLS + updated_at trigger, unique(hotel_id,name)); departments +department_group_id FK (on delete set null) + invoice_name/account_code/extra_code/department_group2/food+beverage_warehouse/pos_display_order/bkm_id + 7 pos/service toggles; revenue_codes +extra_code/tax2_percent/tax3_percent/accommodation_tax/discount_allowed(default true)/cash_register_type/revenue_main_group/invoice_revenue_group/tax_exemption_code. All nullable/defaulted — existing + seeded rows keep working."
+  n: "markets, segment_groups, segments (composite FK (hotel_id,segment_group_id)->segment_groups(hotel_id,id) ON DELETE SET NULL (col)), source_codes (category check), reasons (reason_type check aligned to reservation reason toggles), cancellation_rules (penalty_type/value/days). RLS+triggers+indexes via shared DO loop."
+- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
+  a: edit
+  n: "review fix: department_groups +unique(hotel_id,id); departments group FK made composite (hotel_id,department_group_id)->department_groups(hotel_id,id) ON DELETE SET NULL (department_group_id) so a department can only reference a group in its own hotel"
 - f: lib/validations/settings.ts
   a: edit
-  n: "departmentGroupSchema(+update); departmentSchema/revenueCodeSchema extended with the new fields; added optionalPercent/optionalInt helpers"
+  n: "market/segmentGroup/segment/sourceCode/reason/cancellationRule schemas (+updates); SOURCE_CATEGORIES/REASON_TYPES/PENALTY_TYPES enums; optionalNumber helper"
 - f: server/actions/settings.ts
   a: edit
-  n: "createDepartmentGroupAction/update/delete; department + revenue-code action key lists extended (departmentKeys/revenueCodeKeys); BOOLEAN_DEFINITION_KEYS set drives checkbox parsing in valuesFor; DefinitionSection adds 'department-groups'"
+  n: "18 CRUD actions for the 6 tables via generic insert/update/deleteOrDeactivate; DefinitionSection extended"
 - f: app/(app)/settings/page.tsx
   a: edit
-  n: "new 'department-groups' section + nav label; loads department_groups; Departments form gains group select + all Eptera fields; new DepartmentGroups component; RevenueCodes form gains tax2/tax3/extra/main-group/invoice-group/cash-register/exemption + accommodation_tax/discount_allowed toggles"
+  n: "6 collapsible sections (Markets/SegmentGroups/Segments/SourceCodes/Reasons/CancellationRules) + nav + parallel loaders; passes markets/segments/sources to Setup 03 renderer; review fix: step=\"any\" on tax2/tax3/exchange_rate/commission_percent/rate_percent + Field gained step prop"
 - f: lib/settings-i18n.ts
   a: edit
-  n: "DE/TR labels for all new department/revenue fields + sections.departmentGroups (en falls back to de via getSettingsStrings)"
-- f: tests/definition-fields.test.ts
+  n: "DE/TR section + field labels + enums (sourceCategories/reasonTypes/penaltyTypes)"
+- f: lib/validations/hotel-definition-fields.ts + lib/hotel-definition-i18n.ts + components/settings/hotel-defaults-2.tsx
+  a: edit
+  n: "FieldType +market/segment/source ref types; resDefSegment->segment, resDefSource->source, +resDefMarket(market) in reservationDefaults; DE/EN/TR resDefMarket label; renderer RefData +markets/segments/sources + switch cases"
+- f: tests/reservation-classification.test.ts
   a: add
-  n: "department group name required; department coerces order/toggles/nulls + rejects non-uuid group link; revenue code tax2/tax3 bounds + exemption + discount flag"
+  n: "schema coercion/enum/uuid coverage + asserts Setup 03 reservationDefaults uses market/segment/source ref types and resDefMarket has DE/EN/TR labels"
 vfy:
 - c: "npm run typecheck"
   r: pass
@@ -30,10 +36,10 @@ vfy:
 - c: "npm run build"
   r: pass
 db:
-- "Migration must be applied (supabase db push / migration) before these fields save against a real DB. departments/revenue_codes/department_groups are accessed untyped (as any) so no generated-type regen is needed; app typecheck/build already green."
+- "Apply migrations 202607030001 (amended) + 202607030002 before saving against a real DB. Composite FKs use PG15 'ON DELETE SET NULL (col)' syntax (Supabase is PG15+). Tables accessed untyped (as any) — no generated-type regen needed."
 next:
-- "Optional: seed a default department-group set in the country pack + link seeded departments (only affects fresh hotels). Optional: consume new fields downstream (POS display order → POS ordering; printer_service/cloud_printer → KDS/printer routing; revenue tax2/tax3 → folio tax calc; discount_allowed → block discounts on that revenue). Continue Eptera definition screens (currencies detail, agencies parity, room types, etc.) with the same table+form pattern."
+- "Reasons/cancellation-rules are defined + typed to match the reservation toggles (reason_type ∈ cancellation/room_change/upgrade/downgrade/late_checkout/early_checkout/no_show/queue/discount; use-cancel-rules-table -> cancellation_rules). Enforcing them at reservation time lands with the reservation-card / booking phase. Consider seeding a small default market/segment/source/reason set in the country pack."
 avoid:
-- "New department/revenue columns must stay nullable/defaulted — never NOT NULL without default (breaks existing + seeded rows)."
-- "Keep department_group_id ON DELETE SET NULL so deleting a group unlinks departments instead of failing."
-- "Add new boolean form fields to BOOLEAN_DEFINITION_KEYS in server/actions/settings.ts or they parse as text."
+- "Keep new FK columns nullable so ON DELETE SET NULL (col) is valid; composite FK target needs the unique(hotel_id,id)."
+- "Reservation default market/segment/source store UUIDs referencing markets/segments/source_codes — keep those ref types in the Setup 03 renderer's RefData."
+- "Do not touch branding/logo again (done); do not rework unrelated definition pages."

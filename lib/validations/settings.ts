@@ -89,6 +89,25 @@ export const updateDepartmentSchema = departmentSchema.extend({ id: uuid });
 // Gelir Kodu Tanımları (Setup 06) — Eptera-parity fields.
 export const revenueCodeSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), department_id: optionalUuid, kind: z.enum(["accommodation","food","beverage","extra","city_tax","payment","refund"]), tax_rate_id: optionalUuid, default_price_cents: money, extra_code: nullableTrimmed, tax2_percent: optionalPercent, tax3_percent: optionalPercent, accommodation_tax: checkbox, discount_allowed: checkbox, cash_register_type: nullableTrimmed, revenue_main_group: nullableTrimmed, invoice_revenue_group: nullableTrimmed, tax_exemption_code: nullableTrimmed, is_active: checkbox, posts_to_folio: checkbox });
 export const updateRevenueCodeSchema = revenueCodeSchema.extend({ id: uuid });
+
+// ── Reservation classification & rules (markets/segments/sources/reasons/cancellation) ──
+const optionalNumber = z.union([z.literal(""), z.coerce.number().min(0)]).optional().transform((v) => (v === "" || v === undefined ? null : v));
+export const SOURCE_CATEGORIES = ["direct", "agency", "ota", "walk_in", "corporate", "other"] as const;
+export const REASON_TYPES = ["cancellation", "room_change", "upgrade", "downgrade", "late_checkout", "early_checkout", "no_show", "queue", "discount", "other"] as const;
+export const PENALTY_TYPES = ["none", "first_night", "percentage", "full", "fixed"] as const;
+
+export const marketSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), description: nullableTrimmed, is_active: checkbox });
+export const updateMarketSchema = marketSchema.extend({ id: uuid });
+export const segmentGroupSchema = z.object({ hotel_id: uuid, name: z.string().trim().min(1).max(120), is_active: checkbox });
+export const updateSegmentGroupSchema = segmentGroupSchema.extend({ id: uuid });
+export const segmentSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), segment_group_id: optionalUuid, is_active: checkbox });
+export const updateSegmentSchema = segmentSchema.extend({ id: uuid });
+export const sourceCodeSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), category: z.enum(SOURCE_CATEGORIES), is_active: checkbox });
+export const updateSourceCodeSchema = sourceCodeSchema.extend({ id: uuid });
+export const reasonSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), reason_type: z.enum(REASON_TYPES), is_active: checkbox });
+export const updateReasonSchema = reasonSchema.extend({ id: uuid });
+export const cancellationRuleSchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(120), days_before_arrival: optionalInt, penalty_type: z.enum(PENALTY_TYPES), penalty_value: optionalNumber, option_days: optionalInt, description: nullableTrimmed, is_active: checkbox });
+export const updateCancellationRuleSchema = cancellationRuleSchema.extend({ id: uuid });
 export const definitionProductSchema = z.object({ hotel_id: uuid, code: nullableTrimmed, name: z.string().trim().min(1).max(160), department_id: optionalUuid, revenue_code_id: optionalUuid, tax_rate_id: optionalUuid, price_gross_cents: money, unit: nullableTrimmed, is_active: checkbox, description: nullableTrimmed });
 export const updateDefinitionProductSchema = definitionProductSchema.extend({ id: uuid });
 export const agencySchema = z.object({ hotel_id: uuid, code, name: z.string().trim().min(1).max(160), type: z.enum(["agency","company","tour_operator","ota"]), contact_person: nullableTrimmed, email: z.string().trim().email().optional().or(z.literal("")).transform((v)=>v||null), phone: nullableTrimmed, address: nullableTrimmed, tax_id: nullableTrimmed, commission_percent: z.coerce.number().min(0).max(100), default_rate_type_id: optionalUuid, default_payment_terms: nullableTrimmed, is_active: checkbox, notes: nullableTrimmed });

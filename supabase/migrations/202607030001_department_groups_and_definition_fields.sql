@@ -11,13 +11,16 @@ create table if not exists public.department_groups (
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint department_groups_unique_name unique (hotel_id, name)
+  constraint department_groups_unique_name unique (hotel_id, name),
+  -- Composite unique lets departments reference (hotel_id, id) so a department
+  -- can only point at a group in its own hotel (see FK below).
+  constraint department_groups_hotel_id_id_key unique (hotel_id, id)
 );
 create index if not exists department_groups_hotel_id_idx on public.department_groups(hotel_id);
 
 -- ── Departments (Departman Tanımları) extra fields ──────────────────────────
 alter table public.departments
-  add column if not exists department_group_id uuid references public.department_groups(id) on delete set null,
+  add column if not exists department_group_id uuid,
   add column if not exists invoice_name text,
   add column if not exists account_code text,
   add column if not exists extra_code text,
@@ -36,6 +39,10 @@ alter table public.departments
 
 alter table public.departments drop constraint if exists departments_pos_display_order_check;
 alter table public.departments add constraint departments_pos_display_order_check check (pos_display_order is null or pos_display_order >= 0);
+-- Same-hotel guard: a department's group must belong to the same hotel. NULL
+-- group_id is unconstrained; ON DELETE SET NULL nulls only the group column.
+alter table public.departments drop constraint if exists departments_department_group_same_hotel_fk;
+alter table public.departments add constraint departments_department_group_same_hotel_fk foreign key (hotel_id, department_group_id) references public.department_groups(hotel_id, id) on delete set null (department_group_id);
 create index if not exists departments_department_group_id_idx on public.departments(department_group_id);
 
 -- ── Revenue codes (Gelir Kodu Tanımları) extra fields ───────────────────────
