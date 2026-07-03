@@ -19,6 +19,9 @@ type RefData = {
   rateTypes: Row[];
   paymentMethods: Row[];
   currencies: Row[];
+  markets: Row[];
+  segments: Row[];
+  sources: Row[];
 };
 
 function group(hotel: Row, name: string): Record<string, any> {
@@ -84,6 +87,12 @@ function Field({ field, value, hd, refs, hotelCurrency }: { field: FieldDef; val
         return <SelectBox name={name} value={str(value)} options={refOptions(refs.rateTypes, hd.none)} />;
       case "paymentMethod":
         return <SelectBox name={name} value={str(value)} options={refOptions(refs.paymentMethods, hd.none)} />;
+      case "market":
+        return <SelectBox name={name} value={str(value)} options={refOptions(refs.markets, hd.none)} />;
+      case "segment":
+        return <SelectBox name={name} value={str(value)} options={refOptions(refs.segments, hd.none)} />;
+      case "source":
+        return <SelectBox name={name} value={str(value)} options={refOptions(refs.sources, hd.none)} />;
       case "select": {
         const opts: Option[] = [["", hd.none], ...(field.options ?? []).map((v) => [v, hd.opts[v as keyof typeof hd.opts] ?? v] as Option)];
         return <SelectBox name={name} value={str(value)} options={opts} />;

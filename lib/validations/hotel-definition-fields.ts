@@ -27,13 +27,16 @@ export type FieldType =
   | "agency"
   | "boardType"
   | "rateType"
-  | "paymentMethod";
+  | "paymentMethod"
+  | "market"
+  | "segment"
+  | "source";
 
 export type FieldDef = { key: string; type: FieldType; options?: readonly string[] };
 export type GroupDef = { key: string; fields: FieldDef[] };
 
 // Reference field types resolve to option lists loaded from real definitions.
-export const REFERENCE_TYPES: FieldType[] = ["department", "revenue", "roomType", "agency", "boardType", "rateType", "paymentMethod"];
+export const REFERENCE_TYPES: FieldType[] = ["department", "revenue", "roomType", "agency", "boardType", "rateType", "paymentMethod", "market", "segment", "source"];
 
 // compact constructors ------------------------------------------------------
 const t = (key: string): FieldDef => ({ key, type: "toggle" });
@@ -47,6 +50,9 @@ const agcy = (key: string): FieldDef => ({ key, type: "agency" });
 const board = (key: string): FieldDef => ({ key, type: "boardType" });
 const rate = (key: string): FieldDef => ({ key, type: "rateType" });
 const pay = (key: string): FieldDef => ({ key, type: "paymentMethod" });
+const mkt = (key: string): FieldDef => ({ key, type: "market" });
+const seg = (key: string): FieldDef => ({ key, type: "segment" });
+const src = (key: string): FieldDef => ({ key, type: "source" });
 const sel = (key: string, options: readonly string[]): FieldDef => ({ key, type: "select", options });
 
 export const SETUP03_CATALOG: GroupDef[] = [
@@ -67,8 +73,9 @@ export const SETUP03_CATALOG: GroupDef[] = [
       pay("resDefPaymentMethodId"),
       x("resDefContract"),
       cur("resDefCurrency"),
-      x("resDefSegment"),
-      x("resDefSource"),
+      mkt("resDefMarket"),
+      seg("resDefSegment"),
+      src("resDefSource"),
       agcy("resDefVirtualFolioAgencyId"),
       agcy("resDefAgencyId"),
       n("resDefAdults"),
@@ -341,6 +348,9 @@ function fieldSchema(field: FieldDef): z.ZodTypeAny {
     case "boardType":
     case "rateType":
     case "paymentMethod":
+    case "market":
+    case "segment":
+    case "source":
       return h.optionalUuid;
     case "select":
       return z

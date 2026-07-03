@@ -119,6 +119,69 @@ Log **only** meaningful changes: architecture · db · auth/security · deploy �
 
 
 
+## 2026-07-03 — Reservation classification & rules definitions
+
+chg:
+
+- f: supabase/migrations/202607030002_reservation_classification.sql
+  a: add
+  n: markets, segment_groups, segments (composite same-hotel FK to segment_groups), source_codes, reasons (typed to reservation reason toggles), cancellation_rules — RLS/triggers/indexes via shared loop
+- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
+  a: edit
+  n: review fix — department→group FK made composite (hotel_id, department_group_id)→department_groups(hotel_id, id) ON DELETE SET NULL (col) so groups can't cross tenants
+- f: lib/validations/settings.ts + server/actions/settings.ts + app/(app)/settings/page.tsx + lib/settings-i18n.ts
+  a: edit
+  n: 6 schemas + 18 CRUD actions + 6 collapsible settings sections + DE/TR labels/enums; review fix — step="any" on tax2/tax3/exchange_rate/commission_percent/rate_percent
+- f: lib/validations/hotel-definition-fields.ts + lib/hotel-definition-i18n.ts + components/settings/hotel-defaults-2.tsx
+  a: edit
+  n: Setup 03 reservation defaults now reference real tables — resDefSegment→segment, resDefSource→source, +resDefMarket(market); new market/segment/source ref field types
+- f: tests/reservation-classification.test.ts
+  a: add
+  n: schema + Setup-03 reference-wiring coverage
+
+Note: apply migrations 202607030001 (amended) + 202607030002 before these persist. Composite FKs use PG15 `ON DELETE SET NULL (col)`.
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
+## 2026-07-03 — Departments / department groups / revenue codes (Setup 04/05/06)
+
+chg:
+
+- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
+  a: add
+  n: department_groups master table (RLS + trigger); Eptera-parity nullable/defaulted columns on departments (department_group_id FK + invoice/account/extra codes, warehouses, pos order/bkm, 7 pos/service toggles) and revenue_codes (extra code, tax2/tax3, accommodation_tax, discount_allowed, cash register type, revenue main/invoice groups, tax exemption code)
+- f: lib/validations/settings.ts + server/actions/settings.ts
+  a: edit
+  n: departmentGroupSchema + extended department/revenue schemas; department-group CRUD actions; BOOLEAN_DEFINITION_KEYS drives checkbox parsing; extended action key lists
+- f: app/(app)/settings/page.tsx + lib/settings-i18n.ts
+  a: edit
+  n: new department-groups section; Departments form gains group select + all fields; RevenueCodes form gains tax/group/exemption fields; DE/TR labels
+- f: tests/definition-fields.test.ts
+  a: add
+  n: guards department group / department / revenue-code schema coercion, bounds and uuid links
+
+Note: apply the migration before these fields persist against a real DB. departments/revenue_codes/department_groups are accessed untyped, so no type regen needed.
+
+vfy:
+
+- c: npm test
+  r: pass
+- c: npm run lint
+  r: pass
+- c: npm run typecheck
+  r: pass
+- c: npm run build
+  r: pass
+
 ## 2026-07-03 — Hotel definition settings (Setup 01/02/03)
 
 chg:
