@@ -24,6 +24,7 @@ import {
 } from "@/components/front-office/reservation-detail";
 import { MoveDatesForm } from "@/components/front-office/move-dates-form";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
+import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
 import {
@@ -220,6 +221,7 @@ export default async function ReservationsPage({
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
   const guestReq = readGuestRequirements((hotel as { settings?: unknown }).settings);
+  const resDefaults = readReservationDefaults((hotel as { settings?: unknown }).settings);
   const activeTab = normalizeReservationTab(params.tab);
 
   // Build the smart Reservation Center rows from real data.
@@ -367,6 +369,7 @@ export default async function ReservationsPage({
             rateTypes={rateTypes}
             agencies={agencies}
             guestReq={guestReq}
+            resDefaults={resDefaults}
           />
         </Modal>
       ) : selected ? (

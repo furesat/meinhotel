@@ -9,6 +9,7 @@ import { nextDate, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeRe
 import type { Dictionary } from "@/lib/i18n";
 import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
 import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
+import { EMPTY_RESERVATION_DEFAULTS, type ReservationDefaults } from "@/lib/front-office/reservation-defaults";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
@@ -27,6 +28,7 @@ export function ReservationForm({
   rateTypes = [],
   agencies = [],
   guestReq = EMPTY_GUEST_REQUIREMENTS,
+  resDefaults = EMPTY_RESERVATION_DEFAULTS,
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -41,6 +43,7 @@ export function ReservationForm({
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
   guestReq?: GuestRequirements;
+  resDefaults?: ReservationDefaults;
 }) {
   const action = reservation ? updateReservation : createReservation;
   // Name + surname is always enough to open a reservation: a room is optional
@@ -65,10 +68,10 @@ export function ReservationForm({
     {reservation ? null : <div className={compact ? "" : "md:col-span-4"}><GuestRequiredFields req={guestReq} /></div>}
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
-    <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? ""}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <Select name="rate_type_id" label="Rate / Fiyat" defaultValue={(reservation as any)?.rate_type_id ?? ""}><option value="">—</option>{rateTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <Select name="agency_id" label="Agency / Acente" defaultValue={(reservation as any)?.agency_id ?? ""}><option value="">—</option>{agencies.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? 1} min={1} step={1} inputMode="numeric" />
+    <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? (reservation ? "" : resDefaults.boardTypeId ?? "")}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    <Select name="rate_type_id" label="Rate / Fiyat" defaultValue={(reservation as any)?.rate_type_id ?? (reservation ? "" : resDefaults.rateTypeId ?? "")}><option value="">—</option>{rateTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    <Select name="agency_id" label="Agency / Acente" defaultValue={(reservation as any)?.agency_id ?? (reservation ? "" : resDefaults.agencyId ?? "")}><option value="">—</option>{agencies.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? (reservation ? 1 : resDefaults.adults ?? 1)} min={1} step={1} inputMode="numeric" />
     <Field name="children" label={f.children} type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} min={0} step={1} inputMode="numeric" />
     <Select name="status" label={f.status} defaultValue={reservation?.status ?? defaults?.status ?? "confirmed"} disabled={Boolean(reservation)}>
       {reservationStatuses.map((status) => <option key={status} value={status}>{t.status[status]}</option>)}
