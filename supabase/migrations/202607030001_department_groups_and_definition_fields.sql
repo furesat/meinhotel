@@ -39,10 +39,12 @@ alter table public.departments
 
 alter table public.departments drop constraint if exists departments_pos_display_order_check;
 alter table public.departments add constraint departments_pos_display_order_check check (pos_display_order is null or pos_display_order >= 0);
--- Same-hotel guard: a department's group must belong to the same hotel. NULL
--- group_id is unconstrained; ON DELETE SET NULL nulls only the group column.
+-- Same-hotel guard: a department's group must belong to the same hotel. A NULL
+-- group_id is unconstrained (composite FK, MATCH SIMPLE). Default NO ACTION —
+-- deleting an in-use group is caught by deleteOrDeactivateDefinition, which
+-- deactivates it instead (works on all Postgres versions).
 alter table public.departments drop constraint if exists departments_department_group_same_hotel_fk;
-alter table public.departments add constraint departments_department_group_same_hotel_fk foreign key (hotel_id, department_group_id) references public.department_groups(hotel_id, id) on delete set null (department_group_id);
+alter table public.departments add constraint departments_department_group_same_hotel_fk foreign key (hotel_id, department_group_id) references public.department_groups(hotel_id, id);
 create index if not exists departments_department_group_id_idx on public.departments(department_group_id);
 
 -- ── Revenue codes (Gelir Kodu Tanımları) extra fields ───────────────────────

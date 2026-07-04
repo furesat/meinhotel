@@ -12,6 +12,12 @@ import {
   DEFAULT_REVENUE_CODES,
   DEFAULT_ROOM_TYPES,
   DEFAULT_TAXES,
+  DEFAULT_MARKETS,
+  DEFAULT_SEGMENT_GROUPS,
+  DEFAULT_SEGMENTS,
+  DEFAULT_SOURCE_CODES,
+  DEFAULT_REASONS,
+  DEFAULT_CANCELLATION_RULES,
   getCountryDefaults,
 } from "../lib/defaults/master-data";
 
@@ -111,4 +117,28 @@ test("country resolution returns the Austria pack for AT and as fallback", () =>
   assert.equal(getCountryDefaults("at"), AUSTRIA_DEFAULTS);
   assert.equal(getCountryDefaults(null), AUSTRIA_DEFAULTS);
   assert.equal(getCountryDefaults(undefined), AUSTRIA_DEFAULTS);
+});
+
+test("classification defaults have unique codes and valid references/enums", () => {
+  const groupNames = new Set(DEFAULT_SEGMENT_GROUPS.map((g) => g.name));
+  assert.equal(new Set(DEFAULT_MARKETS.map((m) => m.code)).size, DEFAULT_MARKETS.length);
+  assert.equal(new Set(DEFAULT_SEGMENTS.map((s) => s.code)).size, DEFAULT_SEGMENTS.length);
+  assert.equal(new Set(DEFAULT_SOURCE_CODES.map((s) => s.code)).size, DEFAULT_SOURCE_CODES.length);
+  assert.equal(new Set(DEFAULT_REASONS.map((r) => r.code)).size, DEFAULT_REASONS.length);
+  assert.equal(new Set(DEFAULT_CANCELLATION_RULES.map((c) => c.code)).size, DEFAULT_CANCELLATION_RULES.length);
+  assert.equal(new Set(DEFAULT_SEGMENT_GROUPS.map((g) => g.name)).size, DEFAULT_SEGMENT_GROUPS.length);
+  for (const s of DEFAULT_SEGMENTS) {
+    assert.ok(groupNames.has(s.groupName), `segment ${s.code} → unknown group ${s.groupName}`);
+  }
+  const categories = new Set(["direct", "agency", "ota", "walk_in", "corporate", "other"]);
+  for (const s of DEFAULT_SOURCE_CODES) assert.ok(categories.has(s.category), `source ${s.code} bad category`);
+  const reasonTypes = new Set(["cancellation", "room_change", "upgrade", "downgrade", "late_checkout", "early_checkout", "no_show", "queue", "discount", "other"]);
+  for (const r of DEFAULT_REASONS) assert.ok(reasonTypes.has(r.reason_type), `reason ${r.code} bad type`);
+  const penaltyTypes = new Set(["none", "first_night", "percentage", "full", "fixed"]);
+  for (const c of DEFAULT_CANCELLATION_RULES) {
+    assert.ok(penaltyTypes.has(c.penalty_type), `rule ${c.code} bad penalty type`);
+    assert.ok(c.days_before_arrival === null || c.days_before_arrival >= 0, `rule ${c.code} negative days`);
+  }
+  // Pack exposes the classification sets to the seeder.
+  assert.ok(AUSTRIA_DEFAULTS.markets.length > 0 && AUSTRIA_DEFAULTS.segments.length > 0 && AUSTRIA_DEFAULTS.reasons.length > 0);
 });
