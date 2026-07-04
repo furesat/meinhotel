@@ -1,5 +1,5 @@
 import { loginAction, signUpAction } from "@/server/actions/auth";
-import { Button } from "@/components/ui/button";
+import { LoginActions } from "@/components/system/login-actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,10 +50,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             <Input id="password" name="password" type="password" autoComplete="current-password" required minLength={6} />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Button formAction={loginAction} type="submit">{t.auth.login}</Button>
-            <Button formAction={signUpAction} type="submit" variant="secondary">{t.auth.createAccount}</Button>
-          </div>
+          <LoginActions loginAction={loginAction} signUpAction={signUpAction} loginLabel={t.auth.login} signUpLabel={t.auth.createAccount} />
         </form>
       </CardContent>
     </Card>
