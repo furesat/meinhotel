@@ -24,7 +24,7 @@ import {
 } from "@/components/front-office/reservation-detail";
 import { MoveDatesForm } from "@/components/front-office/move-dates-form";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
-import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
+import { readReservationDefaults, readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
 import {
@@ -38,16 +38,16 @@ import type { Invoice, Payment } from "@/types/domain";
 // the nested join dominated the page's load time, and only the opened
 // reservation's detail view needs the extra occupants (fetched separately).
 const reservationSelectWithDefinitions =
-  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, board_type_id, rate_type_id, agency_id, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
+  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, board_type_id, rate_type_id, agency_id, market_id, segment_id, source_id, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
 const reservationSelectBase =
   "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
 
 function isMissingDefinitionSchemaError(error?: { message?: string } | null) {
   const message = error?.message ?? "";
   const mentionsDefinitionTable =
-    /\b(?:board_types|rate_types|agencies)\b/i.test(message);
+    /\b(?:board_types|rate_types|agencies|markets|segments|source_codes)\b/i.test(message);
   return (
-    /column .*\.(?:board_type_id|rate_type_id|agency_id) does not exist/i.test(
+    /column .*\.(?:board_type_id|rate_type_id|agency_id|market_id|segment_id|source_id) does not exist/i.test(
       message,
     ) ||
     (mentionsDefinitionTable &&
@@ -75,7 +75,7 @@ async function loadReservations(
 
 async function loadDefinitionOptions(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  table: "board_types" | "rate_types" | "agencies",
+  table: "board_types" | "rate_types" | "agencies" | "markets" | "segments" | "source_codes",
   hotelId: string,
 ) {
   const result = await (supabase.from(table as never) as any)
@@ -131,6 +131,9 @@ export default async function ReservationsPage({
       boardTypesResult,
       rateTypesResult,
       agenciesResult,
+      marketsResult,
+      segmentsResult,
+      sourceCodesResult,
       centerPaymentsResult,
       centerFolioResult,
     ],
@@ -155,6 +158,9 @@ export default async function ReservationsPage({
       loadDefinitionOptions(supabase, "board_types", hotel.id),
       loadDefinitionOptions(supabase, "rate_types", hotel.id),
       loadDefinitionOptions(supabase, "agencies", hotel.id),
+      loadDefinitionOptions(supabase, "markets", hotel.id),
+      loadDefinitionOptions(supabase, "segments", hotel.id),
+      loadDefinitionOptions(supabase, "source_codes", hotel.id),
       supabase
         .from("payments")
         .select("reservation_id, type, amount_cents")
@@ -211,7 +217,10 @@ export default async function ReservationsPage({
     reservationsResult.error ??
     boardTypesResult.error ??
     rateTypesResult.error ??
-    agenciesResult.error;
+    agenciesResult.error ??
+    marketsResult.error ??
+    segmentsResult.error ??
+    sourceCodesResult.error;
   const rooms = roomsResult.data ?? [];
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
   const reservations = (reservationsResult.data ??
@@ -220,8 +229,12 @@ export default async function ReservationsPage({
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
+  const markets = marketsResult.data ?? [];
+  const segments = segmentsResult.data ?? [];
+  const sources = sourceCodesResult.data ?? [];
   const guestReq = readGuestRequirements((hotel as { settings?: unknown }).settings);
   const resDefaults = readReservationDefaults((hotel as { settings?: unknown }).settings);
+  const resRequirements = readReservationRequirements((hotel as { settings?: unknown }).settings);
   const activeTab = normalizeReservationTab(params.tab);
 
   // Build the smart Reservation Center rows from real data.
@@ -368,8 +381,12 @@ export default async function ReservationsPage({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            markets={markets}
+            segments={segments}
+            sources={sources}
             guestReq={guestReq}
             resDefaults={resDefaults}
+            resRequirements={resRequirements}
           />
         </Modal>
       ) : selected ? (
@@ -394,6 +411,10 @@ export default async function ReservationsPage({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            markets={markets}
+            segments={segments}
+            sources={sources}
+            resRequirements={resRequirements}
             activeTab={activeTab}
             roomStays={selectedRoomStays}
             products={products}

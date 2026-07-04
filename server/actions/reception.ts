@@ -137,11 +137,20 @@ export async function createReceptionReservation(
       board_type_id: _boardTypeId,
       rate_type_id: _rateTypeId,
       agency_id: _agencyId,
+      // Classification (market/segment/source) is captured on the full
+      // reservation form, not on the quick reception entry — drop them here so
+      // the typed insert stays in sync with the generated schema types.
+      market_id: _marketId,
+      segment_id: _segmentId,
+      source_id: _sourceId,
       ...reservationInput
     } = parsed.data;
     void _boardTypeId;
     void _rateTypeId;
     void _agencyId;
+    void _marketId;
+    void _segmentId;
+    void _sourceId;
     if (
       reservationInput.room_id &&
       receptionConflictStatuses.includes(

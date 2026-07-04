@@ -35,6 +35,7 @@ import {
   shouldHaveDefaultRoomStay,
   stayGuestStatusForReservation,
 } from "@/lib/reservations/stay-sync";
+import { readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -77,6 +78,9 @@ function values(formData: FormData) {
     board_type_id: formString(formData, "board_type_id"),
     rate_type_id: formString(formData, "rate_type_id"),
     agency_id: formString(formData, "agency_id"),
+    market_id: formString(formData, "market_id"),
+    segment_id: formString(formData, "segment_id"),
+    source_id: formString(formData, "source_id"),
     reservation_type: formString(formData, "reservation_type") || "overnight",
   };
 }
@@ -94,6 +98,9 @@ function updateValues(formData: FormData) {
     board_type_id: formString(formData, "board_type_id"),
     rate_type_id: formString(formData, "rate_type_id"),
     agency_id: formString(formData, "agency_id"),
+    market_id: formString(formData, "market_id"),
+    segment_id: formString(formData, "segment_id"),
+    source_id: formString(formData, "source_id"),
     reservation_type: formString(formData, "reservation_type") || "overnight",
   };
 }
@@ -473,6 +480,15 @@ export async function createReservation(formData: FormData) {
     throw new Error("Invalid reservation data.");
   }
   const parsedReservation = parsed.data;
+  // Enforce the hotel's "required on reservation" classification settings
+  // (Settings → Reservation → Required: market / segment / source).
+  const requirements = readReservationRequirements(settings);
+  if (requirements.market && !parsedReservation.market_id)
+    await actionErrorLogged(origin, "Market is required for a reservation.", "Create reservation requirement");
+  if (requirements.segment && !parsedReservation.segment_id)
+    await actionErrorLogged(origin, "Segment is required for a reservation.", "Create reservation requirement");
+  if (requirements.source && !parsedReservation.source_id)
+    await actionErrorLogged(origin, "Source is required for a reservation.", "Create reservation requirement");
   await ensureGuestInHotel(hotelId, parsedReservation.primary_guest_id, origin);
   // A room is optional at creation — an unassigned ("floating") reservation can
   // be confirmed now and given a room later from anywhere. Availability is only
