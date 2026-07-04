@@ -28,6 +28,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
+import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
+import { EMPTY_RESERVATION_DEFAULTS, EMPTY_RESERVATION_REQUIREMENTS, type ReservationDefaults, type ReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import { ReservationActionsButton } from "@/components/front-office/reservation-actions";
 import { AddressFields } from "@/components/geo/address-fields";
 import {
@@ -90,6 +92,10 @@ export function ReservationDetail({
   boardTypes = [],
   rateTypes = [],
   agencies = [],
+  markets = [],
+  segments = [],
+  sources = [],
+  resRequirements = EMPTY_RESERVATION_REQUIREMENTS,
   activeTab,
   roomStays = [],
   products = [],
@@ -118,6 +124,10 @@ export function ReservationDetail({
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
+  markets?: DefinitionOption[];
+  segments?: DefinitionOption[];
+  sources?: DefinitionOption[];
+  resRequirements?: ReservationRequirements;
   activeTab?: string;
   roomStays?: any[];
   products?: SaleProduct[];
@@ -303,6 +313,10 @@ export function ReservationDetail({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            markets={markets}
+            segments={segments}
+            sources={sources}
+            resRequirements={resRequirements}
             roomStays={roomStays}
             products={products}
             today={today}
@@ -351,6 +365,10 @@ function ReservationWorkspaceTabs({
   boardTypes,
   rateTypes,
   agencies,
+  markets,
+  segments,
+  sources,
+  resRequirements,
   roomStays,
   products = [],
   today,
@@ -379,6 +397,10 @@ function ReservationWorkspaceTabs({
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
   agencies: DefinitionOption[];
+  markets: DefinitionOption[];
+  segments: DefinitionOption[];
+  sources: DefinitionOption[];
+  resRequirements: ReservationRequirements;
   roomStays: any[];
   products?: SaleProduct[];
   today?: string;
@@ -398,6 +420,10 @@ function ReservationWorkspaceTabs({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            markets={markets}
+            segments={segments}
+            sources={sources}
+            resRequirements={resRequirements}
           />
         ),
         guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />,
@@ -449,6 +475,10 @@ function ReservationInfoTab({
   boardTypes,
   rateTypes,
   agencies,
+  markets,
+  segments,
+  sources,
+  resRequirements,
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -457,6 +487,10 @@ function ReservationInfoTab({
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
   agencies: DefinitionOption[];
+  markets: DefinitionOption[];
+  segments: DefinitionOption[];
+  sources: DefinitionOption[];
+  resRequirements: ReservationRequirements;
 }) {
   const d = t.workspace.detail;
   const source =
@@ -683,6 +717,10 @@ function ReservationInfoTab({
         boardTypes={boardTypes}
         rateTypes={rateTypes}
         agencies={agencies}
+        markets={markets}
+        segments={segments}
+        sources={sources}
+        resRequirements={resRequirements}
       />
     </div>
   );
@@ -1582,6 +1620,12 @@ export function CreateDrawer({
   boardTypes = [],
   rateTypes = [],
   agencies = [],
+  markets = [],
+  segments = [],
+  sources = [],
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
+  resDefaults = EMPTY_RESERVATION_DEFAULTS,
+  resRequirements = EMPTY_RESERVATION_REQUIREMENTS,
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -1591,6 +1635,12 @@ export function CreateDrawer({
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
+  markets?: DefinitionOption[];
+  segments?: DefinitionOption[];
+  sources?: DefinitionOption[];
+  guestReq?: GuestRequirements;
+  resDefaults?: ReservationDefaults;
+  resRequirements?: ReservationRequirements;
 }) {
   return (
     <div className="space-y-3">
@@ -1605,6 +1655,12 @@ export function CreateDrawer({
         boardTypes={boardTypes}
         rateTypes={rateTypes}
         agencies={agencies}
+        markets={markets}
+        segments={segments}
+        sources={sources}
+        guestReq={guestReq}
+        resDefaults={resDefaults}
+        resRequirements={resRequirements}
       />
       <details className="rounded-xl border p-3">
         <summary className="cursor-pointer text-sm font-semibold">

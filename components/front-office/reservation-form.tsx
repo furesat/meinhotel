@@ -7,6 +7,9 @@ import { Label } from "@/components/ui/label";
 import { formatGuestName } from "@/components/front-office-utils";
 import { nextDate, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 import type { Dictionary } from "@/lib/i18n";
+import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
+import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
+import { EMPTY_RESERVATION_DEFAULTS, EMPTY_RESERVATION_REQUIREMENTS, type ReservationDefaults, type ReservationRequirements } from "@/lib/front-office/reservation-defaults";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
@@ -24,6 +27,12 @@ export function ReservationForm({
   boardTypes = [],
   rateTypes = [],
   agencies = [],
+  markets = [],
+  segments = [],
+  sources = [],
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
+  resDefaults = EMPTY_RESERVATION_DEFAULTS,
+  resRequirements = EMPTY_RESERVATION_REQUIREMENTS,
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -37,6 +46,12 @@ export function ReservationForm({
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
+  markets?: DefinitionOption[];
+  segments?: DefinitionOption[];
+  sources?: DefinitionOption[];
+  guestReq?: GuestRequirements;
+  resDefaults?: ReservationDefaults;
+  resRequirements?: ReservationRequirements;
 }) {
   const action = reservation ? updateReservation : createReservation;
   // Name + surname is always enough to open a reservation: a room is optional
@@ -58,12 +73,16 @@ export function ReservationForm({
       {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}{guest.phone ? ` · ${guest.phone}` : ""}{guest.vip ? " · VIP" : ""}{guest.blacklist || guest.internal_warning ? " · ⚠" : ""}</option>)}
     </Select>
     {reservation ? null : <Field name="guest_full_name" label={f.newGuestName} placeholder={f.newGuestNamePlaceholder} />}
+    {reservation ? null : <div className={compact ? "" : "md:col-span-4"}><GuestRequiredFields req={guestReq} /></div>}
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
-    <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? ""}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <Select name="rate_type_id" label="Rate / Fiyat" defaultValue={(reservation as any)?.rate_type_id ?? ""}><option value="">—</option>{rateTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <Select name="agency_id" label="Agency / Acente" defaultValue={(reservation as any)?.agency_id ?? ""}><option value="">—</option>{agencies.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? 1} min={1} step={1} inputMode="numeric" />
+    <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? (reservation ? "" : resDefaults.boardTypeId ?? "")}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    <Select name="rate_type_id" label="Rate / Fiyat" defaultValue={(reservation as any)?.rate_type_id ?? (reservation ? "" : resDefaults.rateTypeId ?? "")}><option value="">—</option>{rateTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    <Select name="agency_id" label="Agency / Acente" defaultValue={(reservation as any)?.agency_id ?? (reservation ? "" : resDefaults.agencyId ?? "")}><option value="">—</option>{agencies.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    {markets.length ? <Select name="market_id" label={`Market / Pazar${resRequirements.market ? " *" : ""}`} required={resRequirements.market && !reservation} defaultValue={(reservation as any)?.market_id ?? (reservation ? "" : resDefaults.marketId ?? "")}><option value="">—</option>{markets.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select> : null}
+    {segments.length ? <Select name="segment_id" label={`Segment${resRequirements.segment ? " *" : ""}`} required={resRequirements.segment && !reservation} defaultValue={(reservation as any)?.segment_id ?? (reservation ? "" : resDefaults.segmentId ?? "")}><option value="">—</option>{segments.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select> : null}
+    {sources.length ? <Select name="source_id" label={`Source / Kaynak${resRequirements.source ? " *" : ""}`} required={resRequirements.source && !reservation} defaultValue={(reservation as any)?.source_id ?? (reservation ? "" : resDefaults.sourceId ?? "")}><option value="">—</option>{sources.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select> : null}
+    <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? (reservation ? 1 : resDefaults.adults ?? 1)} min={1} step={1} inputMode="numeric" />
     <Field name="children" label={f.children} type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} min={0} step={1} inputMode="numeric" />
     <Select name="status" label={f.status} defaultValue={reservation?.status ?? defaults?.status ?? "confirmed"} disabled={Boolean(reservation)}>
       {reservationStatuses.map((status) => <option key={status} value={status}>{t.status[status]}</option>)}

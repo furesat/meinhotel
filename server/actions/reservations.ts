@@ -24,10 +24,18 @@ import {
 } from "@/server/actions/guest-cards";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import {
+  collectNewGuestFields,
+  readGuestRequirements,
+  EMPTY_GUEST_REQUIREMENTS,
+  type GuestRequirements,
+  type NewGuestFields,
+} from "@/lib/front-office/guest-requirements";
+import {
   roomStayStatusForReservation,
   shouldHaveDefaultRoomStay,
   stayGuestStatusForReservation,
 } from "@/lib/reservations/stay-sync";
+import { readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -48,6 +56,14 @@ async function currentHotelId(errorPath = path) {
   return hotel.id;
 }
 
+async function readHotelSettings(hotelId: string): Promise<Record<string, unknown>> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
+  return data?.settings && typeof data.settings === "object" && !Array.isArray(data.settings)
+    ? (data.settings as Record<string, unknown>)
+    : {};
+}
+
 function values(formData: FormData) {
   return {
     id: formString(formData, "id"),
@@ -62,6 +78,9 @@ function values(formData: FormData) {
     board_type_id: formString(formData, "board_type_id"),
     rate_type_id: formString(formData, "rate_type_id"),
     agency_id: formString(formData, "agency_id"),
+    market_id: formString(formData, "market_id"),
+    segment_id: formString(formData, "segment_id"),
+    source_id: formString(formData, "source_id"),
     reservation_type: formString(formData, "reservation_type") || "overnight",
   };
 }
@@ -79,6 +98,9 @@ function updateValues(formData: FormData) {
     board_type_id: formString(formData, "board_type_id"),
     rate_type_id: formString(formData, "rate_type_id"),
     agency_id: formString(formData, "agency_id"),
+    market_id: formString(formData, "market_id"),
+    segment_id: formString(formData, "segment_id"),
+    source_id: formString(formData, "source_id"),
     reservation_type: formString(formData, "reservation_type") || "overnight",
   };
 }
@@ -357,6 +379,7 @@ async function findOrCreateGuest(
   hotelId: string,
   firstName: string,
   lastName: string,
+  fields: NewGuestFields,
   errorPath = path,
 ): Promise<string> {
   const first = firstName.trim();
@@ -376,8 +399,10 @@ async function findOrCreateGuest(
     .limit(1)
     .maybeSingle();
   if (existing?.id) return existing.id as string;
+  const guestRow: Record<string, unknown> = { hotel_id: hotelId, first_name: first || "Guest", last_name: last };
+  for (const [key, value] of Object.entries(fields)) if (value != null) guestRow[key] = value;
   const { data, error } = await (supabase.from("guests") as any)
-    .insert({ hotel_id: hotelId, first_name: first || "Guest", last_name: last })
+    .insert(guestRow)
     .select("id")
     .single();
   if (error) actionError(errorPath, error.message);
@@ -393,14 +418,19 @@ async function findOrCreateGuest(
 async function resolvePrimaryGuestId(
   hotelId: string,
   formData: FormData,
+  req: GuestRequirements = EMPTY_GUEST_REQUIREMENTS,
   errorPath = path,
 ): Promise<string> {
   const explicit = formString(formData, "primary_guest_id");
   if (explicit) return explicit;
+  // A new guest is being typed in — enforce the hotel's required guest fields
+  // (Settings → Reservation → Guest) and capture them onto the new guest.
+  const collected = collectNewGuestFields((key) => formString(formData, key), req);
+  if ("error" in collected) actionError(errorPath, collected.error);
   const parsed = parseGuestName(formString(formData, "guest_full_name"));
   const first = formString(formData, "guest_first_name") || parsed.firstName;
   const last = formString(formData, "guest_last_name") || parsed.lastName;
-  return findOrCreateGuest(hotelId, first, last, errorPath);
+  return findOrCreateGuest(hotelId, first, last, collected.fields, errorPath);
 }
 
 /**
@@ -427,24 +457,14 @@ export async function createReservation(formData: FormData) {
   const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
   const hotelId = await currentHotelId(origin);
   const rawValues = values(formData);
+  const settings = await readHotelSettings(hotelId);
   rawValues.primary_guest_id = await resolvePrimaryGuestId(
     hotelId,
     formData,
+    readGuestRequirements(settings),
     origin,
   );
   if (!rawValues.status) {
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("hotels")
-      .select("settings")
-      .eq("id", hotelId)
-      .maybeSingle();
-    const settings =
-      data?.settings &&
-      typeof data.settings === "object" &&
-      !Array.isArray(data.settings)
-        ? (data.settings as Record<string, unknown>)
-        : {};
     rawValues.status =
       settings.default_reservation_status === "inquiry"
         ? "inquiry"
@@ -460,6 +480,15 @@ export async function createReservation(formData: FormData) {
     throw new Error("Invalid reservation data.");
   }
   const parsedReservation = parsed.data;
+  // Enforce the hotel's "required on reservation" classification settings
+  // (Settings → Reservation → Required: market / segment / source).
+  const requirements = readReservationRequirements(settings);
+  if (requirements.market && !parsedReservation.market_id)
+    await actionErrorLogged(origin, "Market is required for a reservation.", "Create reservation requirement");
+  if (requirements.segment && !parsedReservation.segment_id)
+    await actionErrorLogged(origin, "Segment is required for a reservation.", "Create reservation requirement");
+  if (requirements.source && !parsedReservation.source_id)
+    await actionErrorLogged(origin, "Source is required for a reservation.", "Create reservation requirement");
   await ensureGuestInHotel(hotelId, parsedReservation.primary_guest_id, origin);
   // A room is optional at creation — an unassigned ("floating") reservation can
   // be confirmed now and given a room later from anywhere. Availability is only

@@ -14,6 +14,8 @@ import {
   type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import { createClient } from "@/lib/supabase/server";
+import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
+import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
 
 export const metadata = {
   title: "Resepsiyon | MeinHotel",
@@ -105,6 +107,8 @@ export default async function ReceptionPage() {
         reservations={reservations}
         currency={hotel.currency}
         folioBalances={folioBalances}
+        guestReq={readGuestRequirements((hotel as { settings?: unknown }).settings)}
+        defaultAdults={readReservationDefaults((hotel as { settings?: unknown }).settings).adults ?? 1}
       />
     </div>
   );

@@ -18,6 +18,8 @@ import {
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
+import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
+import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
 
 type ReceptionScreenProps = {
   today: string;
@@ -27,6 +29,8 @@ type ReceptionScreenProps = {
   reservations: FrontOfficeReservation[];
   currency: string;
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
+  guestReq?: GuestRequirements;
+  defaultAdults?: number;
 };
 
 type ViewMode = "timeline" | "grid" | "list";
@@ -137,6 +141,8 @@ export function ReceptionScreen({
   reservations,
   currency,
   folioBalances,
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
+  defaultAdults = 1,
 }: ReceptionScreenProps) {
   const [view, setView] = useState<ViewMode>("timeline");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -587,6 +593,8 @@ export function ReceptionScreen({
           guests={guests}
           offline={offline}
           onClose={() => setNewDraft(null)}
+          guestReq={guestReq}
+          defaultAdults={defaultAdults}
         />
       ) : null}
       {placementMessage ? (
@@ -2082,12 +2090,16 @@ function NewReservationWorkspace({
   guests,
   offline,
   onClose,
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
+  defaultAdults = 1,
 }: {
   draft: NonNullable<NewReservationDraft>;
   rooms: FrontOfficeRoom[];
   guests: FrontOfficeGuest[];
   offline: boolean;
   onClose: () => void;
+  guestReq?: GuestRequirements;
+  defaultAdults?: number;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createReceptionReservation, {
@@ -2142,7 +2154,7 @@ function NewReservationWorkspace({
           ) : null}
           {tab !== "stay" ? (
             <>
-              <input type="hidden" name="adults" value="1" />
+              <input type="hidden" name="adults" value={String(defaultAdults)} />
               <input type="hidden" name="children" value="0" />
             </>
           ) : null}
@@ -2276,6 +2288,7 @@ function NewReservationWorkspace({
                     </div>
                   ) : null}
                 </label>
+                <GuestRequiredFields req={guestReq} show={!selectedGuestId} />
                 {[1, 2, 3, 4].map((i) => (
                   <div
                     key={i}
@@ -2303,7 +2316,7 @@ function NewReservationWorkspace({
                     type="number"
                     name="adults"
                     required
-                    defaultValue={1}
+                    defaultValue={defaultAdults}
                     min={1}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   />
