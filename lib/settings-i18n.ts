@@ -16,6 +16,7 @@ const de = {
   defaultsSeed: { title:"Standard-Definitionen (Länderpaket)", hint:"Lädt fehlende Standard-Definitionen des Länderpakets (Österreich: USt-Sätze, Ortstaxe, Abteilungen, Erlöscodes, Artikel, Zahlungsarten, Zimmertypen, Altersgruppen, Ratenpläne, Verpflegungsarten). Bestehende Einträge bleiben unverändert. Wird auch beim Speichern der Hotelinfo automatisch angewendet.", button:"Standard-Definitionen laden" },
   team: { add:"Mitglied hinzufügen", addHint:"Der Benutzer muss sich zuerst registrieren (Login-Seite). Danach kann er hier per E-Mail dem Hotel zugeordnet werden. E-Mail-Einladungen folgen später.", permissions:"Berechtigungen: Eigentümer (owner) verwalten Einstellungen und Team; alle anderen Rollen haben operativen Zugriff. Ein feineres Rechtemodell pro Rolle folgt." },
   roles: { owner:"Eigentümer", manager:"Manager", front_office:"Front Office", housekeeping:"Housekeeping", accounting:"Buchhaltung", staff:"Mitarbeiter" },
+  navGroups: { reservation: "Reservierungseinstellungen" },
   enums: {
     sourceCategories: { direct:"Direkt", agency:"Agentur", ota:"OTA", walk_in:"Walk-in", corporate:"Firma", other:"Sonstige" },
     reasonTypes: { cancellation:"Storno", room_change:"Zimmerwechsel", upgrade:"Upgrade", downgrade:"Downgrade", late_checkout:"Late Check-out", early_checkout:"Früh Check-out", no_show:"No-Show", queue:"Warteschlange", discount:"Rabatt", other:"Sonstige" },
@@ -38,6 +39,7 @@ const tr: typeof de = {
   defaultsSeed: { title:"Varsayılan tanımlar (ülke paketi)", hint:"Ülke paketinin eksik varsayılan tanımlarını yükler (Avusturya: KDV oranları, şehir vergisi, departmanlar, gelir kodları, ürünler, ödeme yöntemleri, oda tipleri, yaş grupları, fiyat planları, pansiyon tipleri). Mevcut kayıtlar değiştirilmez. Otel bilgisi kaydedilirken de otomatik uygulanır.", button:"Varsayılan tanımları yükle" },
   team: { add:"Üye ekle", addHint:"Kullanıcı önce kayıt olmalı (giriş sayfası). Sonra e-posta adresiyle buradan otele eklenebilir. E-posta ile davet daha sonra gelecek.", permissions:"Yetkiler: Sahip (owner) ayarları ve ekibi yönetir; diğer roller operasyonel erişime sahiptir. Rol bazlı ayrıntılı yetki modeli daha sonra gelecek." },
   roles: { owner:"Sahip", manager:"Müdür", front_office:"Ön büro", housekeeping:"Housekeeping", accounting:"Muhasebe", staff:"Personel" },
+  navGroups: { reservation: "Rezervasyon Ayarları" },
   enums: {
     sourceCategories: { direct:"Direkt", agency:"Acenta", ota:"OTA", walk_in:"Walk-in", corporate:"Firma", other:"Diğer" },
     reasonTypes: { cancellation:"İptal", room_change:"Oda değişimi", upgrade:"Upgrade", downgrade:"Downgrade", late_checkout:"Geç çıkış", early_checkout:"Erken çıkış", no_show:"No-show", queue:"Kuyruk", discount:"İndirim", other:"Diğer" },
@@ -60,6 +62,7 @@ const en: typeof de = {
   defaultsSeed: { title:"Default definitions (country pack)", hint:"Loads the missing default definitions of the country pack (Austria: VAT rates, city tax, departments, revenue codes, items, payment methods, room types, age bands, rate plans, board types). Existing entries stay unchanged. Also applied automatically when saving the hotel info.", button:"Load default definitions" },
   team: { add:"Add member", addHint:"The user must register first (login page). After that they can be assigned to the hotel here by email. Email invitations come later.", permissions:"Permissions: owners manage settings and team; all other roles have operational access. A finer per-role permission model follows." },
   roles: { owner:"Owner", manager:"Manager", front_office:"Front office", housekeeping:"Housekeeping", accounting:"Accounting", staff:"Staff" },
+  navGroups: { reservation: "Reservation settings" },
   enums: {
     sourceCategories: { direct:"Direct", agency:"Agency", ota:"OTA", walk_in:"Walk-in", corporate:"Corporate", other:"Other" },
     reasonTypes: { cancellation:"Cancellation", room_change:"Room change", upgrade:"Upgrade", downgrade:"Downgrade", late_checkout:"Late check-out", early_checkout:"Early check-out", no_show:"No-show", queue:"Queue", discount:"Discount", other:"Other" },
