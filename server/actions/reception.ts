@@ -6,6 +6,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
+import { collectNewGuestFields, readGuestRequirements, type NewGuestFields } from "@/lib/front-office/guest-requirements";
 
 type ReceptionReservationState = {
   ok: boolean;
@@ -56,6 +57,7 @@ async function findOrCreateGuest(
   hotelId: string,
   firstName: string,
   lastName: string,
+  fields?: NewGuestFields,
 ) {
   const supabase = await createClient();
   const first = firstName.trim();
@@ -72,13 +74,11 @@ async function findOrCreateGuest(
     .maybeSingle();
   if (existingError) throw new Error(existingError.message);
   if (existing?.id) return existing.id as string;
+  const guestRow: Record<string, unknown> = { hotel_id: hotelId, first_name: first || "Guest", last_name: last || "" };
+  for (const [key, value] of Object.entries(fields ?? {})) if (value != null) guestRow[key] = value;
   const { data, error } = await supabase
     .from("guests")
-    .insert({
-      hotel_id: hotelId,
-      first_name: first || "Guest",
-      last_name: last || "",
-    })
+    .insert(guestRow as any)
     .select("id")
     .single();
   if (error) throw new Error(error.message);
@@ -94,13 +94,20 @@ export async function createReceptionReservation(
     const hotel = await getCurrentHotel(user.id);
     if (!hotel) return { ok: false, error: "Create a hotel first." };
     const parsedGuestName = parseGuestName(str(formData, "guest_full_name"));
-    const primaryGuestId =
-      str(formData, "primary_guest_id") ||
-      (await findOrCreateGuest(
+    const explicitGuestId = str(formData, "primary_guest_id");
+    let primaryGuestId = explicitGuestId;
+    if (!primaryGuestId) {
+      // New guest typed in → enforce the hotel's required guest fields
+      // (Settings → Reservation → Guest) and capture them onto the guest.
+      const collected = collectNewGuestFields((key) => str(formData, key), readGuestRequirements((hotel as any).settings));
+      if ("error" in collected) return { ok: false, error: collected.error };
+      primaryGuestId = await findOrCreateGuest(
         hotel.id,
         str(formData, "guest_first_name") || parsedGuestName.firstName,
         str(formData, "guest_last_name") || parsedGuestName.lastName,
-      ));
+        collected.fields,
+      );
+    }
     const raw = {
       room_id: str(formData, "room_id") || undefined,
       primary_guest_id: primaryGuestId,

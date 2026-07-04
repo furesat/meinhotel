@@ -7,6 +7,8 @@ import { Label } from "@/components/ui/label";
 import { formatGuestName } from "@/components/front-office-utils";
 import { nextDate, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 import type { Dictionary } from "@/lib/i18n";
+import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
+import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
@@ -24,6 +26,7 @@ export function ReservationForm({
   boardTypes = [],
   rateTypes = [],
   agencies = [],
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -37,6 +40,7 @@ export function ReservationForm({
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
+  guestReq?: GuestRequirements;
 }) {
   const action = reservation ? updateReservation : createReservation;
   // Name + surname is always enough to open a reservation: a room is optional
@@ -58,6 +62,7 @@ export function ReservationForm({
       {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}{guest.phone ? ` · ${guest.phone}` : ""}{guest.vip ? " · VIP" : ""}{guest.blacklist || guest.internal_warning ? " · ⚠" : ""}</option>)}
     </Select>
     {reservation ? null : <Field name="guest_full_name" label={f.newGuestName} placeholder={f.newGuestNamePlaceholder} />}
+    {reservation ? null : <div className={compact ? "" : "md:col-span-4"}><GuestRequiredFields req={guestReq} /></div>}
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
     <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? ""}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>

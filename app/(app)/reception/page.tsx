@@ -14,6 +14,7 @@ import {
   type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import { createClient } from "@/lib/supabase/server";
+import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
 
 export const metadata = {
   title: "Resepsiyon | MeinHotel",
@@ -105,6 +106,7 @@ export default async function ReceptionPage() {
         reservations={reservations}
         currency={hotel.currency}
         folioBalances={folioBalances}
+        guestReq={readGuestRequirements((hotel as { settings?: unknown }).settings)}
       />
     </div>
   );

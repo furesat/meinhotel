@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
+import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
 import { ReservationActionsButton } from "@/components/front-office/reservation-actions";
 import { AddressFields } from "@/components/geo/address-fields";
 import {
@@ -1582,6 +1583,7 @@ export function CreateDrawer({
   boardTypes = [],
   rateTypes = [],
   agencies = [],
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
 }: {
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -1591,6 +1593,7 @@ export function CreateDrawer({
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
   agencies?: DefinitionOption[];
+  guestReq?: GuestRequirements;
 }) {
   return (
     <div className="space-y-3">
@@ -1605,6 +1608,7 @@ export function CreateDrawer({
         boardTypes={boardTypes}
         rateTypes={rateTypes}
         agencies={agencies}
+        guestReq={guestReq}
       />
       <details className="rounded-xl border p-3">
         <summary className="cursor-pointer text-sm font-semibold">

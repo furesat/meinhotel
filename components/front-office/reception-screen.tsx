@@ -18,6 +18,8 @@ import {
 import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
+import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
+import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
 
 type ReceptionScreenProps = {
   today: string;
@@ -27,6 +29,7 @@ type ReceptionScreenProps = {
   reservations: FrontOfficeReservation[];
   currency: string;
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
+  guestReq?: GuestRequirements;
 };
 
 type ViewMode = "timeline" | "grid" | "list";
@@ -137,6 +140,7 @@ export function ReceptionScreen({
   reservations,
   currency,
   folioBalances,
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
 }: ReceptionScreenProps) {
   const [view, setView] = useState<ViewMode>("timeline");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -587,6 +591,7 @@ export function ReceptionScreen({
           guests={guests}
           offline={offline}
           onClose={() => setNewDraft(null)}
+          guestReq={guestReq}
         />
       ) : null}
       {placementMessage ? (
@@ -2082,12 +2087,14 @@ function NewReservationWorkspace({
   guests,
   offline,
   onClose,
+  guestReq = EMPTY_GUEST_REQUIREMENTS,
 }: {
   draft: NonNullable<NewReservationDraft>;
   rooms: FrontOfficeRoom[];
   guests: FrontOfficeGuest[];
   offline: boolean;
   onClose: () => void;
+  guestReq?: GuestRequirements;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createReceptionReservation, {
@@ -2276,6 +2283,7 @@ function NewReservationWorkspace({
                     </div>
                   ) : null}
                 </label>
+                <GuestRequiredFields req={guestReq} show={!selectedGuestId} />
                 {[1, 2, 3, 4].map((i) => (
                   <div
                     key={i}
