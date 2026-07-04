@@ -202,6 +202,18 @@ export async function seedHotelDefaults(
     } catch {
       // pos_tables not migrated yet — skip.
     }
+
+    // Reservation classification & rules → so market/segment/source dropdowns
+    // and the reason/cancellation lists come up populated. trySync is
+    // best-effort: skipped when the tables are not migrated yet.
+    await trySync("markets", "code", defaults.markets.map((m) => ({ code: m.code, name: m.name, is_active: true })));
+    const segGroupRows = await trySync("segment_groups", "name", defaults.segmentGroups.map((g) => ({ name: g.name, is_active: true })));
+    const segGroupIdByName = new Map<string, string>();
+    for (const row of segGroupRows) segGroupIdByName.set(row.name, row.id);
+    await trySync("segments", "code", defaults.segments.map((s) => ({ code: s.code, name: s.name, segment_group_id: segGroupIdByName.get(s.groupName) ?? null, is_active: true })));
+    await trySync("source_codes", "code", defaults.sourceCodes.map((s) => ({ code: s.code, name: s.name, category: s.category, is_active: true })));
+    await trySync("reasons", "code", defaults.reasons.map((r) => ({ code: r.code, name: r.name, reason_type: r.reason_type, is_active: true })));
+    await trySync("cancellation_rules", "code", defaults.cancellationRules.map((c) => ({ code: c.code, name: c.name, days_before_arrival: c.days_before_arrival, penalty_type: c.penalty_type, penalty_value: c.penalty_value, option_days: c.option_days, is_active: true })));
   } catch {
     // Seeding is best-effort; the hotel is already created. Leave partial data
     // in place — the operator can complete setup in Settings.

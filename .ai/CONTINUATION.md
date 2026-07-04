@@ -22,8 +22,10 @@ db:
 audit-notes:
 - "No bugs: formString returns '' so empty numerics → null (no coerce-to-0); Setup-03 field keys globally unique (no duplicate id collisions); refs object passes all 11 lists incl. markets/segments/sources; nav labels + all 6 classification sections wired; DE/EN/TR settings parity enforced + tested."
 - "By design (not bugs): classification tables + reservation-default market/segment/source dropdowns are empty until the user adds records (offered seeding as optional next step); reasons/cancellation-rules are typed to match the reservation toggles but enforced at reservation time in the booking phase; Rooms/Team sections kept their existing compact layout (not collapsed)."
+seed:
+- "Classification defaults now seeded via the country pack: DEFAULT_MARKETS/SEGMENT_GROUPS/SEGMENTS/SOURCE_CODES/REASONS/CANCELLATION_RULES in lib/defaults/master-data.ts, applied in seedHotelDefaults (best-effort trySync; segments linked to groups by name). Runs on hotel create, property save and the 'apply country defaults' button — so backfills existing hotels too once migrations are applied."
 next:
-- "Optional: seed a small default market/segment-group/segment/source/reason/cancellation-rule set into the country pack so the feature comes up populated. Then pricing tables (Standart Pansiyon Fiyatları / Paket Grubu) or room-supporting defs (bed type / view / location / room-type groups)."
+- "Pricing tables (Standart Pansiyon Fiyatları / Paket Grubu) or room-supporting defs (bed type / view / location / room-type groups)."
 avoid:
 - "Do not reintroduce ON DELETE SET NULL (col) — keep FKs version-independent."
 - "Keep new definition columns nullable/defaulted; composite FK target needs unique(hotel_id,id)."

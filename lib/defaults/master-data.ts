@@ -295,6 +295,70 @@ export const DEFAULT_RATE_PLANS: DefaultRatePlan[] = [
   { code: "NREF", name: "Non-Refundable", meal_plan: "RO", pricing_model: "PER_ROOM", is_refundable: false },
 ];
 
+// ── Reservation classification & rules defaults ─────────────────────────────
+export type DefaultMarket = { code: string; name: string };
+export const DEFAULT_MARKETS: DefaultMarket[] = [
+  { code: "DOMESTIC", name: "Domestic" },
+  { code: "EUROPE", name: "Europe" },
+  { code: "INTERNATIONAL", name: "International" },
+];
+
+export type DefaultSegmentGroup = { name: string };
+export const DEFAULT_SEGMENT_GROUPS: DefaultSegmentGroup[] = [
+  { name: "Leisure" },
+  { name: "Corporate" },
+  { name: "Groups" },
+];
+
+export type DefaultSegment = { code: string; name: string; groupName: string };
+export const DEFAULT_SEGMENTS: DefaultSegment[] = [
+  { code: "FIT", name: "Leisure FIT", groupName: "Leisure" },
+  { code: "PACKAGE", name: "Leisure Package", groupName: "Leisure" },
+  { code: "CORP", name: "Corporate", groupName: "Corporate" },
+  { code: "GOV", name: "Government", groupName: "Corporate" },
+  { code: "TOUR", name: "Tour Group", groupName: "Groups" },
+  { code: "MICE", name: "MICE", groupName: "Groups" },
+];
+
+export type SourceCategory = "direct" | "agency" | "ota" | "walk_in" | "corporate" | "other";
+export type DefaultSourceCode = { code: string; name: string; category: SourceCategory };
+export const DEFAULT_SOURCE_CODES: DefaultSourceCode[] = [
+  { code: "DIRECT", name: "Direct", category: "direct" },
+  { code: "PHONE", name: "Phone", category: "direct" },
+  { code: "EMAIL", name: "Email", category: "direct" },
+  { code: "WEBSITE", name: "Website", category: "direct" },
+  { code: "WALKIN", name: "Walk-in", category: "walk_in" },
+  { code: "OTA", name: "OTA", category: "ota" },
+  { code: "AGENCY", name: "Travel Agency", category: "agency" },
+  { code: "CORPORATE", name: "Corporate", category: "corporate" },
+];
+
+export type ReasonType = "cancellation" | "room_change" | "upgrade" | "downgrade" | "late_checkout" | "early_checkout" | "no_show" | "queue" | "discount" | "other";
+export type DefaultReason = { code: string; name: string; reason_type: ReasonType };
+export const DEFAULT_REASONS: DefaultReason[] = [
+  { code: "CXL_GUEST", name: "Guest request", reason_type: "cancellation" },
+  { code: "CXL_NOSHOW", name: "No-show", reason_type: "cancellation" },
+  { code: "CXL_OVERBOOK", name: "Overbooking", reason_type: "cancellation" },
+  { code: "RC_GUEST", name: "Guest request", reason_type: "room_change" },
+  { code: "RC_MAINT", name: "Maintenance", reason_type: "room_change" },
+  { code: "UPG_GUEST", name: "Guest request", reason_type: "upgrade" },
+  { code: "UPG_COMP", name: "Complimentary", reason_type: "upgrade" },
+  { code: "DWN_AVAIL", name: "Availability", reason_type: "downgrade" },
+  { code: "LATE_CO", name: "Guest request", reason_type: "late_checkout" },
+  { code: "EARLY_CO", name: "Guest request", reason_type: "early_checkout" },
+  { code: "NOSHOW", name: "No-show", reason_type: "no_show" },
+  { code: "QUEUE_NOTREADY", name: "Room not ready", reason_type: "queue" },
+  { code: "DISC_LOYALTY", name: "Loyalty", reason_type: "discount" },
+];
+
+export type PenaltyType = "none" | "first_night" | "percentage" | "full" | "fixed";
+export type DefaultCancellationRule = { code: string; name: string; days_before_arrival: number | null; penalty_type: PenaltyType; penalty_value: number | null; option_days: number | null };
+export const DEFAULT_CANCELLATION_RULES: DefaultCancellationRule[] = [
+  { code: "FLEX", name: "Flexible", days_before_arrival: 1, penalty_type: "none", penalty_value: null, option_days: 3 },
+  { code: "STD7", name: "7 days before arrival", days_before_arrival: 7, penalty_type: "first_night", penalty_value: null, option_days: null },
+  { code: "NONREF", name: "Non-refundable", days_before_arrival: null, penalty_type: "full", penalty_value: null, option_days: null },
+];
+
 // ---------------------------------------------------------------------------
 // Country default packs. A pack bundles every definition set a new hotel needs
 // plus the operational system defaults for that market. Austria (AT) is the
@@ -323,6 +387,12 @@ export type CountryDefaults = {
   ageBands: DefaultAgeBand[];
   currencies: DefaultCurrency[];
   paymentMethods: DefaultPaymentMethod[];
+  markets: DefaultMarket[];
+  segmentGroups: DefaultSegmentGroup[];
+  segments: DefaultSegment[];
+  sourceCodes: DefaultSourceCode[];
+  reasons: DefaultReason[];
+  cancellationRules: DefaultCancellationRule[];
 };
 
 export const AUSTRIA_DEFAULTS: CountryDefaults = {
@@ -344,6 +414,12 @@ export const AUSTRIA_DEFAULTS: CountryDefaults = {
   ageBands: DEFAULT_AGE_BANDS,
   currencies: DEFAULT_CURRENCIES,
   paymentMethods: DEFAULT_PAYMENT_METHODS,
+  markets: DEFAULT_MARKETS,
+  segmentGroups: DEFAULT_SEGMENT_GROUPS,
+  segments: DEFAULT_SEGMENTS,
+  sourceCodes: DEFAULT_SOURCE_CODES,
+  reasons: DEFAULT_REASONS,
+  cancellationRules: DEFAULT_CANCELLATION_RULES,
 };
 
 // Austria is the only implemented pack; it also serves as the fallback until
