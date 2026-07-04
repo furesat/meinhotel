@@ -39,8 +39,11 @@ create table if not exists public.segments (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint segments_unique_code unique (hotel_id, code),
+  -- Same-hotel guard (composite FK). A NULL group is unconstrained; default
+  -- NO ACTION so deleting an in-use group deactivates it via the app fallback
+  -- instead of failing — and avoids Postgres-15-only SET NULL (col) syntax.
   constraint segments_group_same_hotel_fk foreign key (hotel_id, segment_group_id)
-    references public.segment_groups(hotel_id, id) on delete set null (segment_group_id)
+    references public.segment_groups(hotel_id, id)
 );
 create index if not exists segments_segment_group_id_idx on public.segments(segment_group_id);
 
