@@ -8,7 +8,7 @@ import { formatGuestName } from "@/components/front-office-utils";
 import { nextDate, normalizeDateInput, type FrontOfficeGuest, type FrontOfficeReservation } from "@/lib/front-office/metrics";
 import type { Dictionary } from "@/lib/i18n";
 import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
-import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
+import { NewGuestRequiredFields } from "@/components/front-office/new-guest-required-fields";
 import { EMPTY_RESERVATION_DEFAULTS, EMPTY_RESERVATION_REQUIREMENTS, type ReservationDefaults, type ReservationRequirements } from "@/lib/front-office/reservation-defaults";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
@@ -73,7 +73,7 @@ export function ReservationForm({
       {guests.map((guest) => <option key={guest.id} value={guest.id}>{formatGuestName(guest)}{guest.email ? ` · ${guest.email}` : ""}{guest.phone ? ` · ${guest.phone}` : ""}{guest.vip ? " · VIP" : ""}{guest.blacklist || guest.internal_warning ? " · ⚠" : ""}</option>)}
     </Select>
     {reservation ? null : <Field name="guest_full_name" label={f.newGuestName} placeholder={f.newGuestNamePlaceholder} />}
-    {reservation ? null : <div className={compact ? "" : "md:col-span-4"}><GuestRequiredFields req={guestReq} /></div>}
+    {reservation ? null : <div className={compact ? "" : "md:col-span-4"}><NewGuestRequiredFields req={guestReq} /></div>}
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
     <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? (reservation ? "" : resDefaults.boardTypeId ?? "")}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>

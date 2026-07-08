@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   readReservationDefaults,
   readReservationRequirements,
+  readReservationRules,
   anyReservationRequirement,
   EMPTY_RESERVATION_DEFAULTS,
   EMPTY_RESERVATION_REQUIREMENTS,
+  EMPTY_RESERVATION_RULES,
 } from "../lib/front-office/reservation-defaults";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
@@ -56,6 +58,18 @@ test("readReservationRequirements is empty for missing/garbage settings", () => 
 test("anyReservationRequirement is true only when something is required", () => {
   assert.equal(anyReservationRequirement(EMPTY_RESERVATION_REQUIREMENTS), false);
   assert.equal(anyReservationRequirement({ ...EMPTY_RESERVATION_REQUIREMENTS, source: true }), true);
+});
+
+test("readReservationRules maps resCatchDuplicate", () => {
+  assert.deepEqual(
+    readReservationRules({ hotelDefinition: { reservationOther: { resCatchDuplicate: true } } }),
+    { catchDuplicate: true },
+  );
+  assert.deepEqual(readReservationRules(undefined), EMPTY_RESERVATION_RULES);
+  assert.deepEqual(
+    readReservationRules({ hotelDefinition: { reservationOther: { resCatchDuplicate: "on" } } }),
+    EMPTY_RESERVATION_RULES,
+  );
 });
 
 test("readReservationDefaults accepts a numeric adults string", () => {

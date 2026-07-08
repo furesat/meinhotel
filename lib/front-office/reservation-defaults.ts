@@ -83,3 +83,22 @@ export function readReservationRequirements(settings: unknown): ReservationRequi
 export function anyReservationRequirement(req: ReservationRequirements): boolean {
   return req.market || req.segment || req.source || req.names;
 }
+
+// ── Behaviour rules (Settings → Reservation → Other rules) ────────────────────
+
+export type ReservationRules = {
+  /** resCatchDuplicate: block a second reservation for the same guest on overlapping dates. */
+  catchDuplicate: boolean;
+};
+
+export const EMPTY_RESERVATION_RULES: ReservationRules = {
+  catchDuplicate: false,
+};
+
+/** Extract the enforced behaviour toggles from a hotel's settings. */
+export function readReservationRules(settings: unknown): ReservationRules {
+  const other = asObject(asObject(asObject(settings).hotelDefinition).reservationOther);
+  return {
+    catchDuplicate: other.resCatchDuplicate === true,
+  };
+}
