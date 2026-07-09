@@ -13,14 +13,15 @@ export default async function Page() {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   const supabase: any = await createClient();
-  const [plans, boards, rateTypes, categories] = hotel
+  const [plans, boards, rateTypes, categories, agencies] = hotel
     ? await Promise.all([
         supabase.from("rate_plans").select("*").eq("hotel_id", hotel.id).order("code"),
         supabase.from("board_types").select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
         supabase.from("rate_types").select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
         supabase.from("room_categories").select("id, name, room_type_id").eq("hotel_id", hotel.id).order("name"),
+        supabase.from("agencies").select("id, code, name").eq("hotel_id", hotel.id).eq("is_active", true).order("code"),
       ])
-    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }, { data: [] }];
   const unlinkedCategories = ((categories.data ?? []) as any[]).filter((c) => !c.room_type_id);
   const defName = (rows: any[], id: string | null) => {
     const row = (rows ?? []).find((x: any) => x.id === id);
@@ -54,6 +55,9 @@ export default async function Page() {
         <label className="text-sm">Fiyat tipi tanımı
           <select name="rate_type_id" className={FIELD}><option value="">—</option>{(rateTypes.data ?? []).map((r: any) => <option key={r.id} value={r.id}>{[r.code, r.name].filter(Boolean).join(" · ")}</option>)}</select>
         </label>
+        <label className="text-sm">Acente (fiyatlar bu acenteye özel)
+          <select name="agency_id" className={FIELD}><option value="">Genel — tüm kanallar</option>{(agencies.data ?? []).map((a: any) => <option key={a.id} value={a.id}>{[a.code, a.name].filter(Boolean).join(" · ")}</option>)}</select>
+        </label>
         <label className="text-sm">Yetişkin pansiyon eki (€/gece)<input name="adult_meal" type="number" step="0.01" min="0" placeholder="0" className={FIELD} /></label>
         <label className="text-sm">Çocuk pansiyon eki (€/gece)<input name="child_meal" type="number" step="0.01" min="0" placeholder="0" className={FIELD} /></label>
         <input type="hidden" name="pricing_model" value="PER_ROOM" />
@@ -68,6 +72,11 @@ export default async function Page() {
               <b>{p.code}</b>
               <span>{p.name}</span>
               <span className="rounded bg-slate-100 px-2 py-0.5 text-xs">{p.meal_plan}</span>
+              {p.agency_id ? (
+                <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Acente: {defName(agencies.data, p.agency_id)}</span>
+              ) : (
+                <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700">Genel</span>
+              )}
               <span className="text-xs text-gray-500">Pansiyon: {defName(boards.data, p.board_type_id)} · Fiyat tipi: {defName(rateTypes.data, p.rate_type_id)}</span>
               {p.active === false ? <span className="rounded bg-rose-100 px-2 py-0.5 text-xs text-rose-700">Pasif</span> : null}
             </summary>
@@ -81,6 +90,9 @@ export default async function Page() {
               </label>
               <label className="text-sm">Fiyat tipi tanımı
                 <select name="rate_type_id" defaultValue={p.rate_type_id ?? ""} className={FIELD}><option value="">—</option>{(rateTypes.data ?? []).map((r: any) => <option key={r.id} value={r.id}>{[r.code, r.name].filter(Boolean).join(" · ")}</option>)}</select>
+              </label>
+              <label className="text-sm">Acente
+                <select name="agency_id" defaultValue={p.agency_id ?? ""} className={FIELD}><option value="">Genel — tüm kanallar</option>{(agencies.data ?? []).map((a: any) => <option key={a.id} value={a.id}>{[a.code, a.name].filter(Boolean).join(" · ")}</option>)}</select>
               </label>
               <label className="text-sm">Yetişkin eki (€)<input name="adult_meal" type="number" step="0.01" min="0" defaultValue={p.adult_meal_cents ? p.adult_meal_cents / 100 : ""} className={FIELD} /></label>
               <label className="text-sm">Çocuk eki (€)<input name="child_meal" type="number" step="0.01" min="0" defaultValue={p.child_meal_cents ? p.child_meal_cents / 100 : ""} className={FIELD} /></label>

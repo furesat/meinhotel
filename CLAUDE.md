@@ -1,0 +1,54 @@
+# MeinHotel PMS — Project Notes for AI Sessions
+
+Multi-tenant hotel PMS (Eptera/ElektraWeb parity goal) + public booking engine.
+Owner communicates in Turkish; UI is Turkish-first (some German/English legacy).
+Read this before working — it captures the flow, conventions and roadmap.
+
+## Stack & Commands
+
+- Next.js 15 App Router, React 19, TypeScript strict, Tailwind 3.4, Supabase (Postgres + RLS), Zod, npm.
+- Verify EVERYTHING before committing: `npm run typecheck && npm run lint && npm test && npm run build`.
+- Tests: `tsx --test tests/*.test.ts` (node:test). Add unit tests for every new pure module.
+
+## Hard Conventions (do not break)
+
+- **Tenancy**: every table row carries `hotel_id`; RLS via `public.is_hotel_member(hotel_id)`. New tables copy the RLS/trigger pattern from `202607030002_reservation_classification.sql`.
+- **Migrations**: `supabase/migrations/` — the owner applies them MANUALLY in the Supabase SQL editor. They must be idempotent (guards around constraints), PG-version-safe (no `ON DELETE SET NULL (col)` syntax), and listed for the owner in the PR body.
+- **Cross-tenant safety**: reference columns use same-hotel composite FKs `(hotel_id, x_id) REFERENCES t(hotel_id, id)` (needs `unique(hotel_id, id)` on the target).
+- **Untyped tables**: generated types are stale; new tables/columns are accessed via `(supabase.from("x" as never) as any)` — do NOT regenerate types.
+- **Schema resilience**: writes that include newly-migrated columns catch the missing-column PostgREST error and retry without them (see `isMissingClassificationColumnError` in `server/actions/reservations.ts`). Keep this pattern so deploys never depend on migration order.
+- **Settings**: ~200 hotel settings live in `hotels.settings` JSONB under `hotelDefinition.<group>` (catalog: `lib/validations/hotel-definition-fields.ts`). A setting is only "done" when a flow READS it — pure reader modules in `lib/front-office/*` / `lib/booking/settings.ts` with unit tests. The owner's recurring request: "ölü tanımları canlandır" (bring dead settings to life).
+- **Git**: work on `claude/hotel-definition-settings-2k816v`; after its PR merges, restart the branch from `origin/main` (`git checkout -B <branch> origin/main`). PRs only when the owner asks ("PR aç").
+- Desktop reception UX is considered good — mobile-only fixes must not change desktop (use `sm:` breakpoints / `(pointer: coarse)` / `useIsPhone`-style guards).
+- Touch: never start mouse-drag interactions on touch devices (see `coarsePointer()` in reception-screen — synthetic mouse events cause stuck drags).
+
+## Architecture Map
+
+- Ops screens: `app/(app)/…` (reception timeline = `components/front-office/reception-screen.tsx`, ~2600 lines).
+- Server actions: `server/actions/*` (reservations, reception quick form, guests, booking, rates, settings…). Reservation create/update enforce: guest required fields, guest duplicates, market/segment/source requirements, duplicate-stay catch, cancellation reasons — all settings-driven.
+- Pricing: rate engine `lib/rate-engine/*` (rate_plans / rate_calendar / age_bands / child_pricing_rules / board supplements). Bridges: `room_categories.room_type_id`, `rate_plans.board_type_id/rate_type_id`. UI: `/dashboard/rates/*`.
+- Booking engine (public, no auth): `/book/[subdomain-or-hotel-id]` + `server/actions/booking.ts` + `lib/booking/*`. ALL behaviour read live from PMS settings each request. Uses the service-role client (`lib/supabase/service.ts`).
+- Google Hotels: `lib/google-hotels/ari.ts` (pure ARI snapshot builder) + feed `GET /api/google/ari?hotel=…` (Bearer `GOOGLE_ARI_TOKEN`). Goal: prices/availability on Google Hotel listings.
+- Mail: `lib/mail/send.ts` (Resend REST, no deps) + `lib/mail/booking-confirmation.ts`; booking sends guest confirmation + hotel notification (recipient = `general.reservationEmail` setting → `contact_email` fallback). Unconfigured mail = silent skip, booking never fails.
+- Readiness panel: Settings → Booking Engine (`components/settings/booking-engine.tsx`) shows the live booking URL + env/config checklist. Extend it whenever a new env/config dependency is added.
+
+## Env Vars (all optional-degrade)
+
+`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (public booking), `GOOGLE_ARI_TOKEN` (ARI feed), `RESEND_API_KEY` + `MAIL_FROM` (booking e-mails).
+
+## Roadmap (owner-approved direction)
+
+Done: definitions (Setup 01–06 + classification + reasons/cancellation rules) all enforced; pricing (plans, calendar, board/child pricing); booking engine MVP + ARI feed + booking e-mails; mobile touch/zoom fixes; perf pass.
+
+Next candidates (ask the owner which):
+1. Room photos on the booking page (Supabase storage upload per room category).
+2. Booking page multi-language (TR done; DE/EN via hotel default_language).
+3. Real Google Hotel Center hookup (needs owner's Google account; ARI feed is ready to be adapted to Transaction/OTA messages).
+4. Online payment on booking (deposit/prepayment).
+5. KBS (police reporting), day-end (gün sonu), housekeeping mobile — settings exist, modules unbuilt.
+6. Custom domain / real subdomain routing for the booking page (currently same-domain `/book/...`).
+
+## Owner Workflow Notes
+
+- The owner tests on Vercel (`meinhotel.vercel.app`) and on a phone — always check mobile viewport for UI work.
+- After each phase: verify, commit (Turkish-friendly messages fine, body explains WHY), push, and tell the owner exactly which migrations/env vars they must apply. They merge PRs themselves ("marj ettim" = merged).

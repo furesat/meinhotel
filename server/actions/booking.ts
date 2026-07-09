@@ -8,6 +8,13 @@ import { searchBookingOptions } from "@/lib/booking/search";
 import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { formatMoneyCents } from "@/lib/invoices/money";
+import { sendMail } from "@/lib/mail/send";
+import {
+  buildGuestConfirmation,
+  buildHotelNotification,
+  resolveHotelRecipient,
+  type BookingEmailData,
+} from "@/lib/mail/booking-confirmation";
 
 const bookingSchema = z.object({
   hotel_id: z.string().uuid(),
@@ -66,7 +73,7 @@ export async function createPublicBooking(formData: FormData) {
 
   const { data: hotel } = await db
     .from("hotels")
-    .select("id, name, currency, timezone, settings")
+    .select("id, name, currency, timezone, settings, contact_email")
     .eq("id", input.hotel_id)
     .maybeSingle();
   if (!hotel) backToBooking(input.slug, { error: "Otel bulunamadı." });
@@ -174,5 +181,40 @@ export async function createPublicBooking(formData: FormData) {
   if (error || !reservation)
     backToBooking(input.slug, { ...searchQuery, error: "Rezervasyon kaydedilemedi, lütfen tekrar deneyin." });
 
-  backToBooking(input.slug, { done: "1", ref: reservation.id.slice(0, 8).toUpperCase() });
+  const reference = reservation.id.slice(0, 8).toUpperCase();
+  // Confirmation to the guest + notification to the hotel's reservation inbox
+  // (Settings → General → reservation e-mail, falling back to contact e-mail).
+  // Mail failures never fail the booking — the reservation is already saved.
+  try {
+    const emailData: BookingEmailData = {
+      hotelName: hotel.name,
+      guestFirstName: input.first_name,
+      guestLastName: input.last_name,
+      guestEmail: input.email,
+      guestPhone: input.phone,
+      checkIn: input.check_in,
+      checkOut: input.check_out,
+      nights: option.nights,
+      adults: input.adults,
+      childAges: input.child_ages,
+      roomTypeName: option.roomTypeName,
+      planLabel: `${option.ratePlanName} (${option.boardName ?? option.mealPlan})`,
+      totalCents: option.totalCents,
+      currency: option.currency,
+      reference,
+      status: status as "inquiry" | "confirmed",
+      note: input.note || null,
+    };
+    const hotelRecipient = resolveHotelRecipient(hotel.settings, hotel.contact_email);
+    const guestMessage = buildGuestConfirmation(emailData);
+    await sendMail({ to: input.email, ...guestMessage, replyTo: hotelRecipient });
+    if (hotelRecipient) {
+      const hotelMessage = buildHotelNotification(emailData);
+      await sendMail({ to: hotelRecipient, ...hotelMessage, replyTo: input.email });
+    }
+  } catch {
+    // Intentionally swallowed: see above.
+  }
+
+  backToBooking(input.slug, { done: "1", ref: reference });
 }
