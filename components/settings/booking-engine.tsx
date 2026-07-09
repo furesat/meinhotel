@@ -6,6 +6,8 @@ import { CopyField } from "@/components/settings/copy-field";
 import { createClient } from "@/lib/supabase/server";
 import { readBookingBrand, readOnlineBookingSettings } from "@/lib/booking/settings";
 import { hotelToday } from "@/lib/front-office/metrics";
+import { mailConfigured } from "@/lib/mail/send";
+import { resolveHotelRecipient } from "@/lib/mail/booking-confirmation";
 
 // Booking Engine control panel: the hotel's live, same-domain booking link and
 // a readiness checklist. Everything it reports is read fresh per request, so
@@ -81,6 +83,19 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
       label: ariTokenConfigured
         ? "Google ARI feed'i etkin (GOOGLE_ARI_TOKEN tanımlı)"
         : "Google ARI feed'i kapalı — GOOGLE_ARI_TOKEN env değişkeni ekleyin (Google Hotel entegrasyonu için)",
+    },
+    {
+      ok: mailConfigured(),
+      label: mailConfigured()
+        ? "E-posta gönderimi etkin (misafire onay + otele bildirim)"
+        : "E-posta gönderimi kapalı — RESEND_API_KEY ve MAIL_FROM env değişkenlerini ekleyin (rezervasyon yine kaydedilir, e-posta gitmez)",
+    },
+    {
+      ok: Boolean(resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null)),
+      label: resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null)
+        ? `Otel bildirim adresi: ${resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null)}`
+        : "Otel bildirim adresi yok — Genel ayarlardaki 'Rezervasyon e-postası' alanını doldurun",
+      fix: { href: "/settings?section=hotel-defaults&open=general", label: "Genel ayarlar" },
     },
   ];
   const criticalBlocked = checks.some((c) => c.critical && !c.ok);
