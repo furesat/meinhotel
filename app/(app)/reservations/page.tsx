@@ -153,7 +153,8 @@ export default async function ReservationsPage({
           "id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes",
         )
         .eq("hotel_id", hotel.id)
-        .order("last_name"),
+        .order("last_name")
+        .limit(1000),
       loadReservations(supabase, hotel.id),
       loadDefinitionOptions(supabase, "board_types", hotel.id),
       loadDefinitionOptions(supabase, "rate_types", hotel.id),

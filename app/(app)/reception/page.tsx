@@ -31,7 +31,7 @@ export default async function ReceptionPage() {
   const supabase = await createClient();
   const queryStart =
     process.env.NODE_ENV === "development" ? performance.now() : 0;
-  const [roomsResult, reservationsResult, guestsResult, paymentsResult, folioResult] = await Promise.all([
+  const [roomsResult, reservationsResult, guestsResult] = await Promise.all([
     supabase
       .from("rooms")
       .select(
@@ -57,16 +57,31 @@ export default async function ReceptionPage() {
       .eq("hotel_id", hotel.id)
       .order("last_name")
       .limit(1000),
-    supabase
-      .from("payments")
-      .select("reservation_id, type, amount_cents")
-      .eq("hotel_id", hotel.id),
-    (supabase.from("folio_entries" as never) as unknown as {
-      select: (columns: string) => ReturnType<typeof supabase.from>;
-    })
-      .select("reservation_id, entry_type, amount_cents")
-      .eq("hotel_id", hotel.id),
   ]);
+  // Folio balances are only shown for the reservations in the visible window,
+  // so scope the payments/folio queries to those ids instead of fetching the
+  // hotel's entire payment history (which grows without bound over time).
+  const visibleReservationIds = (reservationsResult.data ?? []).map(
+    (reservation: { id: string }) => reservation.id,
+  );
+  const [paymentsResult, folioResult] = visibleReservationIds.length
+    ? await Promise.all([
+        supabase
+          .from("payments")
+          .select("reservation_id, type, amount_cents")
+          .eq("hotel_id", hotel.id)
+          .in("reservation_id", visibleReservationIds),
+        (supabase.from("folio_entries" as never) as unknown as {
+          select: (columns: string) => ReturnType<typeof supabase.from>;
+        })
+          .select("reservation_id, entry_type, amount_cents")
+          .eq("hotel_id", hotel.id)
+          .in("reservation_id", visibleReservationIds),
+      ])
+    : [
+        { data: [], error: null },
+        { data: [], error: null },
+      ];
 
   if (process.env.NODE_ENV === "development")
     console.info(
