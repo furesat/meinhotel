@@ -158,6 +158,16 @@ export function ReceptionScreen({
   const [startDate, setStartDate] = useState(today);
   const [daysInView, setDaysInView] = useState(DAYS_IN_VIEW);
   const [zoom, setZoom] = useState(1);
+  const isPhone = useIsPhone();
+  const phoneDaysApplied = useRef(false);
+  // On a phone the 14-day desktop default squeezes days into unusable slivers;
+  // drop once to a week that fits the screen. Only the untouched default is
+  // replaced — a range the user picked is never overridden.
+  useEffect(() => {
+    if (!isPhone || phoneDaysApplied.current) return;
+    phoneDaysApplied.current = true;
+    setDaysInView((days) => (days === DAYS_IN_VIEW ? 7 : days));
+  }, [isPhone]);
   const [placementMessage, setPlacementMessage] = useState<string | null>(null);
   const dates = useMemo(
     () => getDateRange(startDate, daysInView),
@@ -461,50 +471,57 @@ export function ReceptionScreen({
           </aside>
 
           <section className="min-w-0 flex-1 bg-[var(--pms-bg)]">
-            <div className="flex flex-wrap items-center gap-3 border-b border-[var(--pms-border)] px-4 py-2.5">
+            {/* On phones the toolbar stays a single horizontally-swipeable row
+                (it used to wrap into four rows and eat half the screen); the
+                month jumps, large presets and zoom are desktop-only. */}
+            <div className="pms-touch-scroll flex flex-nowrap items-center gap-2 overflow-x-auto border-b border-[var(--pms-border)] px-3 py-2.5 sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-4">
               <button
                 type="button"
                 onClick={() => setStartDate(addDays(startDate, -1))}
-                className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
+                className="shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
               >
                 ‹
               </button>
               <button
                 type="button"
                 onClick={() => setStartDate(addMonths(startDate, -1))}
-                className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold"
+                className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold sm:inline-block"
               >
                 −1 ay
               </button>
               <PmsDatePicker value={startDate} onChange={setStartDate} />
-              <span className="text-xs text-[var(--pms-text-dim)]">→</span>
-              <PmsDatePicker
-                value={addDays(startDate, daysInView)}
-                onChange={(value) =>
-                  setDaysInView(Math.min(50, Math.max(1, diffDays(startDate, value))))
-                }
-              />
+              <span className="hidden text-xs text-[var(--pms-text-dim)] sm:inline">→</span>
+              <div className="hidden sm:block">
+                <PmsDatePicker
+                  value={addDays(startDate, daysInView)}
+                  onChange={(value) =>
+                    setDaysInView(Math.min(50, Math.max(1, diffDays(startDate, value))))
+                  }
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => setStartDate(addMonths(startDate, 1))}
-                className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold"
+                className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold sm:inline-block"
               >
                 +1 ay
               </button>
               <button
                 type="button"
                 onClick={() => setStartDate(addDays(startDate, 1))}
-                className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
+                className="shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
               >
                 ›
               </button>
-              {[5, 10, 15, 30, 45, 50].map((period) => (
+              {[5, 7, 10, 15, 30, 45, 50].map((period) => (
                 <button
                   key={period}
                   type="button"
                   onClick={() => setDaysInView(period)}
                   className={cn(
-                    "rounded-lg px-2 py-1 text-xs font-semibold",
+                    "shrink-0 rounded-lg px-2 py-1 text-xs font-semibold",
+                    period === 7 && "sm:hidden",
+                    (period === 30 || period === 45 || period === 50) && "hidden sm:inline-block",
                     daysInView === period
                       ? "bg-[var(--pms-accent)] text-white"
                       : "border border-[var(--pms-border)] text-[var(--pms-text-dim)]",
@@ -516,29 +533,30 @@ export function ReceptionScreen({
               <button
                 type="button"
                 onClick={() => setZoom((value) => Math.max(0.75, value - 0.25))}
-                className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
+                className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm sm:inline-block"
               >
                 −
               </button>
               <button
                 type="button"
                 onClick={() => setZoom((value) => Math.min(1.75, value + 0.25))}
-                className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm"
+                className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-sm sm:inline-block"
               >
                 ＋
               </button>
-              <Segment
-                value={view}
-                setValue={setView}
-                options={[
-                  ["timeline", "Zaman Çizelgesi"],
-                  ["grid", "Yoğunluk Izgarası"],
-                  ["list", "Liste"],
-                ]}
-              />
-
+              <div className="shrink-0">
+                <Segment
+                  value={view}
+                  setValue={setView}
+                  options={[
+                    ["timeline", "Zaman Çizelgesi"],
+                    ["grid", "Yoğunluk Izgarası"],
+                    ["list", "Liste"],
+                  ]}
+                />
+              </div>
             </div>
-            <div className="pms-touch-scroll h-[calc(100%-3.6rem)] overflow-auto p-4">
+            <div className="pms-touch-scroll h-[calc(100%-3.6rem)] overflow-auto p-2 sm:p-4">
               {view === "timeline" ? (
                 <Timeline
                   rooms={rooms}
@@ -627,6 +645,21 @@ export function ReceptionScreen({
 // tap selects / opens the drawer, which is the mobile editing path.
 function coarsePointer() {
   return typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+// Phone-sized viewport (not tablets/desktop). Drives the mobile-only compact
+// timeline: fewer default days, narrower columns, collapsed pending pool.
+// Starts false so SSR/hydration match; flips right after mount on phones.
+function useIsPhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 640px)");
+    const update = () => setPhone(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return phone;
 }
 
 function Timeline({
@@ -984,12 +1017,30 @@ function Timeline({
     // timeline geometry, reservations and optimistic placements during a gesture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dates, dragState, onNew, setDragDraft]);
+  const isPhone = useIsPhone();
+  // Phones: collapse the pending pool by default — it pushed the grid below
+  // the fold. (Effect, not initial state, so SSR markup stays identical.)
+  useEffect(() => {
+    if (isPhone) setIsUnassignedPoolVisible(false);
+  }, [isPhone]);
   const compactDateHeader = dates.length >= 45;
+  // Phone column widths are tighter so a full week fits the screen exactly
+  // ("iPhone takvimi" feel); desktop keeps its original metrics.
   const timelineDayMinWidth = Math.round(
-    (dates.length >= 45 ? 30 : dates.length >= 30 ? 38 : 52) * zoom,
+    (isPhone
+      ? dates.length >= 30
+        ? 26
+        : dates.length >= 10
+          ? 36
+          : 42
+      : dates.length >= 45
+        ? 30
+        : dates.length >= 30
+          ? 38
+          : 52) * zoom,
   );
   const timelineGridStyle = {
-    "--room-col-width": "108px",
+    "--room-col-width": isPhone ? "70px" : "108px",
     "--total-days": dates.length,
     "--cell-width": `${timelineDayMinWidth}px`,
     gridTemplateColumns: `[room-col] var(--room-col-width) repeat(${dates.length}, minmax(var(--cell-width), 1fr))`,
@@ -1087,10 +1138,10 @@ function Timeline({
                   roomId: room.id,
                 });
               }}
-              className="pms-sticky left-0 z-[4] flex min-w-0 items-center gap-2 border-r border-t border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-3"
+              className="pms-sticky left-0 z-[4] flex min-w-0 items-center gap-2 border-r border-t border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-2 sm:px-3"
             >
               <span className="font-semibold tabular-nums">{room.number}</span>
-              <span className="rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)]">
+              <span className="hidden rounded bg-[var(--pms-blue-soft)] px-1.5 py-0.5 text-[9px] font-semibold text-[var(--pms-blue)] sm:inline">
                 {room.room_categories?.code ?? "—"}
               </span>
             </div>
