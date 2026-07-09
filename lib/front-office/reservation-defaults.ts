@@ -102,3 +102,32 @@ export function readReservationRules(settings: unknown): ReservationRules {
     catchDuplicate: other.resCatchDuplicate === true,
   };
 }
+
+// ── Cancellation policy (Settings → Reservation → Other rules) ────────────────
+
+export const CANCEL_ROOM_STATUSES = ["dirty", "clean", "inspected", "keep"] as const;
+export type CancelRoomStatus = (typeof CANCEL_ROOM_STATUSES)[number];
+
+export type CancellationPolicy = {
+  /** resDefaultCancelReasonRequired: a typed reason must be picked when cancelling. */
+  reasonRequired: boolean;
+  /** resRoomStatusAfterCancel: housekeeping status to set on the freed room. */
+  roomStatusAfterCancel: CancelRoomStatus;
+};
+
+export const EMPTY_CANCELLATION_POLICY: CancellationPolicy = {
+  reasonRequired: false,
+  roomStatusAfterCancel: "keep",
+};
+
+/** Extract the cancellation behaviour from a hotel's settings. */
+export function readCancellationPolicy(settings: unknown): CancellationPolicy {
+  const other = asObject(asObject(asObject(settings).hotelDefinition).reservationOther);
+  const status = other.resRoomStatusAfterCancel;
+  return {
+    reasonRequired: other.resDefaultCancelReasonRequired === true,
+    roomStatusAfterCancel: CANCEL_ROOM_STATUSES.includes(status as CancelRoomStatus)
+      ? (status as CancelRoomStatus)
+      : "keep",
+  };
+}

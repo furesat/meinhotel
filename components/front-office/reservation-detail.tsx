@@ -25,6 +25,7 @@ import { PaymentForm } from "@/components/payments/payment-form";
 import { QuickCollect } from "@/components/payments/quick-collect";
 import type { AppLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
@@ -47,6 +48,7 @@ import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
+type CancelReasonOption = { id: string; code?: string | null; name: string; reason_type?: string | null };
 export type SaleProduct = { id: string; code?: string | null; name: string; price_gross_cents?: number | null; unit_price_gross_cents?: number | null; tax_rate_percent?: number | null };
 type ReservationWorkspaceTab =
   | "info"
@@ -96,6 +98,8 @@ export function ReservationDetail({
   segments = [],
   sources = [],
   resRequirements = EMPTY_RESERVATION_REQUIREMENTS,
+  cancelReasons = [],
+  cancelReasonRequired = false,
   activeTab,
   roomStays = [],
   products = [],
@@ -128,6 +132,8 @@ export function ReservationDetail({
   segments?: DefinitionOption[];
   sources?: DefinitionOption[];
   resRequirements?: ReservationRequirements;
+  cancelReasons?: CancelReasonOption[];
+  cancelReasonRequired?: boolean;
   activeTab?: string;
   roomStays?: any[];
   products?: SaleProduct[];
@@ -205,6 +211,18 @@ export function ReservationDetail({
                 value={reservation.notes}
               />
             ) : null}
+            {(reservation.status === "cancelled" || reservation.status === "no_show") &&
+            ((reservation as any).cancellation_reason_id || (reservation as any).cancellation_note) ? (
+              <Info
+                label="İptal nedeni"
+                value={[
+                  definitionName(cancelReasons, (reservation as any).cancellation_reason_id),
+                  (reservation as any).cancellation_note,
+                ]
+                  .filter((part) => part && part !== "—")
+                  .join(" · ") || "—"}
+              />
+            ) : null}
           </dl>
         </aside>
         <section className="min-w-0 space-y-4">
@@ -231,6 +249,8 @@ export function ReservationDetail({
               reservation={reservation}
               t={t}
               folioBalanceCents={folio.openBalanceCents}
+              cancelReasons={cancelReasons}
+              cancelReasonRequired={cancelReasonRequired}
             />
           </div>
           <div className="hidden flex-wrap items-center gap-2 rounded-2xl border bg-white p-3 lg:flex">
@@ -1723,10 +1743,14 @@ function StatusActions({
   reservation,
   t,
   folioBalanceCents,
+  cancelReasons = [],
+  cancelReasonRequired = false,
 }: {
   reservation: FrontOfficeReservation;
   t: Dictionary;
   folioBalanceCents: number;
+  cancelReasons?: CancelReasonOption[];
+  cancelReasonRequired?: boolean;
 }) {
   const allowed = transitions[reservation.status];
   if (!allowed.length)
@@ -1737,29 +1761,100 @@ function StatusActions({
     );
   return (
     <>
-      {allowed.map((status) => (
-        <form key={status} action={changeReservationStatus}>
-          <input type="hidden" name="id" value={reservation.id} />
-          <input type="hidden" name="status" value={status} />
-          <Button
-            type="submit"
-            size="sm"
-            variant={
-              status === "cancelled" || status === "no_show"
-                ? "secondary"
-                : "default"
-            }
-          >
-            {status === "checked_in" && !reservation.room_id
-              ? "Zimmer fehlt"
-              : t.reservations.actions[status]}
-          </Button>
-          {status === "checked_out" && folioBalanceCents > 0 ? (
-            <input type="hidden" name="confirm_open_balance" value="yes" />
-          ) : null}
-        </form>
-      ))}
+      {allowed.map((status) =>
+        (status === "cancelled" || status === "no_show") && cancelReasons.length ? (
+          <CancelWithReason
+            key={status}
+            reservation={reservation}
+            status={status}
+            label={t.reservations.actions[status]}
+            reasons={cancelReasons}
+            reasonRequired={cancelReasonRequired && status === "cancelled"}
+          />
+        ) : (
+          <form key={status} action={changeReservationStatus}>
+            <input type="hidden" name="id" value={reservation.id} />
+            <input type="hidden" name="status" value={status} />
+            <Button
+              type="submit"
+              size="sm"
+              variant={
+                status === "cancelled" || status === "no_show"
+                  ? "secondary"
+                  : "default"
+              }
+            >
+              {status === "checked_in" && !reservation.room_id
+                ? "Zimmer fehlt"
+                : t.reservations.actions[status]}
+            </Button>
+            {status === "checked_out" && folioBalanceCents > 0 ? (
+              <input type="hidden" name="confirm_open_balance" value="yes" />
+            ) : null}
+          </form>
+        ),
+      )}
     </>
+  );
+}
+
+// Cancel / no-show with a typed reason (Settings → Definitions → Reasons).
+// Plain <details> popover so it stays a server component; the reason select is
+// marked required when the hotel's resDefaultCancelReasonRequired setting is on.
+function CancelWithReason({
+  reservation,
+  status,
+  label,
+  reasons,
+  reasonRequired,
+}: {
+  reservation: FrontOfficeReservation;
+  status: "cancelled" | "no_show";
+  label: string;
+  reasons: CancelReasonOption[];
+  reasonRequired: boolean;
+}) {
+  const typed =
+    status === "no_show"
+      ? reasons.filter((r) => r.reason_type === "no_show" || r.reason_type === "other")
+      : reasons.filter((r) => r.reason_type === "cancellation" || r.reason_type === "other");
+  const options = typed.length ? typed : reasons;
+  return (
+    <details className="relative">
+      <summary className="inline-flex h-9 cursor-pointer list-none items-center rounded-xl bg-secondary px-3 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 [&::-webkit-details-marker]:hidden">
+        {label}
+      </summary>
+      <form
+        action={changeReservationStatus}
+        className="absolute left-0 z-30 mt-1 grid w-72 gap-2 rounded-xl border bg-white p-3 shadow-xl"
+      >
+        <input type="hidden" name="id" value={reservation.id} />
+        <input type="hidden" name="status" value={status} />
+        <label className="text-xs font-semibold text-slate-600">
+          Neden{reasonRequired ? " *" : ""}
+          <select
+            name="cancel_reason_id"
+            required={reasonRequired}
+            defaultValue=""
+            className="mt-1 flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm font-normal"
+          >
+            <option value="">—</option>
+            {options.map((reason) => (
+              <option key={reason.id} value={reason.id}>
+                {[reason.code, reason.name].filter(Boolean).join(" · ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-slate-600">
+          Not
+          <Input name="cancel_note" placeholder="Opsiyonel açıklama" className="mt-1 font-normal" />
+        </label>
+        <Button type="submit" size="sm" variant="secondary">
+          {label}
+        </Button>
+      </form>
+    </details>
   );
 }
 

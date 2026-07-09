@@ -35,7 +35,12 @@ import {
   shouldHaveDefaultRoomStay,
   stayGuestStatusForReservation,
 } from "@/lib/reservations/stay-sync";
-import { readReservationRequirements, readReservationRules } from "@/lib/front-office/reservation-defaults";
+import {
+  EMPTY_CANCELLATION_POLICY,
+  readCancellationPolicy,
+  readReservationRequirements,
+  readReservationRules,
+} from "@/lib/front-office/reservation-defaults";
 import {
   findGuestDuplicateError,
   readGuestDuplicateChecks,
@@ -94,6 +99,28 @@ function isMissingClassificationColumnError(message: string): boolean {
     /\b(?:market_id|segment_id|source_id)\b/i.test(message) &&
     /(?:does not exist|schema cache|could not find)/i.test(message)
   );
+}
+
+// Same guard for the cancellation columns (202607040002 not applied yet).
+function isMissingCancellationColumnError(message: string): boolean {
+  return (
+    /\b(?:cancellation_reason_id|cancellation_note|cancelled_at)\b/i.test(message) &&
+    /(?:does not exist|schema cache|could not find)/i.test(message)
+  );
+}
+
+// True when the hotel has at least one active cancellation-typed reason to
+// pick from — a switched-on "reason required" with an empty reason list must
+// not make cancelling impossible.
+async function hasActiveCancellationReasons(hotelId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await (supabase.from("reasons" as never) as any)
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .eq("is_active", true)
+    .in("reason_type", ["cancellation", "no_show", "other"])
+    .limit(1);
+  return !error && Boolean(data?.length);
 }
 
 function stripClassificationColumns<T extends Record<string, unknown>>(data: T) {
@@ -800,17 +827,69 @@ export async function changeReservationStatus(formData: FormData) {
       reservationId: reservation.id,
     });
   }
+  // Cancellation reason (Settings → Definitions → Reasons + the
+  // resDefaultCancelReasonRequired toggle). Captured for no-shows too.
+  const isCancellation =
+    parsed.data.status === "cancelled" || parsed.data.status === "no_show";
+  let cancellationFields: Record<string, unknown> = {};
+  let cancellationPolicy = EMPTY_CANCELLATION_POLICY;
+  if (isCancellation) {
+    cancellationPolicy = readCancellationPolicy(await readHotelSettings(hotelId));
+    const reasonId = formString(formData, "cancel_reason_id");
+    const note = formString(formData, "cancel_note").trim();
+    if (reasonId) {
+      const { data: reason } = await (supabase.from("reasons" as never) as any)
+        .select("id")
+        .eq("hotel_id", hotelId)
+        .eq("id", reasonId)
+        .maybeSingle();
+      if (!reason) actionError(path, "Select a valid cancellation reason.");
+    } else if (
+      parsed.data.status === "cancelled" &&
+      cancellationPolicy.reasonRequired &&
+      (await hasActiveCancellationReasons(hotelId))
+    ) {
+      actionError(
+        path,
+        "A cancellation reason is required (hotel settings). Open the reservation and cancel it with a reason.",
+      );
+    }
+    cancellationFields = {
+      cancellation_reason_id: reasonId || null,
+      cancellation_note: note || null,
+      cancelled_at: new Date().toISOString(),
+    };
+  }
   const timestamp =
     parsed.data.status === "checked_in"
       ? { checked_in_at: new Date().toISOString() }
       : parsed.data.status === "checked_out"
         ? { checked_out_at: new Date().toISOString() }
         : {};
-  const { error: updateError } = await (supabase.from("reservations") as any)
-    .update({ status: parsed.data.status, ...timestamp })
+  let { error: updateError } = await (supabase.from("reservations") as any)
+    .update({ status: parsed.data.status, ...timestamp, ...cancellationFields })
     .eq("id", reservation.id)
     .eq("hotel_id", hotelId);
+  if (updateError && isMissingCancellationColumnError(updateError.message)) {
+    // Cancellation migration not applied yet — the status change must still work.
+    ({ error: updateError } = await (supabase.from("reservations") as any)
+      .update({ status: parsed.data.status, ...timestamp })
+      .eq("id", reservation.id)
+      .eq("hotel_id", hotelId));
+  }
   if (updateError) reservationDbError(updateError.message);
+  // Housekeeping status of the freed room (resRoomStatusAfterCancel).
+  if (
+    parsed.data.status === "cancelled" &&
+    reservation.room_id &&
+    cancellationPolicy.roomStatusAfterCancel !== "keep"
+  ) {
+    await supabase
+      .from("rooms")
+      .update({ housekeeping_status: cancellationPolicy.roomStatusAfterCancel })
+      .eq("id", reservation.room_id)
+      .eq("hotel_id", hotelId);
+  }
   try {
     await ensureDefaultRoomStay({
       hotelId,
