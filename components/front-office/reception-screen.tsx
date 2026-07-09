@@ -619,6 +619,16 @@ export function ReceptionScreen({
   );
 }
 
+// Timeline drags are mouse gestures. Touch devices replay a tap as an instant
+// synthetic mousedown+mouseup+click — the mouseup fires BEFORE the drag's
+// window listeners attach, leaving a stuck drag state that hijacks the next
+// tap (feels like "taps don't register" and can even move a reservation to a
+// stale position). On touch-primary devices skip drag initiation entirely:
+// tap selects / opens the drawer, which is the mobile editing path.
+function coarsePointer() {
+  return typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+}
+
 function Timeline({
   rooms,
   reservationsByRoom,
@@ -1108,6 +1118,7 @@ function Timeline({
               onMouseDown={(event) => {
                 if (event.target !== event.currentTarget || event.button !== 0)
                   return;
+                if (coarsePointer()) return;
                 const idx = cellIndexFromPointer(
                   event.currentTarget,
                   event.clientX,
@@ -1422,6 +1433,9 @@ function ReservationBar({
     <button
       title={`${guestName} · ${occupantSummary} kişi · ${reservation.check_in} → ${reservation.check_out} · Bakiye: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · Uyarı: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
+        // No hover on touch — a tap would arm the peek popup and never get the
+        // mouseleave that dismisses it.
+        if (coarsePointer()) return;
         const rect = event.currentTarget.getBoundingClientRect();
         clearPeekTimer();
         hoverTimerRef.current = window.setTimeout(
@@ -1440,6 +1454,7 @@ function ReservationBar({
           onLockedInteraction();
           return;
         }
+        if (coarsePointer()) return;
         const lane = event.currentTarget.parentElement as HTMLElement;
         startDrag({
           type: "move",
@@ -1499,6 +1514,7 @@ function ReservationBar({
             onLockedInteraction();
             return;
           }
+          if (coarsePointer()) return;
           const lane = event.currentTarget.parentElement
             ?.parentElement as HTMLElement;
           startDrag({
@@ -1545,6 +1561,7 @@ function ReservationBar({
             onLockedInteraction();
             return;
           }
+          if (coarsePointer()) return;
           const lane = event.currentTarget.parentElement
             ?.parentElement as HTMLElement;
           startDrag({

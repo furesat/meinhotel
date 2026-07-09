@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import "./globals.css";
 import { getAppLanguage } from "@/lib/i18n";
@@ -9,6 +9,16 @@ export const metadata: Metadata = {
   title: "MeinHotel — MyHotel PMS",
   description: "MeinHotel — multi-tenant hotel property management system",
   icons: { icon: "/icon.png", apple: "/apple-icon.png" },
+};
+
+// Explicit mobile viewport: proper device-width scaling and pinch-zoom kept
+// enabled (accessibility — receptionists zoom the dense timeline on phones).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+  viewportFit: "cover",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

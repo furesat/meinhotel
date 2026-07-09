@@ -6,8 +6,28 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guestSchema, updateGuestSchema } from "@/lib/validations/phase2";
 import { actionError, describeDbError, formString, safeRedirectPath } from "@/server/actions/helpers";
+import { findGuestDuplicateError, readGuestDuplicateChecks } from "@/lib/guests/duplicates";
 
 const path = "/guests";
+
+// Duplicate control (Settings → Guest → gDupPhone/gDupEmail/gDupPassport):
+// returns the blocking message when the hotel forbids a second guest with the
+// same phone / e-mail / ID number, or null when the write may proceed.
+async function guestDuplicateError(
+  hotelId: string,
+  guest: { email?: string | null; phone?: string | null; document_number?: string | null },
+  excludeGuestId?: string,
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { data: hotel } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
+  return findGuestDuplicateError(
+    supabase,
+    hotelId,
+    readGuestDuplicateChecks(hotel?.settings),
+    { email: guest.email, phone: guest.phone, documentNumber: guest.document_number },
+    excludeGuestId,
+  );
+}
 
 function values(formData: FormData) {
   return {
@@ -51,6 +71,8 @@ export async function createGuestAction(formData: FormData) {
   await requireUser();
   const parsed = guestSchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid guest data.");
+  const dupError = await guestDuplicateError(parsed.data.hotel_id, parsed.data);
+  if (dupError) actionError(path, dupError);
   const supabase = await createClient();
   const { error } = await supabase.from("guests").insert(parsed.data);
   if (error) actionError(path, error.message);
@@ -65,6 +87,8 @@ export async function updateGuestAction(formData: FormData) {
   const parsed = updateGuestSchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid guest data.");
   const { id, ...data } = parsed.data;
+  const dupError = await guestDuplicateError(data.hotel_id, data, id);
+  if (dupError) actionError(path, dupError);
   const supabase = await createClient();
   const { error } = await supabase.from("guests").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
   if (error) actionError(path, error.message);
@@ -93,6 +117,8 @@ export async function createGuestFromReservationAction(formData: FormData) {
   const parsed = guestSchema.safeParse(values(formData));
   const redirectTo = safeRedirectPath(formString(formData, "redirect_to"), "/reservations?selected=new");
   if (!parsed.success) actionError(redirectTo, parsed.error.issues[0]?.message ?? "Invalid guest data.");
+  const dupError = await guestDuplicateError(parsed.data.hotel_id, parsed.data);
+  if (dupError) actionError(redirectTo, dupError);
   const supabase = await createClient();
   const { data, error } = await supabase.from("guests").insert(parsed.data).select("id").single();
   if (error) actionError(redirectTo, error.message);

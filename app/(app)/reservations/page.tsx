@@ -24,7 +24,7 @@ import {
 } from "@/components/front-office/reservation-detail";
 import { MoveDatesForm } from "@/components/front-office/move-dates-form";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
-import { readReservationDefaults, readReservationRequirements } from "@/lib/front-office/reservation-defaults";
+import { readCancellationPolicy, readReservationDefaults, readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
 import {
@@ -38,16 +38,16 @@ import type { Invoice, Payment } from "@/types/domain";
 // the nested join dominated the page's load time, and only the opened
 // reservation's detail view needs the extra occupants (fetched separately).
 const reservationSelectWithDefinitions =
-  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, board_type_id, rate_type_id, agency_id, market_id, segment_id, source_id, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
+  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, board_type_id, rate_type_id, agency_id, market_id, segment_id, source_id, cancellation_reason_id, cancellation_note, cancelled_at, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
 const reservationSelectBase =
   "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
 
 function isMissingDefinitionSchemaError(error?: { message?: string } | null) {
   const message = error?.message ?? "";
   const mentionsDefinitionTable =
-    /\b(?:board_types|rate_types|agencies|markets|segments|source_codes)\b/i.test(message);
+    /\b(?:board_types|rate_types|agencies|markets|segments|source_codes|reasons)\b/i.test(message);
   return (
-    /column .*\.(?:board_type_id|rate_type_id|agency_id|market_id|segment_id|source_id) does not exist/i.test(
+    /column .*\.(?:board_type_id|rate_type_id|agency_id|market_id|segment_id|source_id|cancellation_reason_id|cancellation_note|cancelled_at) does not exist/i.test(
       message,
     ) ||
     (mentionsDefinitionTable &&
@@ -82,6 +82,22 @@ async function loadDefinitionOptions(
     .select("id, code, name")
     .eq("hotel_id", hotelId)
     .eq("is_active", true)
+    .order("code");
+  return isMissingDefinitionSchemaError(result.error)
+    ? { data: [], error: null }
+    : result;
+}
+
+// Active cancellation-flavoured reasons for the cancel / no-show pickers.
+async function loadCancelReasons(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  hotelId: string,
+) {
+  const result = await (supabase.from("reasons" as never) as any)
+    .select("id, code, name, reason_type")
+    .eq("hotel_id", hotelId)
+    .eq("is_active", true)
+    .in("reason_type", ["cancellation", "no_show", "other"])
     .order("code");
   return isMissingDefinitionSchemaError(result.error)
     ? { data: [], error: null }
@@ -134,6 +150,7 @@ export default async function ReservationsPage({
       marketsResult,
       segmentsResult,
       sourceCodesResult,
+      cancelReasonsResult,
       centerPaymentsResult,
       centerFolioResult,
     ],
@@ -153,7 +170,8 @@ export default async function ReservationsPage({
           "id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes",
         )
         .eq("hotel_id", hotel.id)
-        .order("last_name"),
+        .order("last_name")
+        .limit(1000),
       loadReservations(supabase, hotel.id),
       loadDefinitionOptions(supabase, "board_types", hotel.id),
       loadDefinitionOptions(supabase, "rate_types", hotel.id),
@@ -161,6 +179,7 @@ export default async function ReservationsPage({
       loadDefinitionOptions(supabase, "markets", hotel.id),
       loadDefinitionOptions(supabase, "segments", hotel.id),
       loadDefinitionOptions(supabase, "source_codes", hotel.id),
+      loadCancelReasons(supabase, hotel.id),
       supabase
         .from("payments")
         .select("reservation_id, type, amount_cents")
@@ -232,9 +251,11 @@ export default async function ReservationsPage({
   const markets = marketsResult.data ?? [];
   const segments = segmentsResult.data ?? [];
   const sources = sourceCodesResult.data ?? [];
+  const cancelReasons = cancelReasonsResult.data ?? [];
   const guestReq = readGuestRequirements((hotel as { settings?: unknown }).settings);
   const resDefaults = readReservationDefaults((hotel as { settings?: unknown }).settings);
   const resRequirements = readReservationRequirements((hotel as { settings?: unknown }).settings);
+  const cancelPolicy = readCancellationPolicy((hotel as { settings?: unknown }).settings);
   const activeTab = normalizeReservationTab(params.tab);
 
   // Build the smart Reservation Center rows from real data.
@@ -415,6 +436,8 @@ export default async function ReservationsPage({
             segments={segments}
             sources={sources}
             resRequirements={resRequirements}
+            cancelReasons={cancelReasons}
+            cancelReasonRequired={cancelPolicy.reasonRequired}
             activeTab={activeTab}
             roomStays={selectedRoomStays}
             products={products}

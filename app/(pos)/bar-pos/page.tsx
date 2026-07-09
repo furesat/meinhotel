@@ -148,7 +148,7 @@ export default async function BarPosPage() {
       .order("sort_order")
       .order("name");
 
-  const [productsRes, outletsRes, tablesRes, openRes, settledRes, reservationsRes, paymentsRes, folioRes, memberRes] =
+  const [productsRes, outletsRes, tablesRes, openRes, settledRes, reservationsRes, memberRes] =
     await Promise.all([
       queryProducts(),
       queryOutlets(),
@@ -175,10 +175,28 @@ export default async function BarPosPage() {
         .in("status", ["confirmed", "checked_in"])
         .order("check_in", { ascending: false })
         .limit(300),
-      supabase.from("payments").select("reservation_id, type, amount_cents").eq("hotel_id", hotel.id),
-      (supabase.from("folio_entries" as never) as any).select("reservation_id, entry_type, amount_cents").eq("hotel_id", hotel.id),
       supabase.from("hotel_members").select("role").eq("hotel_id", hotel.id).eq("user_id", user.id).maybeSingle(),
     ]);
+  // Room-charge balances are only needed for the loaded reservations — scope
+  // the payments/folio queries to their ids instead of the hotel's entire
+  // payment history (which grows without bound over time).
+  const posReservationIds = ((reservationsRes.data ?? []) as { id: string }[]).map((r) => r.id);
+  const [paymentsRes, folioRes] = posReservationIds.length
+    ? await Promise.all([
+        supabase
+          .from("payments")
+          .select("reservation_id, type, amount_cents")
+          .eq("hotel_id", hotel.id)
+          .in("reservation_id", posReservationIds),
+        (supabase.from("folio_entries" as never) as any)
+          .select("reservation_id, entry_type, amount_cents")
+          .eq("hotel_id", hotel.id)
+          .in("reservation_id", posReservationIds),
+      ])
+    : [
+        { data: [], error: null },
+        { data: [], error: null },
+      ];
 
   // ---- Products (real catalog; bar-relevant only) ----------------------------
   // A product belongs on the bar terminal when its free-text category maps to

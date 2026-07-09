@@ -35,7 +35,18 @@ import {
   shouldHaveDefaultRoomStay,
   stayGuestStatusForReservation,
 } from "@/lib/reservations/stay-sync";
-import { readReservationRequirements } from "@/lib/front-office/reservation-defaults";
+import {
+  EMPTY_CANCELLATION_POLICY,
+  readCancellationPolicy,
+  readReservationRequirements,
+  readReservationRules,
+} from "@/lib/front-office/reservation-defaults";
+import {
+  findGuestDuplicateError,
+  readGuestDuplicateChecks,
+  EMPTY_GUEST_DUPLICATE_CHECKS,
+  type GuestDuplicateChecks,
+} from "@/lib/guests/duplicates";
 import type { ReservationStatus } from "@/types/domain";
 
 const path = "/reservations";
@@ -62,6 +73,92 @@ async function readHotelSettings(hotelId: string): Promise<Record<string, unknow
   return data?.settings && typeof data.settings === "object" && !Array.isArray(data.settings)
     ? (data.settings as Record<string, unknown>)
     : {};
+}
+
+// True when the hotel has at least one active row in a classification table.
+// Errors (e.g. migration not applied yet) count as "no definitions" so a
+// half-rolled-out schema can never block reservation creation.
+async function hasActiveDefinitions(
+  table: "markets" | "segments" | "source_codes",
+  hotelId: string,
+): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await (supabase.from(table as never) as any)
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .eq("is_active", true)
+    .limit(1);
+  return !error && Boolean(data?.length);
+}
+
+// PostgREST rejects the whole write when the payload names a column the schema
+// doesn't have yet (classification migration not applied). Detect that exact
+// failure so the write can be retried without the new columns.
+function isMissingClassificationColumnError(message: string): boolean {
+  return (
+    /\b(?:market_id|segment_id|source_id)\b/i.test(message) &&
+    /(?:does not exist|schema cache|could not find)/i.test(message)
+  );
+}
+
+// Same guard for the cancellation columns (202607040002 not applied yet).
+function isMissingCancellationColumnError(message: string): boolean {
+  return (
+    /\b(?:cancellation_reason_id|cancellation_note|cancelled_at)\b/i.test(message) &&
+    /(?:does not exist|schema cache|could not find)/i.test(message)
+  );
+}
+
+// True when the hotel has at least one active cancellation-typed reason to
+// pick from — a switched-on "reason required" with an empty reason list must
+// not make cancelling impossible.
+async function hasActiveCancellationReasons(hotelId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await (supabase.from("reasons" as never) as any)
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .eq("is_active", true)
+    .in("reason_type", ["cancellation", "no_show", "other"])
+    .limit(1);
+  return !error && Boolean(data?.length);
+}
+
+function stripClassificationColumns<T extends Record<string, unknown>>(data: T) {
+  const { market_id: _m, segment_id: _s, source_id: _c, ...rest } = data as Record<string, unknown>;
+  void _m;
+  void _s;
+  void _c;
+  return rest;
+}
+
+// True when the guest already holds an open (inquiry/confirmed/checked-in)
+// reservation overlapping the given date range — used by resCatchDuplicate.
+async function guestHasOverlappingReservation({
+  hotelId,
+  guestId,
+  checkIn,
+  checkOut,
+  ignoreReservationId,
+}: {
+  hotelId: string;
+  guestId: string;
+  checkIn: string;
+  checkOut: string;
+  ignoreReservationId?: string;
+}): Promise<boolean> {
+  const supabase = await createClient();
+  let query = supabase
+    .from("reservations")
+    .select("id")
+    .eq("hotel_id", hotelId)
+    .eq("primary_guest_id", guestId)
+    .in("status", ["inquiry", "confirmed", "checked_in"])
+    .lt("check_in", checkOut)
+    .gt("check_out", checkIn)
+    .limit(1);
+  if (ignoreReservationId) query = query.neq("id", ignoreReservationId);
+  const { data, error } = await query;
+  return !error && Boolean(data?.length);
 }
 
 function values(formData: FormData) {
@@ -381,6 +478,7 @@ async function findOrCreateGuest(
   lastName: string,
   fields: NewGuestFields,
   errorPath = path,
+  dupChecks: GuestDuplicateChecks = EMPTY_GUEST_DUPLICATE_CHECKS,
 ): Promise<string> {
   const first = firstName.trim();
   const last = lastName.trim();
@@ -399,6 +497,14 @@ async function findOrCreateGuest(
     .limit(1)
     .maybeSingle();
   if (existing?.id) return existing.id as string;
+  // Duplicate control (Settings → Guest): block a second guest with the same
+  // phone / e-mail / ID number before inserting.
+  const dupError = await findGuestDuplicateError(supabase, hotelId, dupChecks, {
+    email: fields.email,
+    phone: fields.phone,
+    documentNumber: fields.document_number,
+  });
+  if (dupError) actionError(errorPath, dupError);
   const guestRow: Record<string, unknown> = { hotel_id: hotelId, first_name: first || "Guest", last_name: last };
   for (const [key, value] of Object.entries(fields)) if (value != null) guestRow[key] = value;
   const { data, error } = await (supabase.from("guests") as any)
@@ -420,6 +526,7 @@ async function resolvePrimaryGuestId(
   formData: FormData,
   req: GuestRequirements = EMPTY_GUEST_REQUIREMENTS,
   errorPath = path,
+  dupChecks: GuestDuplicateChecks = EMPTY_GUEST_DUPLICATE_CHECKS,
 ): Promise<string> {
   const explicit = formString(formData, "primary_guest_id");
   if (explicit) return explicit;
@@ -430,7 +537,7 @@ async function resolvePrimaryGuestId(
   const parsed = parseGuestName(formString(formData, "guest_full_name"));
   const first = formString(formData, "guest_first_name") || parsed.firstName;
   const last = formString(formData, "guest_last_name") || parsed.lastName;
-  return findOrCreateGuest(hotelId, first, last, collected.fields, errorPath);
+  return findOrCreateGuest(hotelId, first, last, collected.fields, errorPath, dupChecks);
 }
 
 /**
@@ -463,6 +570,7 @@ export async function createReservation(formData: FormData) {
     formData,
     readGuestRequirements(settings),
     origin,
+    readGuestDuplicateChecks(settings),
   );
   if (!rawValues.status) {
     rawValues.status =
@@ -481,15 +589,34 @@ export async function createReservation(formData: FormData) {
   }
   const parsedReservation = parsed.data;
   // Enforce the hotel's "required on reservation" classification settings
-  // (Settings → Reservation → Required: market / segment / source).
+  // (Settings → Reservation → Required: market / segment / source). A missing
+  // value only blocks when the hotel actually has active definitions to pick
+  // from — otherwise a switched-on requirement with an empty definition list
+  // would make creating any reservation impossible.
   const requirements = readReservationRequirements(settings);
-  if (requirements.market && !parsedReservation.market_id)
+  if (requirements.market && !parsedReservation.market_id && (await hasActiveDefinitions("markets", hotelId)))
     await actionErrorLogged(origin, "Market is required for a reservation.", "Create reservation requirement");
-  if (requirements.segment && !parsedReservation.segment_id)
+  if (requirements.segment && !parsedReservation.segment_id && (await hasActiveDefinitions("segments", hotelId)))
     await actionErrorLogged(origin, "Segment is required for a reservation.", "Create reservation requirement");
-  if (requirements.source && !parsedReservation.source_id)
+  if (requirements.source && !parsedReservation.source_id && (await hasActiveDefinitions("source_codes", hotelId)))
     await actionErrorLogged(origin, "Source is required for a reservation.", "Create reservation requirement");
   await ensureGuestInHotel(hotelId, parsedReservation.primary_guest_id, origin);
+  // Duplicate catch (Settings → Reservation → Other rules → resCatchDuplicate):
+  // the same guest cannot hold two open reservations on overlapping dates.
+  if (readReservationRules(settings).catchDuplicate) {
+    const duplicate = await guestHasOverlappingReservation({
+      hotelId,
+      guestId: parsedReservation.primary_guest_id,
+      checkIn: parsedReservation.check_in,
+      checkOut: parsedReservation.check_out,
+    });
+    if (duplicate)
+      await actionErrorLogged(
+        origin,
+        "This guest already has a reservation in this date range (duplicate catch is on in the hotel settings).",
+        "Create reservation duplicate catch",
+      );
+  }
   // A room is optional at creation — an unassigned ("floating") reservation can
   // be confirmed now and given a room later from anywhere. Availability is only
   // enforced once a room is actually attached.
@@ -510,12 +637,22 @@ export async function createReservation(formData: FormData) {
     );
   }
   const supabase = await createClient();
-  const { data: createdReservation, error } = await (
+  let { data: createdReservation, error } = await (
     supabase.from("reservations") as any
   )
     .insert({ ...parsed.data, hotel_id: hotelId })
     .select("id, room_id, primary_guest_id, check_in, check_out, status")
     .single();
+  if (error && isMissingClassificationColumnError(error.message)) {
+    // The classification migration hasn't been applied yet — retry without the
+    // new columns instead of hard-failing every reservation.
+    ({ data: createdReservation, error } = await (
+      supabase.from("reservations") as any
+    )
+      .insert({ ...stripClassificationColumns(parsed.data), hotel_id: hotelId })
+      .select("id, room_id, primary_guest_id, check_in, check_out, status")
+      .single());
+  }
   if (error) reservationDbError(error.message, origin);
   try {
     await ensureDefaultRoomStay({
@@ -585,7 +722,7 @@ export async function updateReservation(formData: FormData) {
     });
   }
   const { id, ...data } = parsedUpdate;
-  const { data: updatedReservation, error } = await (
+  let { data: updatedReservation, error } = await (
     supabase.from("reservations") as any
   )
     .update(data)
@@ -593,6 +730,16 @@ export async function updateReservation(formData: FormData) {
     .eq("hotel_id", hotelId)
     .select("id, room_id, primary_guest_id, check_in, check_out, status")
     .single();
+  if (error && isMissingClassificationColumnError(error.message)) {
+    ({ data: updatedReservation, error } = await (
+      supabase.from("reservations") as any
+    )
+      .update(stripClassificationColumns(data))
+      .eq("id", id)
+      .eq("hotel_id", hotelId)
+      .select("id, room_id, primary_guest_id, check_in, check_out, status")
+      .single());
+  }
   if (error) reservationDbError(error.message);
   try {
     if (updatedReservation.room_id) {
@@ -680,17 +827,69 @@ export async function changeReservationStatus(formData: FormData) {
       reservationId: reservation.id,
     });
   }
+  // Cancellation reason (Settings → Definitions → Reasons + the
+  // resDefaultCancelReasonRequired toggle). Captured for no-shows too.
+  const isCancellation =
+    parsed.data.status === "cancelled" || parsed.data.status === "no_show";
+  let cancellationFields: Record<string, unknown> = {};
+  let cancellationPolicy = EMPTY_CANCELLATION_POLICY;
+  if (isCancellation) {
+    cancellationPolicy = readCancellationPolicy(await readHotelSettings(hotelId));
+    const reasonId = formString(formData, "cancel_reason_id");
+    const note = formString(formData, "cancel_note").trim();
+    if (reasonId) {
+      const { data: reason } = await (supabase.from("reasons" as never) as any)
+        .select("id")
+        .eq("hotel_id", hotelId)
+        .eq("id", reasonId)
+        .maybeSingle();
+      if (!reason) actionError(path, "Select a valid cancellation reason.");
+    } else if (
+      parsed.data.status === "cancelled" &&
+      cancellationPolicy.reasonRequired &&
+      (await hasActiveCancellationReasons(hotelId))
+    ) {
+      actionError(
+        path,
+        "A cancellation reason is required (hotel settings). Open the reservation and cancel it with a reason.",
+      );
+    }
+    cancellationFields = {
+      cancellation_reason_id: reasonId || null,
+      cancellation_note: note || null,
+      cancelled_at: new Date().toISOString(),
+    };
+  }
   const timestamp =
     parsed.data.status === "checked_in"
       ? { checked_in_at: new Date().toISOString() }
       : parsed.data.status === "checked_out"
         ? { checked_out_at: new Date().toISOString() }
         : {};
-  const { error: updateError } = await (supabase.from("reservations") as any)
-    .update({ status: parsed.data.status, ...timestamp })
+  let { error: updateError } = await (supabase.from("reservations") as any)
+    .update({ status: parsed.data.status, ...timestamp, ...cancellationFields })
     .eq("id", reservation.id)
     .eq("hotel_id", hotelId);
+  if (updateError && isMissingCancellationColumnError(updateError.message)) {
+    // Cancellation migration not applied yet — the status change must still work.
+    ({ error: updateError } = await (supabase.from("reservations") as any)
+      .update({ status: parsed.data.status, ...timestamp })
+      .eq("id", reservation.id)
+      .eq("hotel_id", hotelId));
+  }
   if (updateError) reservationDbError(updateError.message);
+  // Housekeeping status of the freed room (resRoomStatusAfterCancel).
+  if (
+    parsed.data.status === "cancelled" &&
+    reservation.room_id &&
+    cancellationPolicy.roomStatusAfterCancel !== "keep"
+  ) {
+    await supabase
+      .from("rooms")
+      .update({ housekeeping_status: cancellationPolicy.roomStatusAfterCancel })
+      .eq("id", reservation.room_id)
+      .eq("hotel_id", hotelId);
+  }
   try {
     await ensureDefaultRoomStay({
       hotelId,

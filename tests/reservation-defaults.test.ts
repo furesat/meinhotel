@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import {
   readReservationDefaults,
   readReservationRequirements,
+  readReservationRules,
+  readCancellationPolicy,
   anyReservationRequirement,
   EMPTY_RESERVATION_DEFAULTS,
   EMPTY_RESERVATION_REQUIREMENTS,
+  EMPTY_RESERVATION_RULES,
+  EMPTY_CANCELLATION_POLICY,
 } from "../lib/front-office/reservation-defaults";
 
 const UUID = "11111111-1111-4111-8111-111111111111";
@@ -56,6 +60,39 @@ test("readReservationRequirements is empty for missing/garbage settings", () => 
 test("anyReservationRequirement is true only when something is required", () => {
   assert.equal(anyReservationRequirement(EMPTY_RESERVATION_REQUIREMENTS), false);
   assert.equal(anyReservationRequirement({ ...EMPTY_RESERVATION_REQUIREMENTS, source: true }), true);
+});
+
+test("readCancellationPolicy maps reason-required and room status", () => {
+  assert.deepEqual(
+    readCancellationPolicy({
+      hotelDefinition: {
+        reservationOther: { resDefaultCancelReasonRequired: true, resRoomStatusAfterCancel: "dirty" },
+      },
+    }),
+    { reasonRequired: true, roomStatusAfterCancel: "dirty" },
+  );
+});
+
+test("readCancellationPolicy defaults to keep for missing/garbage settings", () => {
+  assert.deepEqual(readCancellationPolicy(undefined), EMPTY_CANCELLATION_POLICY);
+  assert.deepEqual(
+    readCancellationPolicy({
+      hotelDefinition: { reservationOther: { resRoomStatusAfterCancel: "demolished" } },
+    }),
+    EMPTY_CANCELLATION_POLICY,
+  );
+});
+
+test("readReservationRules maps resCatchDuplicate", () => {
+  assert.deepEqual(
+    readReservationRules({ hotelDefinition: { reservationOther: { resCatchDuplicate: true } } }),
+    { catchDuplicate: true },
+  );
+  assert.deepEqual(readReservationRules(undefined), EMPTY_RESERVATION_RULES);
+  assert.deepEqual(
+    readReservationRules({ hotelDefinition: { reservationOther: { resCatchDuplicate: "on" } } }),
+    EMPTY_RESERVATION_RULES,
+  );
 });
 
 test("readReservationDefaults accepts a numeric adults string", () => {

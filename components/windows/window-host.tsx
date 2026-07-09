@@ -63,7 +63,17 @@ function WindowFrame({
   const desktopStyle =
     win.state === "maximized"
       ? { left: 12, top: 12, right: 12, bottom: 64, zIndex: win.z }
-      : { left: win.x, top: win.y, width: win.width, height: win.height, zIndex: win.z };
+      : {
+          left: win.x,
+          top: win.y,
+          width: win.width,
+          height: win.height,
+          // Never overflow a small desktop viewport (e.g. a snapped half-screen
+          // browser) — the taskbar reserves the bottom 64px.
+          maxWidth: "calc(100vw - 16px)",
+          maxHeight: "calc(100vh - 76px)",
+          zIndex: win.z,
+        };
 
   const onPointerDown = (e: React.PointerEvent) => {
     ctx.focusWindow(win.id);

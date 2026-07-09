@@ -34,8 +34,13 @@ export function calculateQuote(config: CalculateQuoteConfig): QuoteResult {
     const adultExtra = extraAdults * roomType.extra_bed_price_cents;
     const ruleCounters = new Map<string, number>();
     const childCents = guests.children.reduce((sum, child) => { const rule = (config.childPricingRules ?? []).find((r) => r.active && r.age_band_id === child.ageBand.id && (!r.room_type_id || r.room_type_id === roomType.id) && r.rate_plan_id === ratePlan.id); const key = rule?.id ?? child.ageBand.id; const count = (ruleCounters.get(key) ?? 0) + 1; ruleCounters.set(key, count); const amount = childCharge(rule, base, roomType.extra_bed_price_cents, count); if (rule) appliedRules.push({ type: "CHILD_PRICING", id: rule.id, name: rule.pricing_type, amountCents: amount, date }); return sum + amount; }, 0);
+    // Board (meal) supplement per night: adults + occupant-counting children pay
+    // the plan's supplement; infants (not occupants) eat free.
+    const mealChildren = guests.children.filter((c) => c.ageBand.counts_as_occupant).length;
+    const mealCents = n(ratePlan.adult_meal_cents) * input.adults + n(ratePlan.child_meal_cents) * mealChildren;
+    if (mealCents > 0) appliedRules.push({ type: "MEAL_SUPPLEMENT", name: ratePlan.meal_plan, amountCents: mealCents, date });
     if (rate) appliedRules.push({ type: "RATE_CALENDAR", id: rate.id, name: rate.source ?? "daily_rate", amountCents: base, date, details: { priority: rate.priority } });
-    return { date, baseCents: base, adultExtraCents: adultExtra, childCents, mealCents: 0, discountCents: 0, taxCents: 0, totalCents: base + adultExtra + childCents, appliedRules: [] };
+    return { date, baseCents: base, adultExtraCents: adultExtra, childCents, mealCents, discountCents: 0, taxCents: 0, totalCents: base + adultExtra + childCents + mealCents, appliedRules: [] };
   });
   const subtotal = breakdown.reduce((sum, x) => sum + x.totalCents, 0);
   const matchingPromos = (config.promotionRules ?? []).filter((p) => promotionMatches(p, nights, input)).map((p) => ({ p, discount: promotionDiscount(p, subtotal, breakdown) })).filter((x) => x.discount > 0).sort((a,b)=> b.discount - a.discount || b.p.priority - a.p.priority);

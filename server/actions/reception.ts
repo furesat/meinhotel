@@ -7,6 +7,13 @@ import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { collectNewGuestFields, readGuestRequirements, type NewGuestFields } from "@/lib/front-office/guest-requirements";
+import { readReservationRules } from "@/lib/front-office/reservation-defaults";
+import {
+  findGuestDuplicateError,
+  readGuestDuplicateChecks,
+  EMPTY_GUEST_DUPLICATE_CHECKS,
+  type GuestDuplicateChecks,
+} from "@/lib/guests/duplicates";
 
 type ReceptionReservationState = {
   ok: boolean;
@@ -58,6 +65,7 @@ async function findOrCreateGuest(
   firstName: string,
   lastName: string,
   fields?: NewGuestFields,
+  dupChecks: GuestDuplicateChecks = EMPTY_GUEST_DUPLICATE_CHECKS,
 ) {
   const supabase = await createClient();
   const first = firstName.trim();
@@ -74,6 +82,14 @@ async function findOrCreateGuest(
     .maybeSingle();
   if (existingError) throw new Error(existingError.message);
   if (existing?.id) return existing.id as string;
+  // Duplicate control (Settings → Guest): block a second guest with the same
+  // phone / e-mail / ID number before inserting.
+  const dupError = await findGuestDuplicateError(supabase, hotelId, dupChecks, {
+    email: fields?.email,
+    phone: fields?.phone,
+    documentNumber: fields?.document_number,
+  });
+  if (dupError) throw new Error(dupError);
   const guestRow: Record<string, unknown> = { hotel_id: hotelId, first_name: first || "Guest", last_name: last || "" };
   for (const [key, value] of Object.entries(fields ?? {})) if (value != null) guestRow[key] = value;
   const { data, error } = await supabase
@@ -106,6 +122,7 @@ export async function createReceptionReservation(
         str(formData, "guest_first_name") || parsedGuestName.firstName,
         str(formData, "guest_last_name") || parsedGuestName.lastName,
         collected.fields,
+        readGuestDuplicateChecks((hotel as any).settings),
       );
     }
     const raw = {
@@ -167,6 +184,26 @@ export async function createReceptionReservation(
         ok: false,
         error: "Room already has a reception reservation in this date range.",
       };
+    }
+    // Duplicate catch (Settings → Reservation → Other rules → resCatchDuplicate):
+    // the same guest cannot hold two open reservations on overlapping dates.
+    if (readReservationRules((hotel as any).settings).catchDuplicate) {
+      const { data: dupRows, error: dupError } = await supabase
+        .from("reservations")
+        .select("id")
+        .eq("hotel_id", hotel.id)
+        .eq("primary_guest_id", reservationInput.primary_guest_id)
+        .in("status", [...receptionConflictStatuses])
+        .lt("check_in", reservationInput.check_out)
+        .gt("check_out", reservationInput.check_in)
+        .limit(1);
+      if (!dupError && dupRows?.length) {
+        return {
+          ok: false,
+          error:
+            "This guest already has a reservation in this date range (duplicate catch is on in the hotel settings).",
+        };
+      }
     }
     const { data: reservation, error } = await supabase
       .from("reservations")
