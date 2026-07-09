@@ -13,6 +13,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { buildAriSnapshot, googleMealPlanCode } from "@/lib/google-hotels/ari";
 import { readOnlineBookingSettings } from "@/lib/booking/settings";
+import { planAvailableForAgency } from "@/lib/booking/search";
 import { hotelToday } from "@/lib/front-office/metrics";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +49,8 @@ export async function GET(request: NextRequest) {
       .maybeSingle());
   }
   if (!hotel) return NextResponse.json({ error: "hotel_not_found" }, { status: 404 });
-  if (!readOnlineBookingSettings(hotel.settings).enabled)
+  const online = readOnlineBookingSettings(hotel.settings);
+  if (!online.enabled)
     return NextResponse.json({ error: "distribution_disabled" }, { status: 403 });
 
   const start = hotelToday(hotel.timezone);
@@ -67,7 +69,9 @@ export async function GET(request: NextRequest) {
       .in("status", ["inquiry", "confirmed", "checked_in"])
       .lt("check_in", endExclusive)
       .gt("check_out", start),
-    db.from("rate_plans").select("id, code, name, meal_plan, is_refundable").eq("hotel_id", hotel.id).eq("active", true),
+    // select * so a schema without agency_id (migration pending) still works —
+    // an absent column simply reads as undefined = generic plan.
+    db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
     db.from("rate_calendar").select("*").eq("hotel_id", hotel.id).gte("date", start).lt("date", endExclusive),
   ]);
 
@@ -102,6 +106,7 @@ export async function GET(request: NextRequest) {
     const categoryIds = categories.filter((c) => c.room_type_id === roomType.id).map((c) => c.id as string);
     if (!categoryIds.length) continue;
     for (const plan of (plansRes.data ?? []) as any[]) {
+      if (!planAvailableForAgency(plan.agency_id ?? null, online.onlineAgencyId)) continue;
       const snapshot = buildAriSnapshot({
         roomType: { id: roomType.id, name: roomType.name, categoryIds },
         ratePlanId: plan.id,

@@ -13,7 +13,7 @@ const euroToCents = z
   .optional()
   .transform((v) => (v === "" || v === undefined ? 0 : Math.round((v as number) * 100)));
 
-export async function createRatePlan(formData: FormData) { const supabase = await createClient(); const hid = await hotelId(); const v = z.object({ name:z.string().min(1), code:z.string().min(1), meal_plan:z.string().default('RO'), pricing_model:z.string().default('PER_ROOM'), is_refundable:z.coerce.boolean().default(false), board_type_id: optionalUuid, rate_type_id: optionalUuid, adult_meal: euroToCents, child_meal: euroToCents }).parse(Object.fromEntries(formData)); const { adult_meal, child_meal, ...rest } = v; let { error } = await (supabase.from('rate_plans' as never) as any).insert({ ...rest, adult_meal_cents: adult_meal, child_meal_cents: child_meal, hotel_id: hid }); if (error && /(?:board_type_id|rate_type_id|adult_meal_cents|child_meal_cents)/.test(error.message) && /(?:does not exist|schema cache|could not find)/i.test(error.message)) { // bridge migration not applied yet — create the plan without the new fields
+export async function createRatePlan(formData: FormData) { const supabase = await createClient(); const hid = await hotelId(); const v = z.object({ name:z.string().min(1), code:z.string().min(1), meal_plan:z.string().default('RO'), pricing_model:z.string().default('PER_ROOM'), is_refundable:z.coerce.boolean().default(false), board_type_id: optionalUuid, rate_type_id: optionalUuid, agency_id: optionalUuid, adult_meal: euroToCents, child_meal: euroToCents }).parse(Object.fromEntries(formData)); const { adult_meal, child_meal, ...rest } = v; let { error } = await (supabase.from('rate_plans' as never) as any).insert({ ...rest, adult_meal_cents: adult_meal, child_meal_cents: child_meal, hotel_id: hid }); if (error && /(?:board_type_id|rate_type_id|agency_id|adult_meal_cents|child_meal_cents)/.test(error.message) && /(?:does not exist|schema cache|could not find)/i.test(error.message)) { // bridge migration not applied yet — create the plan without the new fields
     ({ error } = await (supabase.from('rate_plans' as never) as any).insert({ name: rest.name, code: rest.code, meal_plan: rest.meal_plan, pricing_model: rest.pricing_model, is_refundable: rest.is_refundable, hotel_id: hid }));
   } if (error) throw new Error(error.message); revalidatePath('/dashboard/rates'); }
 
@@ -28,6 +28,7 @@ export async function updateRatePlan(formData: FormData) {
     active: z.coerce.boolean().default(false),
     board_type_id: optionalUuid,
     rate_type_id: optionalUuid,
+    agency_id: optionalUuid,
     adult_meal: euroToCents,
     child_meal: euroToCents,
   }).parse(Object.fromEntries(formData));

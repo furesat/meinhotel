@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CopyField } from "@/components/settings/copy-field";
 import { createClient } from "@/lib/supabase/server";
 import { readBookingBrand, readOnlineBookingSettings } from "@/lib/booking/settings";
+import { planAvailableForAgency } from "@/lib/booking/search";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { mailConfigured } from "@/lib/mail/send";
 import { resolveHotelRecipient } from "@/lib/mail/booking-confirmation";
@@ -25,12 +26,21 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
   const supabase = await createClient();
   const db = supabase as any;
   const today = hotelToday(hotel.timezone);
-  const [roomTypesRes, unlinkedRes, plansRes, upcomingRatesRes] = await Promise.all([
+  const [roomTypesRes, unlinkedRes, plansRes, upcomingRatesRes, agencyRes] = await Promise.all([
     db.from("room_types").select("id").eq("hotel_id", hotel.id).eq("active", true).limit(1),
     db.from("room_categories").select("id").eq("hotel_id", hotel.id).is("room_type_id", null).limit(50),
-    db.from("rate_plans").select("id").eq("hotel_id", hotel.id).eq("active", true).limit(1),
+    // select * so a schema without agency_id (migration pending) still works.
+    db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
     db.from("rate_calendar").select("id").eq("hotel_id", hotel.id).gte("date", today).limit(1),
+    online.onlineAgencyId
+      ? db.from("agencies").select("id, code, name").eq("hotel_id", hotel.id).eq("id", online.onlineAgencyId).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
+  const activePlans = (plansRes.data ?? []) as any[];
+  const sellablePlans = activePlans.filter((plan) => planAvailableForAgency(plan.agency_id ?? null, online.onlineAgencyId));
+  const onlineAgencyName = agencyRes.data
+    ? [agencyRes.data.code, agencyRes.data.name].filter(Boolean).join(" · ")
+    : null;
   const serviceKeyConfigured = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
   const ariTokenConfigured = Boolean(process.env.GOOGLE_ARI_TOKEN);
   const unlinkedCount = (unlinkedRes.data ?? []).length;
@@ -60,9 +70,23 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
       fix: { href: "/dashboard/rates/rate-plans", label: "Oda kategorilerini eşitle" },
     },
     {
-      ok: Boolean(plansRes.data?.length),
-      label: plansRes.data?.length ? "Aktif fiyat planı var" : "Aktif fiyat planı yok (ör. BAR oluşturun)",
+      ok: sellablePlans.length > 0,
+      label:
+        sellablePlans.length > 0
+          ? online.onlineAgencyId
+            ? `Online kanalda satılabilir ${sellablePlans.length} plan var (acente: ${onlineAgencyName ?? "?"} + genel planlar)`
+            : "Online kanalda satılabilir plan var (genel planlar)"
+          : activePlans.length > 0
+            ? "Aktif planların hiçbiri online kanalda satılamıyor — hepsi başka acentelere özel. Genel bir plan ya da online acentenin planını oluşturun"
+            : "Aktif fiyat planı yok (ör. BAR oluşturun)",
       fix: { href: "/dashboard/rates/rate-plans", label: "Fiyat planları" },
+    },
+    {
+      ok: Boolean(online.onlineAgencyId),
+      label: online.onlineAgencyId
+        ? `Online satış acentesi: ${onlineAgencyName ?? "tanımsız kayıt"} — bu acentenin fiyatları otomatik kullanılır`
+        : "Online satış acentesi seçilmemiş — motor yalnızca genel (acentesiz) planları satar; acente bazlı fiyat için Online ayarlarından acente seçin",
+      fix: { href: "/settings?section=hotel-defaults&open=online", label: "Online ayarları" },
     },
     {
       ok: Boolean(upcomingRatesRes.data?.length),

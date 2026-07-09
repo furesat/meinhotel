@@ -61,20 +61,20 @@ function rateFor(kind: InvoiceItemKind, rates: TaxRateRow[]): number {
 async function loadStayAccommodation(
   supabase: Awaited<ReturnType<typeof createClient>>,
   hotelId: string,
-  reservation: { check_in: string; check_out: string; adults?: number | null; rate_plan_id?: string | null; board_type_id?: string | null; rate_type_id?: string | null; rooms?: { room_categories?: { room_type_id?: string | null } | null } | null },
+  reservation: { check_in: string; check_out: string; adults?: number | null; rate_plan_id?: string | null; board_type_id?: string | null; rate_type_id?: string | null; agency_id?: string | null; rooms?: { room_categories?: { room_type_id?: string | null } | null } | null },
 ): Promise<StayAccommodation | null> {
   const roomTypeId = reservation.rooms?.room_categories?.room_type_id ?? null;
   if (!roomTypeId) return null;
   const db = supabase as any;
   // Rate plan resolution order: the plan explicitly linked on the reservation →
-  // the plan matching the reservation's board + rate type definitions (so the
-  // receptionist only ever picks board/rate on the form) → best partial match →
-  // the hotel's first active plan.
+  // the best plan for the reservation's agency + board + rate type definitions
+  // (so the receptionist only ever picks agency/board/rate on the form and the
+  // matching prices flow automatically) → the hotel's first sellable plan.
   let ratePlan: any = null;
   if (reservation.rate_plan_id) {
     ({ data: ratePlan } = await db.from("rate_plans").select("*").eq("hotel_id", hotelId).eq("id", reservation.rate_plan_id).maybeSingle());
   }
-  if (!ratePlan && (reservation.board_type_id || reservation.rate_type_id)) {
+  if (!ratePlan) {
     const { data: candidates } = await db
       .from("rate_plans")
       .select("*")
@@ -83,11 +83,15 @@ async function loadStayAccommodation(
       .order("created_at");
     const list = (candidates ?? []) as any[];
     const score = (plan: any) => {
-      // Never match a plan that names a DIFFERENT board/rate type than the
-      // reservation; unset links on the plan count as wildcards.
+      // Agency-private price lists never leak: a plan tied to an agency only
+      // matches that agency's reservations (a direct guest never gets agency
+      // prices). Board/rate mismatches also disqualify; unset plan links are
+      // wildcards. Agency match outweighs board, board outweighs rate type.
+      if (plan.agency_id && plan.agency_id !== reservation.agency_id) return -1;
       if (reservation.board_type_id && plan.board_type_id && plan.board_type_id !== reservation.board_type_id) return -1;
       if (reservation.rate_type_id && plan.rate_type_id && plan.rate_type_id !== reservation.rate_type_id) return -1;
       let value = 0;
+      if (reservation.agency_id && plan.agency_id === reservation.agency_id) value += 4;
       if (reservation.board_type_id && plan.board_type_id === reservation.board_type_id) value += 2;
       if (reservation.rate_type_id && plan.rate_type_id === reservation.rate_type_id) value += 1;
       return value;
@@ -96,9 +100,6 @@ async function loadStayAccommodation(
       .map((plan) => ({ plan, value: score(plan) }))
       .filter((x) => x.value >= 0)
       .sort((a, b) => b.value - a.value)[0]?.plan ?? null;
-  }
-  if (!ratePlan) {
-    ({ data: ratePlan } = await db.from("rate_plans").select("*").eq("hotel_id", hotelId).eq("active", true).order("created_at").limit(1).maybeSingle());
   }
   if (!ratePlan) return null;
   const ratePlanId = ratePlan.id as string;
@@ -171,7 +172,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
   const supabase = await createClient();
   const guestSelect = "guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)";
   const baseSelect = `id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), ${guestSelect}`;
-  const linkedSelect = `id, hotel_id, check_in, check_out, adults, children, rate_plan_id, board_type_id, rate_type_id, rooms(number, room_categories(name, base_price_cents, room_type_id)), ${guestSelect}`;
+  const linkedSelect = `id, hotel_id, check_in, check_out, adults, children, rate_plan_id, board_type_id, rate_type_id, agency_id, rooms(number, room_categories(name, base_price_cents, room_type_id)), ${guestSelect}`;
   let { data: reservation, error } = await (supabase.from("reservations") as any)
     .select(linkedSelect)
     .eq("id", parsed.data.reservation_id)

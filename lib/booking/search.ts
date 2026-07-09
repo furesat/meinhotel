@@ -17,6 +17,20 @@ export type BookingSearchInput = {
   childAges: number[];
 };
 
+/**
+ * Agency-private price lists never leak: a rate plan tied to an agency is
+ * sellable only in that agency's context; a generic plan (no agency) sells on
+ * every channel. This single rule drives the booking engine, the ARI feed and
+ * the PMS folio pricing — pick the agency, its prices flow automatically.
+ */
+export function planAvailableForAgency(
+  planAgencyId: string | null | undefined,
+  contextAgencyId: string | null | undefined,
+): boolean {
+  if (!planAgencyId) return true;
+  return Boolean(contextAgencyId) && planAgencyId === contextAgencyId;
+}
+
 export type BookingOption = {
   roomTypeId: string;
   roomTypeName: string;
@@ -92,6 +106,9 @@ export async function searchBookingOptions(
     const categoryIds = categories.filter((c) => c.room_type_id === roomType.id).map((c) => c.id as string);
     if (!categoryIds.length) continue;
     for (const plan of plans) {
+      // Booking engine sells in the online agency's context (Settings →
+      // Online Reservation → agency): that agency's plans + generic plans.
+      if (!planAvailableForAgency(plan.agency_id ?? null, online.onlineAgencyId)) continue;
       const planRates = rateRows.filter((r) => r.room_type_id === roomType.id && r.rate_plan_id === plan.id);
       if (planRates.length < nights) continue; // a night without a rate is not sellable
       const snapshot = buildAriSnapshot({
