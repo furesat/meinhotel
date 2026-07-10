@@ -2,16 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 
 export async function middleware(request: NextRequest) {
-  const { supabaseResponse, user } = await updateSession(request);
   const pathname = request.nextUrl.pathname;
 
   const isLogin = pathname.startsWith("/login");
   const isAuthCallback = pathname.startsWith("/auth/confirm");
-  // Guest-facing booking engine + Google ARI feed are public by design.
-  const isPublic =
-    pathname.startsWith("/book") || pathname.startsWith("/api/google/ari");
+  // Guest-facing marketing page, booking engine + Google ARI feed are public by design.
+  const isPublic = pathname === "/" || pathname.startsWith("/book") || pathname.startsWith("/api/google/ari");
 
-  if (isPublic) return supabaseResponse;
+  if (isPublic) return NextResponse.next({ request });
+
+  const { supabaseResponse, user } = await updateSession(request);
 
   if (!user && !isLogin && !isAuthCallback) {
     const url = request.nextUrl.clone();

@@ -5,7 +5,10 @@ import { getAppLanguage } from "@/lib/i18n";
 import { GlobalErrorBoundary } from "@/components/system/global-error-boundary";
 import { NavigationProgress } from "@/components/system/navigation-progress";
 
+const metadataBase = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://meinhotel.vercel.app");
+
 export const metadata: Metadata = {
+  metadataBase,
   title: "MeinHotel — MyHotel PMS",
   description: "MeinHotel — multi-tenant hotel property management system",
   icons: { icon: "/icon.png", apple: "/apple-icon.png" },

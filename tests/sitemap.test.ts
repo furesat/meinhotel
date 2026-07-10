@@ -19,8 +19,9 @@ const protectedRoutes = [
   "/reports/revenue",
 ];
 
-test("sitemap only lists public login and never protected PMS routes", () => {
+test("sitemap lists public marketing and login routes and never protected PMS routes", () => {
   const source = readFileSync("app/sitemap.ts", "utf8");
+  assert.match(source, /"\/"/);
   assert.match(source, /"\/login"/);
   for (const route of protectedRoutes) {
     assert.doesNotMatch(

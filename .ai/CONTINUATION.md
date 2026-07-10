@@ -1,31 +1,67 @@
 st: stable
-phase: done
-last: "Full start-to-end audit of the hotel-definition / classification work (Setup 01–06 + reservation classification). No app bugs found (typecheck/lint/161 tests/build all green; data paths, i18n parity and Setup-03 wiring verified). Fixed one real robustness gap: the same-hotel composite FKs used Postgres-15-only ON DELETE SET NULL (col) syntax, which would fail the manual migration on older Postgres. Now plain composite FKs (default NO ACTION) — same-hotel guard kept, works on all Postgres versions; deleting an in-use group is caught by deleteOrDeactivateDefinition and deactivates it instead."
+phase: split
+last: "Phase 1 of Fures Premium public hotel website completed: root route is now an SEO-ready public sample hotel landing page with generated SVG assets and an integrated booking-search form that submits to the existing `/book/fures-premium` booking engine route."
 chg:
-- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
-  a: fix
-  n: "departments→department_groups composite FK: dropped ON DELETE SET NULL (department_group_id) → default NO ACTION (version-independent)"
-- f: supabase/migrations/202607030002_reservation_classification.sql
-  a: fix
-  n: "segments→segment_groups composite FK: dropped ON DELETE SET NULL (segment_group_id) → default NO ACTION"
+- f: app/page.tsx
+  a: add
+  n: "Public Fures Premium Zell am See landing page with hero, room/experience sections, booking widget, page metadata, OG/Twitter and Hotel JSON-LD."
+- f: public/fures/alpine-hero.svg
+  a: add
+  n: "Generated alpine hotel hero illustration."
+- f: public/fures/spa-suite.svg
+  a: add
+  n: "Generated suite/spa illustration."
+- f: public/fures/ski-summer.svg
+  a: add
+  n: "Generated ski/summer activity illustration."
+- f: public/fures/dining.svg
+  a: add
+  n: "Generated restaurant illustration."
+- f: middleware.ts
+  a: edit
+  n: "Allows `/` as a public unauthenticated marketing route while keeping PMS routes protected."
+- f: app/sitemap.ts
+  a: edit
+  n: "Indexes `/` alongside `/login`; protected PMS routes remain excluded."
+- f: app/layout.tsx
+  a: edit
+  n: "Adds metadataBase from NEXT_PUBLIC_SITE_URL fallback for absolute social metadata resolution."
+- f: tests/fures-marketing.test.ts
+  a: add
+  n: "Static regression coverage for landing page SEO, booking-engine wiring, generated assets and public indexing."
+- f: tests/sitemap.test.ts
+  a: edit
+  n: "Updated sitemap expectation for public marketing root."
+- f: AGENTS.md
+  a: docs
+  n: "Project facts updated for public root marketing route, SEO/sitemap and known next steps."
+- f: .ai/MAP.md
+  a: docs
+  n: "Route/asset map updated for root landing page and generated Fures assets."
 vfy:
-- c: "npm run typecheck"
+- c: "npm test"
   r: pass
 - c: "npm run lint"
   r: pass
-- c: "npm test"
+- c: "npm run typecheck"
   r: pass
 - c: "npm run build"
   r: pass
-db:
-- "Apply migrations 202607030001 + 202607030002 in Supabase (order matters; both idempotent). FKs now work on any Postgres version — no PG15 requirement."
-audit-notes:
-- "No bugs: formString returns '' so empty numerics → null (no coerce-to-0); Setup-03 field keys globally unique (no duplicate id collisions); refs object passes all 11 lists incl. markets/segments/sources; nav labels + all 6 classification sections wired; DE/EN/TR settings parity enforced + tested."
-- "By design (not bugs): classification tables + reservation-default market/segment/source dropdowns are empty until the user adds records (offered seeding as optional next step); reasons/cancellation-rules are typed to match the reservation toggles but enforced at reservation time in the booking phase; Rooms/Team sections kept their existing compact layout (not collapsed)."
-seed:
-- "Classification defaults now seeded via the country pack: DEFAULT_MARKETS/SEGMENT_GROUPS/SEGMENTS/SOURCE_CODES/REASONS/CANCELLATION_RULES in lib/defaults/master-data.ts, applied in seedHotelDefaults (best-effort trySync; segments linked to groups by name). Runs on hotel create, property save and the 'apply country defaults' button — so backfills existing hotels too once migrations are applied."
+- c: "git diff --check"
+  r: pass
+- c: "npm run start + curl -fsS http://localhost:3000/"
+  r: pass
+risk:
+- "Screenshot not captured: container has no local browser/screenshot utility available; HTML smoke via `next start` + `curl` passed."
+seo:
+- "`/` has unique title/description/canonical, OG/Twitter metadata and Hotel JSON-LD. No hreflang yet because Phase 1 is German-only sample content."
+sitemap:
+- "`/` added to app/sitemap.ts. `/book/fures-premium` intentionally not indexed yet because it depends on a real hotel profile slug/settings in the database; keep booking-engine pages public but do not index sample slug until seeded/configured."
 next:
-- "Pricing tables (Standart Pansiyon Fiyatları / Paket Grubu) or room-supporting defs (bed type / view / location / room-type groups)."
+- "Phase 2: seed/configure a real `fures-premium` hotel profile/booking settings and sample PMS inventory/rates so `/book/fures-premium` returns live options instead of requiring manual setup."
+- "Phase 3: expand public website depth (rooms detail, spa, restaurant, winter/summer landing sections), add multilingual DE/EN/TR public content if desired, and consider hreflang."
+- "Phase 4: replace/augment SVG placeholders with production-approved brand/photo assets if real hotel media is provided."
 avoid:
-- "Do not reintroduce ON DELETE SET NULL (col) — keep FKs version-independent."
-- "Keep new definition columns nullable/defaulted; composite FK target needs unique(hotel_id,id)."
+- "Do not bypass existing `/book/[slug]` booking engine or tenant/RLS patterns."
+- "Do not index protected PMS routes."
+- "Do not claim `/book/fures-premium` has live availability until the hotel slug/settings/rates exist in the database."
