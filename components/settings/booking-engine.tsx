@@ -22,6 +22,8 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
   const slug = brand.subdomain ?? hotel.id;
   const bookingPath = `/book/${slug}`;
   const bookingUrl = host ? `${proto}://${host}${bookingPath}` : bookingPath;
+  const websitePath = `/hotel/${slug}`;
+  const websiteUrl = host ? `${proto}://${host}${websitePath}` : websitePath;
 
   const supabase = await createClient();
   const db = supabase as any;
@@ -136,6 +138,10 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
         </CardHeader>
         <CardContent className="space-y-3">
           <CopyField value={bookingUrl} />
+          <div className="rounded-xl border bg-slate-50 p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Hotel website entry</p>
+            <div className="mt-2"><CopyField value={websiteUrl} /></div>
+          </div>
           <div className="flex flex-wrap gap-2">
             <a
               href={bookingPath}
@@ -144,6 +150,14 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
               className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
               Sayfayı aç ↗
+            </a>
+            <a
+              href={websitePath}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50"
+            >
+              Hotel sitesini aç ↗
             </a>
             <Link
               href="/settings?section=hotel-defaults&open=online"

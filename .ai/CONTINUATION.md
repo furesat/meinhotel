@@ -1,31 +1,46 @@
 st: stable
-phase: done
-last: "Full start-to-end audit of the hotel-definition / classification work (Setup 01–06 + reservation classification). No app bugs found (typecheck/lint/161 tests/build all green; data paths, i18n parity and Setup-03 wiring verified). Fixed one real robustness gap: the same-hotel composite FKs used Postgres-15-only ON DELETE SET NULL (col) syntax, which would fail the manual migration on older Postgres. Now plain composite FKs (default NO ACTION) — same-hotel guard kept, works on all Postgres versions; deleting an in-use group is caught by deleteOrDeactivateDefinition and deactivates it instead."
+phase: split
+last: "Phase 1 of public hotel website request: added an indexable Fures Premium demo hotel website route and wired PMS Booking Engine settings to expose the matching hotel website entry link. The website search form routes into the existing same-domain /book/[slug] booking engine; no DB schema or auth changes."
 chg:
-- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
-  a: fix
-  n: "departments→department_groups composite FK: dropped ON DELETE SET NULL (department_group_id) → default NO ACTION (version-independent)"
-- f: supabase/migrations/202607030002_reservation_classification.sql
-  a: fix
-  n: "segments→segment_groups composite FK: dropped ON DELETE SET NULL (segment_group_id) → default NO ACTION"
+- f: app/hotel/[slug]/page.tsx
+  a: add
+  n: "public slug-based hotel website route for /hotel/fures-premium with booking search form, SEO metadata and Hotel JSON-LD"
+- f: lib/hotel-website/demo.ts
+  a: add
+  n: "verified demo content model for Fures Premium: 60-room mountain hotel in Zell am See, Austria; CSS/gradient visual placeholders only"
+- f: components/settings/booking-engine.tsx
+  a: edit
+  n: "adds hotel website URL copy field and open-site action next to the existing booking engine link"
+- f: app/sitemap.ts
+  a: edit
+  n: "adds /hotel/fures-premium as an indexable public page; protected PMS routes remain excluded"
+- f: tests/hotel-website.test.ts
+  a: add
+  n: "guards same-domain booking wiring, Hotel JSON-LD, sitemap inclusion and PMS settings link"
+- f: AGENTS.md
+  a: docs
+  n: "project facts/routes/SEO/recent changes updated for public hotel website phase 1"
+- f: .ai/MAP.md
+  a: docs
+  n: "adds public hotel website and booking engine route areas"
 vfy:
+- c: "npm test"
+  r: pass
 - c: "npm run typecheck"
   r: pass
 - c: "npm run lint"
   r: pass
-- c: "npm test"
-  r: pass
 - c: "npm run build"
   r: pass
-db:
-- "Apply migrations 202607030001 + 202607030002 in Supabase (order matters; both idempotent). FKs now work on any Postgres version — no PG15 requirement."
-audit-notes:
-- "No bugs: formString returns '' so empty numerics → null (no coerce-to-0); Setup-03 field keys globally unique (no duplicate id collisions); refs object passes all 11 lists incl. markets/segments/sources; nav labels + all 6 classification sections wired; DE/EN/TR settings parity enforced + tested."
-- "By design (not bugs): classification tables + reservation-default market/segment/source dropdowns are empty until the user adds records (offered seeding as optional next step); reasons/cancellation-rules are typed to match the reservation toggles but enforced at reservation time in the booking phase; Rooms/Team sections kept their existing compact layout (not collapsed)."
-seed:
-- "Classification defaults now seeded via the country pack: DEFAULT_MARKETS/SEGMENT_GROUPS/SEGMENTS/SOURCE_CODES/REASONS/CANCELLATION_RULES in lib/defaults/master-data.ts, applied in seedHotelDefaults (best-effort trySync; segments linked to groups by name). Runs on hotel create, property save and the 'apply country defaults' button — so backfills existing hotels too once migrations are applied."
+seo:
+- "/hotel/fures-premium has route metadata, canonical, Open Graph/Twitter metadata and Hotel JSON-LD. No hreflang yet."
+map:
+- ".ai/MAP.md updated because a public route area and lib/hotel-website were added."
 next:
-- "Pricing tables (Standart Pansiyon Fiyatları / Paket Grubu) or room-supporting defs (bed type / view / location / room-type groups)."
+- "On user 'devam': phase 2 should replace CSS/gradient visual placeholders with generated workspace image assets (hero/gallery) or a deterministic asset strategy, then update page references/alt text."
+- "Phase 3 should make the hotel website content data-driven from PMS hotelDefinition/theme settings (DE/EN/TR), not just the Fures demo object."
+- "Phase 4 should add multilingual public website routing/hreflang and template controls in PMS settings if required."
 avoid:
-- "Do not reintroduce ON DELETE SET NULL (col) — keep FKs version-independent."
-- "Keep new definition columns nullable/defaulted; composite FK target needs unique(hotel_id,id)."
+- "Do not add protected PMS routes to sitemap."
+- "Do not invent real address/pricing/amenities beyond user-provided Fures Premium/Zell am See/60-room/ski+summer facts; mark unknowns to verify."
+- "Do not use service-role secrets in public user-facing app code beyond existing booking-engine pattern."
