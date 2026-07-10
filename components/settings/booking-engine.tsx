@@ -136,6 +136,10 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
         </CardHeader>
         <CardContent className="space-y-3">
           <CopyField value={bookingUrl} />
+          <div className="rounded-xl border bg-muted/30 p-3 text-sm">
+            <p className="font-medium">Otel web sitesi (örnek tasarım, rezervasyon motoruna bağlı):</p>
+            <CopyField value={host ? `${proto}://${host}/site/${slug}` : `/site/${slug}`} />
+          </div>
           <div className="flex flex-wrap gap-2">
             <a
               href={bookingPath}
@@ -143,7 +147,15 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
               rel="noopener noreferrer"
               className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
-              Sayfayı aç ↗
+              Rezervasyon sayfası ↗
+            </a>
+            <a
+              href={`/site/${slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl border bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50"
+            >
+              Web sitesi ↗
             </a>
             <Link
               href="/settings?section=hotel-defaults&open=online"

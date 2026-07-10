@@ -7,9 +7,11 @@ export async function middleware(request: NextRequest) {
 
   const isLogin = pathname.startsWith("/login");
   const isAuthCallback = pathname.startsWith("/auth/confirm");
-  // Guest-facing booking engine + Google ARI feed are public by design.
+  // Guest-facing hotel website + booking engine + Google ARI feed are public.
   const isPublic =
-    pathname.startsWith("/book") || pathname.startsWith("/api/google/ari");
+    pathname.startsWith("/book") ||
+    pathname.startsWith("/site") ||
+    pathname.startsWith("/api/google/ari");
 
   if (isPublic) return supabaseResponse;
 
