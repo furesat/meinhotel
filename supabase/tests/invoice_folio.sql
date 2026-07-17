@@ -85,10 +85,10 @@ begin
   if (public.calculate_invoice_balance(inv)->>'open_cents')::int <> 8200 then raise exception 'unrelated payment affected balance'; end if;
 
   -- ============ Checkout balance gate ============
-  caught:=false; begin perform public.checkout_reservation(ha,ra,false); exception when sqlstate 'PT443' then caught:=true; msg:=sqlerrm; end;
+  caught:=false; begin perform public.checkout_reservation(ha,ra,false,null); exception when sqlstate 'PT443' then caught:=true; msg:=sqlerrm; end;
   if not caught or msg<>'checkout_balance_due' then raise exception 'positive-balance checkout not blocked (%)', msg; end if;
   -- authorized override lets a balance-due checkout through
-  if public.checkout_reservation(ha,ra,true)->>'status' <> 'checked_out' then raise exception 'override checkout failed'; end if;
+  if public.checkout_reservation(ha,ra,true,'approved')->>'status' <> 'checked_out' then raise exception 'override checkout failed'; end if;
 
   raise notice 'I2 balances: charge/refund/unrelated, checkout gate + override';
 

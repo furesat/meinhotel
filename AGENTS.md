@@ -850,3 +850,15 @@ vfy:
 next:
 
 - Add `.env.local.example` with safe placeholders if desired.
+
+## 2026-07-17 — Invoice/Folio reconciliation database phase
+
+chg:
+
+- f: supabase/migrations/202607170008_invoice_folio_reconciliation.sql
+  a: add
+  n: composite folio tenant FKs, checkout override audit/RLS, strict invoice/credit idempotency and snapshot diagnostics
+
+next:
+
+- Run the disposable PostgreSQL suite before applying 170008; never reapply 170005–170007.
