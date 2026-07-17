@@ -24,41 +24,61 @@ test("default room stays are created only for assigned reservations", () => {
   assert.equal(shouldHaveDefaultRoomStay(undefined), false);
 });
 
-test("reservation actions sync assigned rooms and clear occupants when room is removed", () => {
+// The reservation aggregate is now written ONLY through the transactional RPC
+// layer (migration 202607170002). The Server Actions must route every mutation
+// through lib/reservations/transactions.ts and must NOT perform any direct,
+// non-atomic write to the aggregate tables (room_stays / stay_guests /
+// guest_cards / reservation_guests) — that is what these guards assert.
+const AGGREGATE_TABLES = ["room_stays", "stay_guests", "guest_cards", "reservation_guests"];
+
+test("reservations action routes every mutation through the transaction layer", () => {
   const source = readFileSync("server/actions/reservations.ts", "utf8");
-  assert.match(
-    source,
-    /ensureDefaultRoomStay\(\{[\s\S]*roomId: createdReservation\.room_id/,
-  );
-  assert.match(
-    source,
-    /ensureDefaultRoomStay\(\{[\s\S]*roomId: updatedReservation\.room_id/,
-  );
-  assert.match(source, /syncLegacyAdditionalGuestsToStayGuests\(\{/);
-  assert.match(
-    source,
-    /clearRoomStaysForReservation\(hotelId, updatedReservation\.id\)/,
-  );
-  assert.match(
-    source,
-    /ON DELETE CASCADE, their stay_guests and\s+\* guest_cards/,
-  );
+  for (const fn of [
+    "createPmsReservation",
+    "updatePmsReservation",
+    "setPmsReservationPlacement",
+    "transitionPmsReservation",
+    "addPmsReservationGuest",
+    "removePmsReservationGuest",
+  ]) {
+    assert.match(source, new RegExp(`\\b${fn}\\(`), `expected ${fn} to be used`);
+  }
+  // No direct writes to the aggregate tables remain.
+  for (const table of AGGREGATE_TABLES) {
+    assert.doesNotMatch(
+      source,
+      new RegExp(`from\\("${table}`),
+      `reservations action must not write ${table} directly`,
+    );
+  }
+  // The old non-atomic helpers and column-retry fallbacks are gone.
+  for (const gone of [
+    "ensureDefaultRoomStay",
+    "syncLegacyAdditionalGuestsToStayGuests",
+    "setStayStateForReservation",
+    "clearRoomStaysForReservation",
+    "isMissingClassificationColumnError",
+    "isMissingCancellationColumnError",
+  ]) {
+    assert.doesNotMatch(source, new RegExp(gone), `dead helper ${gone} must be removed`);
+  }
 });
 
-test("status changes update room stays and active stay guests after reservation update", () => {
-  const source = readFileSync("server/actions/reservations.ts", "utf8");
-  assert.match(source, /await setStayStateForReservation\(\{/);
-  assert.match(
-    source,
-    /\.update\(\{ status: roomStayStatus \}\)[\s\S]*\.eq\("reservation_id", input\.reservationId\)/,
-  );
-  assert.match(
-    source,
-    /\.update\(\{ occupant_status: occupantStatus \}\)[\s\S]*\.neq\("occupant_status", "REMOVED"\)/,
-  );
-  assert.match(source, /createPrimaryGuestCardIfMissing\(\{/);
-  assert.match(
-    source,
-    /createGuestCardsForReservation\(reservation\.id, path\)/,
-  );
+test("reception quick create no longer loops separate additional-guest writes", () => {
+  const source = readFileSync("server/actions/reception.ts", "utf8");
+  assert.match(source, /createPmsReservation\(/);
+  assert.match(source, /setPmsReservationPlacement\(/);
+  assert.match(source, /collectAdditionalGuests\(/);
+  // No direct reservation / guest inserts outside the transaction.
+  assert.doesNotMatch(source, /from\("reservation_guests/);
+  assert.doesNotMatch(source, /from\("reservations"\)\s*\n?\s*\.insert/);
+  assert.doesNotMatch(source, /from\("room_stays/);
+});
+
+test("the transaction wrapper fails closed when the RPC migration is unavailable", () => {
+  const source = readFileSync("lib/reservations/transactions.ts", "utf8");
+  assert.match(source, /migration_unavailable/);
+  assert.match(source, /isPmsMigrationUnavailable/);
+  // The fail-closed message the actions surface.
+  assert.match(source, /Reservation transaction infrastructure is unavailable/);
 });

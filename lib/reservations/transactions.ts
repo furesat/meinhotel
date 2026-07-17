@@ -1,0 +1,380 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// Typed wrappers over the AUTHENTICATED PMS reservation transaction RPCs
+// (migration 202607170002). Every reservation-aggregate mutation goes through
+// exactly ONE of these calls, so the whole aggregate — reservations, room_stays,
+// reservation_guests, stay_guests, guest_cards and the assigned room's
+// housekeeping status — is written in a single database transaction.
+//
+// There is deliberately NO non-atomic fallback: if the RPC (or the migration it
+// lives in) is unavailable, every wrapper FAILS CLOSED with `migration_unavailable`
+// and writes nothing directly to a table. The Server Actions map the typed
+// outcome to a user-facing message; they never touch the aggregate tables again.
+
+export type PmsGuestInput = {
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  date_of_birth?: string | null;
+  nationality?: string | null;
+  gender?: string | null;
+  document_type?: string | null;
+  document_number?: string | null;
+};
+
+export type PmsAdditionalGuest = { guest_id?: string | null } & PmsGuestInput;
+
+export type PmsDuplicateFlags = {
+  catchDuplicate: boolean;
+  dupEmail: boolean;
+  dupPhone: boolean;
+  dupPassport: boolean;
+};
+
+export type PmsErrorCode =
+  | "not_found"
+  | "invalid_transition"
+  | "room_unavailable"
+  | "room_not_sellable"
+  | "room_required"
+  | "duplicate_guest"
+  | "duplicate_reservation"
+  | "cancel_reason_required"
+  | "invalid_tenant_reference"
+  | "guest_name_required"
+  | "forbidden"
+  | "migration_unavailable"
+  | "error";
+
+export type PmsResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; code: PmsErrorCode; detail?: string };
+
+type DbError = { code?: string; message?: string; details?: string; detail?: string; hint?: string } | null | undefined;
+
+// Stable SQLSTATE → typed code. The built-in exclusion_violation (23P01) from the
+// room_stays / reservations double-booking constraints also means "unavailable".
+const SQLSTATE_MAP: Record<string, PmsErrorCode> = {
+  PT404: "not_found",
+  PT409: "invalid_transition",
+  PT410: "room_unavailable",
+  "23P01": "room_unavailable",
+  PT411: "room_not_sellable",
+  PT412: "room_required",
+  PT422: "duplicate_guest",
+  PT423: "duplicate_reservation",
+  PT424: "cancel_reason_required",
+  PT403: "invalid_tenant_reference",
+  PT401: "forbidden",
+  PT400: "guest_name_required",
+};
+
+// Stable machine tokens (RAISE MESSAGE) — the secondary key when a proxy rewrites
+// the SQLSTATE. These are controlled tokens, never free-form human text.
+const TOKEN_MAP: Record<string, PmsErrorCode> = {
+  pms_not_found: "not_found",
+  pms_invalid_transition: "invalid_transition",
+  pms_room_unavailable: "room_unavailable",
+  pms_room_not_sellable: "room_not_sellable",
+  pms_room_required: "room_required",
+  pms_duplicate_guest: "duplicate_guest",
+  pms_duplicate_reservation: "duplicate_reservation",
+  pms_cancel_reason_required: "cancel_reason_required",
+  pms_invalid_tenant_reference: "invalid_tenant_reference",
+  pms_forbidden: "forbidden",
+  pms_guest_name_required: "guest_name_required",
+};
+
+/**
+ * True when the transaction RPC — or the migration it lives in — is not
+ * available (not applied yet). Mirrors lib/booking/create-reservation.ts. When
+ * this is true the caller FAILS CLOSED and performs no direct-table write.
+ */
+export function isPmsMigrationUnavailable(error: DbError): boolean {
+  if (!error) return false;
+  if (error.code === "PGRST202" || error.code === "42883") return true;
+  const msg = error.message ?? "";
+  if (/could not find the function|schema cache/i.test(msg)) return true;
+  if (/function[^]*(?:create|update|set|transition|add|remove)_pms[^]*does not exist/i.test(msg)) return true;
+  return false;
+}
+
+function classify(error: DbError): { code: PmsErrorCode; detail?: string } {
+  if (isPmsMigrationUnavailable(error)) return { code: "migration_unavailable" };
+  const detail = error?.details ?? error?.detail ?? undefined;
+  const code =
+    (error?.code ? SQLSTATE_MAP[error.code] : undefined) ??
+    TOKEN_MAP[(error?.message ?? "").trim()] ??
+    "error";
+  return detail ? { code, detail } : { code };
+}
+
+async function callRpc<T>(
+  db: any,
+  name: string,
+  args: Record<string, unknown>,
+  map: (data: any) => T,
+): Promise<PmsResult<T>> {
+  const { data, error } = await db.rpc(name, args);
+  if (!error && data != null) return { ok: true, data: map(data) };
+  if (!error) return { ok: false, code: "error" };
+  return { ok: false, ...classify(error) };
+}
+
+// ── 1) Create (full form AND reception quick form share this) ────────────────
+export type CreatePmsReservationInput = {
+  hotelId: string;
+  roomId: string | null;
+  status: string;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children: number;
+  notes: string | null;
+  reservationType: string;
+  boardTypeId: string | null;
+  rateTypeId: string | null;
+  agencyId: string | null;
+  marketId: string | null;
+  segmentId: string | null;
+  sourceId: string | null;
+  ratePlanId: string | null;
+  primaryGuestId: string | null;
+  guest: PmsGuestInput | null;
+  additionalGuests: PmsAdditionalGuest[];
+  requireInspection: boolean;
+} & PmsDuplicateFlags;
+
+export function createPmsReservation(
+  db: any,
+  input: CreatePmsReservationInput,
+): Promise<PmsResult<{ reservationId: string; primaryGuestId: string }>> {
+  return callRpc(
+    db,
+    "create_pms_reservation",
+    {
+      p_hotel_id: input.hotelId,
+      p_room_id: input.roomId,
+      p_status: input.status,
+      p_check_in: input.checkIn,
+      p_check_out: input.checkOut,
+      p_adults: input.adults,
+      p_children: input.children,
+      p_notes: input.notes,
+      p_reservation_type: input.reservationType,
+      p_board_type_id: input.boardTypeId,
+      p_rate_type_id: input.rateTypeId,
+      p_agency_id: input.agencyId,
+      p_market_id: input.marketId,
+      p_segment_id: input.segmentId,
+      p_source_id: input.sourceId,
+      p_rate_plan_id: input.ratePlanId,
+      p_primary_guest_id: input.primaryGuestId,
+      p_guest: input.guest,
+      p_additional_guests: input.additionalGuests,
+      p_require_inspection: input.requireInspection,
+      p_catch_duplicate: input.catchDuplicate,
+      p_dup_email: input.dupEmail,
+      p_dup_phone: input.dupPhone,
+      p_dup_passport: input.dupPassport,
+    },
+    (data) => ({ reservationId: data.reservation_id, primaryGuestId: data.primary_guest_id }),
+  );
+}
+
+// ── 2) Update reservation details ────────────────────────────────────────────
+export type UpdatePmsReservationInput = {
+  hotelId: string;
+  reservationId: string;
+  roomId: string | null;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children: number;
+  notes: string | null;
+  reservationType: string;
+  boardTypeId: string | null;
+  rateTypeId: string | null;
+  agencyId: string | null;
+  marketId: string | null;
+  segmentId: string | null;
+  sourceId: string | null;
+  ratePlanId: string | null;
+  primaryGuestId: string | null;
+  guest: PmsGuestInput | null;
+  requireInspection: boolean;
+} & PmsDuplicateFlags;
+
+export function updatePmsReservation(
+  db: any,
+  input: UpdatePmsReservationInput,
+): Promise<PmsResult<{ reservationId: string; primaryGuestId: string }>> {
+  return callRpc(
+    db,
+    "update_pms_reservation",
+    {
+      p_hotel_id: input.hotelId,
+      p_reservation_id: input.reservationId,
+      p_room_id: input.roomId,
+      p_check_in: input.checkIn,
+      p_check_out: input.checkOut,
+      p_adults: input.adults,
+      p_children: input.children,
+      p_notes: input.notes,
+      p_reservation_type: input.reservationType,
+      p_board_type_id: input.boardTypeId,
+      p_rate_type_id: input.rateTypeId,
+      p_agency_id: input.agencyId,
+      p_market_id: input.marketId,
+      p_segment_id: input.segmentId,
+      p_source_id: input.sourceId,
+      p_rate_plan_id: input.ratePlanId,
+      p_primary_guest_id: input.primaryGuestId,
+      p_guest: input.guest,
+      p_require_inspection: input.requireInspection,
+      p_catch_duplicate: input.catchDuplicate,
+      p_dup_email: input.dupEmail,
+      p_dup_phone: input.dupPhone,
+      p_dup_passport: input.dupPassport,
+    },
+    (data) => ({ reservationId: data.reservation_id, primaryGuestId: data.primary_guest_id }),
+  );
+}
+
+// ── 3) Placement: assign / auto-assign / clear / move ────────────────────────
+export type SetPmsPlacementInput = {
+  hotelId: string;
+  reservationId: string;
+  roomId: string | null;
+  checkIn: string | null;
+  checkOut: string | null;
+  auto: boolean;
+  requireInspection: boolean;
+};
+
+export function setPmsReservationPlacement(
+  db: any,
+  input: SetPmsPlacementInput,
+): Promise<PmsResult<{ reservationId: string; roomId: string | null }>> {
+  return callRpc(
+    db,
+    "set_pms_reservation_placement",
+    {
+      p_hotel_id: input.hotelId,
+      p_reservation_id: input.reservationId,
+      p_room_id: input.roomId,
+      p_check_in: input.checkIn,
+      p_check_out: input.checkOut,
+      p_auto: input.auto,
+      p_require_inspection: input.requireInspection,
+    },
+    (data) => ({ reservationId: data.reservation_id, roomId: data.room_id ?? null }),
+  );
+}
+
+// ── 4) Status transition: check-in / check-out / cancel / no-show ────────────
+export type TransitionPmsReservationInput = {
+  hotelId: string;
+  reservationId: string;
+  targetStatus: string;
+  cancelReasonId: string | null;
+  cancelNote: string | null;
+  requireInspection: boolean;
+  autoDirtyOnCheckout: boolean;
+  cancelReasonRequired: boolean;
+  hasActiveCancelReasons: boolean;
+  roomStatusAfterCancel: string;
+};
+
+export function transitionPmsReservation(
+  db: any,
+  input: TransitionPmsReservationInput,
+): Promise<PmsResult<{ reservationId: string; status: string }>> {
+  return callRpc(
+    db,
+    "transition_pms_reservation",
+    {
+      p_hotel_id: input.hotelId,
+      p_reservation_id: input.reservationId,
+      p_target_status: input.targetStatus,
+      p_cancel_reason_id: input.cancelReasonId,
+      p_cancel_note: input.cancelNote,
+      p_require_inspection: input.requireInspection,
+      p_auto_dirty_on_checkout: input.autoDirtyOnCheckout,
+      p_cancel_reason_required: input.cancelReasonRequired,
+      p_has_active_cancel_reasons: input.hasActiveCancelReasons,
+      p_room_status_after_cancel: input.roomStatusAfterCancel,
+    },
+    (data) => ({ reservationId: data.reservation_id, status: data.status }),
+  );
+}
+
+// ── 5) Add an additional guest ───────────────────────────────────────────────
+export function addPmsReservationGuest(
+  db: any,
+  input: { hotelId: string; reservationId: string; guestId: string },
+): Promise<PmsResult<{ reservationId: string; guestId: string }>> {
+  return callRpc(
+    db,
+    "add_pms_reservation_guest",
+    { p_hotel_id: input.hotelId, p_reservation_id: input.reservationId, p_guest_id: input.guestId },
+    (data) => ({ reservationId: data.reservation_id, guestId: data.guest_id }),
+  );
+}
+
+// ── 6) Remove an additional guest ────────────────────────────────────────────
+export function removePmsReservationGuest(
+  db: any,
+  input: { hotelId: string; reservationId: string; guestId: string },
+): Promise<PmsResult<{ reservationId: string; guestId: string }>> {
+  return callRpc(
+    db,
+    "remove_pms_reservation_guest",
+    { p_hotel_id: input.hotelId, p_reservation_id: input.reservationId, p_guest_id: input.guestId },
+    (data) => ({ reservationId: data.reservation_id, guestId: data.guest_id }),
+  );
+}
+
+/**
+ * Map a typed PMS failure to a receptionist-facing English message. Server
+ * Actions localize/override where they already have specific copy (e.g. the
+ * Turkish reception strings). `migration_unavailable` is the fail-closed message.
+ */
+export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
+  switch (code) {
+    case "not_found":
+      return "Reservation not found.";
+    case "invalid_transition":
+      if (detail === "room_locked") return "Cannot remove room from an active or departed stay.";
+      if (detail === "remove_primary") return "Primary guest cannot be removed as an additional guest.";
+      if (detail === "primary_as_additional") return "Primary guest cannot be added as an additional guest.";
+      return "This status change is not allowed.";
+    case "room_unavailable":
+      return "Room is not available for these dates.";
+    case "room_not_sellable":
+      if (detail === "inactive") return "Room is inactive and cannot be booked.";
+      if (detail === "out_of_order") return "Room is marked out of order and cannot be booked.";
+      if (detail === "inspection") return "Room must be inspected before it can be sold.";
+      return "Room cannot be sold.";
+    case "room_required":
+      return "Assign a room before check-in. Open Available Rooms and select a room.";
+    case "duplicate_guest": {
+      const label = detail === "email" ? "e-mail" : detail === "phone" ? "phone" : detail === "document_number" ? "ID/passport number" : "value";
+      return `A guest with this ${label} already exists. Duplicate guests are blocked by the hotel settings.`;
+    }
+    case "duplicate_reservation":
+      return "This guest already has a reservation in this date range (duplicate catch is on in the hotel settings).";
+    case "cancel_reason_required":
+      return "A cancellation reason is required (hotel settings). Open the reservation and cancel it with a reason.";
+    case "invalid_tenant_reference":
+      return "Select valid records for this hotel.";
+    case "guest_name_required":
+      return "Enter a guest name or pick an existing guest.";
+    case "forbidden":
+      return "You are not a member of this hotel.";
+    case "migration_unavailable":
+      return "Reservation transaction infrastructure is unavailable. Apply the latest database migration.";
+    default:
+      return "Could not complete the reservation operation.";
+  }
+}
