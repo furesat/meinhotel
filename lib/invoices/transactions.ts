@@ -99,8 +99,8 @@ export function createCreditNoteTransaction(supabase: RpcClient, input: { invoic
 }
 
 export type CheckoutResult = { reservationId: string; status: string; openCents: number };
-export function checkoutReservationTransaction(supabase: RpcClient, input: { hotelId: string; reservationId: string; allowBalanceDue: boolean }) {
-  return callRpc(supabase, "checkout_reservation", { p_hotel_id: input.hotelId, p_reservation_id: input.reservationId, p_allow_balance_due: input.allowBalanceDue }, (d) => ({
+export function checkoutReservationTransaction(supabase: RpcClient, input: { hotelId: string; reservationId: string; allowBalanceDue: boolean; overrideReason?: string | null }) {
+  return callRpc(supabase, "checkout_reservation", { p_hotel_id: input.hotelId, p_reservation_id: input.reservationId, p_allow_balance_due: input.allowBalanceDue, p_override_reason: input.overrideReason ?? null }, (d) => ({
     reservationId: String(d.reservation_id),
     status: String(d.status),
     openCents: Number(d.open_cents ?? 0),

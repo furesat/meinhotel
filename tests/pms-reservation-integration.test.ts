@@ -313,7 +313,7 @@ run("two concurrent invoice issuances of different drafts receive different gapl
   const issue = (inv: string) =>
     spawnPsql(
       `select set_config('request.jwt.claim.sub','${U1}',false);` +
-        `select public.issue_invoice('${inv}',null)->>'invoice_number';`,
+        `select public.issue_invoice('${inv}','concurrent-number-key')->>'invoice_number';`,
     );
   const [a, b] = await Promise.all([issue(invA), issue(invB)]);
   assert.equal(a.code, 0, `issue A failed: ${a.err}`);
@@ -358,7 +358,7 @@ run("concurrent payment and checkout on the same reservation resolve to one cons
   );
   const checkout = spawnPsql(
     `select set_config('request.jwt.claim.sub','${U1}',false);` +
-      `select public.checkout_reservation('${HA}','${rid}',false)->>'status';`,
+      `select public.checkout_reservation('${HA}','${rid}',false,null)->>'status';`,
   );
   const [p, c] = await Promise.all([pay, checkout]);
   // The payment always succeeds; the checkout either wins the race and is blocked
