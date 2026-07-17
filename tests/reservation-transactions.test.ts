@@ -159,6 +159,7 @@ test("migration_unavailable surfaces the fail-closed message", () => {
 test("registration_locked maps to a card-history message", () => {
   assert.match(pmsErrorMessage("registration_locked"), /completed or verified registration/i);
   assert.match(pmsErrorMessage("registration_locked", "clear_room"), /cannot be cleared/i);
+  assert.match(pmsErrorMessage("registration_locked", "room_change"), /cannot be moved to another room/i);
 });
 
 // Hardening 202607170003: hotel policy is derived in the DB, NEVER passed by the
