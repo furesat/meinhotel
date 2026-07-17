@@ -53,11 +53,6 @@ const createInput: CreatePmsReservationInput = {
   primaryGuestId: null,
   guest: { first_name: "Ada", last_name: "Lovelace" },
   additionalGuests: [],
-  requireInspection: false,
-  catchDuplicate: false,
-  dupEmail: false,
-  dupPhone: false,
-  dupPassport: false,
 };
 
 test("a successful create returns ids and touches no table directly", async () => {
@@ -101,6 +96,7 @@ test("stable SQLSTATEs map to typed outcomes (no human-message parsing)", async 
     ["PT422", "duplicate_guest"],
     ["PT423", "duplicate_reservation"],
     ["PT424", "cancel_reason_required"],
+    ["PT425", "registration_locked"],
     ["PT403", "invalid_tenant_reference"],
     ["PT401", "forbidden"],
     ["PT400", "guest_name_required"],
@@ -134,8 +130,8 @@ test("every wrapper is a single-RPC, no-direct-write call", async () => {
   const wrappers: Array<[string, (db: any) => Promise<any>]> = [
     ["create_pms_reservation", (db) => createPmsReservation(db, createInput)],
     ["update_pms_reservation", (db) => updatePmsReservation(db, { ...createInput, reservationId: "r" } as any)],
-    ["set_pms_reservation_placement", (db) => setPmsReservationPlacement(db, { hotelId: "h", reservationId: "r", roomId: null, checkIn: null, checkOut: null, auto: true, requireInspection: false })],
-    ["transition_pms_reservation", (db) => transitionPmsReservation(db, { hotelId: "h", reservationId: "r", targetStatus: "checked_in", cancelReasonId: null, cancelNote: null, requireInspection: false, autoDirtyOnCheckout: true, cancelReasonRequired: false, hasActiveCancelReasons: false, roomStatusAfterCancel: "keep" })],
+    ["set_pms_reservation_placement", (db) => setPmsReservationPlacement(db, { hotelId: "h", reservationId: "r", roomId: null, checkIn: null, checkOut: null, auto: true })],
+    ["transition_pms_reservation", (db) => transitionPmsReservation(db, { hotelId: "h", reservationId: "r", targetStatus: "checked_in", cancelReasonId: null, cancelNote: null })],
     ["add_pms_reservation_guest", (db) => addPmsReservationGuest(db, { hotelId: "h", reservationId: "r", guestId: "g" })],
     ["remove_pms_reservation_guest", (db) => removePmsReservationGuest(db, { hotelId: "h", reservationId: "r", guestId: "g" })],
   ];
@@ -158,4 +154,40 @@ test("isPmsMigrationUnavailable classifies infra errors, not business errors", (
 
 test("migration_unavailable surfaces the fail-closed message", () => {
   assert.match(pmsErrorMessage("migration_unavailable"), /Apply the latest database migration/);
+});
+
+test("registration_locked maps to a card-history message", () => {
+  assert.match(pmsErrorMessage("registration_locked"), /completed or verified registration/i);
+  assert.match(pmsErrorMessage("registration_locked", "clear_room"), /cannot be cleared/i);
+});
+
+// Hardening 202607170003: hotel policy is derived in the DB, NEVER passed by the
+// caller. The RPC argument payloads must therefore carry no policy flags.
+test("no wrapper sends a business-policy flag to the database", async () => {
+  const policyKeys = [
+    "p_require_inspection",
+    "p_catch_duplicate",
+    "p_dup_email",
+    "p_dup_phone",
+    "p_dup_passport",
+    "p_cancel_reason_required",
+    "p_has_active_cancel_reasons",
+    "p_auto_dirty_on_checkout",
+    "p_room_status_after_cancel",
+  ];
+  const ok = { data: { reservation_id: "r", primary_guest_id: "g", room_id: "room", status: "checked_in", guest_id: "g2" }, error: null };
+  const runners: Array<(db: any) => Promise<any>> = [
+    (db) => createPmsReservation(db, createInput),
+    (db) => updatePmsReservation(db, { ...createInput, reservationId: "r" } as any),
+    (db) => setPmsReservationPlacement(db, { hotelId: "h", reservationId: "r", roomId: "x", checkIn: null, checkOut: null, auto: false }),
+    (db) => transitionPmsReservation(db, { hotelId: "h", reservationId: "r", targetStatus: "cancelled", cancelReasonId: null, cancelNote: null }),
+  ];
+  for (const run of runners) {
+    const db = makeRpcDb(ok);
+    await run(db);
+    const args = db.calls.rpc[0].args;
+    for (const key of policyKeys) {
+      assert.ok(!(key in args), `${db.calls.rpc[0].name} must not send ${key}`);
+    }
+  }
 });

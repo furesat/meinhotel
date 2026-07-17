@@ -24,13 +24,6 @@ export type PmsGuestInput = {
 
 export type PmsAdditionalGuest = { guest_id?: string | null } & PmsGuestInput;
 
-export type PmsDuplicateFlags = {
-  catchDuplicate: boolean;
-  dupEmail: boolean;
-  dupPhone: boolean;
-  dupPassport: boolean;
-};
-
 export type PmsErrorCode =
   | "not_found"
   | "invalid_transition"
@@ -40,6 +33,7 @@ export type PmsErrorCode =
   | "duplicate_guest"
   | "duplicate_reservation"
   | "cancel_reason_required"
+  | "registration_locked"
   | "invalid_tenant_reference"
   | "guest_name_required"
   | "forbidden"
@@ -64,6 +58,7 @@ const SQLSTATE_MAP: Record<string, PmsErrorCode> = {
   PT422: "duplicate_guest",
   PT423: "duplicate_reservation",
   PT424: "cancel_reason_required",
+  PT425: "registration_locked",
   PT403: "invalid_tenant_reference",
   PT401: "forbidden",
   PT400: "guest_name_required",
@@ -80,6 +75,7 @@ const TOKEN_MAP: Record<string, PmsErrorCode> = {
   pms_duplicate_guest: "duplicate_guest",
   pms_duplicate_reservation: "duplicate_reservation",
   pms_cancel_reason_required: "cancel_reason_required",
+  pms_registration_locked: "registration_locked",
   pms_invalid_tenant_reference: "invalid_tenant_reference",
   pms_forbidden: "forbidden",
   pms_guest_name_required: "guest_name_required",
@@ -142,8 +138,7 @@ export type CreatePmsReservationInput = {
   primaryGuestId: string | null;
   guest: PmsGuestInput | null;
   additionalGuests: PmsAdditionalGuest[];
-  requireInspection: boolean;
-} & PmsDuplicateFlags;
+};
 
 export function createPmsReservation(
   db: any,
@@ -172,11 +167,6 @@ export function createPmsReservation(
       p_primary_guest_id: input.primaryGuestId,
       p_guest: input.guest,
       p_additional_guests: input.additionalGuests,
-      p_require_inspection: input.requireInspection,
-      p_catch_duplicate: input.catchDuplicate,
-      p_dup_email: input.dupEmail,
-      p_dup_phone: input.dupPhone,
-      p_dup_passport: input.dupPassport,
     },
     (data) => ({ reservationId: data.reservation_id, primaryGuestId: data.primary_guest_id }),
   );
@@ -202,8 +192,7 @@ export type UpdatePmsReservationInput = {
   ratePlanId: string | null;
   primaryGuestId: string | null;
   guest: PmsGuestInput | null;
-  requireInspection: boolean;
-} & PmsDuplicateFlags;
+};
 
 export function updatePmsReservation(
   db: any,
@@ -231,11 +220,6 @@ export function updatePmsReservation(
       p_rate_plan_id: input.ratePlanId,
       p_primary_guest_id: input.primaryGuestId,
       p_guest: input.guest,
-      p_require_inspection: input.requireInspection,
-      p_catch_duplicate: input.catchDuplicate,
-      p_dup_email: input.dupEmail,
-      p_dup_phone: input.dupPhone,
-      p_dup_passport: input.dupPassport,
     },
     (data) => ({ reservationId: data.reservation_id, primaryGuestId: data.primary_guest_id }),
   );
@@ -249,7 +233,6 @@ export type SetPmsPlacementInput = {
   checkIn: string | null;
   checkOut: string | null;
   auto: boolean;
-  requireInspection: boolean;
 };
 
 export function setPmsReservationPlacement(
@@ -266,7 +249,6 @@ export function setPmsReservationPlacement(
       p_check_in: input.checkIn,
       p_check_out: input.checkOut,
       p_auto: input.auto,
-      p_require_inspection: input.requireInspection,
     },
     (data) => ({ reservationId: data.reservation_id, roomId: data.room_id ?? null }),
   );
@@ -279,11 +261,6 @@ export type TransitionPmsReservationInput = {
   targetStatus: string;
   cancelReasonId: string | null;
   cancelNote: string | null;
-  requireInspection: boolean;
-  autoDirtyOnCheckout: boolean;
-  cancelReasonRequired: boolean;
-  hasActiveCancelReasons: boolean;
-  roomStatusAfterCancel: string;
 };
 
 export function transitionPmsReservation(
@@ -299,11 +276,6 @@ export function transitionPmsReservation(
       p_target_status: input.targetStatus,
       p_cancel_reason_id: input.cancelReasonId,
       p_cancel_note: input.cancelNote,
-      p_require_inspection: input.requireInspection,
-      p_auto_dirty_on_checkout: input.autoDirtyOnCheckout,
-      p_cancel_reason_required: input.cancelReasonRequired,
-      p_has_active_cancel_reasons: input.hasActiveCancelReasons,
-      p_room_status_after_cancel: input.roomStatusAfterCancel,
     },
     (data) => ({ reservationId: data.reservation_id, status: data.status }),
   );
@@ -366,6 +338,10 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
       return "This guest already has a reservation in this date range (duplicate catch is on in the hotel settings).";
     case "cancel_reason_required":
       return "A cancellation reason is required (hotel settings). Open the reservation and cancel it with a reason.";
+    case "registration_locked":
+      if (detail === "clear_room")
+        return "This room has a completed or verified registration card and cannot be cleared. Cancel the registration first.";
+      return "The dates cannot be changed: a completed or verified registration card is on file for this stay.";
     case "invalid_tenant_reference":
       return "Select valid records for this hotel.";
     case "guest_name_required":

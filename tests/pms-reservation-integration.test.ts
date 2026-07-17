@@ -26,6 +26,7 @@ const URL = process.env.PMS_TEST_DATABASE_URL;
 const MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
 const HARNESS = path.join(process.cwd(), "supabase", "tests", "harness");
 const TESTS_SQL = path.join(process.cwd(), "supabase", "tests", "pms_reservation_transactions.sql");
+const HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "pms_history_and_policy.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -59,9 +60,10 @@ function applyHarness() {
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     psqlFile(path.join(MIGRATIONS, f));
   }
+  // Emulate Supabase's default TABLE grants only. NEVER grant execute on all
+  // functions here — that would mask the privilege matrix the migrations create.
   psql("grant all on all tables in schema public to anon, authenticated, service_role;");
   psql("grant all on all sequences in schema public to anon, authenticated, service_role;");
-  psql("grant execute on all functions in schema public to anon, authenticated, service_role;");
   psqlFile(path.join(HARNESS, "seed.sql"));
 }
 
@@ -80,6 +82,20 @@ run("migrations apply from a clean database and every invariant/rollback/tenant 
   // Spot-check a couple of the printed PASS markers (RAISE NOTICE → stderr).
   assert.match(output, /T7 room_stay failure → full rollback/);
   assert.match(output, /T12 remove additional guest → occupant removed, verified card preserved/);
+});
+
+run("history + policy hardening: DRAFT card sync, registration_locked, archived stays, settings-derived policy, privilege matrix", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", HARDENING_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL HISTORY\+POLICY DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /H3 move dates with COMPLETED card → registration_locked/);
+  assert.match(output, /H5\/H6 clear blocked by VERIFIED card → nothing deleted or changed/);
+  assert.match(output, /H8 reassign after clear → new active stay, archived not reused/);
+  assert.match(output, /H13 function privilege matrix matches migration/);
 });
 
 run("two concurrent auto-assignments never receive the same room", () => {
@@ -101,7 +117,7 @@ run("two concurrent auto-assignments never receive the same room", () => {
         URL as string,
         "-c",
         `select set_config('request.jwt.claim.sub','${U1}',false);` +
-          `select public.set_pms_reservation_placement('${HA}','${rid}',null,null,null,true,false)->>'room_id';`,
+          `select public.set_pms_reservation_placement('${HA}','${rid}',null,null,null,true)->>'room_id';`,
       ]);
       p.on("exit", (code: number) => (code === 0 ? resolve() : reject(new Error("auto-assign failed"))));
       p.on("error", reject);
@@ -129,7 +145,7 @@ run("two concurrent check-ins resolve to exactly one checked_in with one card", 
     `select set_config('request.jwt.claim.sub','${U1}',false);` +
       `update public.rooms set housekeeping_status='clean' where id='${R101}';` +
       `select public.create_pms_reservation('${HA}','${R101}','confirmed','2028-03-10','2028-03-12',1,0,null,'overnight',` +
-      `null,null,null,null,null,null,null,'${GA1}',null,null,false,false,false,false,false);`,
+      `null,null,null,null,null,null,null,'${GA1}',null,null);`,
   );
   const rid = psql(`select id from public.reservations where hotel_id='${HA}' limit 1;`).trim();
   const checkin = () =>
@@ -139,7 +155,7 @@ run("two concurrent check-ins resolve to exactly one checked_in with one card", 
         URL as string,
         "-c",
         `select set_config('request.jwt.claim.sub','${U1}',false);` +
-          `select public.transition_pms_reservation('${HA}','${rid}','checked_in',null,null,false,true,false,false,'keep')->>'status';`,
+          `select public.transition_pms_reservation('${HA}','${rid}','checked_in',null,null)->>'status';`,
       ]);
       p.on("exit", () => resolve()); // one of the two is expected to fail (invalid_transition)
       p.on("error", () => resolve());
