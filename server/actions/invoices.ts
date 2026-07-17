@@ -19,6 +19,7 @@ import {
   updateRecipientSchema,
 } from "@/lib/validations/invoices";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
+import { issueInvoiceTransaction, createCreditNoteTransaction, invoiceOutcomeMessage } from "@/lib/invoices/transactions";
 import { resolveStayAccommodation, type StayAccommodation } from "@/lib/rate-engine/resolveStayAccommodation";
 import type { AppLanguage } from "@/lib/i18n";
 import type { InvoiceItemKind } from "@/types/domain";
@@ -541,8 +542,11 @@ export async function issueInvoice(formData: FormData) {
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
   const supabase = await createClient();
-  const { error } = await supabase.rpc("issue_invoice", { p_invoice_id: parsed.data.invoice_id });
-  if (error) actionError(path, describeDbError(error, "Could not issue invoice."));
+  // Stable per-render idempotency key: a double click / retry replays the same
+  // issuance (same invoice number) instead of consuming a second number.
+  const idempotencyKey = formString(formData, "idempotency_key");
+  const outcome = await issueInvoiceTransaction(supabase, { invoiceId: parsed.data.invoice_id, idempotencyKey });
+  if (outcome.kind !== "ok") actionError(path, invoiceOutcomeMessage(outcome));
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);
 }
@@ -553,11 +557,12 @@ export async function cancelInvoice(formData: FormData) {
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("cancel_invoice", { p_invoice_id: parsed.data.invoice_id });
-  if (error) actionError(path, describeDbError(error, "Could not cancel invoice."));
+  const idempotencyKey = formString(formData, "idempotency_key");
+  const outcome = await createCreditNoteTransaction(supabase, { invoiceId: parsed.data.invoice_id, idempotencyKey });
+  if (outcome.kind !== "ok") actionError(path, invoiceOutcomeMessage(outcome));
   revalidateInvoices(parsed.data.invoice_id);
-  // data is the new credit note id; send the user to it.
-  redirect(typeof data === "string" ? detailPath(data) : path);
+  // Send the user to the resulting credit note.
+  redirect(detailPath(outcome.creditNoteId));
 }
 
 export async function bulkCreateInvoices(formData: FormData) {

@@ -50,6 +50,7 @@ const TESTS_SQL = path.join(process.cwd(), "supabase", "tests", "pms_reservation
 const HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "pms_history_and_policy.sql");
 const ROOM_HISTORY_SQL = path.join(process.cwd(), "supabase", "tests", "pms_room_history.sql");
 const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "payment_recording.sql");
+const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -265,4 +266,111 @@ run("two concurrent check-ins resolve to exactly one checked_in with one card", 
       "exactly one guest card despite two concurrent check-ins",
     );
   });
+});
+
+// ── Invoice & Folio transaction layer (migration 202607170007) ───────────────
+
+run("invoice/folio: issuance, snapshots, totals, credit notes, balances, checkout gate, privilege matrix", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", INVOICE_FOLIO_SQL], { encoding: "utf8" });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL INVOICE FOLIO DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /I1 issuance: server totals, snapshots frozen, idempotency, per-hotel numbering/);
+  assert.match(output, /I3 credit note: full reversal, original immutable\+preserved, idempotent replay/);
+  assert.match(output, /I5 authorization: RPC allowed for member; issued rows immutable; anon\+service_role denied/);
+});
+
+// Seed a checked-in reservation with a single-item draft invoice; returns the invoice id.
+function seedDraftInvoice(rid: string, invId: string, gross: number) {
+  psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `update public.hotels set legal_name='A GmbH', tax_id='ATU1', currency='EUR' where id='${HA}';` +
+      `insert into public.reservations (id,hotel_id,room_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type) values ` +
+      `('${rid}','${HA}','${R101}','${GA1}','checked_in','2032-01-10','2032-01-12',1,0,'overnight');` +
+      `insert into public.invoices (id,hotel_id,reservation_id,type,status,currency,bill_to_name) values ` +
+      `('${invId}','${HA}','${rid}','invoice','draft','EUR','Ada');` +
+      `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order) values ` +
+      `('${invId}','${HA}','Room','accommodation',1,${gross},10,${gross},0);`,
+  );
+}
+
+run("two concurrent invoice issuances of different drafts receive different gapless numbers", async () => {
+  applyHarness();
+  const rid = "ca111111-0000-0000-0000-0000000000f1";
+  const invA = "da111111-0000-0000-0000-0000000000a1";
+  const invB = "da111111-0000-0000-0000-0000000000b1";
+  psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `update public.hotels set legal_name='A GmbH', tax_id='ATU1', currency='EUR' where id='${HA}';` +
+      `insert into public.reservations (id,hotel_id,room_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type) values ` +
+      `('${rid}','${HA}','${R101}','${GA1}','checked_in','2032-02-10','2032-02-12',1,0,'overnight');` +
+      `insert into public.invoices (id,hotel_id,reservation_id,type,status,currency,bill_to_name) values ` +
+      `('${invA}','${HA}','${rid}','invoice','draft','EUR','Ada'),('${invB}','${HA}','${rid}','invoice','draft','EUR','Alan');` +
+      `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order) values ` +
+      `('${invA}','${HA}','Room','accommodation',1,10000,10,10000,0),('${invB}','${HA}','Room','accommodation',1,20000,10,20000,0);`,
+  );
+  const issue = (inv: string) =>
+    spawnPsql(
+      `select set_config('request.jwt.claim.sub','${U1}',false);` +
+        `select public.issue_invoice('${inv}',null)->>'invoice_number';`,
+    );
+  const [a, b] = await Promise.all([issue(invA), issue(invB)]);
+  assert.equal(a.code, 0, `issue A failed: ${a.err}`);
+  assert.equal(b.code, 0, `issue B failed: ${b.err}`);
+  const numA = lastLine(a.out);
+  const numB = lastLine(b.out);
+  assert.match(numA, /^\d{4}-\d{4}$/);
+  assert.match(numB, /^\d{4}-\d{4}$/);
+  assert.notEqual(numA, numB, "concurrent issuances must not share a number");
+  const distinct = psql(`select count(distinct invoice_number)||'/'||count(*) from public.invoices where hotel_id='${HA}' and invoice_number is not null;`).trim();
+  assert.equal(distinct, "2/2", "no duplicate invoice number");
+});
+
+run("two concurrent duplicate issuances (same draft, same key) issue exactly one number", async () => {
+  applyHarness();
+  const rid = "ca111111-0000-0000-0000-0000000000f2";
+  const inv = "da111111-0000-0000-0000-0000000000a2";
+  seedDraftInvoice(rid, inv, 15000);
+  const issue = () =>
+    spawnPsql(
+      `select set_config('request.jwt.claim.sub','${U1}',false);` +
+        `select public.issue_invoice('${inv}','dup-key')->>'invoice_number';`,
+    );
+  const [a, b] = await Promise.all([issue(), issue()]);
+  assert.equal(a.code, 0, `first issue failed: ${a.err}`);
+  assert.equal(b.code, 0, `second issue failed: ${b.err}`);
+  assert.equal(lastLine(a.out), lastLine(b.out), "both callers must receive the same invoice number");
+  // The sequence counter advanced exactly once.
+  assert.equal(psql(`select last_number from public.invoice_sequences where hotel_id='${HA}';`).trim(), "1", "number counter must advance only once");
+  assert.equal(psql(`select count(*) from public.invoices where id='${inv}' and status='issued';`).trim(), "1");
+});
+
+run("concurrent payment and checkout on the same reservation resolve to one consistent state", async () => {
+  applyHarness();
+  const rid = "ca111111-0000-0000-0000-0000000000f3";
+  const inv = "da111111-0000-0000-0000-0000000000a3";
+  seedDraftInvoice(rid, inv, 30000);
+  psql(`select set_config('request.jwt.claim.sub','${U1}',false); select public.issue_invoice('${inv}','k3');`);
+  const pay = spawnPsql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `select public.create_pms_payment('${HA}','${rid}','${inv}','charge','card',30000,'','','pay-race')->>'payment_id';`,
+  );
+  const checkout = spawnPsql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `select public.checkout_reservation('${HA}','${rid}',false)->>'status';`,
+  );
+  const [p, c] = await Promise.all([pay, checkout]);
+  // The payment always succeeds; the checkout either wins the race and is blocked
+  // (balance due, exit 3) or loses it and succeeds after the payment cleared.
+  assert.equal(p.code, 0, `payment failed: ${p.err}`);
+  const status = psql(`select status from public.reservations where id='${rid}';`).trim();
+  assert.ok(status === "checked_in" || status === "checked_out", `unexpected status ${status}`);
+  if (status === "checked_out") {
+    assert.equal(c.code, 0, "a successful checkout must have exited cleanly");
+  } else {
+    assert.match(c.err, /PT443|checkout_balance_due/, "a blocked checkout must report balance due");
+  }
+  // Exactly one payment row regardless of who won.
+  assert.equal(psql(`select count(*) from public.payments where hotel_id='${HA}' and idempotency_key='pay-race';`).trim(), "1");
 });

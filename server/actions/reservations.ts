@@ -19,6 +19,7 @@ import {
   safeRedirectPath,
 } from "@/server/actions/helpers";
 import { parseGuestName } from "@/lib/front-office/guest-name";
+import { checkoutReservationTransaction, invoiceOutcomeMessage } from "@/lib/invoices/transactions";
 import {
   collectNewGuestFields,
   readGuestRequirements,
@@ -291,8 +292,20 @@ export async function changeReservationStatus(formData: FormData) {
     status: formString(formData, "status"),
   });
   if (!parsed.success) actionError(path, "Invalid status change.");
-  const isCancellation = parsed.data.status === "cancelled" || parsed.data.status === "no_show";
   const supabase = await createClient();
+
+  // Checkout runs through the balance-gated wrapper so an open folio balance
+  // blocks departure in the SAME transaction that performs the checkout. It still
+  // delegates the actual state change to the unchanged reservation transition.
+  if (parsed.data.status === "checked_out") {
+    const allowBalanceDue = formString(formData, "allow_balance_due") === "true";
+    const outcome = await checkoutReservationTransaction(supabase, { hotelId, reservationId: parsed.data.id, allowBalanceDue });
+    if (outcome.kind !== "ok") await actionErrorLogged(path, invoiceOutcomeMessage(outcome), "Checkout reservation");
+    revalidateFrontOffice();
+    return;
+  }
+
+  const isCancellation = parsed.data.status === "cancelled" || parsed.data.status === "no_show";
   const outcome = await transitionPmsReservation(supabase, {
     hotelId,
     reservationId: parsed.data.id,
