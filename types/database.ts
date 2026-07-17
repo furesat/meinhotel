@@ -340,6 +340,7 @@ export type Database = {
           checked_out_at: string | null;
           folio_locked: boolean;
           group_id: string | null;
+          room_type_id: string | null;
         };
         Insert: {
           id?: string;
@@ -359,6 +360,7 @@ export type Database = {
           checked_out_at?: string | null;
           folio_locked?: boolean;
           group_id?: string | null;
+          room_type_id?: string | null;
         };
         Update: {
           id?: string;
@@ -373,6 +375,7 @@ export type Database = {
           notes?: string | null;
           created_at?: string;
           updated_at?: string;
+          room_type_id?: string | null;
         };
         Relationships: [
           {
