@@ -10,6 +10,7 @@ import { fiscalSettings } from "@/lib/fiscalization";
 import { recordPayment } from "@/server/actions/payments";
 import { PaymentForm, type InvoiceOption, type ReservationOption } from "@/components/payments/payment-form";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { randomUUID } from "node:crypto";
 
 export default async function PaymentsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
@@ -63,7 +64,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams?: Pr
           <div className="space-y-2 lg:hidden">{payments.map((p) => <div key={p.id} className="rounded-xl border p-3 text-sm"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{guestName(p.reservations?.guests)}</p><p className="text-xs text-muted-foreground">{String(p.paid_at).slice(0, 16).replace("T", " ")} · {s.methods[p.method as keyof typeof s.methods]}</p></div><p className="font-semibold tabular-nums">{p.type === "refund" ? "−" : ""}{formatMoneyCents(p.amount_cents, p.currency)}</p></div><div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">{p.reservation_id ? <Link className="underline" href={`/reservations?selected=${p.reservation_id}`}>{s.reservation}</Link> : null}{p.invoice_id ? <Link className="underline" href={`/invoices/${p.invoice_id}`}>{s.invoice}</Link> : null}<span>{p.fiscal_status ? s.fiscal[p.fiscal_status as keyof typeof s.fiscal] : "—"}</span></div></div>)}{!payments.length ? <p className="rounded-xl border p-4 text-center text-sm text-muted-foreground">{s.noPayments}</p> : null}</div>
         </CardContent></Card>
       </div>
-      <Card id="payment-form" className="min-w-0 overflow-hidden xl:sticky xl:top-20 xl:self-start"><CardHeader><CardTitle>{s.record}</CardTitle><CardDescription>{s.advanceVat}</CardDescription></CardHeader><CardContent><PaymentForm action={recordPayment} strings={s} currency={hotel.currency} methods={methods} returnTo="/payments" reservations={reservations} invoices={invoices} />{!fs.cash_handling_enabled ? <p className="mt-3 text-xs text-muted-foreground">{s.cashDisabled}</p> : null}</CardContent></Card>
+      <Card id="payment-form" className="min-w-0 overflow-hidden xl:sticky xl:top-20 xl:self-start"><CardHeader><CardTitle>{s.record}</CardTitle><CardDescription>{s.advanceVat}</CardDescription></CardHeader><CardContent><PaymentForm action={recordPayment} strings={s} currency={hotel.currency} methods={methods} returnTo="/payments" idempotencyKey={randomUUID()} reservations={reservations} invoices={invoices} />{!fs.cash_handling_enabled ? <p className="mt-3 text-xs text-muted-foreground">{s.cashDisabled}</p> : null}</CardContent></Card>
     </section>
   </div>;
 }

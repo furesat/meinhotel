@@ -6,6 +6,7 @@ import { getAppLanguage } from "@/lib/i18n";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { PrintButton } from "@/components/payments/print-button";
+import { retryPaymentFiscalization } from "@/server/actions/payments";
 import type { Payment } from "@/types/domain";
 
 type ReceiptPayment = Payment & {
@@ -76,6 +77,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           {s.notOfficial}
         </div>
+
+        {p.method === "cash" && (p.fiscal_status === "pending" || p.fiscal_status === "failed") ? (
+          <form action={retryPaymentFiscalization} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <input type="hidden" name="payment_id" value={p.id} />
+            <input type="hidden" name="return_to" value={`/payments/${p.id}/receipt`} />
+            <p>{s.fiscalizationAttention}</p>
+            <button type="submit" className="min-h-10 rounded-xl border border-amber-300 bg-white px-3 font-medium text-amber-950 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700">
+              {s.retryFiscalization}
+            </button>
+          </form>
+        ) : null}
 
         <div className="text-center">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">{s.amount}</p>

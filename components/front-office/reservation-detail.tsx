@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
+import { randomUUID } from "node:crypto";
 import {
   addReservationGuest,
   assignReservationRoom,
@@ -843,6 +844,7 @@ function FolioTab({
           methods={quickMethods}
           returnTo={`/reservations?selected=${reservation.id}&tab=folio`}
           strings={ps}
+          idempotencyKey={randomUUID()}
         />
       ) : null}
       {/* Charges and corrections show instantly as an optimistic pending row
@@ -1156,6 +1158,7 @@ function PaymentsTab({
           currency={currency}
           methods={methods}
           returnTo={`/reservations?selected=${reservation.id}&tab=payments`}
+          idempotencyKey={randomUUID()}
           defaultReservationId={reservation.id}
           openBalanceCents={openBalanceCents}
           defaultAmountCents={openBalanceCents}

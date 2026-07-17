@@ -96,6 +96,8 @@ const de = {
   confirmCancelEntry: "Diese Leistung stornieren? Es wird eine Gegenbuchung erstellt.",
   confirmRefundEntry: "Diesen Betrag rückerstatten? Es wird eine Rückerstattungsbuchung erstellt.",
   stornoPrefix: "Storno",
+  fiscalizationAttention: "Die Zahlung wurde erfasst, die Fiskalisierung benötigt jedoch Aufmerksamkeit.",
+  retryFiscalization: "Fiskalisierung erneut versuchen",
 };
 
 const en: typeof de = {
@@ -112,6 +114,8 @@ const en: typeof de = {
   confirmCancelEntry: "Cancel this charge? A reversing entry will be posted.",
   confirmRefundEntry: "Refund this amount? A refund entry will be posted.",
   stornoPrefix: "Storno",
+  fiscalizationAttention: "The payment was recorded, but fiscalization requires attention.",
+  retryFiscalization: "Retry fiscalization",
 };
 
 const tr: typeof de = {
@@ -128,6 +132,8 @@ const tr: typeof de = {
   confirmCancelEntry: "Bu harcama iptal edilsin mi? Ters kayıt oluşturulacak.",
   confirmRefundEntry: "Bu tutar iade edilsin mi? İade kaydı oluşturulacak.",
   stornoPrefix: "İptal",
+  fiscalizationAttention: "Ödeme kaydedildi ancak fiskalizasyon için işlem gerekiyor.",
+  retryFiscalization: "Fiskalizasyonu yeniden dene",
 };
 
 export type PaymentStrings = typeof de;

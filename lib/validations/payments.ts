@@ -14,7 +14,6 @@ export const paymentSchema = z.object({
   method: z.enum(["cash", "card", "bank_transfer", "online"]),
   amount_cents: z.preprocess((value) => value || undefined, z.coerce.number().int().positive().optional()),
   amount_display: z.string().optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/),
   reference: z.string().trim().max(160).optional().transform((v) => v || null),
   notes: z.string().trim().max(1000).optional().transform((v) => v || null),
 }).transform((value, ctx) => {
