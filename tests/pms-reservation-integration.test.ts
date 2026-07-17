@@ -27,6 +27,7 @@ const MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
 const HARNESS = path.join(process.cwd(), "supabase", "tests", "harness");
 const TESTS_SQL = path.join(process.cwd(), "supabase", "tests", "pms_reservation_transactions.sql");
 const HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "pms_history_and_policy.sql");
+const ROOM_HISTORY_SQL = path.join(process.cwd(), "supabase", "tests", "pms_room_history.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -96,6 +97,19 @@ run("history + policy hardening: DRAFT card sync, registration_locked, archived 
   assert.match(output, /H5\/H6 clear blocked by VERIFIED card → nothing deleted or changed/);
   assert.match(output, /H8 reassign after clear → new active stay, archived not reused/);
   assert.match(output, /H13 function privilege matrix matches migration/);
+});
+
+run("room-history hardening: same-date room change locked, exact archived reactivation restores occupants + cards", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", ROOM_HISTORY_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL ROOM-HISTORY DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /R1 same-date room change with COMPLETED card → PT425 room_change, full rollback/);
+  assert.match(output, /R3 exact reactivation → same stay\/occupants\/cards reused, no duplicates, one primary/);
+  assert.match(output, /R9 different-room reassign → new active stay, archived history untouched/);
 });
 
 run("two concurrent auto-assignments never receive the same room", () => {

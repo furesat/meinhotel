@@ -341,6 +341,8 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
     case "registration_locked":
       if (detail === "clear_room")
         return "This room has a completed or verified registration card and cannot be cleared. Cancel the registration first.";
+      if (detail === "room_change")
+        return "This stay has a completed or verified registration card and cannot be moved to another room. Cancel the registration first.";
       return "The dates cannot be changed: a completed or verified registration card is on file for this stay.";
     case "invalid_tenant_reference":
       return "Select valid records for this hotel.";
