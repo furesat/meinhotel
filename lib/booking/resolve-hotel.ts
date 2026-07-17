@@ -23,7 +23,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * Resolve the hotel a public booking slug points at. A slug that looks like a
  * UUID is matched on the hotel id; otherwise it is matched on the hotel's
  * `hotelDefinition.profile.subdomain` setting. Returns null when nothing
- * matches. There is intentionally no way to pass a hotel id in directly.
+ * matches.
+ *
+ * Ambiguity is rejected, not resolved: if two hotels share the same subdomain
+ * (a misconfiguration) we return null instead of silently picking the first
+ * match, so a booking can never be routed to the wrong tenant. There is
+ * intentionally no way to pass a hotel id in directly.
  */
 export async function resolveBookingHotel(
   db: any,
@@ -37,11 +42,13 @@ export async function resolveBookingHotel(
       .maybeSingle();
     if (data) return data as ResolvedBookingHotel;
   }
+  // Fetch up to two so a duplicate subdomain is detectable and rejected.
   const { data } = await db
     .from("hotels")
     .select(BOOKING_HOTEL_COLUMNS)
     .eq("settings->hotelDefinition->profile->>subdomain", slug)
-    .limit(1)
-    .maybeSingle();
-  return (data ?? null) as ResolvedBookingHotel | null;
+    .limit(2);
+  const rows = (data ?? []) as ResolvedBookingHotel[];
+  if (rows.length !== 1) return null; // 0 = not found, >1 = ambiguous → reject
+  return rows[0];
 }

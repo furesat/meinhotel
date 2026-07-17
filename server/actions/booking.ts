@@ -6,6 +6,7 @@ import { bookingWindowIssue, readOnlineBookingSettings } from "@/lib/booking/set
 import { searchBookingOptions, planAvailableForAgency } from "@/lib/booking/search";
 import { publicBookingSchema } from "@/lib/booking/booking-input";
 import { resolveBookingHotel } from "@/lib/booking/resolve-hotel";
+import { createReservationViaRpc } from "@/lib/booking/create-reservation";
 import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { formatMoneyCents } from "@/lib/invoices/money";
@@ -22,22 +23,6 @@ function backToBooking(slug: string, params: Record<string, string>): never {
   redirect(`/book/${encodeURIComponent(slug)}${query ? `?${query}` : ""}`);
 }
 
-// The atomic booking RPC is missing only when the inventory migration has not
-// been applied yet — then we fall back to the legacy (non-atomic) insert path.
-function isMissingBookingRpc(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  if (error.code === "PGRST202" || error.code === "42883") return true;
-  return /could not find the function|schema cache|create_public_booking.*(?:does not exist|not found)/i.test(
-    error.message ?? "",
-  );
-}
-
-// The RPC raises this when the room type sells out between search and insert
-// (concurrent booking of the final unit).
-function isSoldOut(error: { message?: string } | null): boolean {
-  return Boolean(error?.message && /booking_sold_out/i.test(error.message));
-}
-
 /**
  * Guest-facing booking submit. Runs WITHOUT auth via the service-role client.
  *
@@ -47,12 +32,17 @@ function isSoldOut(error: { message?: string } | null): boolean {
  * atomic RPC). Price and availability are recomputed server-side; the client's
  * numbers are never trusted.
  *
- * Inventory + concurrency: the reservation is created by the `create_public_booking`
- * database function, which takes a transaction advisory lock, rechecks
- * availability, find-or-creates the guest and inserts the reservation in ONE
- * transaction. That makes selling the final unit twice impossible and never
- * leaves an orphan guest behind. The reservation stays floating (no physical
- * room) but consumes one unit of the selected room type via reservations.room_type_id.
+ * Inventory + concurrency: the reservation is created ONLY by the
+ * `create_public_booking` database function, which takes a transaction advisory
+ * lock, rechecks availability, find-or-creates the guest and inserts the
+ * reservation in ONE transaction. That makes selling the final unit twice
+ * impossible and never leaves an orphan guest behind. The reservation stays
+ * floating (no physical room) but consumes one unit of the selected room type
+ * via reservations.room_type_id.
+ *
+ * Fail closed: if that function (or the room_type_id column it depends on) is
+ * unavailable, the booking is refused — there is no non-atomic fallback, so a
+ * guest or reservation is never written outside the transaction.
  */
 export async function createPublicBooking(formData: FormData) {
   const raw = Object.fromEntries(formData);
@@ -124,7 +114,7 @@ export async function createPublicBooking(formData: FormData) {
   ].filter(Boolean);
   const notes = noteLines.join("\n");
 
-  const reservationId = await createReservationAtomically(db, {
+  const outcome = await createReservationViaRpc(db, {
     hotelId: hotel.id,
     roomTypeId: input.room_type_id,
     ratePlanId: input.rate_plan_id,
@@ -147,13 +137,19 @@ export async function createPublicBooking(formData: FormData) {
       phone: input.phone,
       birthDate: input.birth_date || null,
     },
-    onSoldOut: () =>
-      backToBooking(input.slug, { ...searchQuery, error: "Seçilen oda bu tarihler için artık müsait değil." }),
-    onError: () =>
-      backToBooking(input.slug, { ...searchQuery, error: "Rezervasyon kaydedilemedi, lütfen tekrar deneyin." }),
   });
+  if (!outcome.ok) {
+    // Fail closed — no guest / reservation was written outside the RPC.
+    const message =
+      outcome.reason === "sold_out"
+        ? "Seçilen oda bu tarihler için artık müsait değil."
+        : outcome.reason === "unavailable"
+          ? "Online rezervasyon geçici olarak kullanılamıyor. Lütfen otelle iletişime geçin."
+          : "Rezervasyon kaydedilemedi, lütfen tekrar deneyin.";
+    backToBooking(input.slug, { ...searchQuery, error: message });
+  }
 
-  const reference = reservationId.slice(0, 8).toUpperCase();
+  const reference = outcome.reservationId.slice(0, 8).toUpperCase();
   // Confirmation to the guest + notification to the hotel's reservation inbox
   // (Settings → General → reservation e-mail, falling back to contact e-mail).
   // Mail failures never fail the booking — the reservation is already saved.
@@ -189,133 +185,4 @@ export async function createPublicBooking(formData: FormData) {
   }
 
   backToBooking(input.slug, { done: "1", ref: reference });
-}
-
-type ReservationInput = {
-  hotelId: string;
-  roomTypeId: string;
-  ratePlanId: string;
-  boardTypeId: string | null;
-  rateTypeId: string | null;
-  agencyId: string | null;
-  marketId: string | null;
-  segmentId: string | null;
-  sourceId: string | null;
-  status: string;
-  checkIn: string;
-  checkOut: string;
-  adults: number;
-  children: number;
-  notes: string;
-  guest: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone: string;
-    birthDate: string | null;
-  };
-  onSoldOut: () => never;
-  onError: () => never;
-};
-
-/**
- * Create the reservation via the atomic `create_public_booking` RPC. When the
- * RPC (and its room_type_id column) has not been migrated yet, fall back to the
- * legacy insert so deploys never depend on migration order.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function createReservationAtomically(db: any, input: ReservationInput): Promise<string> {
-  const { data, error } = await db.rpc("create_public_booking", {
-    p_hotel_id: input.hotelId,
-    p_room_type_id: input.roomTypeId,
-    p_rate_plan_id: input.ratePlanId,
-    p_agency_id: input.agencyId,
-    p_check_in: input.checkIn,
-    p_check_out: input.checkOut,
-    p_adults: input.adults,
-    p_children: input.children,
-    p_status: input.status,
-    p_board_type_id: input.boardTypeId,
-    p_rate_type_id: input.rateTypeId,
-    p_market_id: input.marketId,
-    p_segment_id: input.segmentId,
-    p_source_id: input.sourceId,
-    p_notes: input.notes,
-    p_guest_first_name: input.guest.firstName,
-    p_guest_last_name: input.guest.lastName,
-    p_guest_email: input.guest.email,
-    p_guest_phone: input.guest.phone,
-    p_guest_birth_date: input.guest.birthDate,
-  });
-  if (!error && data) return data as string;
-  if (isSoldOut(error)) input.onSoldOut();
-  if (!isMissingBookingRpc(error)) input.onError();
-  return createReservationLegacy(db, input);
-}
-
-// Pre-migration fallback: find-or-create the guest, then insert the reservation
-// without the atomic guarantees. Kept so the booking engine keeps working
-// before the owner applies the inventory migration.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function createReservationLegacy(db: any, input: ReservationInput): Promise<string> {
-  const { data: existingGuest } = await db
-    .from("guests")
-    .select("id")
-    .eq("hotel_id", input.hotelId)
-    .ilike("email", input.guest.email)
-    .limit(1)
-    .maybeSingle();
-  let guestId = existingGuest?.id as string | undefined;
-  if (!guestId) {
-    const { data: createdGuest, error: guestError } = await db
-      .from("guests")
-      .insert({
-        hotel_id: input.hotelId,
-        first_name: input.guest.firstName,
-        last_name: input.guest.lastName,
-        email: input.guest.email,
-        phone: input.guest.phone,
-        ...(input.guest.birthDate ? { date_of_birth: input.guest.birthDate } : {}),
-      })
-      .select("id")
-      .single();
-    if (guestError || !createdGuest) input.onError();
-    guestId = createdGuest.id as string;
-  }
-
-  const reservationRow: Record<string, unknown> = {
-    hotel_id: input.hotelId,
-    primary_guest_id: guestId,
-    status: input.status,
-    check_in: input.checkIn,
-    check_out: input.checkOut,
-    adults: input.adults,
-    children: input.children,
-    notes: input.notes,
-    reservation_type: "overnight",
-    rate_plan_id: input.ratePlanId,
-    board_type_id: input.boardTypeId,
-    rate_type_id: input.rateTypeId,
-    agency_id: input.agencyId,
-    market_id: input.marketId,
-    segment_id: input.segmentId,
-    source_id: input.sourceId,
-  };
-  let { data: reservation, error } = await db
-    .from("reservations")
-    .insert(reservationRow)
-    .select("id")
-    .single();
-  if (
-    error &&
-    /\b(?:market_id|segment_id|source_id|rate_plan_id|board_type_id|rate_type_id)\b/i.test(error.message) &&
-    /(?:does not exist|schema cache|could not find)/i.test(error.message)
-  ) {
-    // Older schema — keep the booking itself working.
-    const { market_id: _m, segment_id: _s, source_id: _c, rate_plan_id: _rp, board_type_id: _b, rate_type_id: _rt, agency_id: _a, ...rest } = reservationRow;
-    void _m; void _s; void _c; void _rp; void _b; void _rt; void _a;
-    ({ data: reservation, error } = await db.from("reservations").insert(rest).select("id").single());
-  }
-  if (error || !reservation) input.onError();
-  return reservation.id as string;
 }
