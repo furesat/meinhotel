@@ -22,6 +22,27 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
+type PsqlResult = { code: number | null; out: string; err: string };
+
+// Run a psql `-c` command in its own process (its own connection/transaction) and
+// capture exit code, stdout and stderr — used to drive genuinely concurrent calls.
+function lastLine(text: string): string {
+  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l.length > 0);
+  return lines[lines.length - 1] ?? "";
+}
+
+function spawnPsql(sql: string): Promise<PsqlResult> {
+  return new Promise((resolve) => {
+    const p = spawn("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c", sql]);
+    let out = "";
+    let err = "";
+    p.stdout.on("data", (d) => (out += d.toString()));
+    p.stderr.on("data", (d) => (err += d.toString()));
+    p.on("exit", (code) => resolve({ code, out: out.trim(), err: err.trim() }));
+    p.on("error", (e) => resolve({ code: 1, out, err: err + String(e) }));
+  });
+}
+
 const URL = process.env.PMS_TEST_DATABASE_URL;
 const MIGRATIONS = path.join(process.cwd(), "supabase", "migrations");
 const HARNESS = path.join(process.cwd(), "supabase", "tests", "harness");
@@ -121,8 +142,57 @@ run("payment recording: tenant links, idempotency, role grants and fiscal state 
   const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
   assert.match(output, /ALL PAYMENT RECORDING DO-BLOCK TESTS COMPLETED/);
-  assert.match(output, /P1 tenant, idempotency, currency and initial fiscal states/);
-  assert.match(output, /P2 role grants, failed retry, signed terminal replay/);
+  assert.match(output, /P1 tenant, idempotency, currency, per-hotel isolation, distinct-token rejections and initial fiscal states/);
+  assert.match(output, /P2 privilege matrix, failed retry, signed terminal, idempotent replay and conflicting-result rejection/);
+});
+
+run("two concurrent create_pms_payment calls with the same key + payload yield one row and one shared id", async () => {
+  applyHarness();
+  const rid = "ca111111-0000-0000-0000-0000000000c1";
+  psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `insert into public.reservations (id,hotel_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type) values ` +
+      `('${rid}','${HA}','${GA1}','confirmed','2031-05-01','2031-05-03',1,0,'overnight');`,
+  );
+  const call = () =>
+    spawnPsql(
+      `select set_config('request.jwt.claim.sub','${U1}',false);` +
+        `select public.create_pms_payment('${HA}','${rid}',null,'charge','card',4200,'ref','','concurrent-key')->>'payment_id';`,
+    );
+  const [a, b] = await Promise.all([call(), call()]);
+  assert.equal(a.code, 0, `first call failed: ${a.err}`);
+  assert.equal(b.code, 0, `second call failed: ${b.err}`);
+  // The `-c` batch emits the set_config value first, then the payment id (last line).
+  const idA = lastLine(a.out);
+  const idB = lastLine(b.out);
+  assert.ok(idA.length === 36 && idB.length === 36, `expected two payment ids, got '${idA}' / '${idB}'`);
+  assert.equal(idA, idB, "both concurrent callers must receive the same payment id");
+  const rows = psql(`select count(*) from public.payments where hotel_id='${HA}' and idempotency_key='concurrent-key';`).trim();
+  assert.equal(rows, "1", "exactly one payment row for the shared idempotency key");
+});
+
+run("two concurrent create_pms_payment calls with the same key but a different amount reject one as PT431", async () => {
+  applyHarness();
+  const rid = "ca111111-0000-0000-0000-0000000000c2";
+  psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `insert into public.reservations (id,hotel_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type) values ` +
+      `('${rid}','${HA}','${GA1}','confirmed','2031-06-01','2031-06-03',1,0,'overnight');`,
+  );
+  const call = (amount: number) =>
+    spawnPsql(
+      `select set_config('request.jwt.claim.sub','${U1}',false);` +
+        `select public.create_pms_payment('${HA}','${rid}',null,'charge','card',${amount},'ref','','conflict-key')->>'payment_id';`,
+    );
+  const [a, b] = await Promise.all([call(5000), call(6000)]);
+  const results = [a, b];
+  const ok = results.filter((r) => r.code === 0);
+  const failed = results.filter((r) => r.code !== 0);
+  assert.equal(ok.length, 1, `exactly one call should succeed (got ${ok.length})`);
+  assert.equal(failed.length, 1, `exactly one call should fail (got ${failed.length})`);
+  assert.match(failed[0].err, /PT431|payment_idempotency_conflict/, `loser must be a fingerprint conflict: ${failed[0].err}`);
+  const rows = psql(`select count(*) from public.payments where hotel_id='${HA}' and idempotency_key='conflict-key';`).trim();
+  assert.equal(rows, "1", "a conflicting key must never create a second row");
 });
 
 run("two concurrent auto-assignments never receive the same room", () => {

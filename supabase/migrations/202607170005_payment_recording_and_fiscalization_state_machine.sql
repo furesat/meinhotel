@@ -1,4 +1,16 @@
--- Durable payment recording and fiscalization state machine.
+-- Durable payment recording and fiscalization state machine (canonical clean-install).
+--
+-- This is the source-of-truth definition a *fresh* database applies in filename
+-- order. It intentionally does NOT depend on the optional older
+-- 202606220002_payment_idempotency migration: it adds idempotency_key itself.
+--
+-- History: the first committed revision of this file assumed idempotency_key
+-- already existed and back-filled historical rows *before* disabling the
+-- append-only trigger, so it aborted with `42703 column idempotency_key does not
+-- exist` (when the optional migration was skipped) or `23514 Payments are
+-- append-only` (whenever any payment row already existed). The owner applied a
+-- manually corrected version to production; this file is that corrected version,
+-- so clean installs and production converge on the same payment architecture.
 --
 -- External fiscal providers are deliberately outside PostgreSQL transactions:
 -- create_pms_payment atomically records the immutable payment, a server-only
@@ -6,6 +18,8 @@
 -- service-role-only claim/finalize functions persist the provider result.
 -- This migration does not implement, imply, or certify Austrian RKSV/DEP/QR
 -- fiscalization. A provider may only report `signed` when it is certified.
+
+begin;
 
 -- Fail before adding constraints: financial tenant-link repair must be an
 -- intentional operator decision, never a migration side effect.
@@ -33,7 +47,10 @@ begin
   end if;
 end $$;
 
+-- Self-sufficient column set: idempotency_key is added here with `if not exists`
+-- so a clean database never depends on the optional payment-idempotency migration.
 alter table public.payments
+  add column if not exists idempotency_key text,
   add column if not exists request_fingerprint text,
   add column if not exists created_by uuid references auth.users(id),
   add column if not exists fiscal_provider text,
@@ -43,6 +60,11 @@ alter table public.payments
   add column if not exists fiscal_last_error text,
   add column if not exists fiscalized_at timestamptz,
   add column if not exists fiscal_qr text;
+
+-- The append-only trigger blocks any UPDATE that is not a controlled fiscal
+-- update. It MUST be dropped before back-filling legacy rows, otherwise the
+-- back-fill itself trips `23514 Payments are append-only`. It is recreated below.
+drop trigger if exists enforce_payments_append_only on public.payments;
 
 -- Immutable legacy markers make historical rows conform without conflating
 -- their historical requests with a new payment submission.
@@ -56,6 +78,8 @@ where request_fingerprint is null or btrim(request_fingerprint) = '';
 alter table public.payments alter column idempotency_key set not null;
 alter table public.payments alter column request_fingerprint set not null;
 
+-- Replace the global idempotency uniqueness (from the optional migration) with
+-- per-tenant uniqueness so two hotels can independently reuse the same key.
 drop index if exists public.payments_idempotency_key_unique;
 create unique index if not exists payments_hotel_idempotency_key_unique
   on public.payments (hotel_id, idempotency_key);
@@ -98,8 +122,17 @@ begin
   raise exception 'Payments are append-only; only controlled fiscalization fields may be updated.' using errcode = '23514';
 end $$;
 
+-- Recreate the trigger now that legacy back-fill is complete.
+create trigger enforce_payments_append_only before update or delete on public.payments
+  for each row execute function public.enforce_payments_append_only();
+
 -- Authenticated creation RPC. Its arguments are user intent, not authority:
 -- it derives the target relationship, currency, fiscal policy and creator.
+--
+-- Every business rejection carries a stable machine token as its message AND an
+-- errcode. Some errcodes are shared across tokens (PT422 = invalid_payment_target
+-- AND cash_disabled), so the token is the more specific discriminator; the
+-- TypeScript mapper reads the token first and the errcode only as a fallback.
 create or replace function public.create_pms_payment(
   p_hotel_id uuid, p_reservation_id uuid, p_invoice_id uuid, p_type text,
   p_method text, p_amount_cents integer, p_reference text, p_notes text,
@@ -108,9 +141,10 @@ create or replace function public.create_pms_payment(
 declare
   v_res public.reservations%rowtype; v_inv public.invoices%rowtype; v_currency text;
   v_status text; v_provider text; v_fingerprint text; v_existing public.payments%rowtype; v_id uuid := gen_random_uuid();
+  v_key text := nullif(btrim(coalesce(p_idempotency_key, '')), '');
 begin
   if not public.is_hotel_member(p_hotel_id) then raise exception 'payment_forbidden' using errcode = 'PT401'; end if;
-  if nullif(btrim(coalesce(p_idempotency_key, '')), '') is null then raise exception 'payment_idempotency_key_required' using errcode = 'PT400'; end if;
+  if v_key is null then raise exception 'payment_idempotency_key_required' using errcode = 'PT400'; end if;
   if p_type not in ('charge','refund') or p_method not in ('cash','card','bank_transfer','online') or p_amount_cents is null or p_amount_cents <= 0 then
     raise exception 'invalid_payment_target' using errcode = 'PT422'; end if;
   if p_reservation_id is null and p_invoice_id is null then raise exception 'invalid_payment_target' using errcode = 'PT422'; end if;
@@ -136,13 +170,27 @@ begin
   if p_method = 'cash' and coalesce((select settings->>'cash_handling_enabled' from public.hotels where id=p_hotel_id), 'true') = 'false' then
     raise exception 'cash_disabled' using errcode = 'PT422'; end if;
   v_fingerprint := md5(jsonb_build_object('hotel',p_hotel_id,'reservation',p_reservation_id,'invoice',p_invoice_id,'type',p_type,'method',p_method,'amount',p_amount_cents,'currency',v_currency,'reference',nullif(btrim(coalesce(p_reference,'')),''),'notes',nullif(btrim(coalesce(p_notes,'')),''))::text);
-  select * into v_existing from public.payments where hotel_id=p_hotel_id and idempotency_key=btrim(p_idempotency_key) for update;
+
+  -- Fast path: this key already exists in this tenant.
+  select * into v_existing from public.payments where hotel_id=p_hotel_id and idempotency_key=v_key;
   if found then
     if v_existing.request_fingerprint <> v_fingerprint then raise exception 'payment_idempotency_conflict' using errcode = 'PT431'; end if;
     return jsonb_build_object('payment_id',v_existing.id,'created',false,'idempotent_replay',true,'fiscal_status',v_existing.fiscal_status,'needs_fiscalization',v_existing.fiscal_status='pending');
   end if;
-  insert into public.payments (id,hotel_id,reservation_id,invoice_id,type,method,amount_cents,currency,reference,notes,idempotency_key,request_fingerprint,created_by,fiscal_status,fiscal_provider,fiscal_provider_request_key)
-  values (v_id,p_hotel_id,p_reservation_id,p_invoice_id,p_type,p_method,p_amount_cents,v_currency,nullif(btrim(coalesce(p_reference,'')),''),nullif(btrim(coalesce(p_notes,'')),''),btrim(p_idempotency_key),v_fingerprint,auth.uid(),v_status,v_provider,'payment:' || p_hotel_id::text || ':' || v_id::text);
+
+  -- Race path: a concurrent request with the same (hotel_id, idempotency_key)
+  -- may commit between the check above and this insert. The unique index makes
+  -- the loser raise unique_violation; we load the winning row and treat it as an
+  -- idempotent replay when the fingerprint matches, otherwise reject the conflict.
+  begin
+    insert into public.payments (id,hotel_id,reservation_id,invoice_id,type,method,amount_cents,currency,reference,notes,idempotency_key,request_fingerprint,created_by,fiscal_status,fiscal_provider,fiscal_provider_request_key)
+    values (v_id,p_hotel_id,p_reservation_id,p_invoice_id,p_type,p_method,p_amount_cents,v_currency,nullif(btrim(coalesce(p_reference,'')),''),nullif(btrim(coalesce(p_notes,'')),''),v_key,v_fingerprint,auth.uid(),v_status,v_provider,'payment:' || p_hotel_id::text || ':' || v_id::text);
+  exception when unique_violation then
+    select * into v_existing from public.payments where hotel_id=p_hotel_id and idempotency_key=v_key;
+    if not found then raise; end if;
+    if v_existing.request_fingerprint <> v_fingerprint then raise exception 'payment_idempotency_conflict' using errcode = 'PT431'; end if;
+    return jsonb_build_object('payment_id',v_existing.id,'created',false,'idempotent_replay',true,'fiscal_status',v_existing.fiscal_status,'needs_fiscalization',v_existing.fiscal_status='pending');
+  end;
   return jsonb_build_object('payment_id',v_id,'created',true,'idempotent_replay',false,'fiscal_status',v_status,'needs_fiscalization',v_status='pending');
 end $$;
 
@@ -203,3 +251,5 @@ revoke all on function public.claim_pms_payment_fiscalization(uuid) from public,
 revoke all on function public.finalize_pms_payment_fiscalization(uuid,text,text,text,text,text) from public, anon, authenticated;
 grant execute on function public.claim_pms_payment_fiscalization(uuid) to service_role;
 grant execute on function public.finalize_pms_payment_fiscalization(uuid,text,text,text,text,text) to service_role;
+
+commit;
