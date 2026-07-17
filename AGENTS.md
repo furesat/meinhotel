@@ -114,6 +114,18 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
+## 2026-07-17 — Invoice/Folio reconciliation phase split
+
+chg:
+
+- f: .ai/CONTINUATION.md
+  a: docs
+  n: scoped additive 170008 reconciliation into safe database/test, application/UI, and verification phases; no production behavior changed
+
+next:
+
+- Implement `202607170008_invoice_folio_reconciliation.sql` coherently with its database tests. Do not modify or reapply 170005, 170006, or 170007; keep checkout delegating to the completed reservation transition.
+
 ## 2026-07-17 — Payment recording/fiscalization phase split (audit)
 
 chg:
