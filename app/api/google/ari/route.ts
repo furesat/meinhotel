@@ -14,11 +14,11 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { buildAriSnapshot, googleMealPlanCode } from "@/lib/google-hotels/ari";
 import { readOnlineBookingSettings } from "@/lib/booking/settings";
 import { planAvailableForAgency } from "@/lib/booking/search";
+import { fetchInventoryReservations } from "@/lib/booking/reservation-inventory";
+import { resolveBookingHotel } from "@/lib/booking/resolve-hotel";
 import { hotelToday } from "@/lib/front-office/metrics";
 
 export const dynamic = "force-dynamic";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(request: NextRequest) {
   const expected = process.env.GOOGLE_ARI_TOKEN;
@@ -36,18 +36,7 @@ export async function GET(request: NextRequest) {
   if (!hotelParam) return NextResponse.json({ error: "hotel_required" }, { status: 400 });
   const days = Math.min(90, Math.max(1, Number(request.nextUrl.searchParams.get("days") ?? "30") || 30));
 
-  let hotel: any = null;
-  if (UUID_RE.test(hotelParam)) {
-    ({ data: hotel } = await db.from("hotels").select("id, name, currency, timezone, settings").eq("id", hotelParam).maybeSingle());
-  }
-  if (!hotel) {
-    ({ data: hotel } = await db
-      .from("hotels")
-      .select("id, name, currency, timezone, settings")
-      .eq("settings->hotelDefinition->profile->>subdomain", hotelParam)
-      .limit(1)
-      .maybeSingle());
-  }
+  const hotel = await resolveBookingHotel(db, hotelParam);
   if (!hotel) return NextResponse.json({ error: "hotel_not_found" }, { status: 404 });
   const online = readOnlineBookingSettings(hotel.settings);
   if (!online.enabled)
@@ -58,17 +47,11 @@ export async function GET(request: NextRequest) {
     .toISOString()
     .slice(0, 10);
 
-  const [roomTypesRes, categoriesRes, roomsRes, reservationsRes, plansRes, ratesRes] = await Promise.all([
+  const [roomTypesRes, categoriesRes, roomsRes, reservations, plansRes, ratesRes] = await Promise.all([
     db.from("room_types").select("id, name").eq("hotel_id", hotel.id).eq("active", true),
     db.from("room_categories").select("id, room_type_id").eq("hotel_id", hotel.id),
     db.from("rooms").select("id, category_id, housekeeping_status").eq("hotel_id", hotel.id),
-    db
-      .from("reservations")
-      .select("rooms(category_id), status, check_in, check_out")
-      .eq("hotel_id", hotel.id)
-      .in("status", ["inquiry", "confirmed", "checked_in"])
-      .lt("check_in", endExclusive)
-      .gt("check_out", start),
+    fetchInventoryReservations(db, hotel.id, start, endExclusive),
     // select * so a schema without agency_id (migration pending) still works —
     // an absent column simply reads as undefined = generic plan.
     db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
@@ -80,12 +63,6 @@ export async function GET(request: NextRequest) {
     id: room.id as string,
     categoryId: (room.category_id ?? null) as string | null,
     outOfOrder: room.housekeeping_status === "out_of_order",
-  }));
-  const reservations = ((reservationsRes.data ?? []) as any[]).map((reservation) => ({
-    roomCategoryId: (reservation.rooms?.category_id ?? null) as string | null,
-    checkIn: reservation.check_in as string,
-    checkOut: reservation.check_out as string,
-    status: reservation.status as string,
   }));
   const rateRows = ((ratesRes.data ?? []) as any[]).map((row) => ({
     roomTypeId: row.room_type_id as string,

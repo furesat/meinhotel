@@ -7,6 +7,7 @@
 // and returns the sellable options, honoring the hotel's live online settings.
 
 import { buildAriSnapshot } from "@/lib/google-hotels/ari";
+import { fetchInventoryReservations } from "@/lib/booking/reservation-inventory";
 import { calculateQuote } from "@/lib/rate-engine/calculateQuote";
 import type { OnlineBookingSettings } from "@/lib/booking/settings";
 
@@ -53,18 +54,12 @@ export async function searchBookingOptions(
   online: OnlineBookingSettings,
   input: BookingSearchInput,
 ): Promise<BookingOption[]> {
-  const [roomTypesRes, categoriesRes, roomsRes, reservationsRes, plansRes, ratesRes, bandsRes, childRulesRes, promoRes, taxRes, boardsRes] =
+  const [roomTypesRes, categoriesRes, roomsRes, reservations, plansRes, ratesRes, bandsRes, childRulesRes, promoRes, taxRes, boardsRes] =
     await Promise.all([
       db.from("room_types").select("*").eq("hotel_id", hotel.id).eq("active", true),
       db.from("room_categories").select("id, room_type_id").eq("hotel_id", hotel.id),
       db.from("rooms").select("id, category_id, housekeeping_status").eq("hotel_id", hotel.id),
-      db
-        .from("reservations")
-        .select("room_id, rooms(category_id), status, check_in, check_out")
-        .eq("hotel_id", hotel.id)
-        .in("status", ["inquiry", "confirmed", "checked_in"])
-        .lt("check_in", input.checkOut)
-        .gt("check_out", input.checkIn),
+      fetchInventoryReservations(db, hotel.id, input.checkIn, input.checkOut),
       db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
       db
         .from("rate_calendar")
@@ -85,12 +80,6 @@ export async function searchBookingOptions(
     id: room.id as string,
     categoryId: (room.category_id ?? null) as string | null,
     outOfOrder: room.housekeeping_status === "out_of_order",
-  }));
-  const reservations = ((reservationsRes.data ?? []) as any[]).map((reservation) => ({
-    roomCategoryId: (reservation.rooms?.category_id ?? null) as string | null,
-    checkIn: reservation.check_in as string,
-    checkOut: reservation.check_out as string,
-    status: reservation.status as string,
   }));
   const plans = (plansRes.data ?? []) as any[];
   const rateRows = (ratesRes.data ?? []) as any[];

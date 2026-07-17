@@ -24,7 +24,14 @@ export type AriPhysicalRoom = {
 };
 
 export type AriReservation = {
+  /** The assigned room's category, or null for a floating (room-less) booking. */
   roomCategoryId: string | null;
+  /**
+   * The room type the reservation has allocated. Used to consume inventory when
+   * the reservation is floating (no physical room yet); ignored once a room is
+   * assigned, because the assigned room's category is authoritative.
+   */
+  roomTypeId?: string | null;
   checkIn: string; // YYYY-MM-DD
   checkOut: string; // YYYY-MM-DD
   status: string;
@@ -127,12 +134,14 @@ export function buildAriSnapshot({
   const physical = rooms.filter(
     (room) => room.categoryId && categorySet.has(room.categoryId) && !room.outOfOrder,
   ).length;
-  const relevantReservations = reservations.filter(
-    (reservation) =>
-      reservation.roomCategoryId &&
-      categorySet.has(reservation.roomCategoryId) &&
-      BLOCKING_STATUSES.has(reservation.status),
-  );
+  const relevantReservations = reservations.filter((reservation) => {
+    if (!BLOCKING_STATUSES.has(reservation.status)) return false;
+    // A reservation with a physical room consumes inventory through that room's
+    // category. This branch wins so assigning a room later never double-counts.
+    if (reservation.roomCategoryId) return categorySet.has(reservation.roomCategoryId);
+    // A floating (room-less) reservation consumes its allocated room type.
+    return reservation.roomTypeId != null && reservation.roomTypeId === roomType.id;
+  });
   const bestRate = new Map<string, AriRateRow>();
   for (const row of rateRows) {
     if (row.roomTypeId !== roomType.id || row.ratePlanId !== ratePlanId) continue;

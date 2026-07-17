@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @next/next/no-img-element */
+/* eslint-disable @next/next/no-img-element */
 import { createServiceClient } from "@/lib/supabase/service";
 import { bookingWindowIssue, readBookingBrand, readOnlineBookingSettings } from "@/lib/booking/settings";
 import { searchBookingOptions, type BookingOption } from "@/lib/booking/search";
+import { resolveBookingHotel } from "@/lib/booking/resolve-hotel";
 import { createPublicBooking } from "@/server/actions/booking";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { formatMoneyCents } from "@/lib/invoices/money";
@@ -12,25 +13,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Online Rezervasyon" };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FIELD = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-slate-500";
 
 type Params = { slug: string };
 type Query = { check_in?: string; check_out?: string; adults?: string; children?: string; error?: string; done?: string; ref?: string };
-
-async function resolveHotel(db: any, slug: string) {
-  if (UUID_RE.test(slug)) {
-    const { data } = await db.from("hotels").select("id, name, currency, timezone, settings").eq("id", slug).maybeSingle();
-    if (data) return data;
-  }
-  const { data } = await db
-    .from("hotels")
-    .select("id, name, currency, timezone, settings")
-    .eq("settings->hotelDefinition->profile->>subdomain", slug)
-    .limit(1)
-    .maybeSingle();
-  return data ?? null;
-}
 
 export default async function PublicBookingPage({
   params,
@@ -43,7 +29,7 @@ export default async function PublicBookingPage({
   const query = await searchParams;
   const db = createServiceClient();
   if (!db) return <Shell title="Online Rezervasyon"><Notice text="Online rezervasyon henüz yapılandırılmadı." /></Shell>;
-  const hotel = await resolveHotel(db, slug);
+  const hotel = await resolveBookingHotel(db, slug);
   if (!hotel) return <Shell title="Online Rezervasyon"><Notice text="Otel bulunamadı." /></Shell>;
 
   const online = readOnlineBookingSettings(hotel.settings);
@@ -145,7 +131,8 @@ export default async function PublicBookingPage({
                 Rezervasyon yap
               </summary>
               <form action={createPublicBooking} className="mt-3 grid gap-3 rounded-xl border bg-slate-50 p-4 sm:grid-cols-2">
-                <input type="hidden" name="hotel_id" value={hotel.id} />
+                {/* Tenant identity is resolved server-side from the slug only —
+                    never from a client-supplied hotel id. */}
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="room_type_id" value={option.roomTypeId} />
                 <input type="hidden" name="rate_plan_id" value={option.ratePlanId} />
