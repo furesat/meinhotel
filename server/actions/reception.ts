@@ -7,8 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { collectNewGuestFields, readGuestRequirements } from "@/lib/front-office/guest-requirements";
-import { readReservationRules } from "@/lib/front-office/reservation-defaults";
-import { readGuestDuplicateChecks } from "@/lib/guests/duplicates";
 import {
   createPmsReservation,
   pmsErrorMessage,
@@ -31,10 +29,6 @@ function settingsOf(hotel: { settings?: unknown }): Record<string, unknown> {
   return hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings)
     ? (hotel.settings as Record<string, unknown>)
     : {};
-}
-
-function requireInspection(settings: Record<string, unknown>): boolean {
-  return settings.require_inspection_before_sellable === true;
 }
 
 // Collect up to four additional guests from the quick form. Each is either an
@@ -107,7 +101,6 @@ export async function createReceptionReservation(
       };
     const p = parsed.data;
 
-    const dup = readGuestDuplicateChecks(settings);
     const supabase = await createClient();
     const outcome = await createPmsReservation(supabase, {
       hotelId: hotel.id,
@@ -131,11 +124,6 @@ export async function createReceptionReservation(
       primaryGuestId,
       guest: primaryGuest,
       additionalGuests: collectAdditionalGuests(formData),
-      requireInspection: requireInspection(settings),
-      catchDuplicate: readReservationRules(settings).catchDuplicate,
-      dupEmail: dup.email,
-      dupPhone: dup.phone,
-      dupPassport: dup.passport,
     });
     if (!outcome.ok) {
       const message =
@@ -175,7 +163,6 @@ export async function updateReceptionReservationPlacement(
         ok: false,
         error: "Reservation, arrival and departure are required.",
       };
-    const settings = settingsOf(hotel as any);
     const supabase = await createClient();
     const outcome = await setPmsReservationPlacement(supabase, {
       hotelId: hotel.id,
@@ -184,7 +171,6 @@ export async function updateReceptionReservationPlacement(
       checkIn,
       checkOut,
       auto: false,
-      requireInspection: requireInspection(settings),
     });
     if (!outcome.ok) {
       const message =

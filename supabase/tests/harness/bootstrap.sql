@@ -27,6 +27,10 @@ grant anon, authenticated, service_role to authenticator;
 grant usage on schema public to anon, authenticated, service_role;
 grant usage on schema auth to anon, authenticated, service_role;
 grant select on auth.users to anon, authenticated, service_role;
+-- Emulate Supabase's default TABLE grants (RLS, not missing grants, governs row
+-- access). Deliberately NO default privileges on FUNCTIONS: PostgreSQL already
+-- grants EXECUTE to PUBLIC on every new function, and the migrations own the real
+-- function privilege matrix by revoking PUBLIC and granting only `authenticated`.
+-- Adding a blanket function grant here would MASK that matrix.
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;

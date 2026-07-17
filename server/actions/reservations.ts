@@ -25,12 +25,7 @@ import {
   EMPTY_GUEST_REQUIREMENTS,
   type GuestRequirements,
 } from "@/lib/front-office/guest-requirements";
-import {
-  readCancellationPolicy,
-  readReservationRequirements,
-  readReservationRules,
-} from "@/lib/front-office/reservation-defaults";
-import { readGuestDuplicateChecks } from "@/lib/guests/duplicates";
+import { readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import {
   addPmsReservationGuest,
   createPmsReservation,
@@ -39,7 +34,6 @@ import {
   setPmsReservationPlacement,
   transitionPmsReservation,
   updatePmsReservation,
-  type PmsDuplicateFlags,
   type PmsGuestInput,
   type PmsResult,
 } from "@/lib/reservations/transactions";
@@ -73,20 +67,6 @@ async function hasActiveDefinitions(
     .select("id")
     .eq("hotel_id", hotelId)
     .eq("is_active", true)
-    .limit(1);
-  return !error && Boolean(data?.length);
-}
-
-// True when the hotel has at least one active cancellation-typed reason to pick
-// from — a switched-on "reason required" with an empty reason list must not make
-// cancelling impossible. Read-only; the transaction re-enforces the rule.
-async function hasActiveCancellationReasons(hotelId: string): Promise<boolean> {
-  const supabase = await createClient();
-  const { data, error } = await (supabase.from("reasons" as never) as any)
-    .select("id")
-    .eq("hotel_id", hotelId)
-    .eq("is_active", true)
-    .in("reason_type", ["cancellation", "no_show", "other"])
     .limit(1);
   return !error && Boolean(data?.length);
 }
@@ -139,20 +119,6 @@ function revalidateFrontOffice() {
   revalidatePath("/room-rack");
   revalidatePath("/guests");
   revalidatePath("/housekeeping");
-}
-
-function requireInspection(settings: Record<string, unknown>): boolean {
-  return settings.require_inspection_before_sellable === true;
-}
-
-function duplicateFlags(settings: Record<string, unknown>): PmsDuplicateFlags {
-  const dup = readGuestDuplicateChecks(settings);
-  return {
-    catchDuplicate: readReservationRules(settings).catchDuplicate,
-    dupEmail: dup.email,
-    dupPhone: dup.phone,
-    dupPassport: dup.passport,
-  };
 }
 
 /**
@@ -248,8 +214,6 @@ export async function createReservation(formData: FormData) {
     primaryGuestId: resolved.primaryGuestId,
     guest: resolved.guest,
     additionalGuests: [],
-    requireInspection: requireInspection(settings),
-    ...duplicateFlags(settings),
   });
   if (!outcome.ok) await failReservation(origin, outcome, "Create reservation");
   revalidateFrontOffice();
@@ -258,7 +222,6 @@ export async function createReservation(formData: FormData) {
 
 export async function updateReservation(formData: FormData) {
   const hotelId = await currentHotelId();
-  const settings = await readHotelSettings(hotelId);
   const resolved = resolvePrimaryGuestInput(formData, EMPTY_GUEST_REQUIREMENTS);
   if ("error" in resolved) {
     await actionErrorLogged(path, resolved.error, "Update reservation guest");
@@ -297,8 +260,6 @@ export async function updateReservation(formData: FormData) {
     ratePlanId: null,
     primaryGuestId: resolved.primaryGuestId,
     guest: resolved.guest,
-    requireInspection: requireInspection(settings),
-    ...duplicateFlags(settings),
   });
   if (!outcome.ok) await failReservation(path, outcome, "Update reservation");
   revalidateFrontOffice();
@@ -330,8 +291,6 @@ export async function changeReservationStatus(formData: FormData) {
     status: formString(formData, "status"),
   });
   if (!parsed.success) actionError(path, "Invalid status change.");
-  const settings = await readHotelSettings(hotelId);
-  const cancellation = readCancellationPolicy(settings);
   const isCancellation = parsed.data.status === "cancelled" || parsed.data.status === "no_show";
   const supabase = await createClient();
   const outcome = await transitionPmsReservation(supabase, {
@@ -340,11 +299,6 @@ export async function changeReservationStatus(formData: FormData) {
     targetStatus: parsed.data.status,
     cancelReasonId: isCancellation ? formString(formData, "cancel_reason_id") || null : null,
     cancelNote: isCancellation ? formString(formData, "cancel_note").trim() || null : null,
-    requireInspection: requireInspection(settings),
-    autoDirtyOnCheckout: settings.auto_dirty_on_checkout !== false,
-    cancelReasonRequired: cancellation.reasonRequired,
-    hasActiveCancelReasons: isCancellation ? await hasActiveCancellationReasons(hotelId) : false,
-    roomStatusAfterCancel: cancellation.roomStatusAfterCancel,
   });
   if (!outcome.ok) await failReservation(path, outcome, "Change reservation status");
   revalidateFrontOffice();
@@ -394,7 +348,6 @@ export async function assignReservationRoom(formData: FormData) {
     .safeParse({ id, room_id: roomId });
   if (!parsed.success || !parsed.data.room_id)
     actionError(returnTo, "Select an available room.");
-  const settings = await readHotelSettings(hotelId);
   const supabase = await createClient();
   const outcome = await setPmsReservationPlacement(supabase, {
     hotelId,
@@ -403,7 +356,6 @@ export async function assignReservationRoom(formData: FormData) {
     checkIn: null,
     checkOut: null,
     auto: false,
-    requireInspection: requireInspection(settings),
   });
   if (!outcome.ok) await failReservation(returnTo, outcome, "Assign reservation room");
   revalidateFrontOffice();
@@ -414,7 +366,6 @@ export async function assignRoomAuto(formData: FormData) {
   const hotelId = await currentHotelId();
   const id = formString(formData, "id");
   if (!id) actionError(path, "Reservation not found.");
-  const settings = await readHotelSettings(hotelId);
   const supabase = await createClient();
   const outcome = await setPmsReservationPlacement(supabase, {
     hotelId,
@@ -423,7 +374,6 @@ export async function assignRoomAuto(formData: FormData) {
     checkIn: null,
     checkOut: null,
     auto: true,
-    requireInspection: requireInspection(settings),
   });
   if (!outcome.ok) {
     if (outcome.code === "room_unavailable")
@@ -445,7 +395,6 @@ export async function clearRoomAssignment(formData: FormData) {
     checkIn: null,
     checkOut: null,
     auto: false,
-    requireInspection: false,
   });
   if (!outcome.ok) await failReservation(path, outcome, "Clear room assignment");
   revalidateFrontOffice();
@@ -461,7 +410,6 @@ export async function moveReservationDates(formData: FormData) {
     actionError(path, "Check-in and check-out dates are required.");
   if (check_in >= check_out)
     actionError(path, "Check-out must be after check-in.");
-  const settings = await readHotelSettings(hotelId);
   const supabase = await createClient();
   // Keep the current room, only change the dates. Fetch the current room so the
   // placement RPC does not interpret a null room as "clear".
@@ -480,7 +428,6 @@ export async function moveReservationDates(formData: FormData) {
     checkIn: check_in,
     checkOut: check_out,
     auto: false,
-    requireInspection: requireInspection(settings),
   });
   if (!outcome.ok) await failReservation(path, outcome, "Move reservation dates");
   revalidateFrontOffice();
@@ -528,7 +475,6 @@ export async function bulkCheckInReservations(
     const supabase = await createClient();
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return { ok: true, count: 0, skipped: 0 };
-    const settings = await readHotelSettings(hotelId);
     const { data: rows, error } = await supabase
       .from("reservations")
       .select("id, room_id, status")
@@ -548,11 +494,6 @@ export async function bulkCheckInReservations(
         targetStatus: "checked_in",
         cancelReasonId: null,
         cancelNote: null,
-        requireInspection: requireInspection(settings),
-        autoDirtyOnCheckout: settings.auto_dirty_on_checkout !== false,
-        cancelReasonRequired: false,
-        hasActiveCancelReasons: false,
-        roomStatusAfterCancel: "keep",
       });
       if (outcome.ok) count += 1;
       else skipped += 1;
