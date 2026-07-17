@@ -6,99 +6,55 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
-import { collectNewGuestFields, readGuestRequirements, type NewGuestFields } from "@/lib/front-office/guest-requirements";
+import { collectNewGuestFields, readGuestRequirements } from "@/lib/front-office/guest-requirements";
 import { readReservationRules } from "@/lib/front-office/reservation-defaults";
+import { readGuestDuplicateChecks } from "@/lib/guests/duplicates";
 import {
-  findGuestDuplicateError,
-  readGuestDuplicateChecks,
-  EMPTY_GUEST_DUPLICATE_CHECKS,
-  type GuestDuplicateChecks,
-} from "@/lib/guests/duplicates";
+  createPmsReservation,
+  pmsErrorMessage,
+  setPmsReservationPlacement,
+  type PmsAdditionalGuest,
+} from "@/lib/reservations/transactions";
 
 type ReceptionReservationState = {
   ok: boolean;
   error?: string;
   reservationId?: string;
 };
-const receptionConflictStatuses = [
-  "inquiry",
-  "confirmed",
-  "checked_in",
-] as const;
 
 function str(formData: FormData, key: string) {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
 }
 
-async function roomHasReceptionConflict({
-  hotelId,
-  roomId,
-  checkIn,
-  checkOut,
-  ignoreReservationId,
-}: {
-  hotelId: string;
-  roomId: string;
-  checkIn: string;
-  checkOut: string;
-  ignoreReservationId?: string;
-}) {
-  const supabase = await createClient();
-  let query = supabase
-    .from("reservations")
-    .select("id")
-    .eq("hotel_id", hotelId)
-    .eq("room_id", roomId)
-    .in("status", [...receptionConflictStatuses])
-    .lt("check_in", checkOut)
-    .gt("check_out", checkIn)
-    .limit(1);
-  if (ignoreReservationId) query = query.neq("id", ignoreReservationId);
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return Boolean(data?.length);
+function settingsOf(hotel: { settings?: unknown }): Record<string, unknown> {
+  return hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings)
+    ? (hotel.settings as Record<string, unknown>)
+    : {};
 }
 
-async function findOrCreateGuest(
-  hotelId: string,
-  firstName: string,
-  lastName: string,
-  fields?: NewGuestFields,
-  dupChecks: GuestDuplicateChecks = EMPTY_GUEST_DUPLICATE_CHECKS,
-) {
-  const supabase = await createClient();
-  const first = firstName.trim();
-  const last = lastName.trim();
-  if (!first && !last)
-    throw new Error("Guest first name or last name is required.");
-  const { data: existing, error: existingError } = await supabase
-    .from("guests")
-    .select("id")
-    .eq("hotel_id", hotelId)
-    .ilike("first_name", first || "Guest")
-    .ilike("last_name", last || "")
-    .limit(1)
-    .maybeSingle();
-  if (existingError) throw new Error(existingError.message);
-  if (existing?.id) return existing.id as string;
-  // Duplicate control (Settings → Guest): block a second guest with the same
-  // phone / e-mail / ID number before inserting.
-  const dupError = await findGuestDuplicateError(supabase, hotelId, dupChecks, {
-    email: fields?.email,
-    phone: fields?.phone,
-    documentNumber: fields?.document_number,
-  });
-  if (dupError) throw new Error(dupError);
-  const guestRow: Record<string, unknown> = { hotel_id: hotelId, first_name: first || "Guest", last_name: last || "" };
-  for (const [key, value] of Object.entries(fields ?? {})) if (value != null) guestRow[key] = value;
-  const { data, error } = await supabase
-    .from("guests")
-    .insert(guestRow as any)
-    .select("id")
-    .single();
-  if (error) throw new Error(error.message);
-  return data.id as string;
+function requireInspection(settings: Record<string, unknown>): boolean {
+  return settings.require_inspection_before_sellable === true;
+}
+
+// Collect up to four additional guests from the quick form. Each is either an
+// explicitly chosen guest id or a typed name — resolved (find-or-create) INSIDE
+// the reservation transaction, never before it.
+function collectAdditionalGuests(formData: FormData): PmsAdditionalGuest[] {
+  const guests: PmsAdditionalGuest[] = [];
+  for (let i = 1; i <= 4; i += 1) {
+    const explicit = str(formData, `additional_${i}_guest_id`);
+    if (explicit) {
+      guests.push({ guest_id: explicit });
+      continue;
+    }
+    const parsed = parseGuestName(str(formData, `additional_${i}_full_name`));
+    const first = str(formData, `additional_${i}_first_name`) || parsed.firstName;
+    const last = str(formData, `additional_${i}_last_name`) || parsed.lastName;
+    if (!first && !last) continue;
+    guests.push({ first_name: first, last_name: last });
+  }
+  return guests;
 }
 
 export async function createReceptionReservation(
@@ -109,25 +65,25 @@ export async function createReceptionReservation(
     const user = await requireUser();
     const hotel = await getCurrentHotel(user.id);
     if (!hotel) return { ok: false, error: "Create a hotel first." };
-    const parsedGuestName = parseGuestName(str(formData, "guest_full_name"));
-    const explicitGuestId = str(formData, "primary_guest_id");
-    let primaryGuestId = explicitGuestId;
+    const settings = settingsOf(hotel as any);
+
+    const primaryGuestId: string | null = str(formData, "primary_guest_id") || null;
+    let primaryGuest: PmsAdditionalGuest | null = null;
     if (!primaryGuestId) {
       // New guest typed in → enforce the hotel's required guest fields
       // (Settings → Reservation → Guest) and capture them onto the guest.
-      const collected = collectNewGuestFields((key) => str(formData, key), readGuestRequirements((hotel as any).settings));
+      const collected = collectNewGuestFields((key) => str(formData, key), readGuestRequirements(settings));
       if ("error" in collected) return { ok: false, error: collected.error };
-      primaryGuestId = await findOrCreateGuest(
-        hotel.id,
-        str(formData, "guest_first_name") || parsedGuestName.firstName,
-        str(formData, "guest_last_name") || parsedGuestName.lastName,
-        collected.fields,
-        readGuestDuplicateChecks((hotel as any).settings),
-      );
+      const parsedGuestName = parseGuestName(str(formData, "guest_full_name"));
+      const first = str(formData, "guest_first_name") || parsedGuestName.firstName;
+      const last = str(formData, "guest_last_name") || parsedGuestName.lastName;
+      if (!first && !last) return { ok: false, error: "Guest first name or last name is required." };
+      primaryGuest = { first_name: first, last_name: last, ...collected.fields };
     }
+
     const raw = {
       room_id: str(formData, "room_id") || undefined,
-      primary_guest_id: primaryGuestId,
+      primary_guest_id: primaryGuestId ?? "",
       status: str(formData, "status") || "inquiry",
       check_in: str(formData, "check_in"),
       check_out: str(formData, "check_out"),
@@ -149,121 +105,56 @@ export async function createReceptionReservation(
         ok: false,
         error: parsed.error.issues[0]?.message ?? "Invalid reservation data.",
       };
-    const supabase = await createClient();
-    const {
-      board_type_id: _boardTypeId,
-      rate_type_id: _rateTypeId,
-      agency_id: _agencyId,
-      // Classification (market/segment/source) is captured on the full
-      // reservation form, not on the quick reception entry — drop them here so
-      // the typed insert stays in sync with the generated schema types.
-      market_id: _marketId,
-      segment_id: _segmentId,
-      source_id: _sourceId,
-      ...reservationInput
-    } = parsed.data;
-    void _boardTypeId;
-    void _rateTypeId;
-    void _agencyId;
-    void _marketId;
-    void _segmentId;
-    void _sourceId;
-    if (
-      reservationInput.room_id &&
-      receptionConflictStatuses.includes(
-        reservationInput.status as (typeof receptionConflictStatuses)[number],
-      ) &&
-      (await roomHasReceptionConflict({
-        hotelId: hotel.id,
-        roomId: reservationInput.room_id,
-        checkIn: reservationInput.check_in,
-        checkOut: reservationInput.check_out,
-      }))
-    ) {
-      return {
-        ok: false,
-        error: "Room already has a reception reservation in this date range.",
-      };
-    }
-    // Duplicate catch (Settings → Reservation → Other rules → resCatchDuplicate):
-    // the same guest cannot hold two open reservations on overlapping dates.
-    if (readReservationRules((hotel as any).settings).catchDuplicate) {
-      const { data: dupRows, error: dupError } = await supabase
-        .from("reservations")
-        .select("id")
-        .eq("hotel_id", hotel.id)
-        .eq("primary_guest_id", reservationInput.primary_guest_id)
-        .in("status", [...receptionConflictStatuses])
-        .lt("check_in", reservationInput.check_out)
-        .gt("check_out", reservationInput.check_in)
-        .limit(1);
-      if (!dupError && dupRows?.length) {
-        return {
-          ok: false,
-          error:
-            "This guest already has a reservation in this date range (duplicate catch is on in the hotel settings).",
-        };
-      }
-    }
-    const { data: reservation, error } = await supabase
-      .from("reservations")
-      .insert({ ...reservationInput, hotel_id: hotel.id })
-      .select("id")
-      .single();
-    if (error) {
-      // The DB exclusion constraint is the source of truth for double-booking:
-      // it catches the race where two receptionists confirm the same room/dates
-      // at once and both pass the earlier in-memory availability check. Match on
-      // the standard Postgres exclusion_violation code (23P01) first — it is
-      // language-agnostic — and keep the message regex only as a fallback.
-      const code = (error as { code?: string }).code;
-      if (
-        code === "23P01" ||
-        /reservations_no_double_booking|exclusion|conflicting key value/i.test(
-          error.message,
-        )
-      )
-        return {
-          ok: false,
-          error: "Room already has a reception reservation in this date range.",
-        };
-      return { ok: false, error: error.message };
-    }
+    const p = parsed.data;
 
-    for (let i = 1; i <= 4; i += 1) {
-      const parsedAdditional = parseGuestName(
-        str(formData, `additional_${i}_full_name`),
-      );
-      const first =
-        str(formData, `additional_${i}_first_name`) ||
-        parsedAdditional.firstName;
-      const last =
-        str(formData, `additional_${i}_last_name`) || parsedAdditional.lastName;
-      if (!first && !last) continue;
-      const guestId =
-        str(formData, `additional_${i}_guest_id`) ||
-        (await findOrCreateGuest(hotel.id, first, last));
-      await supabase
-        .from("reservation_guests")
-        .insert({
-          hotel_id: hotel.id,
-          reservation_id: reservation.id,
-          guest_id: guestId,
-        });
+    const dup = readGuestDuplicateChecks(settings);
+    const supabase = await createClient();
+    const outcome = await createPmsReservation(supabase, {
+      hotelId: hotel.id,
+      roomId: p.room_id,
+      status: p.status,
+      checkIn: p.check_in,
+      checkOut: p.check_out,
+      adults: p.adults,
+      children: p.children,
+      notes: p.notes,
+      reservationType: p.reservation_type,
+      // Classification + pricing definitions are captured on the full form,
+      // not the quick reception entry.
+      boardTypeId: null,
+      rateTypeId: null,
+      agencyId: null,
+      marketId: null,
+      segmentId: null,
+      sourceId: null,
+      ratePlanId: null,
+      primaryGuestId,
+      guest: primaryGuest,
+      additionalGuests: collectAdditionalGuests(formData),
+      requireInspection: requireInspection(settings),
+      catchDuplicate: readReservationRules(settings).catchDuplicate,
+      dupEmail: dup.email,
+      dupPhone: dup.phone,
+      dupPassport: dup.passport,
+    });
+    if (!outcome.ok) {
+      const message =
+        outcome.code === "room_unavailable"
+          ? "Room already has a reception reservation in this date range."
+          : pmsErrorMessage(outcome.code, outcome.detail);
+      return { ok: false, error: message };
     }
 
     revalidatePath("/reception");
     revalidatePath("/reservations");
     revalidatePath("/dashboard");
     revalidatePath("/room-rack");
-    return { ok: true, reservationId: reservation.id };
+    return { ok: true, reservationId: outcome.data.reservationId };
   } catch (error) {
     return {
       ok: false,
       error:
-        error instanceof Error
-          ? error.message
-          : "Could not create reservation.",
+        error instanceof Error ? error.message : "Could not create reservation.",
     };
   }
 }
@@ -284,38 +175,23 @@ export async function updateReceptionReservationPlacement(
         ok: false,
         error: "Reservation, arrival and departure are required.",
       };
+    const settings = settingsOf(hotel as any);
     const supabase = await createClient();
-    if (
-      roomId &&
-      (await roomHasReceptionConflict({
-        hotelId: hotel.id,
-        roomId,
-        checkIn,
-        checkOut,
-        ignoreReservationId: id,
-      }))
-    ) {
-      return {
-        ok: false,
-        error: "Room already has a reception reservation in this date range.",
-      };
-    }
-    const { error } = await supabase
-      .from("reservations")
-      .update({ room_id: roomId, check_in: checkIn, check_out: checkOut })
-      .eq("hotel_id", hotel.id)
-      .eq("id", id);
-    if (error) return { ok: false, error: error.message };
-    if (!roomId) {
-      // Dragged back to the unassigned pool — drop the orphaned room stay so
-      // the room frees up in the rack/housekeeping views.
-      const { error: stayError } = await (
-        supabase.from("room_stays" as never) as any
-      )
-        .delete()
-        .eq("hotel_id", hotel.id)
-        .eq("reservation_id", id);
-      if (stayError) return { ok: false, error: stayError.message };
+    const outcome = await setPmsReservationPlacement(supabase, {
+      hotelId: hotel.id,
+      reservationId: id,
+      roomId,
+      checkIn,
+      checkOut,
+      auto: false,
+      requireInspection: requireInspection(settings),
+    });
+    if (!outcome.ok) {
+      const message =
+        outcome.code === "room_unavailable"
+          ? "Room already has a reception reservation in this date range."
+          : pmsErrorMessage(outcome.code, outcome.detail);
+      return { ok: false, error: message };
     }
     revalidatePath("/reception");
     revalidatePath("/reservations");
@@ -326,9 +202,7 @@ export async function updateReceptionReservationPlacement(
     return {
       ok: false,
       error:
-        error instanceof Error
-          ? error.message
-          : "Could not update reservation.",
+        error instanceof Error ? error.message : "Could not update reservation.",
     };
   }
 }

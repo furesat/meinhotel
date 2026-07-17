@@ -12,7 +12,10 @@ function ensureCheckoutAfterCheckin<T extends { check_in: string; check_out: str
 
 const reservationFields = z.object({
   room_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
-  primary_guest_id: uuid,
+  // Nullable: a reservation may be opened for a NEW guest typed by name. The
+  // guest is resolved (find-or-create) atomically inside the reservation
+  // transaction RPC, so the id is not required at parse time.
+  primary_guest_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   status: z.enum(reservationStatuses).default("confirmed"),
   check_in: z.string().trim().min(1, "Check-in is required."),
   check_out: z.string().trim().min(1, "Check-out is required."),
