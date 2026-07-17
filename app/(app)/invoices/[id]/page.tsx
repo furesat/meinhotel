@@ -11,6 +11,7 @@ import { fiscalSettings } from "@/lib/fiscalization";
 import { recordPayment } from "@/server/actions/payments";
 import { randomUUID } from "node:crypto";
 import { buildFolio } from "@/lib/payments/folio";
+import { sellerForInvoice } from "@/lib/invoices/snapshot";
 import { FolioCard } from "@/components/payments/folio-card";
 import { PaymentForm } from "@/components/payments/payment-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -70,6 +71,17 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   }
 
   const isDraft = inv.status === "draft";
+  // Stable per-render idempotency keys: a double click replays instead of
+  // consuming a second invoice number / creating a second credit note.
+  const issueKey = randomUUID();
+  const creditKey = randomUUID();
+  // Issued/cancelled invoices show the frozen seller snapshot; drafts show live.
+  const seller = sellerForInvoice(inv, {
+    name: hotel.name, legal_name: hotel.legal_name, legal_address: hotel.legal_address,
+    address_street: hotel.address_street, address_zip: hotel.address_zip, address_city: hotel.address_city,
+    country: hotel.country, tax_id: hotel.tax_id, iban: hotel.iban, bic: hotel.bic,
+    invoice_footer: hotel.invoice_footer, contact_email: hotel.contact_email, contact_phone: hotel.contact_phone,
+  });
   const missingRate = items.some((i) => resolveTaxRatePercent(i.kind, taxRates) === null);
   const currency = inv.currency;
   const fmt = (cents: number) => formatMoneyCents(cents, currency);
@@ -84,8 +96,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
       <Button asChild variant="ghost" size="sm" href="/invoices">← {s.back}</Button>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="secondary" size="sm" href={`/invoices/${inv.id}/pdf`}>{s.actions.downloadPdf}</Button>
-        {isDraft ? <form action={issueInvoice}><input type="hidden" name="invoice_id" value={inv.id} /><ConfirmSubmit variant="default" size="default" message={s.confirms.issue}>{s.actions.issue}</ConfirmSubmit></form> : null}
-        {inv.type === "invoice" && inv.status === "issued" ? <form action={cancelInvoice}><input type="hidden" name="invoice_id" value={inv.id} /><ConfirmSubmit variant="secondary" message={s.confirms.storno}>{s.actions.storno}</ConfirmSubmit></form> : null}
+        {isDraft ? <form action={issueInvoice}><input type="hidden" name="invoice_id" value={inv.id} /><input type="hidden" name="idempotency_key" value={issueKey} /><ConfirmSubmit variant="default" size="default" message={s.confirms.issue}>{s.actions.issue}</ConfirmSubmit></form> : null}
+        {inv.type === "invoice" && inv.status === "issued" ? <form action={cancelInvoice}><input type="hidden" name="invoice_id" value={inv.id} /><input type="hidden" name="idempotency_key" value={creditKey} /><ConfirmSubmit variant="secondary" message={s.confirms.storno}>{s.actions.storno}</ConfirmSubmit></form> : null}
         {isDraft ? <form action={deleteInvoiceDraft}><input type="hidden" name="invoice_id" value={inv.id} /><ConfirmSubmit variant="ghost" message={s.confirms.delete}>{s.actions.delete}</ConfirmSubmit></form> : null}
       </div>
     </div>
@@ -98,9 +110,9 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
 
     <div className="grid gap-4 lg:grid-cols-2">
       <Card><CardHeader><CardTitle className="text-base">{s.issuer.title}</CardTitle></CardHeader><CardContent className="space-y-1 text-sm">
-        <p className="font-semibold">{hotel.legal_name ?? hotel.name}</p>
-        {hotel.legal_address ? <p className="whitespace-pre-line text-muted-foreground">{hotel.legal_address}</p> : <p className="whitespace-pre-line text-muted-foreground">{[hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), hotel.country].filter(Boolean).join("\n")}</p>}
-        {hotel.tax_id ? <p className="text-muted-foreground">{s.issuer.taxId}: {hotel.tax_id}</p> : null}
+        <p className="font-semibold">{seller.legal_name ?? seller.name}</p>
+        {seller.legal_address ? <p className="whitespace-pre-line text-muted-foreground">{seller.legal_address}</p> : <p className="whitespace-pre-line text-muted-foreground">{[seller.address_street, [seller.address_zip, seller.address_city].filter(Boolean).join(" "), seller.country].filter(Boolean).join("\n")}</p>}
+        {seller.tax_id ? <p className="text-muted-foreground">{s.issuer.taxId}: {seller.tax_id}</p> : null}
       </CardContent></Card>
 
       <Card><CardHeader><CardTitle className="text-base">{s.recipient.title}</CardTitle></CardHeader><CardContent>
