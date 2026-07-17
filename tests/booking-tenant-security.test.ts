@@ -111,6 +111,16 @@ test("resolveBookingHotel resolves by subdomain and by uuid, null otherwise", as
   assert.equal(await resolveBookingHotel(db, "does-not-exist"), null);
 });
 
+test("resolveBookingHotel REJECTS an ambiguous duplicate subdomain (never picks the first)", async () => {
+  const dupA = { ...HOTEL_A, id: "aaaaaaaa-0000-0000-0000-000000000001", settings: { hotelDefinition: { profile: { subdomain: "dup" } } } };
+  const dupB = { ...HOTEL_B, id: "bbbbbbbb-0000-0000-0000-000000000002", settings: { hotelDefinition: { profile: { subdomain: "dup" } } } };
+  const db = makeDb({ hotels: [dupA, dupB] });
+  assert.equal(await resolveBookingHotel(db, "dup"), null); // ambiguous → refuse
+  // A unique subdomain still resolves normally.
+  const db2 = makeDb({ hotels: [dupA, { ...HOTEL_B, settings: { hotelDefinition: { profile: { subdomain: "unique-b" } } } }] });
+  assert.equal((await resolveBookingHotel(db2, "unique-b"))?.id, HOTEL_B.id);
+});
+
 // ── 4) A room type / rate plan from Hotel B cannot be sold under Hotel A's slug,
 //       because search is scoped to Hotel A and never reads Hotel B's tables.
 test("searchBookingOptions is tenant-scoped: Hotel B inventory is unreachable via Hotel A", async () => {
