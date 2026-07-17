@@ -37,7 +37,7 @@ describe("payments and fiscalization", () => {
   });
   it("NullProvider never signs or fakes fiscal receipts", async () => {
     const provider = new NullFiscalizationProvider();
-    const result = await provider.signCashTransaction({ type: "charge", method: "cash", amount_cents: 100, currency: "EUR" });
+    const result = await provider.signCashTransaction({ id: "payment-1", providerRequestKey: "payment:hotel:payment-1", type: "charge", method: "cash", amount_cents: 100, currency: "EUR", paid_at: "2026-01-01T00:00:00Z" });
     assert.equal(result.status, "not_fiscalized");
     assert.equal(result.signature, null);
     assert.equal((await provider.status()).ready, false);
@@ -48,5 +48,33 @@ describe("payments and fiscalization", () => {
     assert.match(sql, /before update or delete on public\.payments/i);
     assert.match(sql, /Payments are append-only/i);
     assert.match(sql, /amount_cents int not null check \(amount_cents > 0\)/i);
+  });
+  it("payment recording migration uses composite tenant links and narrowly granted RPCs", () => {
+    const sql = readFileSync("supabase/migrations/202607170005_payment_recording_and_fiscalization_state_machine.sql", "utf8");
+    assert.match(sql, /foreign key \(hotel_id, reservation_id\) references public\.reservations\(hotel_id, id\)/i);
+    assert.match(sql, /foreign key \(hotel_id, invoice_id\) references public\.invoices\(hotel_id, id\)/i);
+    assert.match(sql, /foreign key \(hotel_id, invoice_id\) references public\.invoices\(hotel_id, id\) on delete cascade/i);
+    assert.match(sql, /payments_hotel_idempotency_key_unique[\s\S]*\(hotel_id, idempotency_key\)/i);
+    assert.match(sql, /payment_idempotency_conflict[\s\S]*PT431/i);
+    assert.match(sql, /create or replace function public\.create_pms_payment/i);
+    assert.match(sql, /create or replace function public\.finalize_pms_payment_fiscalization/i);
+    assert.match(sql, /grant execute on function public\.create_pms_payment[\s\S]*to authenticated/i);
+    assert.match(sql, /grant execute on function public\.finalize_pms_payment_fiscalization[\s\S]*to service_role/i);
+  });
+  it("payment action uses the transaction RPC path and has no direct payment mutation", () => {
+    const action = readFileSync("server/actions/payments.ts", "utf8");
+    assert.match(action, /createPaymentTransaction\(/);
+    assert.match(action, /claim_pms_payment_fiscalization/);
+    assert.match(action, /finalize_pms_payment_fiscalization/);
+    assert.doesNotMatch(action, /\.from\(["']payments["']\)\.insert\(/);
+    assert.doesNotMatch(action, /\.from\(["']payments["']\)\.update\(/);
+  });
+  it("payment forms receive a key before submit and do not generate one in useEffect", () => {
+    const form = readFileSync("components/payments/payment-form.tsx", "utf8");
+    const quick = readFileSync("components/payments/quick-collect.tsx", "utf8");
+    assert.match(form, /idempotencyKey: string/);
+    assert.match(quick, /idempotencyKey: string/);
+    assert.doesNotMatch(form, /useEffect|randomUUID|makeIdempotencyKey/);
+    assert.doesNotMatch(quick, /useEffect|randomUUID/);
   });
 });

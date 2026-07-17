@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/submit-button";
@@ -24,6 +24,7 @@ export function QuickCollect({
   methods,
   returnTo,
   strings,
+  idempotencyKey,
 }: {
   reservationId: string;
   currency: string;
@@ -31,12 +32,9 @@ export function QuickCollect({
   methods: QuickMethod[];
   returnTo: string;
   strings: PaymentStrings;
+  idempotencyKey: string;
 }) {
   const [amount, setAmount] = useState(openBalanceCents > 0 ? (openBalanceCents / 100).toFixed(2) : "");
-  const [idempotencyKey, setIdempotencyKey] = useState("");
-  useEffect(() => {
-    setIdempotencyKey(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `qc-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  }, []);
   const amountCents = useMemo(() => parseCurrencyToCents(amount), [amount]);
 
   if (methods.length === 0) return null;

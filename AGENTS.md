@@ -114,6 +114,60 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
+## 2026-07-17 — Payment recording/fiscalization phase split (audit)
+
+chg:
+
+- f: .ai/CONTINUATION.md
+  a: docs
+  n: payment/fiscalization audit and safe phased handoff; no production behavior changed
+
+next:
+
+- Implement `202607170005_payment_recording_and_fiscalization_state_machine.sql` only as a coherent migration + server/provider/UI/test phase. Preserve the completed Booking Engine and PMS reservation transaction architecture.
+
+## 2026-07-17 — Payment recording/fiscalization database foundation
+
+chg:
+
+- f: supabase/migrations/202607170005_payment_recording_and_fiscalization_state_machine.sql
+  a: add
+  n: same-hotel payment/invoice constraints, mandatory hotel-scoped payment idempotency, authenticated creation RPC and service-role fiscal state RPCs; no provider certification behavior added
+- f: supabase/tests/payment_recording.sql
+  a: add
+  n: clean-DB payment tenant/idempotency/privilege/fiscal-state assertions (requires PMS_TEST_DATABASE_URL and psql)
+
+next:
+
+- Refactor the application action and forms to call the payment RPCs only; do not apply the migration to production before reviewing invalid-link diagnostics and regenerating database types after application.
+
+## 2026-07-17 — Payment recording application cutover
+
+chg:
+
+- f: lib/payments/transactions.ts + server/actions/payments.ts
+  a: add
+  n: typed RPC result mapping and fail-closed payment/fiscal provider orchestration; service role finalizes only provider output
+- f: components/payments/payment-form.tsx + components/payments/quick-collect.tsx
+  a: fix
+  n: forms now receive a stable server-rendered idempotency key before first submit; no effect-time key generation
+
+next:
+
+- Add the localized retry affordance and regenerate `types/database.ts` only after 202607170005 is applied to a database. Keep the temporary server-action metadata cast isolated until then.
+
+## 2026-07-17 — Payment fiscalization retry UX
+
+chg:
+
+- f: app/(app)/payments/[id]/receipt/page.tsx + lib/payments/i18n.ts
+  a: edit
+  n: DE/EN/TR retry control for pending/failed cash fiscalization; it never creates another payment
+
+next:
+
+- Production verification remains external: apply 202607170005 after intentionally repairing any diagnostic IDs, regenerate types, remove the temporary metadata cast, and run the disposable PostgreSQL suite before release.
+
 
 
 

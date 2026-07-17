@@ -28,6 +28,7 @@ const HARNESS = path.join(process.cwd(), "supabase", "tests", "harness");
 const TESTS_SQL = path.join(process.cwd(), "supabase", "tests", "pms_reservation_transactions.sql");
 const HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "pms_history_and_policy.sql");
 const ROOM_HISTORY_SQL = path.join(process.cwd(), "supabase", "tests", "pms_room_history.sql");
+const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "payment_recording.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -110,6 +111,18 @@ run("room-history hardening: same-date room change locked, exact archived reacti
   assert.match(output, /R1 same-date room change with COMPLETED card → PT425 room_change, full rollback/);
   assert.match(output, /R3 exact reactivation → same stay\/occupants\/cards reused, no duplicates, one primary/);
   assert.match(output, /R9 different-room reassign → new active stay, archived history untouched/);
+});
+
+run("payment recording: tenant links, idempotency, role grants and fiscal state transitions", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", PAYMENT_RECORDING_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL PAYMENT RECORDING DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /P1 tenant, idempotency, currency and initial fiscal states/);
+  assert.match(output, /P2 role grants, failed retry, signed terminal replay/);
 });
 
 run("two concurrent auto-assignments never receive the same room", () => {

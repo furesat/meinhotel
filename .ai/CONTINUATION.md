@@ -1,31 +1,47 @@
 st: stable
-phase: done
-last: "Full start-to-end audit of the hotel-definition / classification work (Setup 01–06 + reservation classification). No app bugs found (typecheck/lint/161 tests/build all green; data paths, i18n parity and Setup-03 wiring verified). Fixed one real robustness gap: the same-hotel composite FKs used Postgres-15-only ON DELETE SET NULL (col) syntax, which would fail the manual migration on older Postgres. Now plain composite FKs (default NO ACTION) — same-hotel guard kept, works on all Postgres versions; deleting an in-use group is caught by deleteOrDeactivateDefinition and deactivates it instead."
+phase: split
+last: "Phase 4 completed: receipt pages show a DE/EN/TR fiscalization-attention state with an accessible retry action. The source phase is stable; only external verification remains because 202607170005 is not owner-applied, PMS_TEST_DATABASE_URL is absent and psql is unavailable."
 chg:
-- f: supabase/migrations/202607030001_department_groups_and_definition_fields.sql
-  a: fix
-  n: "departments→department_groups composite FK: dropped ON DELETE SET NULL (department_group_id) → default NO ACTION (version-independent)"
-- f: supabase/migrations/202607030002_reservation_classification.sql
-  a: fix
-  n: "segments→segment_groups composite FK: dropped ON DELETE SET NULL (segment_group_id) → default NO ACTION"
+- f: supabase/migrations/202607170005_payment_recording_and_fiscalization_state_machine.sql
+  a: add
+  n: "idempotent integrity diagnostics/FKs, payment creation idempotency RPC, fiscal claim/finalization RPCs, append-only and RLS/grant hardening"
+- f: supabase/tests/payment_recording.sql
+  a: add
+  n: "clean-database tenant, currency, idempotency, RLS/grant and fiscal retry/terminal-state assertions"
+- f: tests/pms-reservation-integration.test.ts
+  a: edit
+  n: "runs payment database DO-block suite when PMS_TEST_DATABASE_URL and psql are available"
+- f: tests/payments.test.ts
+  a: edit
+  n: "static regression guards for composite links, RPCs, no direct payment mutation and pre-submit form keys"
+- f: lib/payments/transactions.ts + server/actions/payments.ts
+  a: add
+  n: "typed payment-RPC outcome mapping; fail-closed creation and service-role-only fiscal claim/finalize orchestration plus retry action"
+- f: components/payments/payment-form.tsx + components/payments/quick-collect.tsx + app/(app)/payments/page.tsx + app/(app)/invoices/[id]/page.tsx + components/front-office/reservation-detail.tsx
+  a: edit
+  n: "server-rendered stable idempotency keys; no client useEffect key race"
+- f: app/(app)/payments/[id]/receipt/page.tsx + lib/payments/i18n.ts
+  a: edit
+  n: "accessible localized retry control for pending/failed cash fiscalization"
 vfy:
+- c: "npm test"
+  r: pass
 - c: "npm run typecheck"
   r: pass
 - c: "npm run lint"
   r: pass
-- c: "npm test"
-  r: pass
 - c: "npm run build"
-  r: pass
+  r: skip
+- c: "PMS_TEST_DATABASE_URL='...' npm test"
+  r: skip
 db:
-- "Apply migrations 202607030001 + 202607030002 in Supabase (order matters; both idempotent). FKs now work on any Postgres version — no PG15 requirement."
-audit-notes:
-- "No bugs: formString returns '' so empty numerics → null (no coerce-to-0); Setup-03 field keys globally unique (no duplicate id collisions); refs object passes all 11 lists incl. markets/segments/sources; nav labels + all 6 classification sections wired; DE/EN/TR settings parity enforced + tested."
-- "By design (not bugs): classification tables + reservation-default market/segment/source dropdowns are empty until the user adds records (offered seeding as optional next step); reasons/cancellation-rules are typed to match the reservation toggles but enforced at reservation time in the booking phase; Rooms/Team sections kept their existing compact layout (not collapsed)."
-seed:
-- "Classification defaults now seeded via the country pack: DEFAULT_MARKETS/SEGMENT_GROUPS/SEGMENTS/SOURCE_CODES/REASONS/CANCELLATION_RULES in lib/defaults/master-data.ts, applied in seedHotelDefaults (best-effort trySync; segments linked to groups by name). Runs on hotel create, property save and the 'apply country defaults' button — so backfills existing hotels too once migrations are applied."
+- "Owner has applied only 202607170001–004. 202607170005 has not been applied to production. It aborts before constraints if invalid financial links exist and lists IDs for intentional repair."
+- "Database integration is unverified: PMS_TEST_DATABASE_URL is absent and psql is not installed in this environment. The npm suite reports 243 passes and 6 skipped database tests."
+- "Current generated types predate 202607170005; payment fiscal metadata query is isolated behind a temporary server-action cast. Regenerate types after the migration applies, then remove it."
 next:
-- "Pricing tables (Standart Pansiyon Fiyatları / Paket Grubu) or room-supporting defs (bed type / view / location / room-type groups)."
+- "Owner: apply 202607170005 only after reviewing/repairing any reported invalid financial links, run supabase type generation, remove the temporary payment metadata cast, and execute PMS_TEST_DATABASE_URL='...' npm test against a disposable PostgreSQL database."
+- "Phase 4: run unit suite and database suite only when PMS_TEST_DATABASE_URL is supplied; report exact counts and migration/privilege/concurrency/state-transition results."
 avoid:
-- "Do not reintroduce ON DELETE SET NULL (col) — keep FKs version-independent."
-- "Keep new definition columns nullable/defaulted; composite FK target needs unique(hotel_id,id)."
+- "Do not modify Booking Engine or PMS reservation transaction migrations/architecture."
+- "Do not fabricate RKSV/DEP/QR/signatures or treat NullProvider as certified."
+- "Do not direct-write payments or use application read-then-insert idempotency after the new RPC is introduced."
