@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getFiscalizationProvider, fiscalSettings } from "@/lib/fiscalization";
 import type { FiscalizationPayment } from "@/lib/fiscalization/provider";
-import { createPaymentTransaction, paymentOutcomeMessage } from "@/lib/payments/transactions";
+import { createPaymentTransaction, paymentOutcomeMessage, shouldResumeFiscalization } from "@/lib/payments/transactions";
 import { paymentSchema } from "@/lib/validations/payments";
 import { formString } from "@/server/actions/helpers";
 import { buildErrorRedirect } from "@/lib/url/error-redirect";
@@ -18,6 +18,26 @@ function revalidatePayments() { ["/payments", "/invoices", "/reservations", "/da
 
 type FiscalPaymentRow = { id: string; hotel_id: string; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; fiscal_status: string | null; fiscal_provider_request_key: string | null };
 type ServiceRpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }> };
+
+// SINGLE isolated cast for the payment fiscal-metadata read. The
+// fiscal_provider_request_key / fiscal_status columns were added by migration
+// 202607170005; the checked-in generated types (types/database.ts) still predate
+// it, so a fully-typed `.select(...)` would not compile. Keeping the cast in one
+// place means removing it is a one-line change once the owner runs
+// `npm run supabase:types` to regenerate the types. Do NOT scatter this cast.
+async function loadFiscalPaymentRow(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  paymentId: string,
+  hotelId: string,
+): Promise<FiscalPaymentRow | null> {
+  const { data } = await (supabase as any)
+    .from("payments")
+    .select("id, hotel_id, type, method, amount_cents, currency, paid_at, reference, fiscal_status, fiscal_provider_request_key")
+    .eq("id", paymentId)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
+  return (data as FiscalPaymentRow | null) ?? null;
+}
 
 async function finalizeFiscalization(payment: FiscalPaymentRow, mode: "none" | "provider") {
   const service = createServiceClient() as unknown as ServiceRpc | null;
@@ -59,10 +79,15 @@ export async function recordPayment(formData: FormData) {
   const supabase = await createClient();
   const outcome = await createPaymentTransaction(supabase, { hotelId: hotel.id, reservationId: parsed.data.reservation_id, invoiceId: parsed.data.invoice_id, type: parsed.data.type, method: parsed.data.method, amountCents: parsed.data.amount_cents, reference: parsed.data.reference, notes: parsed.data.notes, idempotencyKey });
   if (outcome.kind !== "ok") fail(returnTo, paymentOutcomeMessage(outcome));
-  if (outcome.created && outcome.needsFiscalization) {
-    const { data } = await (supabase as any).from("payments").select("id, hotel_id, type, method, amount_cents, currency, paid_at, reference, fiscal_status, fiscal_provider_request_key").eq("id", outcome.paymentId).eq("hotel_id", hotel.id).maybeSingle();
+  // Resume provider orchestration whenever the payment still needs fiscalization
+  // — including an idempotent replay of a payment left `pending` by a crash
+  // between recording and the provider call. finalizeFiscalization always uses
+  // the row's stable provider request key, so provider-side idempotency prevents
+  // a duplicate legal transaction on retry. See shouldResumeFiscalization().
+  if (shouldResumeFiscalization(outcome)) {
+    const data = await loadFiscalPaymentRow(supabase, outcome.paymentId, hotel.id);
     if (!data) fail(returnTo, "Payment was recorded, but fiscalization could not load its immutable record. The payment requires attention/retry.");
-    const fiscal = await finalizeFiscalization(data as FiscalPaymentRow, fiscalSettings(hotel.settings).fiscalization_mode);
+    const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode);
     revalidatePayments();
     if (!fiscal.ok) fail(returnTo, fiscal.message ?? "Payment was recorded, but fiscalization failed. The payment requires attention/retry.");
   }
@@ -73,9 +98,9 @@ export async function retryPaymentFiscalization(formData: FormData) {
   const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", "Create a hotel first.");
   const returnTo = formString(formData, "return_to") || "/payments"; const paymentId = formString(formData, "payment_id");
   const supabase = await createClient();
-  const { data } = await (supabase as any).from("payments").select("id, hotel_id, type, method, amount_cents, currency, paid_at, reference, fiscal_status, fiscal_provider_request_key").eq("id", paymentId).eq("hotel_id", hotel.id).maybeSingle();
+  const data = await loadFiscalPaymentRow(supabase, paymentId, hotel.id);
   if (!data || data.method !== "cash" || !["pending", "failed"].includes(data.fiscal_status ?? "")) fail(returnTo, "This payment cannot be fiscalized again.");
-  const fiscal = await finalizeFiscalization(data as FiscalPaymentRow, fiscalSettings(hotel.settings).fiscalization_mode);
+  const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode);
   revalidatePayments();
   if (!fiscal.ok) fail(returnTo, fiscal.message ?? "Payment was recorded, but fiscalization failed. The payment requires attention/retry.");
   redirect(returnTo);
