@@ -280,6 +280,8 @@ run("invoice/folio: issuance, snapshots, totals, credit notes, balances, checkou
   assert.match(output, /I3 credit note: full reversal, original immutable\+preserved, idempotent replay/);
   assert.match(output, /I5 authorization: RPC allowed for member; issued rows immutable; anon\+service_role denied/);
   assert.match(output, /I6 credit idempotency/);
+  assert.match(output, /I7 composite FK/);
+  assert.match(output, /I8 checkout override/);
 });
 
 // Seed a checked-in reservation with a single-item draft invoice; returns the invoice id.
