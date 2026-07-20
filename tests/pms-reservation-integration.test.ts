@@ -279,6 +279,9 @@ run("invoice/folio: issuance, snapshots, totals, credit notes, balances, checkou
   assert.match(output, /I1 issuance: server totals, snapshots frozen, idempotency, per-hotel numbering/);
   assert.match(output, /I3 credit note: full reversal, original immutable\+preserved, idempotent replay/);
   assert.match(output, /I5 authorization: RPC allowed for member; issued rows immutable; anon\+service_role denied/);
+  assert.match(output, /I6 credit idempotency/);
+  assert.match(output, /I7 composite FK/);
+  assert.match(output, /I8 checkout override/);
 });
 
 // Seed a checked-in reservation with a single-item draft invoice; returns the invoice id.
@@ -310,8 +313,8 @@ run("two concurrent invoice issuances of different drafts receive different gapl
       `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order) values ` +
       `('${invA}','${HA}','Room','accommodation',1,10000,10,10000,0),('${invB}','${HA}','Room','accommodation',1,20000,10,20000,0);`,
   );
-  // Two DIFFERENT drafts need DIFFERENT idempotency keys to both succeed —
-  // a shared key is by definition an idempotency conflict for the second one.
+  // Two DIFFERENT drafts must carry DIFFERENT idempotency keys to both succeed —
+  // the same key across different drafts is the conflict case tested separately below.
   const issue = (inv: string, key: string) =>
     spawnPsql(
       `select set_config('request.jwt.claim.sub','${U1}',false);` +
@@ -327,6 +330,40 @@ run("two concurrent invoice issuances of different drafts receive different gapl
   assert.notEqual(numA, numB, "concurrent issuances must not share a number");
   const distinct = psql(`select count(distinct invoice_number)||'/'||count(*) from public.invoices where hotel_id='${HA}' and invoice_number is not null;`).trim();
   assert.equal(distinct, "2/2", "no duplicate invoice number");
+});
+
+run("two concurrent issuances of different drafts sharing one key: exactly one wins, the loser is a controlled PT431 and only one number is committed", async () => {
+  applyHarness();
+  const rid = "ca111111-0000-0000-0000-0000000000f4";
+  const invA = "da111111-0000-0000-0000-0000000000c1";
+  const invB = "da111111-0000-0000-0000-0000000000c2";
+  psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `update public.hotels set legal_name='A GmbH', legal_address='Main 1', address_zip='1010', address_city='Wien', country='AT', tax_id='ATU1', currency='EUR' where id='${HA}';` +
+      `insert into public.reservations (id,hotel_id,room_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type) values ` +
+      `('${rid}','${HA}','${R101}','${GA1}','checked_in','2032-03-10','2032-03-12',1,0,'overnight');` +
+      `insert into public.invoices (id,hotel_id,reservation_id,type,status,currency,bill_to_name) values ` +
+      `('${invA}','${HA}','${rid}','invoice','draft','EUR','Ada'),('${invB}','${HA}','${rid}','invoice','draft','EUR','Alan');` +
+      `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order) values ` +
+      `('${invA}','${HA}','Room','accommodation',1,10000,10,10000,0),('${invB}','${HA}','Room','accommodation',1,20000,10,20000,0);`,
+  );
+  const issue = (inv: string) =>
+    spawnPsql(
+      `select set_config('request.jwt.claim.sub','${U1}',false);` +
+        `select public.issue_invoice('${inv}','same-key-race')->>'invoice_number';`,
+    );
+  const [a, b] = await Promise.all([issue(invA), issue(invB)]);
+  const results = [a, b];
+  const ok = results.filter((r) => r.code === 0);
+  const failed = results.filter((r) => r.code !== 0);
+  assert.equal(ok.length, 1, `exactly one issuance should succeed (got ${ok.length})`);
+  assert.equal(failed.length, 1, `exactly one issuance should fail (got ${failed.length})`);
+  // The loser is a controlled idempotency conflict, never a raw unique violation (23505).
+  assert.match(failed[0].err, /PT431|invoice_idempotency_conflict/, `loser must be a controlled conflict: ${failed[0].err}`);
+  assert.doesNotMatch(failed[0].err, /23505/, `loser must not surface a raw unique violation: ${failed[0].err}`);
+  // Exactly one invoice issued and the gapless counter advanced exactly once.
+  assert.equal(psql(`select count(*) from public.invoices where hotel_id='${HA}' and status='issued';`).trim(), "1", "exactly one invoice issued");
+  assert.equal(psql(`select last_number from public.invoice_sequences where hotel_id='${HA}';`).trim(), "1", "number counter must advance only once");
 });
 
 run("two concurrent duplicate issuances (same draft, same key) issue exactly one number", async () => {
