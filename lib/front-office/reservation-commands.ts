@@ -8,6 +8,13 @@
 // explicit reservation snapshot, and execution goes through an injected runtime
 // whose functions receive EXPLICIT reservation ids — a command can never act on
 // a stale "selected" state value.
+//
+// Authorization: every sensitive command declares a `permission`, gated against
+// the caller's role through the canonical matrix (lib/auth/permissions). Role
+// gating here only decides what the operator SEES — the server re-checks the
+// same permission on every mutation (hiding a button is never authorization).
+
+import { hasPermission, type HotelPermission } from "@/lib/auth/permissions";
 
 export type ReservationCommandGroup =
   | "primary"
@@ -33,6 +40,13 @@ export type ReservationCommandReservation = {
   phone?: string | null;
   balanceCents?: number | null;
   folioLocked?: boolean | null;
+  /**
+   * Server-confirmed eligibility for erroneous-record hard deletion. Only a
+   * surface that has actually checked the reservation has no stay/financial
+   * history sets this to `true`; everywhere else it stays undefined and the
+   * hard-delete command stays hidden (the server RPC re-checks authoritatively).
+   */
+  pristineDeletable?: boolean | null;
 };
 
 export type ReservationCommandSurface =
@@ -60,11 +74,20 @@ export type ReservationCommandRuntime = {
   navigate: (url: string) => void;
   openInNewTab: (url: string) => void;
   copyText: (text: string) => Promise<void> | void;
-  /** Existing hardened status transition (check-in/out, confirm, cancel, no-show). */
+  /** Existing hardened status transition (check-in/out, confirm). Cancellation
+   *  and no-show never go through here directly — they open a reason dialog. */
   changeStatus: (
     reservationId: string,
     status: string,
   ) => Promise<ReservationCommandResult>;
+  /** Open the cancellation / no-show reason dialog. The dialog collects the
+   *  reason + note and submits through the same hardened transition path, so a
+   *  reservation is never silently cancelled without a reason when the hotel
+   *  requires one. */
+  openStatusDialog: (
+    reservationId: string,
+    targetStatus: "cancelled" | "no_show",
+  ) => void;
   bulkCheckIn: (
     reservationIds: string[],
   ) => Promise<{ ok: boolean; count: number; skipped: number; error?: string }>;
@@ -95,6 +118,13 @@ export type ReservationCommand = {
   supportsMultiple: boolean;
   destructive?: boolean;
   confirmation?: { title: string; message: string };
+  /**
+   * Permission required to see and run this command. When set, a role without
+   * it never sees the command (and `canExecuteReservationCommand` refuses it).
+   * Read-only navigation/copy commands map to `reservation.read`, so every one
+   * of the six roles that can open the workspace still sees them.
+   */
+  permission?: HotelPermission;
   isVisible: (context: ReservationCommandContext) => boolean;
   isEnabled: (context: ReservationCommandContext) => boolean;
   disabledReason?: (context: ReservationCommandContext) => string | null;
@@ -122,6 +152,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     group: "primary",
     order: 10,
     shortcut: "Enter",
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: () => true,
@@ -138,6 +169,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     group: "primary",
     order: 20,
     shortcut: "F2",
+    permission: "reservation.edit",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: () => true,
@@ -154,6 +186,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "→",
     group: "stay",
     order: 10,
+    permission: "reservation.check_in",
     supportsSingle: true,
     supportsMultiple: true,
     isVisible: (ctx) => ctx.reservations.some((r) => r.status === "confirmed"),
@@ -186,6 +219,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "←",
     group: "stay",
     order: 20,
+    permission: "reservation.check_out",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && one(ctx)?.status === "checked_in",
@@ -200,6 +234,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "✓",
     group: "stay",
     order: 30,
+    permission: "reservation.change_status",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && one(ctx)?.status === "inquiry",
@@ -212,6 +247,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⇄",
     group: "stay",
     order: 40,
+    permission: "reservation.edit",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ACTIVE.has(one(ctx)?.status ?? ""),
@@ -227,17 +263,19 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "✕",
     group: "stay",
     order: 80,
+    permission: "reservation.cancel",
     supportsSingle: true,
     supportsMultiple: false,
     destructive: true,
-    confirmation: {
-      title: "Rezervasyonu iptal et",
-      message: "Rezervasyon iptal edilecek. Devam edilsin mi?",
-    },
+    // No window.confirm — cancellation opens a reason dialog (reason + note),
+    // then submits through the hardened transition. See openStatusDialog.
     isVisible: (ctx) =>
       single(ctx) && (one(ctx)?.status === "confirmed" || one(ctx)?.status === "inquiry"),
     isEnabled: () => true,
-    execute: (ctx, rt) => rt.changeStatus(ctx.reservationIds[0], "cancelled"),
+    execute: (ctx, rt) => {
+      rt.openStatusDialog(ctx.reservationIds[0], "cancelled");
+      return { ok: true };
+    },
   },
   {
     id: "no-show",
@@ -245,16 +283,16 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⊘",
     group: "stay",
     order: 90,
+    permission: "reservation.no_show",
     supportsSingle: true,
     supportsMultiple: false,
     destructive: true,
-    confirmation: {
-      title: "No-show işaretle",
-      message: "Rezervasyon no-show olarak işaretlenecek. Devam edilsin mi?",
-    },
     isVisible: (ctx) => single(ctx) && one(ctx)?.status === "confirmed",
     isEnabled: () => true,
-    execute: (ctx, rt) => rt.changeStatus(ctx.reservationIds[0], "no_show"),
+    execute: (ctx, rt) => {
+      rt.openStatusDialog(ctx.reservationIds[0], "no_show");
+      return { ok: true };
+    },
   },
   {
     id: "assign-room",
@@ -262,6 +300,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⌂",
     group: "room",
     order: 10,
+    permission: "room.assign",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) =>
@@ -277,6 +316,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⌂",
     group: "room",
     order: 20,
+    permission: "room.unassign",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) =>
@@ -292,6 +332,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⇆",
     group: "room",
     order: 30,
+    permission: "room.change",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ACTIVE.has(one(ctx)?.status ?? ""),
@@ -308,6 +349,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "☺",
     group: "guest",
     order: 10,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: () => true,
@@ -323,6 +365,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⧉",
     group: "guest",
     order: 20,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && Boolean(one(ctx)?.guestName),
@@ -338,6 +381,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "✆",
     group: "guest",
     order: 30,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && Boolean(one(ctx)?.phone),
@@ -353,6 +397,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "✉",
     group: "guest",
     order: 40,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && Boolean(one(ctx)?.email),
@@ -368,6 +413,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "#",
     group: "guest",
     order: 50,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: single,
@@ -384,6 +430,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "≣",
     group: "financial",
     order: 10,
+    permission: "folio.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: () => true,
@@ -399,6 +446,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "＋",
     group: "financial",
     order: 20,
+    permission: "folio.add_charge",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ACTIVE.has(one(ctx)?.status ?? ""),
@@ -416,6 +464,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "₺",
     group: "financial",
     order: 30,
+    permission: "payment.create",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ACTIVE.has(one(ctx)?.status ?? ""),
@@ -431,6 +480,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "🧾",
     group: "financial",
     order: 40,
+    permission: "invoice.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: single,
@@ -446,24 +496,46 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "🧾",
     group: "financial",
     order: 50,
+    permission: "invoice.create_draft",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ACTIVE.has(one(ctx)?.status ?? ""),
     isEnabled: () => true,
     execute: (ctx, rt) => rt.createInvoice(ctx.reservationIds[0]),
   },
+  // Folio lock and unlock are TWO commands, not one toggle: the label always
+  // matches the action, unlock is the more sensitive half (own permission), and
+  // unlock carries an explicit confirmation for the financial folio.
   {
-    id: "toggle-folio-lock",
+    id: "lock-folio",
     label: "Folyoyu kilitle",
     glyph: "🔒",
     group: "financial",
     order: 60,
+    permission: "folio.lock",
     supportsSingle: true,
     supportsMultiple: false,
-    isVisible: single,
+    isVisible: (ctx) => single(ctx) && one(ctx)?.folioLocked !== true,
     isEnabled: () => true,
-    execute: (ctx, rt) =>
-      rt.setFolioLocked(ctx.reservationIds[0], one(ctx)?.folioLocked !== true),
+    execute: (ctx, rt) => rt.setFolioLocked(ctx.reservationIds[0], true),
+  },
+  {
+    id: "unlock-folio",
+    label: "Folyo kilidini aç",
+    glyph: "🔓",
+    group: "financial",
+    order: 61,
+    permission: "folio.unlock",
+    supportsSingle: true,
+    supportsMultiple: false,
+    destructive: true,
+    confirmation: {
+      title: "Folyo kilidini aç",
+      message: "Finansal folyonun kilidi açılacak ve tekrar düzenlenebilir olacak. Devam edilsin mi?",
+    },
+    isVisible: (ctx) => single(ctx) && one(ctx)?.folioLocked === true,
+    isEnabled: () => true,
+    execute: (ctx, rt) => rt.setFolioLocked(ctx.reservationIds[0], false),
   },
   {
     id: "registration-form",
@@ -471,6 +543,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "🖋",
     group: "documents",
     order: 10,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: single,
@@ -486,6 +559,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⤓",
     group: "documents",
     order: 20,
+    permission: "folio.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: single,
@@ -501,6 +575,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "▦",
     group: "documents",
     order: 30,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ctx.surface !== "reception-calendar",
@@ -516,6 +591,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "☰",
     group: "documents",
     order: 40,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: false,
     isVisible: (ctx) => single(ctx) && ctx.surface === "reception-calendar",
@@ -531,6 +607,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "✦",
     group: "room",
     order: 40,
+    permission: "room.update_housekeeping",
     supportsSingle: false,
     supportsMultiple: true,
     isVisible: (ctx) =>
@@ -548,6 +625,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     glyph: "⤓",
     group: "documents",
     order: 50,
+    permission: "reservation.read",
     supportsSingle: true,
     supportsMultiple: true,
     isVisible: (ctx) => ctx.surface !== "reception-calendar",
@@ -557,21 +635,37 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
       return { ok: true, message: `${ctx.reservationIds.length} rezervasyon CSV olarak indirildi.` };
     },
   },
+  // Erroneous-record hard delete. Removed from every daily surface: it is only
+  // visible on the reservation-detail surface, only to owner/manager
+  // (reservation.hard_delete), and only when the server has confirmed the
+  // reservation is pristine (no stay/financial/statutory history). Normal
+  // disposition is cancel / no-show / checkout. The server RPC re-checks
+  // eligibility inside one transaction — the client flag is a display gate only.
   {
-    id: "delete",
-    label: "Rezervasyonu sil",
+    id: "delete-erroneous",
+    label: "Hatalı oluşturulan rezervasyonu kalıcı sil",
+    shortLabel: "Kalıcı sil",
     glyph: "🗑",
     group: "administration",
     order: 10,
+    permission: "reservation.hard_delete",
     supportsSingle: true,
     supportsMultiple: false,
     destructive: true,
     confirmation: {
-      title: "Rezervasyonu sil",
-      message: "Rezervasyon ve bağlı konaklama kayıtları kalıcı olarak silinecek. Devam edilsin mi?",
+      title: "Hatalı rezervasyonu kalıcı sil",
+      message:
+        "Yalnızca yanlışlıkla oluşturulmuş, hiç kullanılmamış rezervasyonlar için. Kayıt kalıcı olarak silinecek. Devam edilsin mi?",
     },
-    isVisible: single,
-    isEnabled: () => true,
+    isVisible: (ctx) =>
+      single(ctx) &&
+      ctx.surface === "reservation-detail" &&
+      one(ctx)?.pristineDeletable === true,
+    isEnabled: (ctx) => one(ctx)?.pristineDeletable === true,
+    disabledReason: (ctx) =>
+      one(ctx)?.pristineDeletable === true
+        ? null
+        : "Bu rezervasyon kalıcı olarak silinemez. İptal işlemini kullanın.",
     execute: (ctx, rt) => rt.deleteReservation(ctx.reservationIds[0]),
   },
 ];
@@ -582,8 +676,39 @@ export type ResolvedReservationCommand = {
   disabledReason: string | null;
 };
 
-/** Commands applicable to the given context (visible + selection-count match),
- *  in group/order sequence, with their enabled state and disabled reason. */
+/** True when the caller's role is permitted to see/run the command. A command
+ *  without a declared permission needs none (there are none such today — every
+ *  command declares at least `reservation.read`). Fail-closed: an unknown role
+ *  passes no permission check. */
+export function roleAllowsCommand(
+  command: ReservationCommand,
+  role: string,
+): boolean {
+  if (!command.permission) return true;
+  return hasPermission(role, command.permission);
+}
+
+/**
+ * The full gate for a single command in a context: selection-count support,
+ * role permission, contextual visibility AND enabled state. The server still
+ * re-checks the permission — this only decides what the operator can see/click.
+ */
+export function canExecuteReservationCommand(
+  command: ReservationCommand,
+  ctx: ReservationCommandContext,
+): boolean {
+  if (!ctx.reservationIds.length) return false;
+  const multi = ctx.reservationIds.length > 1;
+  if (multi && !command.supportsMultiple) return false;
+  if (!multi && !command.supportsSingle) return false;
+  if (!roleAllowsCommand(command, ctx.currentUserRole)) return false;
+  if (!command.isVisible(ctx)) return false;
+  return command.isEnabled(ctx);
+}
+
+/** Commands applicable to the given context (role permission + visible +
+ *  selection-count match), in group/order sequence, with their enabled state
+ *  and disabled reason. Commands the role may not use are never returned. */
 export function commandsForContext(
   ctx: ReservationCommandContext,
 ): ResolvedReservationCommand[] {
@@ -592,6 +717,7 @@ export function commandsForContext(
     if (!ctx.reservationIds.length) return false;
     if (multi && !command.supportsMultiple) return false;
     if (!multi && !command.supportsSingle) return false;
+    if (!roleAllowsCommand(command, ctx.currentUserRole)) return false;
     return command.isVisible(ctx);
   })
     .map((command) => {
@@ -671,6 +797,7 @@ export function toReservationCommandSnapshot(input: {
   phone?: string | null;
   balanceCents?: number | null;
   folioLocked?: boolean | null;
+  pristineDeletable?: boolean | null;
 }): ReservationCommandReservation {
   return {
     id: input.id,
@@ -684,6 +811,7 @@ export function toReservationCommandSnapshot(input: {
     phone: input.phone ?? null,
     balanceCents: input.balanceCents ?? null,
     folioLocked: input.folioLocked ?? null,
+    pristineDeletable: input.pristineDeletable ?? null,
   };
 }
 

@@ -14,6 +14,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { Dictionary } from "@/lib/i18n";
 import type { ReservationStatus } from "@/types/domain";
+import { useCurrentRole } from "@/components/auth/current-role";
 import {
   toReservationCommandSnapshot,
   type ReservationCommandContext,
@@ -33,6 +34,8 @@ export function ReservationMenuItems({
   checkIn,
   checkOut,
   hotelId = "",
+  currentUserRole = "",
+  pristineDeletable = null,
   surface = "reception-calendar",
   onAction,
 }: {
@@ -46,6 +49,11 @@ export function ReservationMenuItems({
   checkIn?: string;
   checkOut?: string;
   hotelId?: string;
+  /** The authenticated hotel-member role. An empty/unknown role fails closed —
+   *  every sensitive command hides and the server re-checks anyway. */
+  currentUserRole?: string;
+  /** Server-confirmed erroneous-record deletion eligibility (detail surface). */
+  pristineDeletable?: boolean | null;
   surface?: ReservationCommandSurface;
   /** Kept for call-site compatibility; labels now come from the registry. */
   labels?: MenuLabels;
@@ -53,6 +61,10 @@ export function ReservationMenuItems({
 }) {
   const router = useRouter();
   const runtime = useReservationCommandRuntime({ onMutated: () => router.refresh() });
+  // Explicit prop wins; otherwise fall back to the app-shell role context. An
+  // empty result fails closed (sensitive commands hide; server re-checks).
+  const contextRole = useCurrentRole();
+  const effectiveRole = currentUserRole || contextRole;
   const ctx = useMemo<ReservationCommandContext>(
     () => ({
       hotelId,
@@ -68,13 +80,14 @@ export function ReservationMenuItems({
           email,
           phone,
           folioLocked,
+          pristineDeletable,
         }),
       ],
       surface,
-      currentUserRole: "",
+      currentUserRole: effectiveRole,
       today: new Date().toISOString().slice(0, 10),
     }),
-    [hotelId, reservationId, status, checkIn, checkOut, roomId, guestName, email, phone, folioLocked, surface],
+    [hotelId, reservationId, status, checkIn, checkOut, roomId, guestName, email, phone, folioLocked, pristineDeletable, surface, effectiveRole],
   );
   return <ReservationCommandList ctx={ctx} runtime={runtime} onAction={onAction} />;
 }
@@ -94,6 +107,8 @@ export function ReservationActionsButton({
   guestName,
   email,
   phone,
+  currentUserRole = "",
+  pristineDeletable = null,
   title,
   labels,
   triggerLabel,
@@ -106,6 +121,8 @@ export function ReservationActionsButton({
   guestName?: string;
   email?: string | null;
   phone?: string | null;
+  currentUserRole?: string;
+  pristineDeletable?: boolean | null;
   title?: string;
   labels: MenuLabels;
   triggerLabel: string;
@@ -144,6 +161,8 @@ export function ReservationActionsButton({
       guestName={guestName}
       email={email}
       phone={phone}
+      currentUserRole={currentUserRole}
+      pristineDeletable={pristineDeletable}
       surface="reservation-detail"
       labels={labels}
       onAction={close}

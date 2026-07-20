@@ -156,6 +156,15 @@ export function ReservationDetail({
     definitionName(agencies, (reservation as any).agency_id) !== "—"
       ? definitionName(agencies, (reservation as any).agency_id)
       : "Direct Booking";
+  // Conservative display hint for the erroneous-record hard-delete command: a
+  // reservation that was never consumed and carries no financial history. The
+  // server RPC (delete_pristine_reservation) re-checks this authoritatively
+  // inside one transaction, so this only controls whether the command is shown.
+  const pristineDeletable =
+    (reservation.status === "inquiry" || reservation.status === "confirmed") &&
+    payments.length === 0 &&
+    invoices.length === 0 &&
+    folioEntries.length === 0;
   return (
     <div className="space-y-4">
       {/* Mobile-only compact workspace summary (the desktop aside is hidden below lg). */}
@@ -314,6 +323,7 @@ export function ReservationDetail({
                 roomId={reservation.room_id}
                 title={formatGuestName(reservation.guests)}
                 folioLocked={reservation.folio_locked}
+                pristineDeletable={pristineDeletable}
                 labels={t.calendarMenu}
                 triggerLabel={`${t.calendarMenu.actionsTitle} ▾`}
               />

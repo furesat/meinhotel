@@ -2,7 +2,9 @@ import { AppShell } from "@/components/app-shell";
 import { GlobalErrorBoundary } from "@/components/system/global-error-boundary";
 import { WindowHost } from "@/components/windows/window-host";
 import { WindowProvider } from "@/components/windows/window-context";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { StatusTransitionDialogProvider } from "@/components/front-office/status-transition-dialog";
+import { CurrentRoleProvider } from "@/components/auth/current-role";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { getAppLanguage, getDictionary } from "@/lib/i18n";
 
 export default async function ProtectedLayout({
@@ -11,7 +13,8 @@ export default async function ProtectedLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
-  const currentHotel = await getCurrentHotel(user.id);
+  const membership = await getCurrentMembership(user.id);
+  const currentHotel = membership?.hotel ?? null;
   const language = await getAppLanguage();
   const dictionary = getDictionary(language);
 
@@ -25,7 +28,9 @@ export default async function ProtectedLayout({
           nav={dictionary.nav}
           shell={dictionary.shell}
         >
-          {children}
+          <CurrentRoleProvider role={membership?.role ?? ""}>
+            <StatusTransitionDialogProvider>{children}</StatusTransitionDialogProvider>
+          </CurrentRoleProvider>
         </AppShell>
       </GlobalErrorBoundary>
       <WindowHost language={language} />

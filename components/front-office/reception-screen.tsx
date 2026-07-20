@@ -24,6 +24,7 @@ import {
   ReservationCommandList,
   useReservationCommandRuntime,
 } from "@/components/front-office/reservation-command-menu";
+import { useCurrentRole } from "@/components/auth/current-role";
 import { toReservationCommandSnapshot } from "@/lib/front-office/reservation-commands";
 import type { SelectedGuest } from "@/lib/front-office/guest-selection";
 import {
@@ -2240,6 +2241,7 @@ function ReceptionReservationCommands({
 }) {
   const router = useRouter();
   const runtime = useReservationCommandRuntime({ onMutated: () => router.refresh() });
+  const currentUserRole = useCurrentRole();
   const ctx = useMemo(
     () => ({
       hotelId,
@@ -2259,10 +2261,10 @@ function ReceptionReservationCommands({
         }),
       ],
       surface: "reception-calendar" as const,
-      currentUserRole: "",
+      currentUserRole,
       today,
     }),
-    [reservation, hotelId, today],
+    [reservation, hotelId, today, currentUserRole],
   );
   return <ReservationCommandList ctx={ctx} runtime={runtime} onAction={onAction} />;
 }

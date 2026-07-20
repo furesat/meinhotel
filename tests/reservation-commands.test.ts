@@ -3,14 +3,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  canExecuteReservationCommand,
   commandsForContext,
   getReservationCommand,
   RESERVATION_COMMANDS,
+  roleAllowsCommand,
   TOOLBAR_PINNABLE_COMMAND_IDS,
   type ReservationCommandContext,
   type ReservationCommandReservation,
   type ReservationCommandRuntime,
 } from "../lib/front-office/reservation-commands";
+import type { HotelMemberRole } from "../lib/auth/permissions";
 
 const HOTEL = "aaaaaaaa-0000-0000-0000-00000000000a";
 const TODAY = "2036-06-10";
@@ -62,6 +65,7 @@ function mockRuntime(): { runtime: ReservationCommandRuntime; calls: Call[] } {
       openInNewTab: (url) => calls.push({ fn: "openInNewTab", args: [url] }),
       copyText: record("copyText"),
       changeStatus: record("changeStatus"),
+      openStatusDialog: (id, status) => calls.push({ fn: "openStatusDialog", args: [id, status] }),
       bulkCheckIn: record("bulkCheckIn", { ok: true, count: 2, skipped: 1 }),
       bulkMarkRoomsClean: record("bulkMarkRoomsClean", { ok: true, count: 2 }),
       assignRoomAuto: record("assignRoomAuto"),
@@ -175,12 +179,32 @@ test("copy commands only appear when the data exists (no fake actions)", () => {
   assert.ok(ids.includes("copy-ref"));
 });
 
-test("destructive commands carry confirmations and are grouped last", () => {
+test("destructive commands are confirmed OR open a reason dialog", () => {
   const resolved = commandsForContext(ctx([reservation({ id: "r1" })]));
   const destructive = resolved.filter((r) => r.command.destructive);
   assert.ok(destructive.length >= 2);
-  for (const entry of destructive) assert.ok(entry.command.confirmation, `${entry.command.id} needs confirmation`);
-  assert.equal(resolved[resolved.length - 1].command.id, "delete");
+  // cancel/no-show intentionally have no window.confirm — they open the reason
+  // dialog. Every other destructive command carries an explicit confirmation.
+  const dialogCommands = new Set(["cancel", "no-show"]);
+  for (const entry of destructive) {
+    assert.ok(
+      entry.command.confirmation || dialogCommands.has(entry.command.id),
+      `${entry.command.id} must confirm or open a dialog`,
+    );
+  }
+});
+
+test("erroneous-record delete is administration-group, last, and detail-only", () => {
+  // Hidden on daily surfaces; only the detail surface + server-confirmed
+  // pristine flag + owner/manager surfaces it, always last.
+  const tableRole = commandsForContext(ctx([reservation({ id: "r1" })]));
+  assert.ok(!idsOf(tableRole).includes("delete-erroneous"), "hidden on the reservations table");
+  assert.ok(!idsOf(tableRole).includes("delete"), "old broad delete removed entirely");
+
+  const detail = commandsForContext(
+    ctx([reservation({ id: "r1", pristineDeletable: true })], "reservation-detail"),
+  );
+  assert.equal(detail[detail.length - 1].command.id, "delete-erroneous");
 });
 
 test("no placeholder commands exist (every command executes something real)", () => {
@@ -294,4 +318,154 @@ test("room-cleaning bulk eligibility survives server-search shaping", () => {
     toReservationCommandSnapshot({ id: "b", status: "checked_in" }),
   ];
   assert.ok(!idsOf(commandsForContext(ctx(roomless))).includes("mark-rooms-clean"));
+});
+
+// ── role-based command visibility (Phase-1 authorization) ────────────────────
+
+function ctxRole(
+  reservations: ReservationCommandReservation[],
+  role: HotelMemberRole | string,
+  surface: ReservationCommandContext["surface"] = "reservations-table",
+): ReservationCommandContext {
+  return {
+    hotelId: HOTEL,
+    reservationIds: reservations.map((r) => r.id),
+    reservations,
+    surface,
+    currentUserRole: role,
+    today: TODAY,
+  };
+}
+
+test("housekeeping never sees check-in/out, cancel, delete, invoice or payment", () => {
+  const ids = idsOf(commandsForContext(ctxRole([reservation({ id: "r1" })], "housekeeping")));
+  for (const forbidden of [
+    "check-in", "check-out", "cancel", "no-show", "confirm", "edit",
+    "assign-room", "clear-room", "change-room",
+    "open-folio", "add-charge", "add-payment", "open-invoices", "create-invoice",
+    "lock-folio", "unlock-folio", "delete-erroneous", "move-dates",
+  ]) {
+    assert.ok(!ids.includes(forbidden), `housekeeping must not see ${forbidden}`);
+  }
+  // Read-only navigation/copy stays available.
+  assert.ok(ids.includes("open"));
+  assert.ok(ids.includes("open-guest"));
+});
+
+test("accounting sees financial commands but not room operations", () => {
+  const resolved = commandsForContext(ctxRole([reservation({ id: "r1" })], "accounting"));
+  const ids = idsOf(resolved);
+  for (const financial of ["open-folio", "add-charge", "add-payment", "open-invoices", "create-invoice"]) {
+    assert.ok(ids.includes(financial), `accounting should see ${financial}`);
+  }
+  // folio lock is available (unlock only appears when already locked)
+  assert.ok(ids.includes("lock-folio"));
+  for (const room of ["assign-room", "clear-room", "change-room", "check-in", "check-out"]) {
+    assert.ok(!ids.includes(room), `accounting must not see ${room}`);
+  }
+});
+
+test("front office can check in but cannot unlock a folio or hard-delete", () => {
+  const ids = idsOf(commandsForContext(ctxRole([reservation({ id: "r1" })], "front_office")));
+  assert.ok(ids.includes("check-in"));
+  assert.ok(ids.includes("change-room")); // has a room already → change, not assign
+  assert.ok(ids.includes("add-payment"));
+  // locked folio → unlock command must be hidden for front office
+  const lockedFo = idsOf(
+    commandsForContext(ctxRole([reservation({ id: "r1", folioLocked: true })], "front_office")),
+  );
+  assert.ok(!lockedFo.includes("unlock-folio"), "front office must not unlock");
+  assert.ok(!lockedFo.includes("lock-folio"), "folio lock is owner/manager/accounting only");
+  // detail surface, pristine reservation → still no hard delete for front office
+  const detail = idsOf(
+    commandsForContext(
+      ctxRole([reservation({ id: "r1", status: "inquiry", pristineDeletable: true })], "front_office", "reservation-detail"),
+    ),
+  );
+  assert.ok(!detail.includes("delete-erroneous"), "hard delete is owner/manager only");
+});
+
+test("owner/manager see hard delete only on the detail surface for a pristine reservation", () => {
+  for (const role of ["owner", "manager"] as const) {
+    const notPristine = idsOf(
+      commandsForContext(
+        ctxRole([reservation({ id: "r1", status: "inquiry", pristineDeletable: false })], role, "reservation-detail"),
+      ),
+    );
+    assert.ok(!notPristine.includes("delete-erroneous"), `${role}: non-pristine hides delete`);
+
+    const pristine = idsOf(
+      commandsForContext(
+        ctxRole([reservation({ id: "r1", status: "inquiry", pristineDeletable: true })], role, "reservation-detail"),
+      ),
+    );
+    assert.ok(pristine.includes("delete-erroneous"), `${role}: pristine detail shows delete`);
+
+    // still hidden on the daily table surface even when pristine
+    const table = idsOf(
+      commandsForContext(
+        ctxRole([reservation({ id: "r1", status: "inquiry", pristineDeletable: true })], role, "reservations-table"),
+      ),
+    );
+    assert.ok(!table.includes("delete-erroneous"), `${role}: table never shows hard delete`);
+  }
+});
+
+test("folio lock and unlock are distinct commands whose label matches the state", () => {
+  const unlocked = idsOf(commandsForContext(ctxRole([reservation({ id: "r1", folioLocked: false })], "owner")));
+  assert.ok(unlocked.includes("lock-folio"));
+  assert.ok(!unlocked.includes("unlock-folio"));
+  assert.equal(getReservationCommand("lock-folio")!.label, "Folyoyu kilitle");
+
+  const locked = idsOf(commandsForContext(ctxRole([reservation({ id: "r1", folioLocked: true })], "owner")));
+  assert.ok(locked.includes("unlock-folio"));
+  assert.ok(!locked.includes("lock-folio"));
+  assert.equal(getReservationCommand("unlock-folio")!.label, "Folyo kilidini aç");
+  // unlock is the sensitive half — it carries a confirmation
+  assert.ok(getReservationCommand("unlock-folio")!.confirmation);
+});
+
+test("lock and unlock require DIFFERENT permissions", () => {
+  assert.equal(getReservationCommand("lock-folio")!.permission, "folio.lock");
+  assert.equal(getReservationCommand("unlock-folio")!.permission, "folio.unlock");
+});
+
+test("unknown/empty role sees no sensitive commands (fail-closed surface)", () => {
+  for (const role of ["", "admin", "root"]) {
+    const ids = idsOf(commandsForContext(ctxRole([reservation({ id: "r1" })], role)));
+    for (const sensitive of [
+      "check-in", "check-out", "cancel", "no-show", "assign-room",
+      "add-charge", "add-payment", "create-invoice", "lock-folio", "delete-erroneous",
+    ]) {
+      assert.ok(!ids.includes(sensitive), `role '${role}' must not see ${sensitive}`);
+    }
+    // every returned command must map to a permission the (unknown) role lacks →
+    // only permissionless commands could show, and there are none.
+    assert.equal(ids.length, 0, `role '${role}' should see nothing`);
+  }
+});
+
+test("cancel opens the reason dialog instead of mutating status directly", async () => {
+  const { runtime, calls } = mockRuntime();
+  await getReservationCommand("cancel")!.execute(ctx([reservation({ id: "res-9" })]), runtime);
+  assert.deepEqual(calls, [{ fn: "openStatusDialog", args: ["res-9", "cancelled"] }]);
+  const noShowRun = mockRuntime();
+  await getReservationCommand("no-show")!.execute(ctx([reservation({ id: "res-9" })]), noShowRun.runtime);
+  assert.deepEqual(noShowRun.calls, [{ fn: "openStatusDialog", args: ["res-9", "no_show"] }]);
+});
+
+test("canExecuteReservationCommand mirrors commandsForContext gating", () => {
+  const hkCtx = ctxRole([reservation({ id: "r1" })], "housekeeping");
+  assert.equal(canExecuteReservationCommand(getReservationCommand("check-in")!, hkCtx), false);
+  const ownerCtx = ctxRole([reservation({ id: "r1" })], "owner");
+  assert.equal(canExecuteReservationCommand(getReservationCommand("check-in")!, ownerCtx), true);
+  // roleAllowsCommand is the pure permission half
+  assert.equal(roleAllowsCommand(getReservationCommand("add-payment")!, "housekeeping"), false);
+  assert.equal(roleAllowsCommand(getReservationCommand("add-payment")!, "front_office"), true);
+});
+
+test("every command declares a permission (no ungated command)", () => {
+  for (const command of RESERVATION_COMMANDS) {
+    assert.ok(command.permission, `${command.id} must declare a permission`);
+  }
 });
