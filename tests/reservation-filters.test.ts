@@ -210,3 +210,97 @@ test("describeCondition renders readable chips (money in major units)", () => {
   assert.match(describeCondition(cond("check_in", "today")), /Giriş tarihi: bugün/);
   assert.match(describeCondition(cond("nights", "between", 3, 7)), /3 – 7/);
 });
+
+// ── review follow-up: stay interval whitelist + safety ───────────────────────
+import {
+  isFilterGroup,
+  migrateLegacyFilterGroup,
+  operatorLabelFor,
+  operatorsForField,
+  STAY_INTERVAL_OPERATORS,
+} from "../lib/front-office/reservation-filters";
+
+test("stay offers ONLY interval-compatible operators (no scalar date ops)", () => {
+  const offered = operatorsForField("stay");
+  assert.deepEqual(offered, STAY_INTERVAL_OPERATORS);
+  for (const scalar of ["on", "not_on", "before", "on_or_before", "after", "on_or_after", "is_empty", "not_empty", "between"]) {
+    assert.ok(!offered.includes(scalar as never), `${scalar} must not be offered for stay`);
+  }
+});
+
+test("scalar operators remain valid for check_in / check_out / created_at", () => {
+  for (const field of ["check_in", "check_out", "created_at"]) {
+    const offered = operatorsForField(field);
+    for (const scalar of ["on", "before", "on_or_after", "between"]) {
+      assert.ok(offered.includes(scalar as never), `${field} must offer ${scalar}`);
+    }
+    assert.equal(validateFilterGroup(and(cond(field, "on", "2036-06-10"))).length, 0);
+  }
+});
+
+test("unsupported scalar stay operators are rejected by validation", () => {
+  for (const scalar of ["on", "before", "after", "on_or_before", "on_or_after", "not_on", "between"]) {
+    const errors = validateFilterGroup(and(cond("stay", scalar as never, "2036-06-10", "2036-06-12")));
+    assert.ok(errors.length > 0, `stay + ${scalar} must be invalid`);
+  }
+  assert.equal(validateFilterGroup(and(cond("stay", "overlaps", "2036-06-10", "2036-06-12"))).length, 0);
+});
+
+test("stay not_between is the exact negation of the overlap", () => {
+  const window: [string, string] = ["2036-06-10", "2036-06-15"];
+  const overlap = and(cond("stay", "overlaps", ...window));
+  const negation = and(cond("stay", "not_between", ...window));
+  const cases = [
+    row({ id: "1", checkIn: "2036-06-08", checkOut: "2036-06-11" }),
+    row({ id: "2", checkIn: "2036-06-01", checkOut: "2036-06-10" }), // checkout AT start → free
+    row({ id: "3", checkIn: "2036-06-14", checkOut: "2036-06-20" }),
+    row({ id: "4", checkIn: "2036-06-16", checkOut: "2036-06-20" }),
+  ];
+  for (const r of cases) {
+    assert.equal(match(negation, r), !match(overlap, r), `negation must invert for ${r.id}`);
+  }
+});
+
+test("stay operator labels are interval-accurate (no containment wording)", () => {
+  assert.equal(operatorLabelFor("stay", "overlaps"), "aralıkla çakışır");
+  assert.equal(operatorLabelFor("stay", "not_between"), "aralıkla çakışmaz");
+  assert.equal(operatorLabelFor("check_in", "between"), "arasında"); // scalar fields unchanged
+});
+
+test("legacy stay conditions migrate where unambiguous and drop otherwise", () => {
+  const legacy = and(
+    cond("stay", "on", "2036-06-10"),
+    cond("stay", "not_on", "2036-06-11"),
+    cond("stay", "between", "2036-06-01", "2036-06-05"),
+    cond("stay", "before", "2036-06-01"),
+    cond("check_in", "on", "2036-06-10"),
+  );
+  const migrated = migrateLegacyFilterGroup(legacy);
+  const ops = migrated.conditions.map((c) => (isFilterGroup(c) ? "group" : `${c.field}:${c.operator}`));
+  assert.deepEqual(ops, ["stay:overlaps", "stay:not_between", "stay:overlaps", "check_in:on"]);
+  assert.equal(validateFilterGroup(migrated).length, 0, "migrated AST must validate");
+  // stay+on → overlap of exactly that day
+  const dayOverlap = migrated.conditions[0] as ReservationFilterCondition;
+  assert.equal(dayOverlap.valueTo, "2036-06-10");
+  assert.ok(match({ ...legacy, conditions: [dayOverlap] }, row({ id: "1", checkIn: "2036-06-09", checkOut: "2036-06-11" })));
+});
+
+test("malformed AST nodes (null / non-object) fail safely everywhere", () => {
+  const dirty = {
+    id: "g",
+    combinator: "and" as const,
+    conditions: [null, 42, cond("vip", "is_true")] as never,
+  };
+  assert.ok(validateFilterGroup(dirty).length > 0, "validation reports malformed nodes");
+  assert.equal(match(dirty, row({ id: "1", vip: true })), true, "evaluation skips malformed nodes");
+  assert.equal(countActiveConditions(dirty), 1);
+  const cleaned = migrateLegacyFilterGroup(dirty);
+  assert.equal(cleaned.conditions.length, 1);
+});
+
+test("last_n_days with missing/invalid value never crashes and matches nothing", () => {
+  const g = and(cond("created_at", "last_n_days", undefined));
+  assert.equal(match(g, row({ id: "1" })), false);
+  const gStay = and(cond("stay", "last_n_days", "abc"));
+  assert.equal(match(gStay, row({ id: "2" })), false);
+});

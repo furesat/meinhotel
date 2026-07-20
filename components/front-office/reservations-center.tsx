@@ -41,8 +41,8 @@ import {
   isFilterGroup,
   LIST_OPERATORS,
   nextFilterId,
-  OPERATOR_LABELS,
-  OPERATORS_BY_TYPE,
+  operatorLabelFor,
+  operatorsForField,
   RANGE_OPERATORS,
   RESERVATION_FILTER_FIELDS,
   RESERVATION_QUICK_VIEWS,
@@ -67,6 +67,11 @@ import {
   type StoredViewProfile,
 } from "@/server/actions/view-profiles";
 import { searchReservations } from "@/server/actions/reservation-search";
+import {
+  escapeRegExp,
+  parseReservationQuery,
+  reservationStatusLabel,
+} from "@/lib/front-office/reservation-query";
 
 // ---- types ------------------------------------------------------------------
 export type ReservationRow = {
@@ -102,15 +107,11 @@ const v = (t: Tone) => `var(--pms-${t})`;
 const soft = (t: Tone) => `var(--pms-${t}-soft)`;
 
 function statusMeta(status: string): { label: string; tok: Tone } {
-  switch (status) {
-    case "inquiry": return { label: "Bekleyen", tok: "gray" };
-    case "confirmed": return { label: "Onaylı", tok: "blue" };
-    case "checked_in": return { label: "Konaklayan", tok: "blue" };
-    case "checked_out": return { label: "Çıkış Yapıldı", tok: "gray" };
-    case "cancelled": return { label: "İptal", tok: "red" };
-    case "no_show": return { label: "No-Show", tok: "red" };
-    default: return { label: status, tok: "gray" };
-  }
+  const tok: Tone =
+    status === "confirmed" || status === "checked_in" ? "blue"
+    : status === "cancelled" || status === "no_show" ? "red"
+    : "gray";
+  return { label: reservationStatusLabel(status), tok };
 }
 function hkMeta(s: string | null): { label: string; tok: Tone } {
   switch (s) {
@@ -120,65 +121,6 @@ function hkMeta(s: string | null): { label: string; tok: Tone } {
     case "out_of_order": return { label: "Arıza", tok: "red" };
     default: return { label: "—", tok: "gray" };
   }
-}
-
-// ---- natural language matchers (unchanged behaviour) ------------------------
-type Matcher = { ph: string[]; label: string; test: (r: ReservationRow, today: string) => boolean };
-const MATCHERS: Matcher[] = [
-  { ph: ["bekleyen giriş", "bekleyen giris"], label: "Bekleyen Giriş", test: (r, t) => r.status === "confirmed" && r.checkIn <= t },
-  { ph: ["bekleyen çıkış", "bekleyen cikis"], label: "Bekleyen Çıkış", test: (r, t) => r.status === "checked_in" && r.checkOut === t },
-  { ph: ["bugün giriş", "bugun giris", "bugün gelen", "bugun gelen"], label: "Bugün Giriş", test: (r, t) => r.checkIn === t },
-  { ph: ["bugün çıkış", "bugun cikis", "bugün giden", "bugun giden"], label: "Bugün Çıkış", test: (r, t) => r.checkOut === t },
-  { ph: ["açık bakiye", "acik bakiye", "bakiyeli", "bakiye", "borç", "borc"], label: "Açık Bakiye", test: (r) => r.balanceCents > 0 },
-  { ph: ["konaklayan", "içeride", "iceride", "in house", "inhouse"], label: "Konaklayan", test: (r) => r.status === "checked_in" },
-  { ph: ["no-show", "no show", "noshow", "gelmedi"], label: "No-Show", test: (r) => r.status === "no_show" },
-  { ph: ["yaklaşan", "yaklasan", "gelecek"], label: "Yaklaşan", test: (r, t) => r.status === "confirmed" && r.checkIn > t },
-  { ph: ["iptal", "storno"], label: "İptal", test: (r) => r.status === "cancelled" },
-  { ph: ["onaylı", "onayli"], label: "Onaylı", test: (r) => r.status === "confirmed" },
-  { ph: ["çıkış yapan", "cikis yapan", "çıkmış", "cikmis"], label: "Çıkış Yapıldı", test: (r) => r.status === "checked_out" },
-  { ph: ["vip"], label: "VIP", test: (r) => r.vip },
-  { ph: ["suite", "süit", "suit"], label: "Suite", test: (r) => /suİ?it|suite|süit/i.test(r.roomType ?? "") },
-  { ph: ["deluxe", "dlx"], label: "Deluxe", test: (r) => /deluxe|dlx/i.test(r.roomType ?? "") },
-  { ph: ["standart", "std"], label: "Standart", test: (r) => /standart|std/i.test(r.roomType ?? "") },
-  { ph: ["aile"], label: "Aile", test: (r) => /aile/i.test(r.roomType ?? "") },
-  { ph: ["booking"], label: "Booking", test: (r) => /booking/i.test(r.channel) },
-  { ph: ["expedia"], label: "Expedia", test: (r) => /expedia/i.test(r.channel) },
-  { ph: ["direkt"], label: "Direkt", test: (r) => /direkt/i.test(r.channel) },
-  { ph: ["acente", "ajans"], label: "Acente", test: (r) => /acente|ajans/i.test(r.channel) },
-  { ph: ["kara liste", "karaliste"], label: "Kara Liste", test: (r) => r.blacklist },
-  { ph: ["çocuklu", "cocuklu", "çocuk", "cocuk"], label: "Çocuklu", test: (r) => r.children > 0 },
-];
-const STOP: Record<string, 1> = { açık: 1, acik: 1, olan: 1, olanlar: 1, ve: 1, ile: 1, için: 1, icin: 1, yapan: 1, misafir: 1, misafirler: 1, rezervasyon: 1, rezervasyonlar: 1, oda: 1, odası: 1, odasi: 1, tüm: 1, tum: 1, gelen: 1, bu: 1, kişi: 1, kisi: 1 };
-
-function esc(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
-
-function parseQuery(q: string) {
-  let res = " " + (q || "").toLowerCase().replace(/\s+/g, " ").trim() + " ";
-  const flat: { label: string; phrase: string; test: Matcher["test"] }[] = [];
-  MATCHERS.forEach((m) => m.ph.forEach((p) => flat.push({ label: m.label, phrase: p, test: m.test })));
-  flat.sort((a, b) => b.phrase.length - a.phrase.length);
-  const tokens: { label: string; phrase: string }[] = [];
-  const tests: Matcher["test"][] = [];
-  const seen: Record<string, boolean> = {};
-  for (const f of flat) {
-    const re = new RegExp("(^|\\s)" + esc(f.phrase) + "(?=\\s|$)", "i");
-    if (re.test(res)) {
-      res = res.replace(new RegExp("(^|\\s)" + esc(f.phrase) + "(?=\\s|$)", "ig"), " ");
-      if (!seen[f.label]) { seen[f.label] = true; tokens.push({ label: f.label, phrase: f.phrase }); }
-      tests.push(f.test);
-    }
-  }
-  const free = res.replace(/\s+/g, " ").trim();
-  const words = (free ? free.split(" ") : []).filter((w) => !STOP[w]);
-  const predicate = (r: ReservationRow, today: string) => {
-    if (!tests.every((t) => t(r, today))) return false;
-    if (words.length) {
-      const hay = (r.guest + " " + (r.roomNumber ?? "") + " " + r.id + " " + r.email + " " + r.phone + " " + statusMeta(r.status).label + " " + (r.roomType ?? "") + " " + r.channel).toLowerCase();
-      if (!words.every((w) => hay.indexOf(w) >= 0)) return false;
-    }
-    return true;
-  };
-  return { tokens, free: words.join(" "), predicate };
 }
 
 type GroupBy = "none" | "status" | "floor" | "channel" | "date";
@@ -326,7 +268,12 @@ export function ReservationsCenter({
   const [moreOpen, setMoreOpen] = useState(false);
 
   // ── server search (capped-list escape hatch) ───────────────────────────────
-  const [serverResult, setServerResult] = useState<{ rows: ReservationRow[]; total: number; truncated: boolean } | null>(null);
+  const [serverResult, setServerResult] = useState<{
+    rows: ReservationRow[];
+    total: number;
+    exactTotal: boolean;
+    hasMore: boolean;
+  } | null>(null);
   const [serverPending, setServerPending] = useState(false);
 
   // ── selection + context menu ───────────────────────────────────────────────
@@ -420,7 +367,7 @@ export function ReservationsCenter({
   );
 
   // ── filtering + sorting + grouping ─────────────────────────────────────────
-  const parsed = useMemo(() => parseQuery(search), [search]);
+  const parsed = useMemo(() => parseReservationQuery(search), [search]);
   const list = useMemo(() => {
     const out = workingRows.filter((r) => {
       if (fStatus !== "all" && r.status !== fStatus) return false;
@@ -610,22 +557,36 @@ export function ReservationsCenter({
   async function runServerSearch() {
     setServerPending(true);
     try {
-      const result = await searchReservations(filters ?? emptyFilterGroup());
+      // The COMPLETE active search state goes to the server — advanced AST,
+      // natural-language text and the basic status/room/guest controls — so
+      // the server evaluates exactly what the operator sees.
+      const result = await searchReservations({
+        filter: filters ?? null,
+        searchText: search,
+        status: fStatus === "all" ? null : fStatus,
+        room: fRoom,
+        guest: fGuest,
+      });
       if (!result.ok) { showToast(result.error, "red"); return; }
       setServerResult({
+        // Rows arrive fully shaped (incl. the REAL roomId) — nothing is nulled.
         rows: result.rows.map((r) => ({
           ...r,
-          roomId: null,
-          lastName: r.guest.split(" ").slice(-1)[0] ?? r.guest,
-          warning: false,
+          roomId: r.roomId ?? null,
           createdAt: r.createdAt ?? null,
           nationality: r.nationality ?? null,
           folioLocked: Boolean(r.folioLocked),
         })),
         total: result.total,
-        truncated: result.truncated,
+        exactTotal: result.exactTotal,
+        hasMore: result.hasMore,
       });
-      showToast(`Sunucu araması: ${result.total} eşleşme.`, "blue");
+      showToast(
+        result.exactTotal
+          ? `Sunucu araması: ${result.total} eşleşme.`
+          : `Sunucu araması: en az ${result.total} eşleşme (arama sınırına ulaşıldı).`,
+        "blue",
+      );
     } finally {
       setServerPending(false);
     }
@@ -795,7 +756,7 @@ export function ReservationsCenter({
               <span key={tk.label} className="flex items-center gap-1.5 rounded-[7px] bg-[var(--pms-accent-soft)] py-0.5 pl-2.5 pr-1 text-xs font-semibold text-[var(--pms-accent)]">
                 {tk.label}
                 <span
-                  onMouseDown={(e) => { e.preventDefault(); const re = new RegExp(esc(tk.phrase), "ig"); setSearch((q) => q.replace(re, " ").replace(/\s+/g, " ").trim()); }}
+                  onMouseDown={(e) => { e.preventDefault(); const re = new RegExp(escapeRegExp(tk.phrase), "ig"); setSearch((q) => q.replace(re, " ").replace(/\s+/g, " ").trim()); }}
                   className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-[5px] bg-black/10"
                 >✕</span>
               </span>
@@ -973,7 +934,10 @@ export function ReservationsCenter({
         ) : null}
         {serverResult ? (
           <span className="ml-auto flex items-center gap-2 rounded-[9px] border border-[var(--pms-blue)] bg-[var(--pms-blue-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--pms-blue)]">
-            Sunucu sonucu: {serverResult.total} eşleşme{serverResult.truncated ? " (ilk 500)" : ""}
+            {serverResult.exactTotal
+              ? `Sunucu sonucu: ${serverResult.total} eşleşme`
+              : `En az ${serverResult.total} eşleşme — arama sınırına ulaşıldı`}
+            {serverResult.hasMore ? ` (ilk ${serverResult.rows.length} gösteriliyor)` : ""}
             <button type="button" onClick={() => setServerResult(null)} className="rounded-md border border-[var(--pms-blue)] px-2 py-0.5 text-[11px] font-bold">Yüklü listeye dön</button>
           </span>
         ) : null}
@@ -1278,7 +1242,7 @@ function ConditionEditor({
   onRemove: () => void;
 }) {
   const field = RESERVATION_FILTER_FIELDS.find((f) => f.id === condition.field) ?? RESERVATION_FILTER_FIELDS[0];
-  const operators = OPERATORS_BY_TYPE[field.type];
+  const operators = operatorsForField(field.id);
   const money = field.type === "money";
   const numberValue = (value: unknown) => (money ? String(Number(value ?? 0) / 100) : String(value ?? ""));
   const parseNumber = (raw: string) => (money ? Math.round(Number(raw || 0) * 100) : Number(raw || 0));
@@ -1294,7 +1258,7 @@ function ConditionEditor({
         value={condition.field}
         onChange={(e) => {
           const nextField = RESERVATION_FILTER_FIELDS.find((f) => f.id === e.target.value)!;
-          onPatch({ field: nextField.id, operator: OPERATORS_BY_TYPE[nextField.type][0], value: undefined, valueTo: undefined });
+          onPatch({ field: nextField.id, operator: operatorsForField(nextField.id)[0], value: undefined, valueTo: undefined });
         }}
         className={INPUT}
       >
@@ -1305,7 +1269,7 @@ function ConditionEditor({
         onChange={(e) => onPatch({ operator: e.target.value as ReservationFilterCondition["operator"], value: undefined, valueTo: undefined })}
         className={INPUT}
       >
-        {operators.map((op) => <option key={op} value={op}>{OPERATOR_LABELS[op]}</option>)}
+        {operators.map((op) => <option key={op} value={op}>{operatorLabelFor(field.id, op)}</option>)}
       </select>
       {!VALUELESS_OPERATORS.has(condition.operator) ? (
         condition.operator === "last_n_days" ? (

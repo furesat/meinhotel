@@ -807,7 +807,12 @@ export function ReservationsList({
             reservationId={menu.reservation.id}
             status={menu.reservation.status}
             roomId={menu.reservation.room_id}
+            checkIn={menu.reservation.check_in}
+            checkOut={menu.reservation.check_out}
             folioLocked={menu.reservation.folio_locked}
+            guestName={guestDisplayName(menu.reservation.guests)}
+            email={menu.reservation.guests?.email}
+            phone={menu.reservation.guests?.phone}
             labels={labels.menu}
             onAction={() => setMenu(null)}
           />
@@ -1031,6 +1036,9 @@ function MobileCard({
           status={reservation.status}
           roomId={reservation.room_id}
           title={guestDisplayName(reservation.guests)}
+          guestName={guestDisplayName(reservation.guests)}
+          email={reservation.guests?.email}
+          phone={reservation.guests?.phone}
           folioLocked={reservation.folio_locked}
           labels={labels.menu}
           triggerLabel={labels.headers.actions}

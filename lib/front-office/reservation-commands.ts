@@ -653,6 +653,40 @@ export const DEFAULT_TOOLBAR_FAVORITES: string[] = [
   "add-payment",
 ];
 
+/**
+ * Normalize any surface's reservation data into the command snapshot. EVERY
+ * caller (Reception calendar, Reservations table, room rack, detail) builds
+ * its context through this, so room assignment always travels as the REAL
+ * room id — never inferred from a display room number.
+ */
+export function toReservationCommandSnapshot(input: {
+  id: string;
+  status: string;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  roomId?: string | null;
+  roomNumber?: string | null;
+  guestName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  balanceCents?: number | null;
+  folioLocked?: boolean | null;
+}): ReservationCommandReservation {
+  return {
+    id: input.id,
+    status: input.status,
+    checkIn: input.checkIn ?? "",
+    checkOut: input.checkOut ?? "",
+    roomId: input.roomId ?? null,
+    roomNumber: input.roomNumber ?? null,
+    guestName: input.guestName ?? undefined,
+    email: input.email ?? null,
+    phone: input.phone ?? null,
+    balanceCents: input.balanceCents ?? null,
+    folioLocked: input.folioLocked ?? null,
+  };
+}
+
 export function getReservationCommand(id: string): ReservationCommand | undefined {
   return RESERVATION_COMMANDS.find((command) => command.id === id);
 }

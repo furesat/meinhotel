@@ -18,6 +18,7 @@ import {
   unlockFolio,
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
+import { buildCsvContent } from "@/lib/front-office/csv";
 import {
   commandsForContext,
   RESERVATION_COMMAND_GROUP_LABELS,
@@ -130,25 +131,24 @@ export function useReservationCommandRuntime(options: {
       },
       exportCsv: (reservationIds) => {
         const rows = optionsRef.current.resolveCsvRows?.(reservationIds) ?? [];
-        const head = ["ID", "Misafir", "Oda", "Giris", "Cikis", "Gece", "Durum", "Kanal", "BakiyeCent"];
-        const lines = [head.join(";")];
-        for (const row of rows) {
-          lines.push(
-            [
-              row.id,
-              row.guest,
-              row.roomNumber ?? "",
-              row.checkIn,
-              row.checkOut,
-              String(row.nights ?? ""),
-              row.status,
-              row.channel ?? "",
-              String(row.balanceCents ?? ""),
-            ].join(";"),
-          );
-        }
+        // Every cell goes through the shared sanitizer: formula-leading values
+        // (=,+,-,@) are neutralized and delimiters/quotes/newlines escaped.
+        const content = buildCsvContent(
+          ["ID", "Misafir", "Oda", "Giris", "Cikis", "Gece", "Durum", "Kanal", "BakiyeCent"],
+          rows.map((row) => [
+            row.id,
+            row.guest,
+            row.roomNumber ?? "",
+            row.checkIn,
+            row.checkOut,
+            row.nights ?? "",
+            row.status,
+            row.channel ?? "",
+            row.balanceCents ?? "",
+          ]),
+        );
         try {
-          const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+          const blob = new Blob(["﻿" + content], { type: "text/csv;charset=utf-8;" });
           const url = URL.createObjectURL(blob);
           const anchor = document.createElement("a");
           anchor.href = url;

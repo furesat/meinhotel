@@ -94,11 +94,31 @@ test("sort whitelist: unsortable/unknown fields are dropped, fallback applied", 
   assert.ok(fallback.ok && fallback.config.sort.length === 1);
 });
 
-test("invalid embedded filters reject the whole profile", () => {
+test("invalid embedded filters are DROPPED with a warning — the profile survives", () => {
   const config = defaultViewProfileConfig();
   config.filters = { id: "g", combinator: "and", conditions: [{ id: "c", field: "evil", operator: "eq", value: 1 }] };
   const result = validateViewProfileConfig(config);
-  assert.equal(result.ok, false);
+  assert.ok(result.ok, "aged filters must never make the profile disappear");
+  if (!result.ok) return;
+  assert.equal(result.config.filters, null);
+  assert.ok(result.warnings?.length, "the drop must be reported as a recoverable warning");
+});
+
+test("legacy stay scalar filters inside a profile migrate to interval form", () => {
+  const config = defaultViewProfileConfig();
+  config.filters = {
+    id: "g",
+    combinator: "and",
+    conditions: [{ id: "c", field: "stay", operator: "on", value: "2036-06-10" }],
+  };
+  const result = validateViewProfileConfig(config);
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  const migrated = result.config.filters?.conditions[0];
+  assert.ok(migrated && !("combinator" in migrated));
+  assert.equal((migrated as { operator: string }).operator, "overlaps");
+  assert.equal((migrated as { valueTo?: unknown }).valueTo, "2036-06-10");
+  assert.equal(result.warnings, undefined, "an unambiguous migration needs no warning");
 });
 
 test("toolbar favorites: only pinnable command ids, capped at 7", () => {

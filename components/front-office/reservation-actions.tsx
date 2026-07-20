@@ -14,9 +14,10 @@ import {
 import { useRouter } from "next/navigation";
 import type { Dictionary } from "@/lib/i18n";
 import type { ReservationStatus } from "@/types/domain";
-import type {
-  ReservationCommandContext,
-  ReservationCommandSurface,
+import {
+  toReservationCommandSnapshot,
+  type ReservationCommandContext,
+  type ReservationCommandSurface,
 } from "@/lib/front-office/reservation-commands";
 
 type MenuLabels = Dictionary["calendarMenu"];
@@ -57,17 +58,17 @@ export function ReservationMenuItems({
       hotelId,
       reservationIds: [reservationId],
       reservations: [
-        {
+        toReservationCommandSnapshot({
           id: reservationId,
           status,
-          checkIn: checkIn ?? "",
-          checkOut: checkOut ?? "",
-          roomId: roomId ?? null,
+          checkIn,
+          checkOut,
+          roomId,
           guestName,
-          email: email ?? null,
-          phone: phone ?? null,
-          folioLocked: folioLocked ?? false,
-        },
+          email,
+          phone,
+          folioLocked,
+        }),
       ],
       surface,
       currentUserRole: "",

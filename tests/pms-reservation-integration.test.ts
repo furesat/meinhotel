@@ -602,6 +602,17 @@ run("view profiles: personal ownership, cross-tenant denial, hotel-scope roles a
   const dupName = await asUserExpectFail(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}','${U1}','reservations','benim görünümüm','personal','{"version":1}'::jsonb)`);
   assert.notEqual(dupName.code, 0, "duplicate profile name must be rejected");
 
+  // Default SWITCHING (clear old → set new) always leaves exactly one default;
+  // the partial unique index rejects a state with two.
+  asUser(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}','${U1}','reservations','Gündüz','personal','{"version":1}'::jsonb)`);
+  asUser(U1, `update public.user_view_profiles set is_default=false where is_default; update public.user_view_profiles set is_default=true where name='Gündüz'`);
+  assert.equal(
+    lastLine(asUser(U1, `select count(*) from public.user_view_profiles where is_default`)),
+    "1",
+    "switching the default must leave exactly one default",
+  );
+  assert.equal(lastLine(asUser(U1, `select name from public.user_view_profiles where is_default`)), "Gündüz");
+
   // The migration re-runs idempotently.
   psqlFile(path.join(MIGRATIONS, "20260720102851_user_view_profiles.sql"));
 });

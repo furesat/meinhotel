@@ -65,7 +65,8 @@ export type ReservationFilterGroup = {
 export function isFilterGroup(
   node: ReservationFilterCondition | ReservationFilterGroup,
 ): node is ReservationFilterGroup {
-  return "combinator" in node;
+  // Defensive: a malformed AST from the wire may contain null/non-object nodes.
+  return node !== null && typeof node === "object" && "combinator" in node;
 }
 
 /** The row shape the filter engine evaluates — the Reservations Center row. */
@@ -75,6 +76,8 @@ export type FilterableReservationRow = {
   checkIn: string;
   checkOut: string;
   nights: number;
+  /** Real room assignment id — never inferred from the display number. */
+  roomId?: string | null;
   roomNumber: string | null;
   roomType: string | null;
   floor: number | null;
@@ -100,8 +103,18 @@ type FieldDef = {
   type: ReservationFilterFieldType;
   /** enum options for enum fields (value → label) */
   options?: [string, string][];
+  /** Field-specific operator whitelist (overrides the per-type list). */
+  operators?: ReservationFilterOperator[];
   get: (row: FilterableReservationRow) => unknown;
 };
+
+/** `stay` is a DATE INTERVAL [check_in, check_out) — scalar date operators have
+ *  no defined meaning for it and are not offered. Every operator here has
+ *  tested interval semantics (overlap; check-out day counts as free). */
+export const STAY_INTERVAL_OPERATORS: ReservationFilterOperator[] = [
+  "overlaps", "not_between", "today", "yesterday", "tomorrow",
+  "this_week", "next_7_days", "this_month", "last_n_days",
+];
 
 /** Server-owned field whitelist. Anything outside this list is rejected. */
 export const RESERVATION_FILTER_FIELDS: FieldDef[] = [
@@ -121,7 +134,7 @@ export const RESERVATION_FILTER_FIELDS: FieldDef[] = [
   },
   { id: "check_in", label: "Giriş tarihi", type: "date", get: (r) => r.checkIn },
   { id: "check_out", label: "Çıkış tarihi", type: "date", get: (r) => r.checkOut },
-  { id: "stay", label: "Konaklama aralığı", type: "date", get: (r) => r.checkIn },
+  { id: "stay", label: "Konaklama aralığı", type: "date", operators: STAY_INTERVAL_OPERATORS, get: (r) => r.checkIn },
   { id: "created_at", label: "Oluşturma tarihi", type: "date", get: (r) => (r.createdAt ?? "").slice(0, 10) || null },
   { id: "nights", label: "Gece", type: "number", get: (r) => r.nights },
   { id: "adults", label: "Yetişkin", type: "number", get: (r) => r.adults },
@@ -150,7 +163,7 @@ export const RESERVATION_FILTER_FIELDS: FieldDef[] = [
   { id: "vip", label: "VIP", type: "boolean", get: (r) => r.vip },
   { id: "blacklist", label: "Kara liste", type: "boolean", get: (r) => r.blacklist },
   { id: "has_note", label: "Not / uyarı", type: "boolean", get: (r) => r.hasNote },
-  { id: "has_room", label: "Oda atanmış", type: "boolean", get: (r) => Boolean(r.roomNumber) },
+  { id: "has_room", label: "Oda atanmış", type: "boolean", get: (r) => (r.roomId !== undefined ? Boolean(r.roomId) : Boolean(r.roomNumber)) },
   { id: "has_balance", label: "Açık bakiyesi var", type: "boolean", get: (r) => r.balanceCents > 0 },
   { id: "folio_locked", label: "Folyo kilitli", type: "boolean", get: (r) => Boolean(r.folioLocked) },
 ];
@@ -181,6 +194,27 @@ export const OPERATOR_LABELS: Record<ReservationFilterOperator, string> = {
   last_n_days: "son N gün", overlaps: "aralıkla çakışır", is_true: "evet", is_false: "hayır",
 };
 
+/** Operators offered for a field: the field-specific whitelist when present,
+ *  else the per-type list. UI and validation both use THIS. */
+export function operatorsForField(fieldId: string): ReservationFilterOperator[] {
+  const field = FIELD_BY_ID.get(fieldId);
+  if (!field) return [];
+  return field.operators ?? OPERATORS_BY_TYPE[field.type];
+}
+
+const STAY_OPERATOR_LABELS: Partial<Record<ReservationFilterOperator, string>> = {
+  overlaps: "aralıkla çakışır",
+  not_between: "aralıkla çakışmaz",
+  between: "aralıkla çakışır",
+};
+
+/** Operator label, with interval-accurate wording for the `stay` field (an
+ *  overlap is never labelled as if it meant full containment). */
+export function operatorLabelFor(fieldId: string, operator: ReservationFilterOperator): string {
+  if (fieldId === "stay") return STAY_OPERATOR_LABELS[operator] ?? OPERATOR_LABELS[operator] ?? operator;
+  return OPERATOR_LABELS[operator] ?? operator;
+}
+
 /** Operators that need no value input at all. */
 export const VALUELESS_OPERATORS = new Set<ReservationFilterOperator>([
   "is_empty", "not_empty", "today", "yesterday", "tomorrow", "this_week",
@@ -209,6 +243,10 @@ export function validateFilterGroup(
   if (!Array.isArray(group.conditions))
     return [...errors, { path: group.id, message: "Koşul listesi geçersiz." }];
   for (const node of group.conditions) {
+    if (!node || typeof node !== "object") {
+      errors.push({ path: group.id, message: "Geçersiz koşul formatı." });
+      continue;
+    }
     if (isFilterGroup(node)) {
       errors.push(...validateFilterGroup(node, depth + 1, counter));
       continue;
@@ -223,7 +261,7 @@ export function validateFilterGroup(
       errors.push({ path: node.id, message: `Bilinmeyen alan: ${node.field}` });
       continue;
     }
-    if (!OPERATORS_BY_TYPE[field.type].includes(node.operator)) {
+    if (!operatorsForField(field.id).includes(node.operator)) {
       errors.push({ path: node.id, message: `“${field.label}” için geçersiz operatör: ${node.operator}` });
       continue;
     }
@@ -290,7 +328,11 @@ function dateWindow(
     case "this_week": { const s = startOfWeek(today); return [s, addDaysIso(s, 7)]; }
     case "next_7_days": return [today, addDaysIso(today, 7)];
     case "this_month": return monthRange(today);
-    case "last_n_days": { const n = Number(value); return [addDaysIso(today, -n + 1), addDaysIso(today, 1)]; }
+    case "last_n_days": {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return null; // incomplete input never crashes render
+      return [addDaysIso(today, -n + 1), addDaysIso(today, 1)];
+    }
     default: return null;
   }
 }
@@ -322,17 +364,20 @@ function evaluateCondition(
     // Stay-overlap: a stay [checkIn, checkOut) overlaps [start, end] when
     // check_in <= end AND check_out > start (check-out day itself is free).
     if (field.id === "stay") {
-      const window =
-        dateWindow(op, today, condition.value) ??
-        (op === "overlaps" || op === "between"
-          ? ([String(condition.value), String(condition.valueTo)] as [string, string])
-          : null);
-      if (window) {
-        const [start, end] = window;
-        const endInclusive = dateWindow(op, today, condition.value) ? addDaysIso(end, -1) : end;
-        return row.checkIn <= endInclusive && row.checkOut > start;
+      // [checkIn, checkOut) overlaps [start, endExclusive):
+      //   checkIn < endExclusive AND checkOut > start (check-out day is free).
+      const overlapsWindow = (start: string, endExclusive: string) =>
+        row.checkIn < endExclusive && row.checkOut > start;
+      const relative = dateWindow(op, today, condition.value);
+      if (relative) return overlapsWindow(relative[0], relative[1]);
+      if (op === "overlaps" || op === "between" || op === "not_between") {
+        const start = String(condition.value ?? "");
+        const endInclusive = String(condition.valueTo ?? "");
+        if (!ISO_DATE.test(start) || !ISO_DATE.test(endInclusive)) return false;
+        const hit = overlapsWindow(start, addDaysIso(endInclusive, 1));
+        return op === "not_between" ? !hit : hit;
       }
-      return false;
+      return false; // scalar operators are not defined for an interval
     }
     const dateValue = typeof raw === "string" && ISO_DATE.test(raw) ? raw : null;
     if (dateValue == null) return false;
@@ -396,7 +441,7 @@ export function evaluateFilterGroup(
   today: string,
 ): boolean {
   const active = group.conditions.filter(
-    (node) => isFilterGroup(node) || !node.disabled,
+    (node) => node && typeof node === "object" && (isFilterGroup(node) || !node.disabled),
   );
   if (!active.length) return true;
   const results = active.map((node) =>
@@ -410,7 +455,14 @@ export function evaluateFilterGroup(
 export function countActiveConditions(group: ReservationFilterGroup): number {
   return group.conditions.reduce<number>(
     (sum, node) =>
-      sum + (isFilterGroup(node) ? countActiveConditions(node) : node.disabled ? 0 : 1),
+      sum +
+      (!node || typeof node !== "object"
+        ? 0
+        : isFilterGroup(node)
+          ? countActiveConditions(node)
+          : node.disabled
+            ? 0
+            : 1),
     0,
   );
 }
@@ -429,7 +481,7 @@ export function emptyFilterGroup(): ReservationFilterGroup {
 export function describeCondition(condition: ReservationFilterCondition): string {
   const field = FIELD_BY_ID.get(condition.field);
   const fieldLabel = field?.label ?? condition.field;
-  const opLabel = OPERATOR_LABELS[condition.operator] ?? condition.operator;
+  const opLabel = operatorLabelFor(condition.field, condition.operator);
   if (VALUELESS_OPERATORS.has(condition.operator)) return `${fieldLabel}: ${opLabel}`;
   if (LIST_OPERATORS.has(condition.operator)) {
     const list = Array.isArray(condition.value) ? condition.value : [];
@@ -445,6 +497,36 @@ export function describeCondition(condition: ReservationFilterCondition): string
   if (condition.operator === "last_n_days") return `${fieldLabel}: son ${condition.value} gün`;
   const valueLabel = field?.options?.find(([val]) => val === condition.value)?.[1];
   return `${fieldLabel} ${opLabel} ${valueLabel ?? fmt(condition.value)}`;
+}
+
+/**
+ * Migrate a stored filter AST across whitelist tightenings so an old saved
+ * profile fails SAFELY: malformed nodes are dropped; a legacy `stay` scalar
+ * condition is converted where the interval meaning is unambiguous
+ * (between→overlaps; on→overlap that day; not_on→its negation) and dropped
+ * otherwise — the grid is never silently emptied by a dead condition.
+ */
+export function migrateLegacyFilterGroup(group: ReservationFilterGroup): ReservationFilterGroup {
+  const conditions = group.conditions
+    .filter((node): node is ReservationFilterCondition | ReservationFilterGroup =>
+      Boolean(node) && typeof node === "object")
+    .map((node) => (isFilterGroup(node) ? migrateLegacyFilterGroup(node) : migrateLegacyCondition(node)))
+    .filter((node): node is ReservationFilterCondition | ReservationFilterGroup => node !== null);
+  return { ...group, conditions };
+}
+
+function migrateLegacyCondition(
+  condition: ReservationFilterCondition,
+): ReservationFilterCondition | null {
+  if (condition.field !== "stay") return condition;
+  if (STAY_INTERVAL_OPERATORS.includes(condition.operator)) return condition;
+  if (condition.operator === "between")
+    return { ...condition, operator: "overlaps" };
+  if (condition.operator === "on")
+    return { ...condition, operator: "overlaps", valueTo: condition.value };
+  if (condition.operator === "not_on")
+    return { ...condition, operator: "not_between", valueTo: condition.value };
+  return null; // before/after family has no unambiguous interval meaning → drop
 }
 
 // ── quick views: one-click filters expressed through the SAME model ──────────

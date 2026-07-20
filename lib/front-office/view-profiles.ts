@@ -8,6 +8,7 @@
 import {
   emptyFilterGroup,
   buildQuickView,
+  migrateLegacyFilterGroup,
   validateFilterGroup,
   type ReservationFilterGroup,
 } from "@/lib/front-office/reservation-filters";
@@ -104,7 +105,7 @@ export function defaultViewProfileConfig(): ReservationViewProfileConfig {
 }
 
 export type ProfileConfigValidation =
-  | { ok: true; config: ReservationViewProfileConfig }
+  | { ok: true; config: ReservationViewProfileConfig; warnings?: string[] }
   | { ok: false; error: string };
 
 /**
@@ -166,12 +167,19 @@ export function validateViewProfileConfig(raw: unknown): ProfileConfigValidation
   }
   if (!sort.length) sort.push({ field: "giris", direction: "desc" });
 
+  // Filters age across whitelist changes: migrate what is unambiguous
+  // (legacy `stay` scalars → interval form) and DROP what remains invalid
+  // instead of rejecting the profile — a saved layout must never disappear
+  // or silently blank the grid because one stored condition went stale.
   let filters: ReservationFilterGroup | null = null;
-  if (input.filters != null) {
-    const group = input.filters as ReservationFilterGroup;
-    const errors = validateFilterGroup(group);
-    if (errors.length) return { ok: false, error: `Filtre geçersiz: ${errors[0].message}` };
-    filters = group;
+  const warnings: string[] = [];
+  if (input.filters != null && typeof input.filters === "object") {
+    const migrated = migrateLegacyFilterGroup(input.filters as ReservationFilterGroup);
+    if (validateFilterGroup(migrated).length === 0) {
+      filters = migrated;
+    } else {
+      warnings.push("Profildeki eski veya geçersiz filtre koşulları güvenli şekilde çıkarıldı.");
+    }
   }
 
   const groupBy =
@@ -194,6 +202,7 @@ export function validateViewProfileConfig(raw: unknown): ProfileConfigValidation
 
   return {
     ok: true,
+    warnings: warnings.length ? warnings : undefined,
     config: {
       version: VIEW_PROFILE_CONFIG_VERSION,
       columns: columns.sort((a, b) => a.order - b.order).map((c, i) => ({ ...c, order: i })),

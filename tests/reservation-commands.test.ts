@@ -215,3 +215,83 @@ test("surface-specific commands: reception offers 'open in reservations', table 
 test("empty selection resolves no commands", () => {
   assert.deepEqual(commandsForContext(ctx([])), []);
 });
+
+// ── review follow-up: room-id propagation into command contexts ──────────────
+import { toReservationCommandSnapshot } from "../lib/front-office/reservation-commands";
+
+test("toReservationCommandSnapshot carries the REAL room id (calendar → context)", () => {
+  // Shape mirrors a Reception calendar reservation (FrontOfficeReservation).
+  const assigned = toReservationCommandSnapshot({
+    id: "res-1",
+    status: "confirmed",
+    checkIn: "2036-06-10",
+    checkOut: "2036-06-12",
+    roomId: "room-uuid-42",
+    roomNumber: "204",
+    guestName: "Anna Müller",
+    email: "anna@x.io",
+    phone: "+49 30 1",
+    folioLocked: false,
+  });
+  assert.equal(assigned.roomId, "room-uuid-42");
+  const unassigned = toReservationCommandSnapshot({ id: "res-2", status: "confirmed" });
+  assert.equal(unassigned.roomId, null);
+  // Room number is NEVER a substitute for the id.
+  const numberOnly = toReservationCommandSnapshot({ id: "res-3", status: "confirmed", roomNumber: "204" });
+  assert.equal(numberOnly.roomId, null);
+});
+
+test("Reception context WITH roomId enables Check-in; WITHOUT it shows the assign reason", () => {
+  const assigned = ctx(
+    [toReservationCommandSnapshot({ id: "r1", status: "confirmed", roomId: "room-1", checkIn: TODAY, checkOut: "2036-06-12" })],
+    "reception-calendar",
+  );
+  const enabled = commandsForContext(assigned).find((r) => r.command.id === "check-in");
+  assert.equal(enabled?.enabled, true);
+  const bare = ctx(
+    [toReservationCommandSnapshot({ id: "r1", status: "confirmed", checkIn: TODAY, checkOut: "2036-06-12" })],
+    "reception-calendar",
+  );
+  const disabled = commandsForContext(bare).find((r) => r.command.id === "check-in");
+  assert.equal(disabled?.enabled, false);
+  assert.match(disabled?.disabledReason ?? "", /oda atayın/i);
+});
+
+test("server-search rows and initial page rows produce EQUIVALENT command eligibility", () => {
+  // Same reservation shaped by the initial page mapping vs the server search
+  // mapping — the resolved command set must be identical.
+  const pageRow = reservation({ id: "same", status: "confirmed", roomId: "room-9" });
+  const serverRow = toReservationCommandSnapshot({
+    id: "same",
+    status: "confirmed",
+    checkIn: TODAY,
+    checkOut: "2036-06-12",
+    roomId: "room-9",
+    roomNumber: "109",
+    guestName: "Ada Lovelace",
+    email: "ada@x.io",
+    phone: "+43 1 555",
+    balanceCents: 0,
+    folioLocked: false,
+  });
+  const fromPage = commandsForContext(ctx([pageRow]));
+  const fromServer = commandsForContext(ctx([serverRow]));
+  assert.deepEqual(
+    fromServer.map((r) => `${r.command.id}:${r.enabled}`),
+    fromPage.map((r) => `${r.command.id}:${r.enabled}`),
+  );
+});
+
+test("room-cleaning bulk eligibility survives server-search shaping", () => {
+  const rows = [
+    toReservationCommandSnapshot({ id: "a", status: "checked_in", roomId: "room-1" }),
+    toReservationCommandSnapshot({ id: "b", status: "checked_in", roomId: "room-2" }),
+  ];
+  const resolved = commandsForContext(ctx(rows));
+  assert.ok(idsOf(resolved).includes("mark-rooms-clean"), "assigned rooms must enable bulk cleaning");
+  const roomless = [
+    toReservationCommandSnapshot({ id: "a", status: "checked_in" }),
+    toReservationCommandSnapshot({ id: "b", status: "checked_in" }),
+  ];
+  assert.ok(!idsOf(commandsForContext(ctx(roomless))).includes("mark-rooms-clean"));
+});

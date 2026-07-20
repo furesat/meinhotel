@@ -103,13 +103,21 @@ export async function saveViewProfile(
     const scope = input.scope === "hotel" ? "hotel" : "personal";
 
     // A new personal default replaces the previous one (partial unique index).
+    // Remember it so a failing write can RESTORE it — the user is never left
+    // with no default because the second step failed.
+    let previousDefaultId: string | null = null;
     if (input.isDefault && scope === "personal") {
-      await table(s.supabase)
-        .update({ is_default: false })
+      const { data: prevRow } = await table(s.supabase)
+        .select("id")
         .eq("hotel_id", s.hotelId)
         .eq("user_id", s.userId)
         .eq("module_key", RESERVATION_VIEW_MODULE_KEY)
-        .eq("is_default", true);
+        .eq("is_default", true)
+        .maybeSingle();
+      previousDefaultId = prevRow?.id ?? null;
+      if (previousDefaultId && previousDefaultId !== input.id) {
+        await table(s.supabase).update({ is_default: false }).eq("id", previousDefaultId);
+      }
     }
 
     const payload = {
@@ -127,6 +135,10 @@ export async function saveViewProfile(
       : table(s.supabase).insert(payload);
     const { data, error } = await query.select("id, name, scope, configuration, is_default").single();
     if (error) {
+      // Compensating rollback: the cleared previous default is reinstated.
+      if (previousDefaultId && previousDefaultId !== input.id) {
+        await table(s.supabase).update({ is_default: true }).eq("id", previousDefaultId);
+      }
       if (error.code === "23505") return { ok: false, error: "Bu adla bir profil zaten var." };
       console.error("pms:view-profile-save-failed", { code: error.code });
       return FAIL;
@@ -190,20 +202,33 @@ export async function setDefaultViewProfile(
   try {
     const s = await session();
     if ("error" in s) return { ok: false, error: s.error };
+    let previousDefaultId: string | null = null;
     if (isDefault) {
-      await table(s.supabase)
-        .update({ is_default: false })
+      const { data: prevRow } = await table(s.supabase)
+        .select("id")
         .eq("hotel_id", s.hotelId)
         .eq("user_id", s.userId)
         .eq("module_key", RESERVATION_VIEW_MODULE_KEY)
-        .eq("is_default", true);
+        .eq("is_default", true)
+        .neq("id", id)
+        .maybeSingle();
+      previousDefaultId = prevRow?.id ?? null;
+      if (previousDefaultId) {
+        await table(s.supabase).update({ is_default: false }).eq("id", previousDefaultId);
+      }
     }
     const { error } = await table(s.supabase)
       .update({ is_default: isDefault })
       .eq("id", id)
       .eq("hotel_id", s.hotelId)
       .eq("scope", "personal");
-    if (error) return FAIL;
+    if (error) {
+      // Compensating rollback so the user never ends up with NO default.
+      if (previousDefaultId) {
+        await table(s.supabase).update({ is_default: true }).eq("id", previousDefaultId);
+      }
+      return FAIL;
+    }
     return { ok: true };
   } catch {
     return FAIL;

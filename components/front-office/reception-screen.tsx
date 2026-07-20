@@ -24,6 +24,7 @@ import {
   ReservationCommandList,
   useReservationCommandRuntime,
 } from "@/components/front-office/reservation-command-menu";
+import { toReservationCommandSnapshot } from "@/lib/front-office/reservation-commands";
 import type { SelectedGuest } from "@/lib/front-office/guest-selection";
 import {
   findRoomConflicts,
@@ -2244,7 +2245,7 @@ function ReceptionReservationCommands({
       hotelId,
       reservationIds: [reservation.id],
       reservations: [
-        {
+        toReservationCommandSnapshot({
           id: reservation.id,
           status: reservation.status,
           checkIn: reservation.check_in,
@@ -2255,7 +2256,7 @@ function ReceptionReservationCommands({
           email: reservation.guests?.email ?? null,
           phone: reservation.guests?.phone ?? null,
           folioLocked: Boolean(reservation.isLocked ?? reservation.folio_locked),
-        },
+        }),
       ],
       surface: "reception-calendar" as const,
       currentUserRole: "",
