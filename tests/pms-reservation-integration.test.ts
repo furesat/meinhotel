@@ -51,6 +51,7 @@ const HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "pms_history
 const ROOM_HISTORY_SQL = path.join(process.cwd(), "supabase", "tests", "pms_room_history.sql");
 const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "payment_recording.sql");
 const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio.sql");
+const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -615,4 +616,92 @@ run("view profiles: personal ownership, cross-tenant denial, hotel-scope roles a
 
   // The migration re-runs idempotently.
   psqlFile(path.join(MIGRATIONS, "20260720102851_user_view_profiles.sql"));
+});
+
+// ── front-office role authorization (this PR) ────────────────────────────────
+
+// Role members added on top of the seed (owner U1 already exists).
+const U_MANAGER = "44444444-0000-0000-0000-000000000004";
+const U_FRONT = "55555555-0000-0000-0000-000000000005";
+const U_HOUSE = "66666666-0000-0000-0000-000000000006";
+const U_ACCT = "77777777-0000-0000-0000-000000000007";
+const U_STAFF = "88888888-0000-0000-0000-000000000008";
+
+function seedRoleMembers() {
+  psql(
+    `insert into auth.users (id,email) values ` +
+      `('${U_MANAGER}','m@a'),('${U_FRONT}','f@a'),('${U_HOUSE}','h@a'),('${U_ACCT}','ac@a'),('${U_STAFF}','s@a') on conflict do nothing;` +
+      `insert into public.hotel_members (hotel_id,user_id,role) values ` +
+      `('${HA}','${U_MANAGER}','manager'),('${HA}','${U_FRONT}','front_office'),('${HA}','${U_HOUSE}','housekeeping'),` +
+      `('${HA}','${U_ACCT}','accounting'),('${HA}','${U_STAFF}','staff') on conflict do nothing;`,
+  );
+}
+
+run("role helpers, capability probe and safe pristine-delete pass their SQL assertions", () => {
+  applyHarness();
+  // Self-contained: seeds its own role members and asserts via DO blocks.
+  psqlFile(ROLE_AUTHZ_SQL);
+});
+
+run("RLS by role: no direct reservation DELETE, housekeeping-only room state, no self-escalation", async () => {
+  applyHarness();
+  seedRoleMembers();
+
+  // A reservation to attack (created through the hardened RPC as owner). The
+  // batch prints the set_config value first, then the reservation id (last line).
+  const rid = lastLine(psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `select public.create_pms_reservation('${HA}','${R101}','confirmed','2034-02-01','2034-02-03',1,0,null,'overnight',` +
+      `null,null,null,null,null,null,null,'${GA1}',null,null)->>'reservation_id';`,
+  ));
+
+  // Direct authenticated DELETE on reservations is denied for EVERY role — the
+  // broad delete policy is gone; deletion is only the pristine RPC. RLS filters
+  // the row out of the DELETE, so 0 rows are removed and the reservation stays.
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_STAFF, U_HOUSE]) {
+    asUser(uid, `delete from public.reservations where id='${rid}'`);
+    assert.equal(
+      psql(`select count(*) from public.reservations where id='${rid}';`).trim(),
+      "1",
+      `direct delete must not remove the reservation (role user ${uid})`,
+    );
+  }
+
+  // Housekeeping MAY update room housekeeping state.
+  asUser(U_HOUSE, `update public.rooms set housekeeping_status='dirty' where id='${R101}'`);
+  assert.equal(
+    psql(`select housekeeping_status from public.rooms where id='${R101}';`).trim(),
+    "dirty",
+    "housekeeping can change room state",
+  );
+
+  // Staff MAY NOT update rooms (RLS filters the row → 0 updated, state unchanged).
+  asUser(U_STAFF, `update public.rooms set housekeeping_status='clean' where id='${R101}'`);
+  assert.equal(
+    psql(`select housekeeping_status from public.rooms where id='${R101}';`).trim(),
+    "dirty",
+    "staff cannot change room state",
+  );
+
+  // No self-escalation: staff cannot promote their own membership to owner.
+  asUser(U_STAFF, `update public.hotel_members set role='owner' where hotel_id='${HA}' and user_id='${U_STAFF}'`);
+  assert.equal(
+    psql(`select role from public.hotel_members where hotel_id='${HA}' and user_id='${U_STAFF}';`).trim(),
+    "staff",
+    "a member cannot change their own role",
+  );
+
+  // A manager cannot escalate themselves either (own-row update blocked).
+  asUser(U_MANAGER, `update public.hotel_members set role='owner' where hotel_id='${HA}' and user_id='${U_MANAGER}'`);
+  assert.equal(
+    psql(`select role from public.hotel_members where hotel_id='${HA}' and user_id='${U_MANAGER}';`).trim(),
+    "manager",
+    "even a manager cannot self-escalate",
+  );
+
+  // anon is denied execute on the role helpers (revoked from anon + public).
+  const anonRole = await spawnPsql(
+    `begin; select set_config('request.jwt.claim.sub','${U_STAFF}',true); set local role anon; select public.has_hotel_role('${HA}', array['owner']); commit;`,
+  );
+  assert.notEqual(anonRole.code, 0, "anon must not execute has_hotel_role");
 });
