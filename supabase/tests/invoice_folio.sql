@@ -16,7 +16,7 @@ declare
 begin
   perform set_config('request.jwt.claim.sub', ua::text, false);
   update public.hotels set legal_name='A GmbH', legal_address='Main 1', address_zip='1010', address_city='Wien', country='AT', tax_id='ATU1', iban='AT61', currency='EUR' where id=ha;
-  update public.hotels set currency='EUR' where id=hb;
+  update public.hotels set legal_name='B GmbH', legal_address='Haupt 2', address_zip='8010', address_city='Graz', country='AT', tax_id='ATU2', currency='EUR' where id=hb;
   insert into public.reservations (id,hotel_id,room_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type)
   values (ra,ha,'a0111111-0000-0000-0000-000000000101','a9111111-0000-0000-0000-000000000001','checked_in','2030-01-01','2030-01-03',1,0,'overnight'),
          (rb,hb,'b0111111-0000-0000-0000-000000000201','b9111111-0000-0000-0000-000000000001','checked_in','2030-01-01','2030-01-03',1,0,'overnight');
