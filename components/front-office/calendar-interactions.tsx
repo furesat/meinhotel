@@ -81,13 +81,27 @@ function useLongPress(onLongPress: (x: number, y: number) => void) {
 export function ReservationBarMenu({
   reservationId,
   status,
+  roomId,
+  checkIn,
+  checkOut,
+  folioLocked,
   guestName,
+  email,
+  phone,
   children,
   labels,
 }: {
   reservationId: string;
   status: ReservationStatus;
+  /** REAL reservation room id — command eligibility (e.g. Check-in) depends on
+   *  it; the display room number is never a substitute. */
+  roomId?: string | null;
+  checkIn?: string;
+  checkOut?: string;
+  folioLocked?: boolean | null;
   guestName?: string;
+  email?: string | null;
+  phone?: string | null;
   children: React.ReactNode;
   labels: MenuLabels;
   visibleStart?: string;
@@ -123,6 +137,13 @@ export function ReservationBarMenu({
           <ReservationMenuItems
             reservationId={reservationId}
             status={status}
+            roomId={roomId}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            folioLocked={folioLocked}
+            guestName={guestName}
+            email={email}
+            phone={phone}
             labels={labels}
             onAction={() => setMenu(null)}
           />

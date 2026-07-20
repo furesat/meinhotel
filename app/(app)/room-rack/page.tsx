@@ -343,7 +343,13 @@ function RoomRackCard({
       <ReservationBarMenu
         reservationId={stay.id}
         status={stay.status}
+        roomId={stay.room_id}
+        checkIn={stay.check_in}
+        checkOut={stay.check_out}
+        folioLocked={stay.folio_locked}
         guestName={formatGuestName(stay.guests)}
+        email={stay.guests?.email}
+        phone={stay.guests?.phone}
         labels={t.calendarMenu}
       >
         {card}

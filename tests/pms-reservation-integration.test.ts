@@ -538,3 +538,81 @@ run("two concurrent duplicate quick-form submissions commit exactly one reservat
     "the race must never produce two reservations",
   );
 });
+
+// ── user_view_profiles: RLS ownership + tenant isolation (this PR) ───────────
+
+const U3_STAFF = "33333333-0000-0000-0000-000000000003"; // staff member of hotel A
+
+function asUser(uid: string, sql: string): string {
+  return psql(
+    `begin; select set_config('request.jwt.claim.sub','${uid}',true); set local role authenticated; ${sql}; commit;`,
+  );
+}
+function asUserExpectFail(uid: string, sql: string) {
+  return spawnPsql(
+    `begin; select set_config('request.jwt.claim.sub','${uid}',true); set local role authenticated; ${sql}; commit;`,
+  );
+}
+
+run("view profiles: personal ownership, cross-tenant denial, hotel-scope roles and default uniqueness", async () => {
+  applyHarness();
+  // Seed a plain staff member in hotel A (superuser writes bypass RLS).
+  psql(
+    `insert into auth.users (id, email) values ('${U3_STAFF}','staff@example.com');` +
+      `insert into public.hotel_members (hotel_id, user_id, role) values ('${HA}','${U3_STAFF}','staff');`,
+  );
+
+  // U1 (hotel A owner) saves a personal profile.
+  asUser(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}','${U1}','reservations','Benim Görünümüm','personal','{"version":1}'::jsonb)`);
+  assert.equal(lastLine(asUser(U1, `select count(*) from public.user_view_profiles`)), "1", "owner must read own profile");
+
+  // Another hotel's user sees nothing and cannot modify it.
+  assert.equal(lastLine(asUser("22222222-0000-0000-0000-000000000002", `select count(*) from public.user_view_profiles`)), "0", "cross-tenant read must be empty");
+  asUser("22222222-0000-0000-0000-000000000002", `update public.user_view_profiles set name='HACKED' where hotel_id='${HA}'`);
+  assert.equal(
+    lastLine(psql(`select name from public.user_view_profiles where hotel_id='${HA}' limit 1;`)),
+    "Benim Görünümüm",
+    "cross-tenant update must not change the row",
+  );
+
+  // A different member of the SAME hotel cannot see a personal profile either.
+  assert.equal(lastLine(asUser(U3_STAFF, `select count(*) from public.user_view_profiles`)), "0", "personal profile is private");
+
+  // Hotel-shared profile: owner writes, staff reads but cannot write.
+  asUser(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}',null,'reservations','Otel Görünümü','hotel','{"version":1}'::jsonb)`);
+  assert.equal(lastLine(asUser(U3_STAFF, `select count(*) from public.user_view_profiles where scope='hotel'`)), "1", "staff must read hotel profile");
+  const staffWrite = await asUserExpectFail(U3_STAFF, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}',null,'reservations','Staff Denemesi','hotel','{"version":1}'::jsonb)`);
+  assert.notEqual(staffWrite.code, 0, "staff hotel-scope write must be rejected");
+  assert.match(staffWrite.err, /row-level security|violates/i);
+  // Hotel B's owner cannot see hotel A's shared profile.
+  assert.equal(lastLine(asUser("22222222-0000-0000-0000-000000000002", `select count(*) from public.user_view_profiles where scope='hotel'`)), "0");
+
+  // Exactly one personal default per user/hotel/module.
+  asUser(U1, `update public.user_view_profiles set is_default=true where name='Benim Görünümüm'`);
+  const secondDefault = await asUserExpectFail(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration,is_default) values ('${HA}','${U1}','reservations','İkinci','personal','{"version":1}'::jsonb,true)`);
+  assert.notEqual(secondDefault.code, 0, "second personal default must be rejected");
+  assert.match(secondDefault.err, /user_view_profiles_one_default|duplicate key/i);
+
+  // Malformed scope/owner combinations are rejected by the CHECK constraint.
+  const badScope = await spawnPsql(`insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}',null,'reservations','Sahipsiz','personal','{}'::jsonb);`);
+  assert.notEqual(badScope.code, 0, "personal profile without owner must be rejected");
+  assert.match(badScope.err, /scope_owner|check constraint/i);
+
+  // Duplicate name for the same owner is rejected.
+  const dupName = await asUserExpectFail(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}','${U1}','reservations','benim görünümüm','personal','{"version":1}'::jsonb)`);
+  assert.notEqual(dupName.code, 0, "duplicate profile name must be rejected");
+
+  // Default SWITCHING (clear old → set new) always leaves exactly one default;
+  // the partial unique index rejects a state with two.
+  asUser(U1, `insert into public.user_view_profiles (hotel_id,user_id,module_key,name,scope,configuration) values ('${HA}','${U1}','reservations','Gündüz','personal','{"version":1}'::jsonb)`);
+  asUser(U1, `update public.user_view_profiles set is_default=false where is_default; update public.user_view_profiles set is_default=true where name='Gündüz'`);
+  assert.equal(
+    lastLine(asUser(U1, `select count(*) from public.user_view_profiles where is_default`)),
+    "1",
+    "switching the default must leave exactly one default",
+  );
+  assert.equal(lastLine(asUser(U1, `select name from public.user_view_profiles where is_default`)), "Gündüz");
+
+  // The migration re-runs idempotently.
+  psqlFile(path.join(MIGRATIONS, "20260720102851_user_view_profiles.sql"));
+});

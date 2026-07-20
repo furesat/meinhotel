@@ -20,6 +20,11 @@ import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
 import { GuestCombobox, type GuestComboboxHandle } from "@/components/front-office/guest-combobox";
+import {
+  ReservationCommandList,
+  useReservationCommandRuntime,
+} from "@/components/front-office/reservation-command-menu";
+import { toReservationCommandSnapshot } from "@/lib/front-office/reservation-commands";
 import type { SelectedGuest } from "@/lib/front-office/guest-selection";
 import {
   findRoomConflicts,
@@ -711,8 +716,14 @@ export function ReceptionScreen({
               : null
           }
           hotelId={hotelId}
+          today={today}
           onClose={() => setCtx(null)}
           onNew={openNewReservation}
+          onShowDay={(kind, date) => {
+            // Jump the visible window to the day and apply the matching filter.
+            setStartDate(date);
+            setFilter(kind);
+          }}
         />
       ) : null}
     </div>
@@ -2094,19 +2105,21 @@ function ContextMenu({
   ctx,
   reservation,
   hotelId,
+  today,
   onClose,
   onNew,
+  onShowDay,
 }: {
   ctx: NonNullable<ContextState>;
   reservation: FrontOfficeReservation | null | undefined;
   hotelId: string;
+  today: string;
   onClose: () => void;
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
+  onShowDay: (kind: "arrivals" | "departures", date: string) => void;
 }) {
-  const rid = reservation?.id ?? "";
-  const tab = (id: string) => `/reservations?selected=${rid}&tab=${id}`;
-  const left = Math.min(ctx.x, window.innerWidth - 256);
-  const top = Math.min(ctx.y, window.innerHeight - 420);
+  const left = Math.min(ctx.x, window.innerWidth - 276);
+  const top = Math.max(8, Math.min(ctx.y, window.innerHeight - 460));
   return (
     <>
       <button
@@ -2116,31 +2129,28 @@ function ContextMenu({
         onClick={onClose}
       />
       <div
-        className="fixed z-[60] min-w-56 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 text-sm shadow-[var(--pms-shadow)]"
+        className="fixed z-[60] max-h-[70vh] min-w-60 overflow-y-auto rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 text-sm shadow-[var(--pms-shadow)]"
         style={{ left, top }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
           {reservation
             ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
-            : "Oda işlemleri"}
+            : `Oda işlemleri${ctx.date ? ` · ${ctx.date}` : ""}`}
         </div>
         {reservation ? (
-          <>
-            <CtxLink href={tab("info")} onClose={onClose}>Ayrıntıları aç</CtxLink>
-            <CtxLink href={`${tab("info")}#reservation-form-${rid}`} onClose={onClose}>Düzenle</CtxLink>
-            <CtxLink href={tab("info")} onClose={onClose}>Oda değiştir</CtxLink>
-            <CtxLink href={tab("guest")} onClose={onClose}>Misafir ekle</CtxLink>
-            <hr className="my-1 border-[var(--pms-border)]" />
-            <CtxLink href={`${tab("folio")}#add-charge`} onClose={onClose}>Harcama gir</CtxLink>
-            <CtxLink href={`${tab("payments")}#payment-form`} onClose={onClose}>Ödeme al</CtxLink>
-            <CtxLink href={tab("folio")} onClose={onClose}>Folyoyu aç</CtxLink>
-            <CtxLink href={tab("pricing")} onClose={onClose}>Fiyatları aç</CtxLink>
-            <CtxLink href={tab("invoices")} onClose={onClose}>Faturaları aç</CtxLink>
-          </>
+          // Reservation bar → the SHARED command registry (same list as the
+          // Reservations Center; no reception-only copy of the rules).
+          <ReceptionReservationCommands
+            reservation={reservation}
+            hotelId={hotelId}
+            today={today}
+            onAction={onClose}
+          />
         ) : (
           <>
-            <button
+            <CtxBtn
+              glyph="＋"
               onClick={() => {
                 onNew({
                   roomId: ctx.roomId,
@@ -2149,32 +2159,132 @@ function ContextMenu({
                 });
                 onClose();
               }}
-              className="flex w-full items-center rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
             >
               Yeni rezervasyon
-            </button>
-            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>Odayı aç</CtxLink>
-            <form
-              action={async (formData) => {
+            </CtxBtn>
+            <CtxBtn
+              glyph="→"
+              onClick={() => {
+                // Walk-in: today + this room through the SAME safe reservation
+                // workspace (its "Kaydet + Check-in" appears for today+room).
+                onNew({ roomId: ctx.roomId, checkIn: today, checkOut: addDays(today, 1) });
                 onClose();
-                await updateRoomHousekeepingStatusAction(formData);
               }}
             >
-              <input type="hidden" name="id" value={ctx.roomId ?? ""} />
-              <input type="hidden" name="hotel_id" value={hotelId} />
-              <input type="hidden" name="housekeeping_status" value="out_of_order" />
-              <button
-                type="submit"
-                className="flex w-full items-center rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
+              Walk-in (bugün giriş)
+            </CtxBtn>
+            {ctx.date ? (
+              <>
+                <hr className="my-1 border-[var(--pms-border)]" />
+                <CtxBtn glyph="▾" onClick={() => { onShowDay("arrivals", ctx.date!); onClose(); }}>
+                  Bu tarihteki girişleri göster
+                </CtxBtn>
+                <CtxBtn glyph="▴" onClick={() => { onShowDay("departures", ctx.date!); onClose(); }}>
+                  Bu tarihteki çıkışları göster
+                </CtxBtn>
+              </>
+            ) : null}
+            <hr className="my-1 border-[var(--pms-border)]" />
+            <div className="px-3 pb-0.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">
+              Housekeeping
+            </div>
+            {(
+              [
+                ["clean", "Temiz işaretle", "✦"],
+                ["dirty", "Kirli işaretle", "▨"],
+                ["inspected", "Kontrol edildi", "✓"],
+                ["out_of_order", "Hizmet dışı işaretle", "⊘"],
+              ] as const
+            ).map(([status, label, glyph]) => (
+              <form
+                key={status}
+                action={async (formData) => {
+                  onClose();
+                  await updateRoomHousekeepingStatusAction(formData);
+                }}
               >
-                Hizmet dışı işaretle
-              </button>
-            </form>
+                <input type="hidden" name="id" value={ctx.roomId ?? ""} />
+                <input type="hidden" name="hotel_id" value={hotelId} />
+                <input type="hidden" name="housekeeping_status" value={status} />
+                <button
+                  type="submit"
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
+                >
+                  <span className="w-4 text-center text-[var(--pms-text-dim)]">{glyph}</span>
+                  {label}
+                </button>
+              </form>
+            ))}
+            <hr className="my-1 border-[var(--pms-border)]" />
+            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>Oda detayları</CtxLink>
+            <CtxLink href="/rooms/available" onClose={onClose}>Müsaitlik</CtxLink>
             <CtxLink href="/room-rack" onClose={onClose}>Oda rafını aç</CtxLink>
           </>
         )}
       </div>
     </>
+  );
+}
+
+// Bridges the reception reservation snapshot into the shared command list.
+function ReceptionReservationCommands({
+  reservation,
+  hotelId,
+  today,
+  onAction,
+}: {
+  reservation: FrontOfficeReservation;
+  hotelId: string;
+  today: string;
+  onAction: () => void;
+}) {
+  const router = useRouter();
+  const runtime = useReservationCommandRuntime({ onMutated: () => router.refresh() });
+  const ctx = useMemo(
+    () => ({
+      hotelId,
+      reservationIds: [reservation.id],
+      reservations: [
+        toReservationCommandSnapshot({
+          id: reservation.id,
+          status: reservation.status,
+          checkIn: reservation.check_in,
+          checkOut: reservation.check_out,
+          roomId: reservation.room_id,
+          roomNumber: reservation.rooms?.number ?? null,
+          guestName: formatGuestName(reservation.guests),
+          email: reservation.guests?.email ?? null,
+          phone: reservation.guests?.phone ?? null,
+          folioLocked: Boolean(reservation.isLocked ?? reservation.folio_locked),
+        }),
+      ],
+      surface: "reception-calendar" as const,
+      currentUserRole: "",
+      today,
+    }),
+    [reservation, hotelId, today],
+  );
+  return <ReservationCommandList ctx={ctx} runtime={runtime} onAction={onAction} />;
+}
+
+function CtxBtn({
+  glyph,
+  onClick,
+  children,
+}: {
+  glyph: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
+    >
+      <span className="w-4 text-center text-[var(--pms-text-dim)]">{glyph}</span>
+      {children}
+    </button>
   );
 }
 

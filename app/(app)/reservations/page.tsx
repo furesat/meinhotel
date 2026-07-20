@@ -133,6 +133,15 @@ export default async function ReservationsPage({
     );
 
   const supabase = await createClient();
+  // Member role for role-gated UI (hotel-shared view profiles). RLS remains
+  // the real boundary — this only controls what the toolbar offers.
+  const { data: memberRow } = await supabase
+    .from("hotel_members")
+    .select("role")
+    .eq("hotel_id", hotel.id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const currentUserRole = memberRow?.role ?? "";
   // The open reservation's id is known from the URL before any query runs, so
   // the list queries and the detail-drawer queries fire as one parallel stage
   // instead of a waterfall — this page is also the redirect target of every
@@ -297,6 +306,7 @@ export default async function ReservationsPage({
       checkIn: r.check_in,
       checkOut: r.check_out,
       nights: dateNights(r.check_in, r.check_out),
+      roomId: r.room_id ?? null,
       roomNumber: info?.number ?? null,
       roomType: info?.type ?? null,
       floor: info?.floor ?? null,
@@ -313,6 +323,9 @@ export default async function ReservationsPage({
       channel,
       email: g?.email ?? "",
       phone: g?.phone ?? "",
+      createdAt: r.created_at ?? null,
+      nationality: g?.nationality ?? null,
+      folioLocked: Boolean(r.folio_locked),
     };
   });
 
@@ -384,6 +397,7 @@ export default async function ReservationsPage({
           today={today}
           currency={hotel.currency}
           hotelId={hotel.id}
+          currentUserRole={currentUserRole}
         />
       </div>
       {create ? (
