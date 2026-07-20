@@ -18,6 +18,9 @@ import {
   formString,
   safeRedirectPath,
 } from "@/server/actions/helpers";
+import { requireHotelPermission } from "@/lib/auth/require-permission";
+import { appErrorMessage, isAppError, type AppErrorCode } from "@/lib/app-errors";
+import type { HotelPermission } from "@/lib/auth/permissions";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { checkoutReservationTransaction, invoiceOutcomeMessage } from "@/lib/invoices/transactions";
 import {
@@ -46,6 +49,36 @@ async function currentHotelId(errorPath = path) {
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) actionError(errorPath, "Create a hotel first.");
   return hotel.id;
+}
+
+/**
+ * Assert the caller may perform `permission` on `hotelId`, converting a denial
+ * into a safe redirect with a Turkish message (never raw DB text). Use this in
+ * redirect-style form actions; the bulk actions handle denial inline instead.
+ */
+async function authorize(hotelId: string, permission: HotelPermission, errorPath = path) {
+  try {
+    return await requireHotelPermission(hotelId, permission);
+  } catch (error) {
+    if (isAppError(error)) actionError(errorPath, appErrorMessage(error.code));
+    throw error;
+  }
+}
+
+/** The least-privileged permission each reservation status transition needs. */
+function permissionForStatus(status: string): HotelPermission {
+  switch (status) {
+    case "checked_in":
+      return "reservation.check_in";
+    case "checked_out":
+      return "reservation.check_out";
+    case "cancelled":
+      return "reservation.cancel";
+    case "no_show":
+      return "reservation.no_show";
+    default:
+      return "reservation.change_status";
+  }
 }
 
 async function readHotelSettings(hotelId: string): Promise<Record<string, unknown>> {
@@ -161,6 +194,7 @@ async function failReservation(
 export async function createReservation(formData: FormData) {
   const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
   const hotelId = await currentHotelId(origin);
+  await authorize(hotelId, "reservation.create", origin);
   const settings = await readHotelSettings(hotelId);
   const rawValues = values(formData);
   if (!rawValues.status) {
@@ -223,6 +257,7 @@ export async function createReservation(formData: FormData) {
 
 export async function updateReservation(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "reservation.edit");
   const resolved = resolvePrimaryGuestInput(formData, EMPTY_GUEST_REQUIREMENTS);
   if ("error" in resolved) {
     await actionErrorLogged(path, resolved.error, "Update reservation guest");
@@ -267,22 +302,47 @@ export async function updateReservation(formData: FormData) {
   redirect(path);
 }
 
+/**
+ * Erroneous-record hard delete. This is NOT ordinary disposition (use cancel /
+ * no-show / checkout for that). It is gated three ways:
+ *   1. role — only owner/manager hold `reservation.hard_delete`;
+ *   2. eligibility — the `delete_pristine_reservation` RPC re-checks, inside one
+ *      transaction, that the reservation was never consumed and has no stay,
+ *      financial or statutory history, and refuses with a typed reason otherwise;
+ *   3. audit — the RPC appends an audit row on success.
+ * The old direct cascade delete (which destroyed folio/history) is gone.
+ */
 export async function deleteReservation(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "reservation.hard_delete");
   const id = formString(formData, "id");
   const parsed = updateReservationSchema.pick({ id: true }).safeParse({ id });
   if (!parsed.success) actionError(path, "Invalid reservation id.");
+  const confirmation = formString(formData, "confirmation") || "DELETE";
   const supabase = await createClient();
-  // Deleting a reservation cascades to room_stays / stay_guests / guest_cards /
-  // reservation_guests (FK ON DELETE CASCADE) in one statement — already atomic.
-  const { error } = await supabase
-    .from("reservations")
-    .delete()
-    .eq("id", id)
-    .eq("hotel_id", hotelId);
-  if (error)
-    actionError(path, describeDbError(error, "Could not delete this reservation."));
+  const { error } = await (supabase as any).rpc("delete_pristine_reservation", {
+    p_hotel_id: hotelId,
+    p_reservation_id: parsed.data.id,
+    p_confirmation: confirmation,
+  });
+  if (error) {
+    const code = mapDeleteError(error);
+    await actionErrorLogged(path, appErrorMessage(code), "Delete pristine reservation");
+  }
   revalidateFrontOffice();
+}
+
+// Map the pristine-delete RPC's raised markers to safe typed codes. Missing RPC
+// (production not yet migrated) fails closed as migration_unavailable.
+function mapDeleteError(error: { code?: string; message?: string }): AppErrorCode {
+  const raw = error?.message ?? "";
+  if (error?.code === "42883" || error?.code === "PGRST202" || /does not exist|schema cache|could not find the function/i.test(raw))
+    return "migration_unavailable";
+  if (/reservation_has_financial_history/i.test(raw)) return "reservation_has_financial_history";
+  if (/reservation_has_stay_history/i.test(raw)) return "reservation_has_stay_history";
+  if (/reservation_not_pristine/i.test(raw)) return "reservation_not_pristine";
+  if (error?.code === "42501" || /permission_denied|role_not_allowed/i.test(raw)) return "permission_denied";
+  return "reservation_not_pristine";
 }
 
 export async function changeReservationStatus(formData: FormData) {
@@ -295,15 +355,45 @@ export async function changeReservationStatus(formData: FormData) {
   const supabase = await createClient();
 
   // Checkout runs through the balance-gated wrapper so an open folio balance
-  // blocks departure in the SAME transaction that performs the checkout. It still
-  // delegates the actual state change to the unchanged reservation transition.
+  // blocks departure in the SAME transaction that performs the checkout. The
+  // authorization depends on whether the balance is being overridden:
+  //   - normal (zero-balance) checkout → reservation.check_out (front office);
+  //   - positive-balance override → checkout.override_balance (owner/manager/
+  //     accounting) AND a non-empty reason.
+  // The generic path can no longer silently set allow_balance_due=true without
+  // the override permission + reason.
   if (parsed.data.status === "checked_out") {
     const allowBalanceDue = formString(formData, "allow_balance_due") === "true";
-    const outcome = await checkoutReservationTransaction(supabase, { hotelId, reservationId: parsed.data.id, allowBalanceDue });
-    if (outcome.kind !== "ok") await actionErrorLogged(path, invoiceOutcomeMessage(outcome), "Checkout reservation");
+    let overrideReason: string | null = null;
+    if (allowBalanceDue) {
+      await authorize(hotelId, "checkout.override_balance");
+      overrideReason = formString(formData, "override_reason").trim() || null;
+      if (!overrideReason)
+        await actionErrorLogged(path, appErrorMessage("checkout_override_reason_required"), "Checkout override");
+    } else {
+      await authorize(hotelId, "reservation.check_out");
+    }
+    const outcome = await checkoutReservationTransaction(supabase, {
+      hotelId,
+      reservationId: parsed.data.id,
+      allowBalanceDue,
+      overrideReason,
+    });
+    if (outcome.kind !== "ok") {
+      const message =
+        outcome.kind === "migration_unavailable"
+          ? appErrorMessage("migration_unavailable")
+          : invoiceOutcomeMessage(outcome);
+      await actionErrorLogged(path, message, "Checkout reservation");
+    }
     revalidateFrontOffice();
     return;
   }
+
+  // Least-privileged gate for the remaining transitions (check-in, cancel,
+  // no-show, confirm). The database still enforces valid-transition + reason
+  // rules underneath — this only stops an unauthorized role.
+  await authorize(hotelId, permissionForStatus(parsed.data.status));
 
   const isCancellation = parsed.data.status === "cancelled" || parsed.data.status === "no_show";
   const outcome = await transitionPmsReservation(supabase, {
@@ -319,6 +409,7 @@ export async function changeReservationStatus(formData: FormData) {
 
 export async function addReservationGuest(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "reservation.edit");
   const parsed = reservationGuestSchema.safeParse({
     reservation_id: formString(formData, "reservation_id"),
     guest_id: formString(formData, "guest_id"),
@@ -336,6 +427,7 @@ export async function addReservationGuest(formData: FormData) {
 
 export async function removeReservationGuest(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "reservation.edit");
   const parsed = reservationGuestSchema.safeParse({
     reservation_id: formString(formData, "reservation_id"),
     guest_id: formString(formData, "guest_id"),
@@ -356,6 +448,7 @@ export async function assignReservationRoom(formData: FormData) {
   const id = formString(formData, "id");
   const roomId = formString(formData, "room_id");
   const returnTo = safeRedirectPath(formString(formData, "return_to"), path);
+  await authorize(hotelId, "room.assign", returnTo);
   const parsed = updateReservationSchema
     .pick({ id: true, room_id: true })
     .safeParse({ id, room_id: roomId });
@@ -377,6 +470,7 @@ export async function assignReservationRoom(formData: FormData) {
 
 export async function assignRoomAuto(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "room.assign");
   const id = formString(formData, "id");
   if (!id) actionError(path, "Reservation not found.");
   const supabase = await createClient();
@@ -398,6 +492,7 @@ export async function assignRoomAuto(formData: FormData) {
 
 export async function clearRoomAssignment(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "room.unassign");
   const id = formString(formData, "id");
   if (!id) actionError(path, "Reservation not found.");
   const supabase = await createClient();
@@ -415,6 +510,7 @@ export async function clearRoomAssignment(formData: FormData) {
 
 export async function moveReservationDates(formData: FormData) {
   const hotelId = await currentHotelId();
+  await authorize(hotelId, "reservation.edit");
   const id = formString(formData, "id");
   const check_in = formString(formData, "check_in");
   const check_out = formString(formData, "check_out");
@@ -462,6 +558,8 @@ async function setFolioLocked(formData: FormData, folioLocked: boolean) {
     formString(formData, "return_to"),
     `${path}?selected=${id}&tab=folio`,
   );
+  // Unlock is the more sensitive half — it uses folio.unlock, lock uses folio.lock.
+  await authorize(hotelId, folioLocked ? "folio.lock" : "folio.unlock", returnTo);
   if (!id) actionError(returnTo, "Reservation not found.");
   const supabase = await createClient();
   const { error } = await (supabase.from("reservations") as any)
@@ -485,6 +583,7 @@ export async function bulkCheckInReservations(
 ): Promise<{ ok: boolean; count: number; skipped: number; error?: string }> {
   try {
     const hotelId = await currentHotelId();
+    await requireHotelPermission(hotelId, "reservation.check_in");
     const supabase = await createClient();
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return { ok: true, count: 0, skipped: 0 };
@@ -518,7 +617,7 @@ export async function bulkCheckInReservations(
       ok: false,
       count: 0,
       skipped: 0,
-      error: e instanceof Error ? e.message : "Bulk check-in failed.",
+      error: isAppError(e) ? appErrorMessage(e.code) : "Bulk check-in failed.",
     };
   }
 }
@@ -531,6 +630,7 @@ export async function bulkMarkRoomsCleanForReservations(
 ): Promise<{ ok: boolean; count: number; error?: string }> {
   try {
     const hotelId = await currentHotelId();
+    await requireHotelPermission(hotelId, "room.update_housekeeping");
     const supabase = await createClient();
     const unique = Array.from(new Set(ids.filter(Boolean)));
     if (!unique.length) return { ok: true, count: 0 };
@@ -556,7 +656,7 @@ export async function bulkMarkRoomsCleanForReservations(
     return {
       ok: false,
       count: 0,
-      error: e instanceof Error ? e.message : "Bulk housekeeping update failed.",
+      error: isAppError(e) ? appErrorMessage(e.code) : "Bulk housekeeping update failed.",
     };
   }
 }
