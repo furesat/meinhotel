@@ -19,6 +19,7 @@ import {
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { buildCsvContent } from "@/lib/front-office/csv";
+import { useStatusTransitionDialog } from "@/components/front-office/status-transition-dialog";
 import {
   commandsForContext,
   RESERVATION_COMMAND_GROUP_LABELS,
@@ -73,8 +74,11 @@ export function useReservationCommandRuntime(options: {
   resolveCsvRows?: (ids: string[]) => CommandCsvRow[];
 }): ReservationCommandRuntime {
   const router = useRouter();
+  const { openStatusDialog } = useStatusTransitionDialog();
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  const dialogRef = useRef(openStatusDialog);
+  dialogRef.current = openStatusDialog;
   return useMemo<ReservationCommandRuntime>(() => {
     const mutated = () => optionsRef.current.onMutated?.();
     return {
@@ -91,6 +95,11 @@ export function useReservationCommandRuntime(options: {
         const result = await callFormAction(changeReservationStatus, { id: reservationId, status });
         mutated();
         return result;
+      },
+      openStatusDialog: (reservationId, targetStatus) => {
+        // Cancellation / no-show go through the shared reason dialog, which
+        // submits the hardened transition itself and refreshes on success.
+        dialogRef.current({ reservationId, targetStatus, onDone: () => optionsRef.current.onMutated?.() });
       },
       bulkCheckIn: async (reservationIds) => {
         const result = await bulkCheckInReservations(reservationIds);

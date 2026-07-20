@@ -19,6 +19,20 @@ export async function requireUser() {
 }
 
 export async function getCurrentHotel(userId?: string): Promise<HotelRow | null> {
+  const membership = await getCurrentMembership(userId);
+  return membership?.hotel ?? null;
+}
+
+export type HotelMembership = { hotel: HotelRow; role: string };
+
+/**
+ * The user's current hotel AND their membership role in it. The role is read
+ * only from `hotel_members` (never from user-editable auth metadata) and is the
+ * value the UI passes into the shared command context so sensitive commands are
+ * role-gated. The server re-derives it independently in `requireHotelPermission`
+ * before every mutation — the client value is a display hint only.
+ */
+export async function getCurrentMembership(userId?: string): Promise<HotelMembership | null> {
   const supabase = await createClient();
   const resolvedUserId = userId ?? (await requireUser()).id;
 
@@ -34,6 +48,7 @@ export async function getCurrentHotel(userId?: string): Promise<HotelRow | null>
     return null;
   }
 
-  const hotel = (data as unknown as { hotels: HotelRow | null }).hotels;
-  return hotel ?? null;
+  const row = data as unknown as { role: string | null; hotels: HotelRow | null };
+  if (!row.hotels) return null;
+  return { hotel: row.hotels, role: row.role ?? "" };
 }

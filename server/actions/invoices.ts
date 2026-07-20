@@ -21,6 +21,9 @@ import {
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 import { issueInvoiceTransaction, createCreditNoteTransaction, invoiceOutcomeMessage } from "@/lib/invoices/transactions";
 import { resolveStayAccommodation, type StayAccommodation } from "@/lib/rate-engine/resolveStayAccommodation";
+import { requireHotelPermission } from "@/lib/auth/require-permission";
+import { appErrorMessage, isAppError } from "@/lib/app-errors";
+import type { HotelPermission } from "@/lib/auth/permissions";
 import type { AppLanguage } from "@/lib/i18n";
 import type { InvoiceItemKind } from "@/types/domain";
 
@@ -32,6 +35,16 @@ async function currentHotel(errorPath = listPath) {
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) actionError(errorPath, "Create a hotel first.");
   return hotel;
+}
+
+/** Role gate for invoice actions; converts a denial to a safe redirect. */
+async function authorizeInvoice(hotelId: string, permission: HotelPermission, errorPath = listPath) {
+  try {
+    return await requireHotelPermission(hotelId, permission);
+  } catch (error) {
+    if (isAppError(error)) actionError(errorPath, appErrorMessage(error.code));
+    throw error;
+  }
 }
 
 function revalidateInvoices(id?: string) {
@@ -167,6 +180,7 @@ function recipientFromGuest(guest: Record<string, unknown> | null | undefined) {
 
 export async function createInvoiceFromReservation(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.create_draft", "/reservations");
   const parsed = createInvoiceFromReservationSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), manual_unit_price: formString(formData, "manual_unit_price") });
   if (!parsed.success) actionError("/reservations", "Invalid reservation.");
   const manualUnitCents = parsed.data.manual_unit_price_cents;
@@ -335,6 +349,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
 
 export async function createStandaloneInvoice(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.create_draft");
   const parsed = createStandaloneInvoiceSchema.safeParse({
     bill_to_name: formString(formData, "bill_to_name"),
     bill_to_address: formString(formData, "bill_to_address"),
@@ -362,6 +377,7 @@ export async function createStandaloneInvoice(formData: FormData) {
 
 export async function updateInvoiceRecipient(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.edit_draft");
   const parsed = updateRecipientSchema.safeParse({
     invoice_id: formString(formData, "invoice_id"),
     bill_to_name: formString(formData, "bill_to_name"),
@@ -390,6 +406,7 @@ export async function updateInvoiceRecipient(formData: FormData) {
 
 export async function addInvoiceItem(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.edit_draft");
   const parsed = invoiceItemSchema.safeParse({
     invoice_id: formString(formData, "invoice_id"),
     description: formString(formData, "description"),
@@ -424,6 +441,7 @@ export async function addInvoiceItem(formData: FormData) {
 
 export async function addInvoiceItemFromProduct(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.edit_draft");
   const parsed = invoiceItemFromProductSchema.safeParse({
     invoice_id: formString(formData, "invoice_id"),
     product_id: formString(formData, "product_id"),
@@ -467,6 +485,7 @@ export async function addInvoiceItemFromProduct(formData: FormData) {
 
 export async function updateInvoiceItem(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.edit_draft");
   const parsed = updateInvoiceItemSchema.safeParse({
     item_id: formString(formData, "item_id"),
     invoice_id: formString(formData, "invoice_id"),
@@ -503,6 +522,7 @@ export async function updateInvoiceItem(formData: FormData) {
 
 export async function deleteInvoiceItem(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.edit_draft");
   const parsed = invoiceItemDeleteSchema.safeParse({
     invoice_id: formString(formData, "invoice_id"),
     item_id: formString(formData, "item_id"),
@@ -525,6 +545,7 @@ export async function deleteInvoiceItem(formData: FormData) {
 
 export async function deleteInvoiceDraft(formData: FormData) {
   const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.edit_draft");
   const parsed = invoiceIdSchema.safeParse({ invoice_id: formString(formData, "invoice_id") });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
@@ -537,7 +558,8 @@ export async function deleteInvoiceDraft(formData: FormData) {
 }
 
 export async function issueInvoice(formData: FormData) {
-  await currentHotel();
+  const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.issue");
   const parsed = invoiceIdSchema.safeParse({ invoice_id: formString(formData, "invoice_id") });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
@@ -552,7 +574,8 @@ export async function issueInvoice(formData: FormData) {
 }
 
 export async function cancelInvoice(formData: FormData) {
-  await currentHotel();
+  const hotel = await currentHotel();
+  await authorizeInvoice(hotel.id, "invoice.credit");
   const parsed = invoiceIdSchema.safeParse({ invoice_id: formString(formData, "invoice_id") });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
@@ -567,6 +590,7 @@ export async function cancelInvoice(formData: FormData) {
 
 export async function bulkCreateInvoices(formData: FormData) {
   const hotel = await currentHotel('/invoices/bulk-create');
+  await authorizeInvoice(hotel.id, "invoice.create_draft", '/invoices/bulk-create');
   const ids = formData.getAll('reservation_id').map(String).filter(Boolean);
   if (!ids.length) actionError('/invoices/bulk-create', 'Select at least one reservation.');
   const supabase = await createClient();

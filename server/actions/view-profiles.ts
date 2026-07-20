@@ -8,6 +8,8 @@
 
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { checkHotelPermission } from "@/lib/auth/require-permission";
+import { appErrorMessage } from "@/lib/app-errors";
 import {
   CURRENT_LAYOUT_NAME,
   isReservedProfileName,
@@ -101,6 +103,13 @@ export async function saveViewProfile(
     const validated = validateViewProfileConfig(input.config);
     if (!validated.ok) return { ok: false, error: validated.error };
     const scope = input.scope === "hotel" ? "hotel" : "personal";
+
+    // Hotel-shared profiles are administration: only owner/manager may write
+    // them. RLS enforces the same rule underneath; this fails fast with a clear
+    // message before any write.
+    if (scope === "hotel" && !(await checkHotelPermission(s.hotelId, "view_profile.hotel_manage"))) {
+      return { ok: false, error: appErrorMessage("role_not_allowed") };
+    }
 
     // A new personal default replaces the previous one (partial unique index).
     // Remember it so a failing write can RESTORE it — the user is never left
