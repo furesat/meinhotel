@@ -413,3 +413,128 @@ run("concurrent payment and checkout on the same reservation resolve to one cons
   // Exactly one payment row regardless of who won.
   assert.equal(psql(`select count(*) from public.payments where hotel_id='${HA}' and idempotency_key='pay-race';`).trim(), "1");
 });
+
+// ── Reception quick create: guest → reservation → calendar (this PR) ─────────
+// Proves the reservation dialog's data path end-to-end at the database layer:
+// a freshly created guest is immediately usable, cross-hotel ids are rejected
+// atomically, overlaps stay impossible and duplicate concurrent submissions
+// commit exactly one reservation.
+
+const GB1 = "b9111111-0000-0000-0000-000000000001"; // hotel B guest (seed)
+const RB201 = "b0111111-0000-0000-0000-000000000201"; // hotel B room (seed)
+
+function createReservationSql(opts: {
+  hotelId: string;
+  roomId: string | null;
+  guestId: string;
+  checkIn: string;
+  checkOut: string;
+  status?: string;
+}) {
+  const room = opts.roomId ? `'${opts.roomId}'` : "null";
+  return (
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+    `select public.create_pms_reservation('${opts.hotelId}',${room},'${opts.status ?? "confirmed"}',` +
+    `'${opts.checkIn}','${opts.checkOut}',2,0,null,'overnight',` +
+    `null,null,null,null,null,null,null,'${opts.guestId}',null,'[]'::jsonb)->>'reservation_id';`
+  );
+}
+
+run("a just-created guest is immediately usable: the reservation binds that exact id and the calendar query returns it", async () => {
+  applyHarness();
+  // Inline creation (same insert + full-row return shape as createReceptionGuest).
+  const guestId = lastLine(
+    psql(
+      `select set_config('request.jwt.claim.sub','${U1}',false);` +
+        `insert into public.guests (hotel_id, first_name, last_name, email, phone) values ` +
+        `('${HA}','Yeni','Misafir','yeni@example.com','+90 555 111 22 33') returning id;`,
+    ),
+  );
+  assert.equal(guestId.length, 36, `guest insert must return the id (got '${guestId}')`);
+  // No search round-trip, no refresh: the id goes straight into the atomic RPC.
+  const created = await spawnPsql(
+    createReservationSql({ hotelId: HA, roomId: R101, guestId, checkIn: "2033-05-01", checkOut: "2033-05-03" }),
+  );
+  assert.equal(created.code, 0, `reservation with fresh guest failed: ${created.err}`);
+  const reservationId = lastLine(created.out);
+  assert.equal(reservationId.length, 36);
+  // The committed row carries EXACTLY the selected guest id — never a lookalike.
+  assert.equal(
+    psql(`select primary_guest_id from public.reservations where id='${reservationId}';`).trim(),
+    guestId,
+    "primary_guest_id must equal the selected guest id",
+  );
+  // The reception-page calendar query (reservations + joined guest) sees it.
+  const calendarRow = psql(
+    `select r.id || '|' || g.first_name || ' ' || g.last_name ` +
+      `from public.reservations r join public.guests g on g.id = r.primary_guest_id ` +
+      `where r.hotel_id='${HA}' and r.check_in < '2033-05-15' and r.check_out > '2033-04-20';`,
+  ).trim();
+  assert.equal(calendarRow, `${reservationId}|Yeni Misafir`, "calendar query must show the new guest's name");
+});
+
+run("cross-hotel guest and room ids are rejected atomically with the typed tenant error", async () => {
+  applyHarness();
+  // Hotel B's guest submitted for hotel A → pms_invalid_tenant_reference.
+  const crossGuest = await spawnPsql(
+    createReservationSql({ hotelId: HA, roomId: R101, guestId: GB1, checkIn: "2033-06-01", checkOut: "2033-06-03" }),
+  );
+  assert.notEqual(crossGuest.code, 0, "cross-hotel guest must be rejected");
+  assert.match(crossGuest.err, /PT403|pms_invalid_tenant_reference/, `typed tenant error expected: ${crossGuest.err}`);
+  // Hotel B's room submitted for hotel A → same rejection.
+  const crossRoom = await spawnPsql(
+    createReservationSql({ hotelId: HA, roomId: RB201, guestId: GA1, checkIn: "2033-06-01", checkOut: "2033-06-03" }),
+  );
+  assert.notEqual(crossRoom.code, 0, "cross-hotel room must be rejected");
+  assert.match(crossRoom.err, /PT403|pms_invalid_tenant_reference/, `typed tenant error expected: ${crossRoom.err}`);
+  // Nothing was written by either attempt.
+  assert.equal(
+    psql(`select count(*) from public.reservations where hotel_id='${HA}' and check_in='2033-06-01';`).trim(),
+    "0",
+    "rejected attempts must not leave partial rows",
+  );
+});
+
+run("an overlapping confirmed reservation on the same room is rejected and the first stays intact", async () => {
+  applyHarness();
+  const first = await spawnPsql(
+    createReservationSql({ hotelId: HA, roomId: R101, guestId: GA1, checkIn: "2033-07-01", checkOut: "2033-07-04" }),
+  );
+  assert.equal(first.code, 0, `first reservation failed: ${first.err}`);
+  const second = await spawnPsql(
+    createReservationSql({ hotelId: HA, roomId: R101, guestId: GA2, checkIn: "2033-07-03", checkOut: "2033-07-05" }),
+  );
+  assert.notEqual(second.code, 0, "overlap must be rejected");
+  assert.match(second.err, /PT410|pms_room_unavailable|23P01/, `typed availability error expected: ${second.err}`);
+  assert.equal(
+    psql(`select count(*) from public.reservations where hotel_id='${HA}' and room_id='${R101}' and check_in>='2033-07-01' and check_in<'2033-07-31';`).trim(),
+    "1",
+  );
+  // Back-to-back is still fine: check-out day is free for the next arrival.
+  const backToBack = await spawnPsql(
+    createReservationSql({ hotelId: HA, roomId: R101, guestId: GA2, checkIn: "2033-07-04", checkOut: "2033-07-06" }),
+  );
+  assert.equal(backToBack.code, 0, `back-to-back reservation failed: ${backToBack.err}`);
+});
+
+run("two concurrent duplicate quick-form submissions commit exactly one reservation (availability race)", async () => {
+  applyHarness();
+  const submit = () =>
+    spawnPsql(
+      createReservationSql({ hotelId: HA, roomId: R101, guestId: GA1, checkIn: "2033-08-01", checkOut: "2033-08-03" }),
+    );
+  const [a, b] = await Promise.all([submit(), submit()]);
+  const okResults = [a, b].filter((r) => r.code === 0);
+  const failed = [a, b].filter((r) => r.code !== 0);
+  assert.equal(okResults.length, 1, `exactly one submission should commit (got ${okResults.length}: ${a.err} / ${b.err})`);
+  assert.equal(failed.length, 1);
+  // The loser gets the availability rejection (PT410 pre-check or the room_stays
+  // exclusion constraint 23P01 when both passed the pre-check simultaneously) —
+  // the app layer maps both to the same typed room_unavailable error.
+  assert.match(failed[0].err, /PT410|pms_room_unavailable|23P01|exclusion/, `typed conflict expected: ${failed[0].err}`);
+  assert.equal(
+    psql(`select count(*) from public.reservations where hotel_id='${HA}' and room_id='${R101}' and check_in='2033-08-01';`).trim(),
+    "1",
+    "the race must never produce two reservations",
+  );
+});

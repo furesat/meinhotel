@@ -11,13 +11,22 @@ import {
   createPmsReservation,
   pmsErrorMessage,
   setPmsReservationPlacement,
+  transitionPmsReservation,
   type PmsAdditionalGuest,
 } from "@/lib/reservations/transactions";
 
 type ReceptionReservationState = {
   ok: boolean;
   error?: string;
+  /** Typed machine code so the dialog can react specifically (e.g. offer
+   * alternative rooms on room_unavailable) instead of parsing message text. */
+  code?: string;
   reservationId?: string;
+  primaryGuestId?: string;
+  /** Status after an optional save+check-in ("checked_in" when it succeeded). */
+  finalStatus?: string;
+  /** Set when the reservation was created but the follow-up check-in failed. */
+  checkInWarning?: string;
 };
 
 function str(formData: FormData, key: string) {
@@ -75,10 +84,13 @@ export async function createReceptionReservation(
       primaryGuest = { first_name: first, last_name: last, ...collected.fields };
     }
 
+    // "Save + Check-in" (form submitter value). Check-in requires a confirmed
+    // reservation, so the created status is forced to confirmed on this path.
+    const thenCheckIn = str(formData, "then_check_in") === "1";
     const raw = {
       room_id: str(formData, "room_id") || undefined,
       primary_guest_id: primaryGuestId ?? "",
-      status: str(formData, "status") || "inquiry",
+      status: thenCheckIn ? "confirmed" : str(formData, "status") || "inquiry",
       check_in: str(formData, "check_in"),
       check_out: str(formData, "check_out"),
       adults: str(formData, "adults") || "1",
@@ -128,22 +140,42 @@ export async function createReceptionReservation(
     if (!outcome.ok) {
       const message =
         outcome.code === "room_unavailable"
-          ? "Room already has a reception reservation in this date range."
+          ? "Oda bu tarih aralığında az önce doldu. Aşağıdan boş bir oda seçin veya tarihleri değiştirin."
           : pmsErrorMessage(outcome.code, outcome.detail);
-      return { ok: false, error: message };
+      return { ok: false, code: outcome.code, error: message };
+    }
+
+    // Optional follow-up check-in. The reservation is already committed; a
+    // failing transition is reported as a warning, never as a failed save.
+    let finalStatus = p.status;
+    let checkInWarning: string | undefined;
+    if (thenCheckIn) {
+      const transition = await transitionPmsReservation(supabase, {
+        hotelId: hotel.id,
+        reservationId: outcome.data.reservationId,
+        targetStatus: "checked_in",
+        cancelReasonId: null,
+        cancelNote: null,
+      });
+      if (transition.ok) finalStatus = "checked_in";
+      else checkInWarning = pmsErrorMessage(transition.code, transition.detail);
     }
 
     revalidatePath("/reception");
     revalidatePath("/reservations");
     revalidatePath("/dashboard");
     revalidatePath("/room-rack");
-    return { ok: true, reservationId: outcome.data.reservationId };
-  } catch (error) {
     return {
-      ok: false,
-      error:
-        error instanceof Error ? error.message : "Could not create reservation.",
+      ok: true,
+      reservationId: outcome.data.reservationId,
+      primaryGuestId: outcome.data.primaryGuestId,
+      finalStatus,
+      checkInWarning,
     };
+  } catch (error) {
+    // Never surface raw driver/Postgres text to the receptionist.
+    console.error("pms:reception-create-crashed", error);
+    return { ok: false, code: "error", error: "Rezervasyon oluşturulamadı. Tekrar deneyin." };
   }
 }
 

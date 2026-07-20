@@ -19,7 +19,17 @@ import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
-import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
+import { GuestCombobox, type GuestComboboxHandle } from "@/components/front-office/guest-combobox";
+import type { SelectedGuest } from "@/lib/front-office/guest-selection";
+import {
+  findRoomConflicts,
+  mergeReservations,
+  nightsBetween,
+  occupiedRoomIds as occupiedRoomIdsForRange,
+  reconciledLocalIds,
+  validateReservationDraft,
+  type DraftError,
+} from "@/lib/front-office/reservation-draft";
 
 type ReceptionScreenProps = {
   today: string;
@@ -138,12 +148,53 @@ export function ReceptionScreen({
   hotelId,
   rooms,
   guests,
-  reservations,
+  reservations: serverReservations,
   currency,
   folioBalances,
   guestReq = EMPTY_GUEST_REQUIREMENTS,
   defaultAdults = 1,
 }: ReceptionScreenProps) {
+  const router = useRouter();
+  // Optimistic overlay: reservations confirmed by the server but not yet in the
+  // refetched server props. mergeReservations dedupes by id (server row wins),
+  // so a refetch can never show the same reservation twice.
+  const [localCreated, setLocalCreated] = useState<FrontOfficeReservation[]>([]);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [syncStale, setSyncStale] = useState(false);
+  const reservations = useMemo(
+    () => mergeReservations(serverReservations, localCreated),
+    [serverReservations, localCreated],
+  );
+  useEffect(() => {
+    const reconciled = reconciledLocalIds(serverReservations, localCreated);
+    if (reconciled.length) {
+      setLocalCreated((previous) =>
+        previous.filter((reservation) => !reconciled.includes(reservation.id)),
+      );
+      setSyncStale(false);
+    }
+  }, [serverReservations, localCreated]);
+  // The reservation IS committed — if the authoritative refetch lags, show a
+  // recoverable sync hint instead of pretending the save failed.
+  useEffect(() => {
+    if (!localCreated.length) {
+      setSyncStale(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSyncStale(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [localCreated]);
+  useEffect(() => {
+    if (!highlightId) return;
+    const timer = window.setTimeout(() => setHighlightId(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [highlightId]);
+  useEffect(() => {
+    if (!successToast) return;
+    const timer = window.setTimeout(() => setSuccessToast(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [successToast]);
   const [view, setView] = useState<ViewMode>("timeline");
   const [filter, setFilter] = useState<FilterKey>("all");
   const colorMode: ColorMode = "status";
@@ -574,6 +625,7 @@ export function ReceptionScreen({
                   searchQuery={searchQuery}
                   currency={currency}
                   folioBalances={folioBalances}
+                  highlightId={highlightId}
                 />
               ) : null}
               {view === "grid" ? (
@@ -609,11 +661,41 @@ export function ReceptionScreen({
           draft={newDraft}
           rooms={rooms}
           guests={guests}
+          reservations={reservations}
+          hotelId={hotelId}
+          today={today}
           offline={offline}
           onClose={() => setNewDraft(null)}
+          onCreated={(reservation, message) => {
+            setLocalCreated((previous) => [
+              ...previous.filter((entry) => entry.id !== reservation.id),
+              reservation,
+            ]);
+            setHighlightId(reservation.id);
+            setSuccessToast(message);
+            setNewDraft(null);
+            router.refresh();
+          }}
           guestReq={guestReq}
           defaultAdults={defaultAdults}
         />
+      ) : null}
+      {successToast ? (
+        <div className="fixed bottom-4 left-1/2 z-[80] -translate-x-1/2 rounded-xl border border-[var(--pms-green)] bg-[var(--pms-green-soft)] px-4 py-3 text-sm font-semibold text-[var(--pms-green)] shadow-[var(--pms-shadow)]">
+          {successToast}
+        </div>
+      ) : null}
+      {syncStale ? (
+        <div className="fixed bottom-16 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] px-4 py-2.5 text-sm text-[var(--pms-amber)] shadow-[var(--pms-shadow)]">
+          Rezervasyon kaydedildi; takvim henüz eşitlenmedi.
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="rounded-lg border border-[var(--pms-amber)] px-2 py-1 text-xs font-bold"
+          >
+            Yenile
+          </button>
+        </div>
       ) : null}
       {placementMessage ? (
         <div className="fixed bottom-4 right-4 z-[70] rounded-xl border border-[var(--pms-border)] bg-[var(--pms-panel)] px-4 py-3 text-sm shadow-[var(--pms-shadow)]">
@@ -678,6 +760,7 @@ function Timeline({
   searchQuery,
   currency,
   folioBalances,
+  highlightId = null,
 }: {
   rooms: FrontOfficeRoom[];
   reservationsByRoom: Map<string, FrontOfficeReservation[]>;
@@ -694,6 +777,7 @@ function Timeline({
   searchQuery: string;
   currency: string;
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
+  highlightId?: string | null;
 }) {
   const baseReservations = useMemo(
     () => Array.from(reservationsByRoom.values()).flat(),
@@ -1280,6 +1364,7 @@ function Timeline({
                     startDrag={(nextDragState) => setDragState(nextDragState)}
                     onLockedInteraction={lockedMessage}
                     laneGeometry={laneGeometry}
+                    highlighted={reservation.id === highlightId}
                   />
                 ),
               )}
@@ -1437,6 +1522,7 @@ function ReservationBar({
   startDrag,
   onLockedInteraction,
   laneGeometry,
+  highlighted = false,
 }: {
   reservation: FrontOfficeReservation;
   dates: string[];
@@ -1452,6 +1538,7 @@ function ReservationBar({
   startDrag: (dragState: TimelineDragState) => void;
   onLockedInteraction: () => void;
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
+  highlighted?: boolean;
 }) {
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
@@ -1471,6 +1558,7 @@ function ReservationBar({
   const spotlightMatch = reservationSpotlightMatches(reservation, searchQuery);
   const [peek, setPeek] = useState<{ x: number; y: number } | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
+  const scrolledIntoViewRef = useRef(false);
 
   function clearPeekTimer() {
     if (hoverTimerRef.current !== null) {
@@ -1482,6 +1570,13 @@ function ReservationBar({
   return (
     <>
     <button
+      ref={(element) => {
+        // Bring a just-created reservation into view once (calendar focus restore).
+        if (element && highlighted && !scrolledIntoViewRef.current) {
+          scrolledIntoViewRef.current = true;
+          element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }}
       title={`${guestName} · ${occupantSummary} kişi · ${reservation.check_in} → ${reservation.check_out} · Bakiye: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · Uyarı: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
         // No hover on touch — a tap would arm the peek popup and never get the
@@ -1538,10 +1633,12 @@ function ReservationBar({
         left: `${metrics.left + 2}px`,
         width: `${Math.max(metrics.width - 4, 12)}px`,
         background: `var(--pms-${tone}-soft)`,
-        boxShadow: spotlightActive && spotlightMatch
-          ? `inset 4px 0 0 ${paymentAccent(paymentStatus)}, 0 0 0 1px var(--pms-accent), 0 0 22px var(--pms-accent-soft)`
-          : `inset 4px 0 0 ${paymentAccent(paymentStatus)}`,
-        zIndex: spotlightActive && spotlightMatch ? 8 : 2,
+        boxShadow: highlighted
+          ? `inset 4px 0 0 ${paymentAccent(paymentStatus)}, 0 0 0 2px var(--pms-green), 0 0 18px var(--pms-green-soft)`
+          : spotlightActive && spotlightMatch
+            ? `inset 4px 0 0 ${paymentAccent(paymentStatus)}, 0 0 0 1px var(--pms-accent), 0 0 22px var(--pms-accent-soft)`
+            : `inset 4px 0 0 ${paymentAccent(paymentStatus)}`,
+        zIndex: highlighted ? 9 : spotlightActive && spotlightMatch ? 8 : 2,
         filter: spotlightActive && !spotlightMatch ? "grayscale(100%)" : undefined,
         opacity: spotlightActive && !spotlightMatch
           ? 0.2
@@ -2156,314 +2253,492 @@ function NewReservationWorkspace({
   draft,
   rooms,
   guests,
+  reservations,
+  hotelId,
+  today,
   offline,
   onClose,
+  onCreated,
   guestReq = EMPTY_GUEST_REQUIREMENTS,
   defaultAdults = 1,
 }: {
   draft: NonNullable<NewReservationDraft>;
   rooms: FrontOfficeRoom[];
   guests: FrontOfficeGuest[];
+  reservations: FrontOfficeReservation[];
+  hotelId: string;
+  today: string;
   offline: boolean;
   onClose: () => void;
+  onCreated: (reservation: FrontOfficeReservation, message: string) => void;
   guestReq?: GuestRequirements;
   defaultAdults?: number;
 }) {
-  const router = useRouter();
   const [state, action, pending] = useActionState(createReceptionReservation, {
     ok: false,
-  } as { ok: boolean; error?: string; reservationId?: string });
-  const [guestQuery, setGuestQuery] = useState("");
-  const [selectedGuestId, setSelectedGuestId] = useState("");
-  const [tab, setTab] = useState("reservation");
+  } as {
+    ok: boolean;
+    error?: string;
+    code?: string;
+    reservationId?: string;
+    primaryGuestId?: string;
+    finalStatus?: string;
+    checkInWarning?: string;
+  });
+  // ONE controlled draft object — every field stays mounted for the whole
+  // dialog lifetime, so no value can silently revert (the old tab layout
+  // unmounted panels and lost edits, and dropped the guest id entirely when
+  // submitting from another tab).
+  const [guest, setGuest] = useState<SelectedGuest | null>(null);
+  const [form, setForm] = useState(() => ({
+    roomId: draft.roomId ?? "",
+    status: "confirmed",
+    checkIn: draft.checkIn,
+    checkOut: draft.checkOut,
+    adults: String(defaultAdults),
+    children: "0",
+  }));
+  const [fieldErrors, setFieldErrors] = useState<DraftError[]>([]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const comboRef = useRef<GuestComboboxHandle>(null);
+  const checkInRef = useRef<HTMLInputElement>(null);
+  const checkOutRef = useRef<HTMLInputElement>(null);
+  const roomRef = useRef<HTMLSelectElement>(null);
+  const adultsRef = useRef<HTMLInputElement>(null);
+  const childrenRef = useRef<HTMLInputElement>(null);
+  const reportedRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!state.ok) return;
-    router.refresh();
-    const t = window.setTimeout(onClose, 1200);
-    return () => window.clearTimeout(t);
-  }, [state.ok, router, onClose]);
-  const suggestions = useMemo(
-    () =>
-      guests
-        .filter((guest) =>
-          formatGuestName(guest)
-            .toLocaleLowerCase("tr")
-            .includes(guestQuery.toLocaleLowerCase("tr")),
-        )
-        .slice(0, 6),
-    [guests, guestQuery],
+    comboRef.current?.focus();
+  }, []);
+
+  const adultsCount = Number.parseInt(form.adults, 10);
+  const childrenCount = Number.parseInt(form.children, 10);
+  const nights = nightsBetween(form.checkIn, form.checkOut);
+  const selectedRoom = rooms.find((room) => room.id === form.roomId) ?? null;
+  const roomCapacity = selectedRoom?.room_categories?.max_occupancy ?? null;
+  const occupied = useMemo(
+    () => occupiedRoomIdsForRange(reservations, form.checkIn, form.checkOut),
+    [reservations, form.checkIn, form.checkOut],
   );
-  const [firstName, lastName] = splitGuestName(guestQuery);
+  // Preview only — the visible reservation window may be partial; the database
+  // exclusion constraint stays authoritative at insert time.
+  const conflicts = useMemo(
+    () =>
+      form.roomId
+        ? findRoomConflicts(reservations, form.roomId, form.checkIn, form.checkOut)
+        : [],
+    [reservations, form.roomId, form.checkIn, form.checkOut],
+  );
+  const freeAlternatives = useMemo(
+    () =>
+      rooms
+        .filter(
+          (room) => !occupied.has(room.id) && room.housekeeping_status !== "out_of_order",
+        )
+        .slice(0, 8),
+    [rooms, occupied],
+  );
+
+  function setField<K extends keyof typeof form>(key: K, value: string) {
+    setForm((current) => {
+      const next = { ...current, [key]: value };
+      // Changing check-in keeps the stay at least one night (check-out exclusive).
+      if (key === "checkIn" && nightsBetween(value, current.checkOut) < 1) {
+        next.checkOut = addDays(value, 1);
+      }
+      return next;
+    });
+  }
+
+  function errorFor(field: DraftError["field"]) {
+    return fieldErrors.find((entry) => entry.field === field)?.message ?? null;
+  }
+
+  function focusField(field: DraftError["field"]) {
+    if (field === "guest") comboRef.current?.focus();
+    else if (field === "check_in") checkInRef.current?.focus();
+    else if (field === "check_out") checkOutRef.current?.focus();
+    else if (field === "room") roomRef.current?.focus();
+    else if (field === "adults") adultsRef.current?.focus();
+    else if (field === "children") childrenRef.current?.focus();
+  }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (pending) {
+      event.preventDefault(); // double-submit guard (repeat Enter / double click)
+      return;
+    }
+    const errors = validateReservationDraft({
+      hotelId,
+      guest,
+      roomId: form.roomId || null,
+      checkIn: form.checkIn,
+      checkOut: form.checkOut,
+      adults: adultsCount,
+      children: childrenCount,
+      roomCapacity,
+    });
+    if (errors.length) {
+      event.preventDefault();
+      setFieldErrors(errors);
+      focusField(errors[0].field);
+      return;
+    }
+    setFieldErrors([]);
+  }
+
+  // Confirmed server success → report the real ids upward exactly once. The
+  // dialog closes ONLY here — never on a timer, never before the server said ok.
+  useEffect(() => {
+    if (!state.ok || !state.reservationId || !guest) return;
+    if (reportedRef.current === state.reservationId) return;
+    reportedRef.current = state.reservationId;
+    const status = (state.finalStatus ?? form.status) as ReservationStatus;
+    const optimistic: FrontOfficeReservation = {
+      id: state.reservationId,
+      room_id: form.roomId || null,
+      primary_guest_id: state.primaryGuestId ?? guest.id,
+      status,
+      check_in: form.checkIn,
+      check_out: form.checkOut,
+      adults: Number.isInteger(adultsCount) ? adultsCount : 1,
+      children: Number.isInteger(childrenCount) ? childrenCount : 0,
+      notes: null,
+      rooms: selectedRoom
+        ? {
+            id: selectedRoom.id,
+            number: selectedRoom.number,
+            housekeeping_status: selectedRoom.housekeeping_status,
+            room_categories: selectedRoom.room_categories
+              ? {
+                  code: selectedRoom.room_categories.code,
+                  name: selectedRoom.room_categories.name,
+                }
+              : null,
+          }
+        : null,
+      guests: {
+        id: guest.id,
+        first_name: guest.firstName,
+        last_name: guest.lastName,
+        email: guest.email,
+        phone: guest.phone,
+      },
+      reservation_guests: [],
+    };
+    const message = state.checkInWarning
+      ? `Rezervasyon oluşturuldu · ${guest.displayName} — Check-in yapılamadı: ${state.checkInWarning}`
+      : `Rezervasyon oluşturuldu · ${guest.displayName}`;
+    onCreated(optimistic, message);
+  }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated]);
+
+  function onDialogKeyDown(event: React.KeyboardEvent) {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      formRef.current?.requestSubmit();
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "g") {
+      event.preventDefault();
+      comboRef.current?.openCreate();
+      return;
+    }
+    if (event.key === "Escape") onClose(); // combobox stops propagation first when its list is open
+  }
+
+  const showRoomConflict = conflicts.length > 0 && blockingStatuses.includes(form.status as ReservationStatus);
+  const roomWasTaken = !state.ok && state.code === "room_unavailable";
+  const summaryErrors = fieldErrors.length > 1 ? fieldErrors : [];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 max-sm:p-0">
-      <section className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-panel)] shadow-[var(--pms-shadow)] max-sm:h-dvh max-sm:max-h-none max-sm:rounded-none">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 max-sm:p-0"
+      onKeyDown={onDialogKeyDown}
+    >
+      <section className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-panel)] shadow-[var(--pms-shadow)] max-sm:h-dvh max-sm:max-h-none max-sm:rounded-none">
         <header className="flex items-start justify-between border-b border-[var(--pms-border)] p-4">
           <div>
             <p className="text-xs uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
               Yeni Rezervasyon
             </p>
-            <h2 className="text-xl font-bold">Yeni Rezervasyon</h2>
+            <h2 className="text-xl font-bold">
+              {selectedRoom ? `Oda ${selectedRoom.number}` : "Yeni Rezervasyon"}
+              <span className="ml-2 text-sm font-normal text-[var(--pms-text-dim)]">
+                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} gece` : "—"}
+              </span>
+            </h2>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Kapat"
             className="rounded-lg border border-[var(--pms-border)] px-2 py-1"
           >
             ✕
           </button>
         </header>
-        <form action={action} className="flex min-h-0 flex-1 flex-col">
-          {tab !== "reservation" ? (
-            <>
-              <input type="hidden" name="room_id" value={draft.roomId ?? ""} />
-              <input type="hidden" name="status" value="inquiry" />
-              <input type="hidden" name="check_in" value={draft.checkIn} />
-              <input type="hidden" name="check_out" value={draft.checkOut} />
-            </>
-          ) : null}
-          {tab !== "stay" ? (
-            <>
-              <input type="hidden" name="adults" value={String(defaultAdults)} />
-              <input type="hidden" name="children" value="0" />
-            </>
-          ) : null}
-          <nav className="flex gap-1 border-b border-[var(--pms-border)] p-2">
-            {["reservation", "guests", "stay", "pricing", "notes"].map(
-              (item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setTab(item)}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-sm font-semibold",
-                    tab === item
-                      ? "bg-[var(--pms-accent)] text-white"
-                      : "text-[var(--pms-text-dim)] hover:bg-[var(--pms-card)]",
-                  )}
-                >
-                  {item === "reservation"
-                    ? "Rezervasyon"
-                    : item === "guests"
-                      ? "Misafirler"
-                      : item === "stay"
-                        ? "Konaklama"
-                        : item === "pricing"
-                          ? "Fiyatlandırma"
-                          : "Notlar"}
-                </button>
-              ),
-            )}
-          </nav>
+        <form ref={formRef} action={action} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          {/* Canonical identity: the ONLY guest field the server reads is this id. */}
+          <input type="hidden" name="primary_guest_id" value={guest?.id ?? ""} />
+          <input type="hidden" name="status" value={form.status} />
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            {tab === "reservation" ? (
-              <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3">
+              <div>
+                <span className="mb-1 block text-sm font-medium">Misafir *</span>
+                <GuestCombobox
+                  ref={comboRef}
+                  hotelId={hotelId}
+                  initialGuests={guests}
+                  value={guest}
+                  onChange={(next) => {
+                    setGuest(next);
+                    if (next) setFieldErrors((errors) => errors.filter((e) => e.field !== "guest"));
+                  }}
+                  guestReq={guestReq}
+                  error={errorFor("guest")}
+                  onCommitted={() => checkInRef.current?.focus()}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">
-                    Oda (opsiyonel)
-                  </span>
+                  <span className="mb-1 block font-medium">Giriş</span>
+                  <input
+                    ref={checkInRef}
+                    type="date"
+                    name="check_in"
+                    required
+                    value={form.checkIn}
+                    onChange={(event) => setField("checkIn", event.target.value)}
+                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
+                  />
+                  {errorFor("check_in") ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-red)]">{errorFor("check_in")}</span>
+                  ) : null}
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block font-medium">Çıkış</span>
+                  <input
+                    ref={checkOutRef}
+                    type="date"
+                    name="check_out"
+                    required
+                    min={addDays(form.checkIn, 1)}
+                    value={form.checkOut}
+                    onChange={(event) => setField("checkOut", event.target.value)}
+                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
+                  />
+                  {errorFor("check_out") ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-red)]">{errorFor("check_out")}</span>
+                  ) : null}
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block font-medium">Yetişkin</span>
+                  <input
+                    ref={adultsRef}
+                    type="number"
+                    name="adults"
+                    required
+                    min={1}
+                    value={form.adults}
+                    onChange={(event) => setField("adults", event.target.value)}
+                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
+                  />
+                  {errorFor("adults") ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-red)]">{errorFor("adults")}</span>
+                  ) : null}
+                </label>
+                <label className="text-sm">
+                  <span className="mb-1 block font-medium">Çocuk</span>
+                  <input
+                    ref={childrenRef}
+                    type="number"
+                    name="children"
+                    required
+                    min={0}
+                    value={form.children}
+                    onChange={(event) => setField("children", event.target.value)}
+                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
+                  />
+                  {errorFor("children") ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-red)]">{errorFor("children")}</span>
+                  ) : null}
+                </label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm">
+                  <span className="mb-1 block font-medium">Oda</span>
                   <select
+                    ref={roomRef}
                     name="room_id"
-                    defaultValue={draft.roomId ?? ""}
+                    value={form.roomId}
+                    onChange={(event) => setField("roomId", event.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   >
                     <option value="">Odasız oluştur</option>
                     {rooms.map((room) => (
                       <option key={room.id} value={room.id}>
                         {room.number} · {room.room_categories?.code ?? "—"}
+                        {occupied.has(room.id) ? " · DOLU" : ""}
+                        {room.housekeeping_status === "out_of_order" ? " · KULLANIM DIŞI" : ""}
                       </option>
                     ))}
                   </select>
+                  {roomCapacity ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-text-dim)]">
+                      Kapasite: {roomCapacity} kişi
+                    </span>
+                  ) : null}
                 </label>
                 <label className="text-sm">
                   <span className="mb-1 block font-medium">Durum</span>
                   <select
-                    name="status"
-                    defaultValue="inquiry"
+                    value={form.status}
+                    onChange={(event) => setField("status", event.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   >
-                    <option value="inquiry">Ön rezervasyon</option>
                     <option value="confirmed">Onaylı</option>
+                    <option value="inquiry">Ön rezervasyon</option>
                   </select>
                 </label>
-                <label className="text-sm">
-                  <span className="mb-1 block font-medium">Giriş</span>
-                  <input
-                    type="date"
-                    name="check_in"
-                    required
-                    defaultValue={draft.checkIn}
-                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                  />
-                </label>
-                <label className="text-sm">
-                  <span className="mb-1 block font-medium">Çıkış</span>
-                  <input
-                    type="date"
-                    name="check_out"
-                    required
-                    defaultValue={draft.checkOut}
-                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                  />
-                </label>
               </div>
-            ) : null}
-            {tab === "guests" ? (
-              <div className="grid gap-3">
+              {showRoomConflict && !roomWasTaken ? (
+                <div className="rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] p-3 text-sm">
+                  <p className="font-semibold text-[var(--pms-amber)]">
+                    Seçili oda bu tarihlerde dolu görünüyor.
+                  </p>
+                  <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
+                </div>
+              ) : null}
+              <label className="text-sm">
+                <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
                 <input
-                  type="hidden"
-                  name="primary_guest_id"
-                  value={selectedGuestId}
+                  name="manual_daily_price"
+                  inputMode="decimal"
+                  placeholder="Rate planı yoksa nota kaydedilir"
+                  className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                 />
-                <input
-                  type="hidden"
-                  name="guest_full_name"
-                  value={guestQuery}
-                />
-                <input
-                  type="hidden"
-                  name="guest_first_name"
-                  value={firstName}
-                />
-                <input type="hidden" name="guest_last_name" value={lastName} />
-                <label className="relative text-sm">
-                  <span className="mb-1 block font-medium">
-                    Ana misafir adı soyadı
-                  </span>
-                  <input
-                    value={guestQuery}
-                    onChange={(event) => {
-                      setGuestQuery(event.target.value);
-                      setSelectedGuestId("");
-                    }}
-                    placeholder="Ad Soyad yaz veya mevcut misafiri seç"
-                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                  />
-                  {guestQuery && suggestions.length ? (
-                    <div className="absolute z-10 mt-1 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-panel)] p-1 shadow-xl">
-                      {suggestions.map((guest) => (
-                        <button
-                          type="button"
-                          key={guest.id}
-                          onClick={() => {
-                            setSelectedGuestId(guest.id);
-                            setGuestQuery(formatGuestName(guest));
-                          }}
-                          className="block w-full rounded-lg px-3 py-2 text-left hover:bg-[var(--pms-card)]"
-                        >
-                          {formatGuestName(guest)}
-                          {guest.email ? ` · ${guest.email}` : ""}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </label>
-                <GuestRequiredFields req={guestReq} show={!selectedGuestId} />
+              </label>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((open) => !open)}
+                className="justify-self-start text-xs font-semibold text-[var(--pms-accent)]"
+                aria-expanded={moreOpen}
+              >
+                {moreOpen ? "▾" : "▸"} Ek misafirler ve not
+              </button>
+              {/* CSS-hidden (NOT unmounted): collapsed fields keep their values
+                  and still submit — unmounting was the original data-loss bug. */}
+              <div className={moreOpen ? "grid gap-2" : "hidden"}>
                 {[1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className="grid gap-2 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3 md:grid-cols-2"
-                  >
+                  <div key={i} className="grid gap-2 sm:grid-cols-2">
                     <input
                       name={`additional_${i}_first_name`}
                       placeholder={`${i + 1}. misafir adı`}
-                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-panel)] px-3"
+                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                     />
                     <input
                       name={`additional_${i}_last_name`}
                       placeholder={`${i + 1}. misafir soyadı`}
-                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-panel)] px-3"
+                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                     />
                   </div>
                 ))}
-              </div>
-            ) : null}
-            {tab === "stay" ? (
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="text-sm">
-                  <span className="mb-1 block font-medium">Yetişkin</span>
-                  <input
-                    type="number"
-                    name="adults"
-                    required
-                    defaultValue={defaultAdults}
-                    min={1}
-                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                  />
-                </label>
-                <label className="text-sm">
-                  <span className="mb-1 block font-medium">Çocuk</span>
-                  <input
-                    type="number"
-                    name="children"
-                    required
-                    defaultValue={0}
-                    min={0}
-                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                  />
-                </label>
-              </div>
-            ) : null}
-            {tab === "pricing" ? (
-              <div className="grid gap-3">
-                <p className="rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-4 text-sm text-[var(--pms-text-dim)]">
-                  Rate varsa mevcut rate ekranlarında yönetilir. Rate yoksa
-                  manuel günlük fiyat not olarak saklanır ve rezervasyon
-                  oluşturmayı engellemez.
-                </p>
-                <label className="text-sm">
-                  <span className="mb-1 block font-medium">
-                    Manuel günlük fiyat
-                  </span>
-                  <input
-                    name="manual_daily_price"
-                    inputMode="decimal"
-                    className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                  />
-                </label>
-              </div>
-            ) : null}
-            {tab === "notes" ? (
-              <label className="text-sm">
-                <span className="mb-1 block font-medium">Not</span>
                 <textarea
                   name="notes"
-                  className="min-h-32 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3"
+                  placeholder="Not"
+                  className="min-h-20 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3 text-sm"
                 />
-              </label>
-            ) : null}
-            {offline ? (
-              <p className="mt-3 rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-                Offline mode — kayıt kapalı.
-              </p>
-            ) : null}
-            {state.error ? (
-              <p className="mt-3 rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-                {state.error}
-              </p>
-            ) : null}
-            {state.ok ? (
-              <p className="mt-3 rounded-xl border border-[var(--pms-green)] bg-[var(--pms-green-soft)] p-3 text-sm text-[var(--pms-green)]">
-                Rezervasyon oluşturuldu.
-              </p>
-            ) : null}
+              </div>
+              {offline ? (
+                <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
+                  Offline mode — kayıt kapalı.
+                </p>
+              ) : null}
+              {roomWasTaken ? (
+                <div className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm">
+                  <p className="font-semibold text-[var(--pms-red)]">{state.error}</p>
+                  <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
+                </div>
+              ) : state.error && !state.ok ? (
+                <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
+                  {state.error}
+                </p>
+              ) : null}
+            </div>
           </div>
-          <footer className="flex shrink-0 justify-end gap-2 border-t border-[var(--pms-border)] bg-[var(--pms-panel)] p-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-[var(--pms-border)] px-4 py-2"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={offline || pending}
-              className="rounded-lg bg-[var(--pms-accent)] px-4 py-2 font-semibold text-white disabled:opacity-50"
-            >
-              {pending ? "Kaydediliyor…" : "Save Reservation"}
-            </button>
+          <footer className="shrink-0 border-t border-[var(--pms-border)] bg-[var(--pms-panel)] p-3">
+            {summaryErrors.length ? (
+              <ul className="mb-2 rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-xs text-[var(--pms-red)]">
+                {summaryErrors.map((entry) => (
+                  <li key={entry.field}>• {entry.message}</li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="flex items-center justify-end gap-2">
+              <span className="mr-auto hidden text-[11px] text-[var(--pms-text-faint)] sm:block">
+                Enter: seç · ⌘/Ctrl+Enter: kaydet · Esc: kapat · ⌘/Ctrl+Shift+G: yeni misafir
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg border border-[var(--pms-border)] px-4 py-2"
+              >
+                Vazgeç
+              </button>
+              {form.roomId && form.checkIn === today ? (
+                <button
+                  type="submit"
+                  name="then_check_in"
+                  value="1"
+                  disabled={offline || pending}
+                  className="rounded-lg border border-[var(--pms-accent)] px-4 py-2 font-semibold text-[var(--pms-accent)] disabled:opacity-50"
+                >
+                  Kaydet + Check-in
+                </button>
+              ) : null}
+              <button
+                type="submit"
+                disabled={offline || pending}
+                className="rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50"
+              >
+                {pending ? "Kaydediliyor…" : "Rezervasyonu Kaydet"}
+              </button>
+            </div>
           </footer>
         </form>
       </section>
+    </div>
+  );
+}
+
+function FreeRoomChips({
+  rooms,
+  onPick,
+}: {
+  rooms: FrontOfficeRoom[];
+  onPick: (roomId: string) => void;
+}) {
+  if (!rooms.length)
+    return (
+      <p className="mt-1 text-xs text-[var(--pms-text-dim)]">
+        Bu tarihlerde boş oda görünmüyor — tarihleri değiştirin.
+      </p>
+    );
+  return (
+    <div className="mt-2 flex flex-wrap gap-1.5">
+      <span className="py-1 text-xs text-[var(--pms-text-dim)]">Boş odalar:</span>
+      {rooms.map((room) => (
+        <button
+          key={room.id}
+          type="button"
+          onClick={() => onPick(room.id)}
+          className="rounded-lg border border-[var(--pms-border)] bg-[var(--pms-panel)] px-2 py-1 text-xs font-semibold hover:bg-[var(--pms-card)]"
+        >
+          {room.number} · {room.room_categories?.code ?? "—"}
+        </button>
+      ))}
     </div>
   );
 }
@@ -2652,8 +2927,4 @@ function formatGuestName(
   const first = guest?.first_name?.trim() ?? "";
   const last = guest?.last_name?.trim() ?? "";
   return `${first} ${last}`.trim() || guest?.email || "Misafir";
-}
-function splitGuestName(value: string) {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  return [parts[0] ?? "", parts.slice(1).join(" ")];
 }
