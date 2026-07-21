@@ -43,16 +43,15 @@ export async function setHousekeepingStatusAction(formData: FormData) {
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid housekeeping update.");
 
   const supabase = await createClient();
-  // Column-safe housekeeping RPC (direct rooms UPDATE is denied for housekeeping;
-  // it could otherwise edit number/category/capacity).
-  for (const roomId of parsed.data.room_ids) {
-    const { error } = await (supabase as any).rpc("set_room_housekeeping_status", {
-      p_hotel_id: hotel.id,
-      p_room_id: roomId,
-      p_status: parsed.data.status,
-    });
-    if (error) actionError(path, toSafeErrorMessage(new Error(error.message ?? "")));
-  }
+  // Atomic, all-or-nothing batch RPC (column-safe: only the housekeeping status;
+  // direct rooms UPDATE is denied for housekeeping). A single foreign/unknown
+  // room rolls back the WHOLE batch — no partial commits.
+  const { error } = await (supabase as any).rpc("set_rooms_housekeeping_status", {
+    p_hotel_id: hotel.id,
+    p_room_ids: parsed.data.room_ids,
+    p_status: parsed.data.status,
+  });
+  if (error) actionError(path, toSafeErrorMessage(new Error(error.message ?? "")));
 
   revalidateHousekeeping();
 }

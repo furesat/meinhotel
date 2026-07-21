@@ -30,7 +30,7 @@ export type FrontOfficeCapabilityKey = keyof FrontOfficeCapabilities;
  *  installed version means the deployment predates a required security fix. */
 export const REQUIRED_CAPABILITY_VERSION: Record<FrontOfficeCapabilityKey, number> = {
   reservationCommands: 1,
-  roleAuthorization: 2, // the hardening migration
+  roleAuthorization: 3, // hardening (2) + authz-hardening corrections (3)
   checkoutBalanceOverride: 2,
   invoiceReconciliationV2: 2,
   viewProfilesPersistence: 1,
@@ -86,25 +86,39 @@ export function isCapabilityReady(
   return state.available && state.version >= REQUIRED_CAPABILITY_VERSION[key];
 }
 
-/** The migration filenames an owner/manager must apply to light up each capability. */
-export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string | null> = {
-  reservationCommands: null,
-  roleAuthorization: "20260721054426_front_office_role_authorization_hardening.sql",
-  checkoutBalanceOverride: "202607170008_invoice_folio_reconciliation.sql",
-  invoiceReconciliationV2: "202607170008_invoice_folio_reconciliation.sql",
-  viewProfilesPersistence: "20260720102851_user_view_profiles.sql",
+/** The migration filenames an owner/manager must apply — in dependency order — to
+ *  light up each capability. A capability can need MORE than one migration; the
+ *  array is ordered so an operator applies them front-to-back. Filenames are
+ *  timestamp-prefixed, so array order == chronological (safe) apply order. */
+export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string[]> = {
+  reservationCommands: [],
+  roleAuthorization: [
+    "20260720142531_front_office_role_authorization.sql",
+    "20260721054426_front_office_role_authorization_hardening.sql",
+    "20260721160000_front_office_authz_hardening_corrections.sql",
+  ],
+  checkoutBalanceOverride: [
+    "202607170008_invoice_folio_reconciliation.sql",
+    "20260719133927_invoice_folio_reconciliation_corrections.sql",
+  ],
+  invoiceReconciliationV2: [
+    "202607170008_invoice_folio_reconciliation.sql",
+    "20260719133927_invoice_folio_reconciliation_corrections.sql",
+  ],
+  viewProfilesPersistence: ["20260720102851_user_view_profiles.sql"],
 };
 
-/** Migration files still required by any not-ready capability. */
+/** Migration files still required by any not-ready capability, DEDUPED while
+ *  preserving the safe (chronological) apply order across all capabilities. */
 export function missingCapabilityMigrations(caps: FrontOfficeCapabilities): string[] {
   const files = new Set<string>();
   for (const key of KEYS) {
     if (!isCapabilityReady(caps, key)) {
-      const file = CAPABILITY_MIGRATIONS[key];
-      if (file) files.add(file);
+      for (const file of CAPABILITY_MIGRATIONS[key]) files.add(file);
     }
   }
-  return [...files];
+  // Filenames are timestamp-prefixed → lexical sort == dependency/apply order.
+  return [...files].sort();
 }
 
 export function allCapabilitiesReady(caps: FrontOfficeCapabilities): boolean {

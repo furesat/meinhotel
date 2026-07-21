@@ -28,7 +28,16 @@ export type AppErrorCode =
   | "migration_unavailable"
   | "capability_version_too_old"
   | "capability_unavailable"
-  | "profile_persistence_unavailable";
+  | "profile_persistence_unavailable"
+  | "reservation_create_forbidden"
+  | "reservation_direct_insert_forbidden"
+  | "checkout_must_use_checkout_rpc"
+  | "folio_direct_insert_forbidden"
+  | "invoice_draft_forbidden"
+  | "invoice_item_forbidden"
+  | "batch_housekeeping_failed"
+  | "migration_prerequisite_missing"
+  | "capability_version_regression";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -76,6 +85,21 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
     "Bu özellik için gerekli veritabanı güvenlik güncellemesi henüz uygulanmamış.",
   profile_persistence_unavailable:
     "Görünüm profilleri için veritabanı güncellemesi henüz uygulanmamış; profil kaydedilemedi.",
+  reservation_create_forbidden:
+    "Rezervasyon oluşturma yetkiniz yok. Bu işlem için resepsiyon yetkisi gerekir.",
+  reservation_direct_insert_forbidden:
+    "Rezervasyonlar doğrudan oluşturulamaz. Yeni rezervasyon işlemini kullanın.",
+  checkout_must_use_checkout_rpc:
+    "Çıkış işlemi yalnızca güvenli check-out akışı üzerinden yapılabilir.",
+  folio_direct_insert_forbidden: "Folyo hareketleri doğrudan eklenemez.",
+  invoice_draft_forbidden: "Bu fatura işlemi için yetkiniz yok.",
+  invoice_item_forbidden: "Fatura kalemleri için değişiklik yetkiniz yok.",
+  batch_housekeeping_failed:
+    "Toplu oda durumu güncellemesi tamamlanamadı; hiçbir oda değiştirilmedi.",
+  migration_prerequisite_missing:
+    "Bu veritabanı güncellemesi için önce gerekli temel migration dosyaları uygulanmalı.",
+  capability_version_regression:
+    "Veritabanı güvenlik sürümü beklenenden eski. Lütfen en güncel migration dosyalarını uygulayın.",
 };
 
 export function appErrorMessage(code: AppErrorCode): string {
@@ -102,6 +126,16 @@ export function toSafeErrorMessage(error: unknown): string {
     [/reservation_has_stay_history/i, "reservation_has_stay_history"],
     [/reservation_not_pristine/i, "reservation_not_pristine"],
     [/room_field_update_forbidden/i, "room_field_update_forbidden"],
+    // New hardening-corrections markers — matched BEFORE the generic 42501 catch.
+    [/reservation_direct_insert_forbidden/i, "reservation_direct_insert_forbidden"],
+    [/reservation_create_forbidden/i, "reservation_create_forbidden"],
+    [/checkout_must_use_checkout_rpc/i, "checkout_must_use_checkout_rpc"],
+    [/folio_direct_insert_forbidden/i, "folio_direct_insert_forbidden"],
+    [/invoice_draft_forbidden/i, "invoice_draft_forbidden"],
+    [/invoice_item_forbidden/i, "invoice_item_forbidden"],
+    [/batch_housekeeping_failed/i, "batch_housekeeping_failed"],
+    [/migration_prerequisite_missing/i, "migration_prerequisite_missing"],
+    [/capability_version_regression/i, "capability_version_regression"],
     [/direct_update_forbidden/i, "direct_update_forbidden"],
     [/membership_hierarchy_violation/i, "membership_hierarchy_violation"],
     [/last_owner_required/i, "last_owner_required"],

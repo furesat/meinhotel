@@ -650,18 +650,17 @@ export async function bulkMarkRoomsCleanForReservations(
       new Set((rows ?? []).map((r) => r.room_id).filter(Boolean)),
     ) as string[];
     if (!roomIds.length) return { ok: true, count: 0 };
-    // Housekeeping status flows through the column-safe RPC (a direct rooms
-    // update is now denied — it could edit number/category/capacity).
-    for (const roomId of roomIds) {
-      const { error: rpcErr } = await (supabase as any).rpc("set_room_housekeeping_status", {
-        p_hotel_id: hotelId,
-        p_room_id: roomId,
-        p_status: "clean",
-      });
-      if (rpcErr) return { ok: false, count: 0, error: toSafeErrorMessage(new Error(rpcErr.message ?? "")) };
-    }
+    // Housekeeping status flows through the atomic, column-safe batch RPC (a
+    // direct rooms update is denied — it could edit number/category/capacity).
+    // The batch is all-or-nothing: any foreign/unknown room rolls it all back.
+    const { data: result, error: rpcErr } = await (supabase as any).rpc("set_rooms_housekeeping_status", {
+      p_hotel_id: hotelId,
+      p_room_ids: roomIds,
+      p_status: "clean",
+    });
+    if (rpcErr) return { ok: false, count: 0, error: toSafeErrorMessage(new Error(rpcErr.message ?? "")) };
     revalidateFrontOffice();
-    return { ok: true, count: roomIds.length };
+    return { ok: true, count: Number((result as { updated?: number } | null)?.updated ?? roomIds.length) };
   } catch (e) {
     return {
       ok: false,
