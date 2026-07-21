@@ -7,6 +7,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema, boardTypeSchema, updateBoardTypeSchema, rateTypeSchema, updateRateTypeSchema, departmentSchema, updateDepartmentSchema, departmentGroupSchema, updateDepartmentGroupSchema, revenueCodeSchema, updateRevenueCodeSchema, definitionProductSchema, updateDefinitionProductSchema, agencySchema, updateAgencySchema, channelSchema, updateChannelSchema, marketSchema, updateMarketSchema, segmentGroupSchema, updateSegmentGroupSchema, segmentSchema, updateSegmentSchema, sourceCodeSchema, updateSourceCodeSchema, reasonSchema, updateReasonSchema, cancellationRuleSchema, updateCancellationRuleSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
+import { toSafeErrorMessage } from "@/lib/app-errors";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 import type { Json } from "@/types/database";
 
@@ -158,13 +159,15 @@ export async function updateMemberRoleAction(formData: FormData) {
   const parsed = memberRoleSchema.safeParse({ member_id: f(formData,"member_id"), role: f(formData,"role") });
   if (!parsed.success) fail("team", "Invalid member role.");
   const supabase = await createClient();
-  const { data: owners } = await supabase.from("hotel_members").select("id").eq("hotel_id", hotel.id).eq("role", "owner");
-  const targetIsOwner = owners?.some((o) => o.id === parsed.data!.member_id);
-  if (targetIsOwner && parsed.data!.role !== "owner" && (owners?.length ?? 0) <= 1) fail("team", "The last owner cannot be demoted.");
-  // Cast: generated DB types predate the extended role catalog (see
-  // 202607020001_team_roles_member_add.sql); regenerate via `npm run supabase:types`.
-  const { error } = await supabase.from("hotel_members").update({ role: parsed.data!.role as "owner" | "staff" }).eq("id", parsed.data!.member_id).eq("hotel_id", hotel.id);
-  if (error) fail("team", error.message);
+  // Member-role changes flow through the controlled RPCs (no direct table write):
+  // they enforce the hierarchy, the last-owner invariant and write an audit row.
+  // Promotion to owner is a deliberate ownership transfer, not a generic edit.
+  const rpc =
+    parsed.data!.role === "owner"
+      ? (supabase as any).rpc("transfer_hotel_ownership", { p_hotel_id: hotel.id, p_new_owner_member_id: parsed.data!.member_id, p_demote_previous: false })
+      : (supabase as any).rpc("set_hotel_member_role", { p_hotel_id: hotel.id, p_member_id: parsed.data!.member_id, p_new_role: parsed.data!.role });
+  const { error } = await rpc;
+  if (error) fail("team", toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateSettings(); redirect(ok("team"));
 }
 export async function removeMemberAction(formData: FormData) {
@@ -173,10 +176,8 @@ export async function removeMemberAction(formData: FormData) {
   const parsed = memberRemoveSchema.safeParse({ member_id: f(formData,"member_id") });
   if (!parsed.success) fail("team", "Invalid member.");
   const supabase = await createClient();
-  const { data: owners } = await supabase.from("hotel_members").select("id").eq("hotel_id", hotel.id).eq("role", "owner");
-  if (owners?.some((o) => o.id === parsed.data!.member_id) && (owners?.length ?? 0) <= 1) fail("team", "The last owner cannot be removed.");
-  const { error } = await supabase.from("hotel_members").delete().eq("id", parsed.data!.member_id).eq("hotel_id", hotel.id);
-  if (error) fail("team", error.message);
+  const { error } = await (supabase as any).rpc("remove_hotel_member", { p_hotel_id: hotel.id, p_member_id: parsed.data!.member_id });
+  if (error) fail("team", toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateSettings(); redirect(ok("team"));
 }
 

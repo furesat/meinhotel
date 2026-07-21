@@ -14,12 +14,11 @@ import {
 import {
   actionError,
   actionErrorLogged,
-  describeDbError,
   formString,
   safeRedirectPath,
 } from "@/server/actions/helpers";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
-import { appErrorMessage, isAppError, type AppErrorCode } from "@/lib/app-errors";
+import { appErrorMessage, isAppError, toSafeErrorMessage, type AppErrorCode } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { checkoutReservationTransaction, invoiceOutcomeMessage } from "@/lib/invoices/transactions";
@@ -318,7 +317,9 @@ export async function deleteReservation(formData: FormData) {
   const id = formString(formData, "id");
   const parsed = updateReservationSchema.pick({ id: true }).safeParse({ id });
   if (!parsed.success) actionError(path, "Invalid reservation id.");
-  const confirmation = formString(formData, "confirmation") || "DELETE";
+  // The exact typed confirmation ('SIL <first8>') comes from the client dialog —
+  // NEVER a server-injected default. The RPC re-validates it.
+  const confirmation = formString(formData, "confirmation");
   const supabase = await createClient();
   const { error } = await (supabase as any).rpc("delete_pristine_reservation", {
     p_hotel_id: hotelId,
@@ -338,6 +339,9 @@ function mapDeleteError(error: { code?: string; message?: string }): AppErrorCod
   const raw = error?.message ?? "";
   if (error?.code === "42883" || error?.code === "PGRST202" || /does not exist|schema cache|could not find the function/i.test(raw))
     return "migration_unavailable";
+  if (/invalid_delete_confirmation/i.test(raw)) return "invalid_delete_confirmation";
+  if (/reservation_has_pos_history/i.test(raw)) return "reservation_has_pos_history";
+  if (/reservation_has_statutory_history/i.test(raw)) return "reservation_has_statutory_history";
   if (/reservation_has_financial_history/i.test(raw)) return "reservation_has_financial_history";
   if (/reservation_has_stay_history/i.test(raw)) return "reservation_has_stay_history";
   if (/reservation_not_pristine/i.test(raw)) return "reservation_not_pristine";
@@ -562,12 +566,14 @@ async function setFolioLocked(formData: FormData, folioLocked: boolean) {
   await authorize(hotelId, folioLocked ? "folio.lock" : "folio.unlock", returnTo);
   if (!id) actionError(returnTo, "Reservation not found.");
   const supabase = await createClient();
-  const { error } = await (supabase.from("reservations") as any)
-    .update({ folio_locked: folioLocked })
-    .eq("id", id)
-    .eq("hotel_id", hotelId);
-  if (error)
-    actionError(returnTo, describeDbError(error, "Could not update folio lock."));
+  // Folio-lock is a lifecycle column; it flows through the hardened RPC (the DB
+  // trigger forbids a direct authenticated update of folio_locked).
+  const { error } = await (supabase as any).rpc("set_reservation_folio_lock", {
+    p_hotel_id: hotelId,
+    p_reservation_id: id,
+    p_locked: folioLocked,
+  });
+  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateFrontOffice();
   redirect(returnTo);
 }
@@ -644,12 +650,16 @@ export async function bulkMarkRoomsCleanForReservations(
       new Set((rows ?? []).map((r) => r.room_id).filter(Boolean)),
     ) as string[];
     if (!roomIds.length) return { ok: true, count: 0 };
-    const { error: updErr } = await supabase
-      .from("rooms")
-      .update({ housekeeping_status: "clean" })
-      .eq("hotel_id", hotelId)
-      .in("id", roomIds);
-    if (updErr) return { ok: false, count: 0, error: updErr.message };
+    // Housekeeping status flows through the column-safe RPC (a direct rooms
+    // update is now denied — it could edit number/category/capacity).
+    for (const roomId of roomIds) {
+      const { error: rpcErr } = await (supabase as any).rpc("set_room_housekeeping_status", {
+        p_hotel_id: hotelId,
+        p_room_id: roomId,
+        p_status: "clean",
+      });
+      if (rpcErr) return { ok: false, count: 0, error: toSafeErrorMessage(new Error(rpcErr.message ?? "")) };
+    }
     revalidateFrontOffice();
     return { ok: true, count: roomIds.length };
   } catch (e) {

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -8,6 +9,7 @@ import { z } from "zod";
 import { roomSchema, updateRoomSchema } from "@/lib/validations/phase2";
 import { housekeepingStatuses } from "@/types/domain";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
+import { toSafeErrorMessage } from "@/lib/app-errors";
 
 const path = "/settings";
 const sectionPath = "/settings?section=rooms";
@@ -81,12 +83,14 @@ export async function updateRoomHousekeepingStatusAction(formData: FormData) {
   });
   if (!parsed.success) actionError("/room-rack", parsed.error.issues[0]?.message ?? "Invalid housekeeping status.");
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("rooms")
-    .update({ housekeeping_status: parsed.data.housekeeping_status })
-    .eq("id", parsed.data.id)
-    .eq("hotel_id", parsed.data.hotel_id);
-  if (error) actionError("/room-rack", error.message);
+  // Column-safe housekeeping RPC (direct rooms UPDATE would allow editing
+  // inventory fields; housekeeping may change only the status).
+  const { error } = await (supabase as any).rpc("set_room_housekeeping_status", {
+    p_hotel_id: parsed.data.hotel_id,
+    p_room_id: parsed.data.id,
+    p_status: parsed.data.housekeeping_status,
+  });
+  if (error) actionError("/room-rack", toSafeErrorMessage(new Error(error.message ?? "")));
   revalidatePath("/room-rack");
   revalidatePath("/settings");
   revalidatePath("/reception");

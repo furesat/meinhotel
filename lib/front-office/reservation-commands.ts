@@ -652,11 +652,8 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     supportsSingle: true,
     supportsMultiple: false,
     destructive: true,
-    confirmation: {
-      title: "Hatalı rezervasyonu kalıcı sil",
-      message:
-        "Yalnızca yanlışlıkla oluşturulmuş, hiç kullanılmamış rezervasyonlar için. Kayıt kalıcı olarak silinecek. Devam edilsin mi?",
-    },
+    // No window.confirm — the runtime requires the operator to type an exact,
+    // reservation-specific confirmation phrase ('SIL <first8>').
     isVisible: (ctx) =>
       single(ctx) &&
       ctx.surface === "reservation-detail" &&
