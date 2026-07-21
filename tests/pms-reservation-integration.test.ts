@@ -52,6 +52,7 @@ const ROOM_HISTORY_SQL = path.join(process.cwd(), "supabase", "tests", "pms_room
 const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "payment_recording.sql");
 const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio.sql");
 const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
+const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -643,6 +644,11 @@ run("role helpers, capability probe and safe pristine-delete pass their SQL asse
   psqlFile(ROLE_AUTHZ_SQL);
 });
 
+run("hardening: direct-RPC + direct-Data-API + membership-hierarchy bypasses are all rejected", () => {
+  applyHarness();
+  psqlFile(AUTHZ_HARDENING_SQL);
+});
+
 run("RLS by role: no direct reservation DELETE, housekeeping-only room state, no self-escalation", async () => {
   applyHarness();
   seedRoleMembers();
@@ -667,21 +673,28 @@ run("RLS by role: no direct reservation DELETE, housekeeping-only room state, no
     );
   }
 
-  // Housekeeping MAY update room housekeeping state.
+  // Housekeeping may NO LONGER update the rooms row directly (that allowed
+  // editing number/category). The direct UPDATE is filtered → 0 rows.
+  psql(`update public.rooms set housekeeping_status='clean' where id='${R101}';`); // reset (superuser)
   asUser(U_HOUSE, `update public.rooms set housekeeping_status='dirty' where id='${R101}'`);
   assert.equal(
     psql(`select housekeeping_status from public.rooms where id='${R101}';`).trim(),
-    "dirty",
-    "housekeeping can change room state",
+    "clean",
+    "housekeeping cannot direct-update rooms",
   );
-
-  // Staff MAY NOT update rooms (RLS filters the row → 0 updated, state unchanged).
-  asUser(U_STAFF, `update public.rooms set housekeeping_status='clean' where id='${R101}'`);
+  // Housekeeping changes state ONLY through the narrow column-safe RPC.
+  asUser(U_HOUSE, `select public.set_room_housekeeping_status('${HA}','${R101}','dirty')`);
   assert.equal(
     psql(`select housekeeping_status from public.rooms where id='${R101}';`).trim(),
     "dirty",
-    "staff cannot change room state",
+    "housekeeping changes state via the narrow RPC",
   );
+  // Staff cannot use the RPC.
+  const staffRoom = await spawnPsql(
+    `begin; select set_config('request.jwt.claim.sub','${U_STAFF}',true); set local role authenticated; select public.set_room_housekeeping_status('${HA}','${R101}','clean'); commit;`,
+  );
+  assert.notEqual(staffRoom.code, 0, "staff cannot change room state via the RPC");
+  assert.equal(psql(`select housekeeping_status from public.rooms where id='${R101}';`).trim(), "dirty");
 
   // No self-escalation: staff cannot promote their own membership to owner.
   asUser(U_STAFF, `update public.hotel_members set role='owner' where hotel_id='${HA}' and user_id='${U_STAFF}'`);

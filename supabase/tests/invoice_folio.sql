@@ -249,10 +249,15 @@ begin
   values (gen_random_uuid(),ha,fk_res_a,'invoice','draft','EUR','FK A') returning id into fk_inv_a;
   insert into public.invoices (id,hotel_id,reservation_id,type,status,currency,bill_to_name)
   values (gen_random_uuid(),hb,fk_res_b,'invoice','draft','EUR','FK B') returning id into fk_inv_b;
+  -- Cross-hotel FK fixtures: seed as the trusted backend (no JWT subject) so the
+  -- role-authorization triggers exempt this setup — hotel A's owner is not a
+  -- member of hotel B, and this section tests FK/tenant links, not payment authz.
+  perform set_config('request.jwt.claim.sub','',true);
   insert into public.payments (id,hotel_id,reservation_id,type,method,amount_cents,currency,idempotency_key,request_fingerprint)
   values (gen_random_uuid(),ha,fk_res_a,'charge','cash',1000,'EUR','fk-pay-a','fp-a') returning id into fk_pay_a;
   insert into public.payments (id,hotel_id,reservation_id,type,method,amount_cents,currency,idempotency_key,request_fingerprint)
   values (gen_random_uuid(),hb,fk_res_b,'charge','cash',1000,'EUR','fk-pay-b','fp-b') returning id into fk_pay_b;
+  perform set_config('request.jwt.claim.sub', ua::text, false);
 
   -- (1) same-hotel invoice link succeeds
   insert into public.folio_entries (id,hotel_id,reservation_id,invoice_id,entry_type,description,amount_cents)
