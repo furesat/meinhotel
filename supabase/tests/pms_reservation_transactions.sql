@@ -172,7 +172,10 @@ begin
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
-  perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_out', null, null);
+  -- checked_out is reachable ONLY through checkout_reservation (the balance-gated
+  -- wrapper that sets the transaction-local marker). A direct transition RPC is
+  -- rejected with checkout_must_use_checkout_rpc.
+  perform public.checkout_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, false, null);
   select housekeeping_status into hk from public.rooms where id='a0111111-0000-0000-0000-000000000101';
   assert hk='dirty', 'T9 room hk='||hk;
   assert (select status from public.room_stays where reservation_id=v)='departed', 'T9 stay departed';

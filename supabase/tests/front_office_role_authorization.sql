@@ -63,9 +63,9 @@ begin
   assert (caps->'invoiceReconciliationV2'->>'available')::boolean, 'invoice reconciliation available';
   assert (caps->'viewProfilesPersistence'->>'available')::boolean, 'view profiles available';
   assert (caps->'roleAuthorization'->>'available')::boolean, 'role authorization available';
-  -- versions come from the migration-owned registry (roleAuthorization = 2 once
-  -- the hardening migration is applied; reconciliation/override = 2).
-  assert (caps->'roleAuthorization'->>'version')::int = 2, 'role authz version (hardened = 2)';
+  -- versions come from the migration-owned registry (roleAuthorization = 3 once
+  -- the hardening + corrections migrations are applied; reconciliation/override = 2).
+  assert (caps->'roleAuthorization'->>'version')::int = 3, 'role authz version (hardened + corrections = 3)';
   assert (caps->'checkoutBalanceOverride'->>'version')::int = 2, 'checkout override v2';
   assert (caps->'invoiceReconciliationV2'->>'version')::int = 2, 'reconciliation v2';
   assert (caps->'viewProfilesPersistence'->>'version')::int = 1, 'view profiles v1';

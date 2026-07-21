@@ -147,33 +147,53 @@ end $$;
 
 -- ── Direct Data API: lifecycle columns are off-limits ────────────────────────
 do $$
-declare v_res uuid; ok boolean;
+declare v_res uuid; n int;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2039-05-01','2039-05-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
 
-  -- Even the OWNER, going through the direct Data API, cannot set status/folio_locked.
-  ok := false;
+  -- Even the OWNER, going through the direct Data API, cannot change reservation
+  -- columns: reservations has NO authenticated UPDATE policy (every mutation
+  -- flows through a scoped RPC), so a direct UPDATE silently affects ZERO rows.
+  -- Belt-and-braces: the reservation trigger also raises PT403 on the direct
+  -- path if a permissive policy is ever re-introduced.
+  n := 1;
   begin
     perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
     set local role authenticated;
     update public.reservations set status='checked_in' where id=v_res;
-  exception when sqlstate 'PT403' then ok := true;
+    get diagnostics n = row_count;
+  exception when sqlstate 'PT403' then n := 0;
   end;
   reset role;
-  assert ok, 'direct Data API lifecycle update must be forbidden';
+  assert n = 0, 'direct Data API lifecycle update must change no rows';
   assert (select status from public.reservations where id=v_res)='confirmed', 'reservation unchanged';
 
-  ok := false;
+  n := 1;
   begin
     set local role authenticated;
     update public.reservations set folio_locked=true where id=v_res;
-  exception when sqlstate 'PT403' then ok := true;
+    get diagnostics n = row_count;
+  exception when sqlstate 'PT403' then n := 0;
   end;
   reset role;
-  assert ok, 'direct folio_locked update must be forbidden';
+  assert n = 0, 'direct folio_locked update must change no rows';
+  assert (select folio_locked from public.reservations where id=v_res) is not true, 'folio_locked unchanged';
+
+  -- A direct Data API INSERT into reservations is likewise denied for every
+  -- authenticated role (no INSERT policy; creation is RPC-only).
+  n := 1;
+  begin
+    set local role authenticated;
+    insert into public.reservations (hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2039-06-01','2039-06-02',1,0,'overnight');
+    get diagnostics n = row_count;
+  exception when others then n := 0;
+  end;
+  reset role;
+  assert n = 0, 'direct Data API reservation INSERT must be denied';
 end $$;
 
 -- ── Membership hierarchy ─────────────────────────────────────────────────────

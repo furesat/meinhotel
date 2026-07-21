@@ -30,14 +30,17 @@ const SQL_ENFORCED: Partial<Record<HotelPermission, HotelMemberRole[]>> = {
   "reservation.hard_delete": ["owner", "manager"],
   // set_room_housekeeping_status
   "room.update_housekeeping": ["owner", "manager", "front_office", "housekeeping"],
+  // folio_entries role-aware INSERT + enforce_folio_authz (charge class)
+  "folio.add_charge": ["owner", "manager", "front_office", "accounting"],
   // set_reservation_folio_lock (+ reservation trigger folio branch)
   "folio.lock": ["owner", "manager", "accounting"],
   "folio.unlock": ["owner", "manager", "accounting"],
   // enforce_payment_authz
   "payment.create": ["owner", "manager", "front_office", "accounting"],
   "payment.refund": ["owner", "manager", "accounting"],
-  // enforce_invoice_authz
+  // enforce_invoice_authz + role-aware invoices/invoice_items RLS + draft-role triggers
   "invoice.create_draft": ["owner", "manager", "front_office", "accounting"],
+  "invoice.edit_draft": ["owner", "manager", "front_office", "accounting"],
   "invoice.issue": ["owner", "manager", "accounting"],
   "invoice.credit": ["owner", "manager", "accounting"],
   // checkout_reservation override path
@@ -61,9 +64,9 @@ test("the reconciliation fixture covers every sensitive permission the audit req
   const required: HotelPermission[] = [
     "reservation.create", "reservation.edit", "reservation.check_in", "reservation.check_out",
     "reservation.cancel", "reservation.no_show", "reservation.hard_delete",
-    "room.update_housekeeping", "folio.lock", "folio.unlock",
+    "room.update_housekeeping", "folio.add_charge", "folio.lock", "folio.unlock",
     "payment.create", "payment.refund",
-    "invoice.create_draft", "invoice.issue", "invoice.credit",
+    "invoice.create_draft", "invoice.edit_draft", "invoice.issue", "invoice.credit",
     "checkout.override_balance", "view_profile.hotel_manage",
   ];
   for (const permission of required) {

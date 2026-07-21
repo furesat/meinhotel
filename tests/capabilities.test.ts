@@ -37,18 +37,49 @@ test("parseCapabilities coerces {available,version} and fails closed on garbage"
 
 test("an OLD version is NOT ready even when available (fail closed on version)", () => {
   const caps = parseCapabilities({
-    roleAuthorization: { available: true, version: 1 }, // hardening requires 2
+    roleAuthorization: { available: true, version: 1 }, // hardening+corrections require 3
     checkoutBalanceOverride: { available: true, version: 1 }, // requires 2
     invoiceReconciliationV2: { available: true, version: 1 }, // requires 2
     viewProfilesPersistence: { available: true, version: 1 },
   });
-  assert.equal(isCapabilityReady(caps, "roleAuthorization"), false, "v1 < required v2");
+  assert.equal(isCapabilityReady(caps, "roleAuthorization"), false, "v1 < required v3");
   assert.equal(isCapabilityReady(caps, "checkoutBalanceOverride"), false);
   assert.equal(isCapabilityReady(caps, "invoiceReconciliationV2"), false);
   assert.equal(isCapabilityReady(caps, "viewProfilesPersistence"), true);
   const files = missingCapabilityMigrations(caps);
   assert.ok(files.some((f) => /front_office_role_authorization_hardening/.test(f)));
   assert.ok(files.some((f) => /invoice_folio_reconciliation/.test(f)));
+});
+
+test("roleAuthorization requires v3 — the hardening (v2) alone is NOT enough", () => {
+  assert.equal(REQUIRED_CAPABILITY_VERSION.roleAuthorization, 3, "corrections bump the requirement to 3");
+  const onlyHardening = parseCapabilities({
+    roleAuthorization: { available: true, version: 2 }, // hardening applied, corrections NOT
+    checkoutBalanceOverride: { available: true, version: 2 },
+    invoiceReconciliationV2: { available: true, version: 2 },
+    viewProfilesPersistence: { available: true, version: 1 },
+  });
+  assert.equal(isCapabilityReady(onlyHardening, "roleAuthorization"), false, "v2 < required v3");
+  const files = missingCapabilityMigrations(onlyHardening);
+  assert.ok(files.some((f) => /front_office_authz_hardening_corrections/.test(f)), "hints the corrections migration");
+});
+
+test("missing-capability hints are the FULL ordered dependency sequence, deduped", () => {
+  // Nothing ready → every capability's ordered migration list, merged + deduped
+  // into chronological (safe) apply order with no repeats.
+  const files = missingCapabilityMigrations(FALLBACK_CAPABILITIES);
+  assert.deepEqual(files, [...files].sort(), "returned in chronological apply order");
+  assert.equal(new Set(files).size, files.length, "no duplicate filenames across capabilities");
+  // 202607170008 is shared by checkout + reconciliation → appears exactly once.
+  assert.equal(files.filter((f) => /202607170008_invoice_folio_reconciliation\.sql/.test(f)).length, 1);
+  // roleAuthorization contributes all three of its ordered migrations.
+  for (const f of [
+    "20260720142531_front_office_role_authorization.sql",
+    "20260721054426_front_office_role_authorization_hardening.sql",
+    "20260721160000_front_office_authz_hardening_corrections.sql",
+  ]) {
+    assert.ok(files.includes(f), `${f} listed`);
+  }
 });
 
 test("all-at-required-version is fully ready with no missing migrations", () => {

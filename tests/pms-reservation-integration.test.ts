@@ -21,6 +21,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
+import { rolesWithPermission, type HotelPermission } from "../lib/auth/permissions";
 
 type PsqlResult = { code: number | null; out: string; err: string };
 
@@ -717,4 +718,262 @@ run("RLS by role: no direct reservation DELETE, housekeeping-only room state, no
     `begin; select set_config('request.jwt.claim.sub','${U_STAFF}',true); set local role anon; select public.has_hotel_role('${HA}', array['owner']); commit;`,
   );
   assert.notEqual(anonRole.code, 0, "anon must not execute has_hotel_role");
+});
+
+// ── front-office authorization hardening CORRECTIONS (this PR follow-up) ──────
+
+const R102 = "a0111111-0000-0000-0000-000000000102";
+const R103 = "a0111111-0000-0000-0000-000000000103";
+// RB201 (hotel B room) is declared earlier in this file.
+const CORRECTIONS_SQL = path.join(MIGRATIONS, "20260721160000_front_office_authz_hardening_corrections.sql");
+
+// create_pms_reservation via a role user; returns the reservation id or "" on failure.
+function createAs(uid: string, room: string | null, checkIn: string, checkOut: string): string {
+  const roomArg = room ? `'${room}'` : "null";
+  return lastLine(asUser(
+    uid,
+    `select public.create_pms_reservation('${HA}',${roomArg},'confirmed','${checkIn}','${checkOut}',1,0,null,'overnight',` +
+      `null,null,null,null,null,null,null,'${GA1}',null,null)->>'reservation_id'`,
+  ));
+}
+
+run("corrections: create-RPC role gate + direct reservation INSERT denial + cross-hotel", async () => {
+  applyHarness();
+  seedRoleMembers();
+
+  // owner / manager / front_office may create through the RPC.
+  for (const uid of [U1, U_MANAGER, U_FRONT]) {
+    const rid = createAs(uid, null, "2040-01-01", "2040-01-03");
+    assert.match(rid, /^[0-9a-f-]{36}$/, `create RPC must succeed for ${uid}`);
+  }
+  // accounting / housekeeping / staff are rejected by the RPC's internal gate.
+  for (const uid of [U_ACCT, U_HOUSE, U_STAFF]) {
+    const res = await asUserExpectFail(
+      uid,
+      `select public.create_pms_reservation('${HA}',null,'confirmed','2040-02-01','2040-02-03',1,0,null,'overnight',null,null,null,null,null,null,null,'${GA1}',null,null)`,
+    );
+    assert.notEqual(res.code, 0, `create RPC must reject ${uid}`);
+    assert.match(res.err, /reservation_create_forbidden/, `${uid} rejected with typed code`);
+  }
+  // cross-hotel: hotel A's owner cannot create in hotel B (non-member → PT401).
+  const cross = await asUserExpectFail(
+    U1,
+    `select public.create_pms_reservation('bbbbbbbb-0000-0000-0000-00000000000b',null,'confirmed','2040-03-01','2040-03-03',1,0,null,'overnight',null,null,null,null,null,null,null,'b9111111-0000-0000-0000-000000000001',null,null)`,
+  );
+  assert.notEqual(cross.code, 0, "cross-hotel create must be rejected");
+
+  // Direct authenticated INSERT into reservations is denied for EVERY role (no
+  // INSERT policy — RLS filters the write → 0 rows, no partial creation).
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_HOUSE, U_STAFF]) {
+    const before = psql(`select count(*) from public.reservations;`).trim();
+    await asUserExpectFail(
+      uid,
+      `insert into public.reservations (hotel_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type) values ('${HA}','${GA1}','confirmed','2041-01-01','2041-01-02',1,0,'overnight')`,
+    );
+    assert.equal(psql(`select count(*) from public.reservations;`).trim(), before, `direct INSERT by ${uid} must add no row`);
+  }
+});
+
+run("corrections: checkout is reachable ONLY through checkout_reservation", async () => {
+  applyHarness();
+  seedRoleMembers();
+
+  // A checked-in, zero-balance reservation to depart.
+  const rid = createAs(U1, R101, "2042-01-01", "2042-01-03");
+  asUser(U1, `select public.transition_pms_reservation('${HA}','${rid}','checked_in',null,null)`);
+
+  // Direct generic transition to checked_out is rejected for EVERY role, incl.
+  // accounting (the bypass this closes) and owner/manager/front_office.
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_HOUSE, U_STAFF]) {
+    const res = await asUserExpectFail(uid, `select public.transition_pms_reservation('${HA}','${rid}','checked_out',null,null)`);
+    assert.notEqual(res.code, 0, `direct checked_out transition must reject ${uid}`);
+    assert.match(res.err, /checkout_must_use_checkout_rpc/, `${uid} gets the marker-required error`);
+    assert.equal(psql(`select status from public.reservations where id='${rid}';`).trim(), "checked_in", "reservation not departed by the bypass");
+  }
+
+  // Accounting cannot perform a NORMAL (zero-balance) checkout through the wrapper.
+  const acct = await asUserExpectFail(U_ACCT, `select public.checkout_reservation('${HA}','${rid}',false,null)`);
+  assert.notEqual(acct.code, 0, "accounting cannot do a normal checkout");
+  assert.equal(psql(`select status from public.reservations where id='${rid}';`).trim(), "checked_in");
+
+  // Front office CAN, through the wrapper.
+  asUser(U_FRONT, `select public.checkout_reservation('${HA}','${rid}',false,null)`);
+  assert.equal(psql(`select status from public.reservations where id='${rid}';`).trim(), "checked_out", "front office departs via the wrapper");
+});
+
+run("corrections: folio entries — role-aware charge vs correction, housekeeping/staff denied", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2043-01-01", "2043-01-03");
+
+  const charge = (uid: string, entryType: string) =>
+    asUserExpectFail(
+      uid,
+      `insert into public.folio_entries (hotel_id,reservation_id,entry_type,description,amount_cents) values ('${HA}','${rid}','${entryType}','x',1000)`,
+    );
+
+  // housekeeping + staff cannot post ANY folio entry.
+  for (const uid of [U_HOUSE, U_STAFF]) {
+    const res = await charge(uid, "charge");
+    assert.notEqual(res.code, 0, `${uid} cannot post a folio charge`);
+    assert.match(res.err, /folio_direct_insert_forbidden/, `${uid} gets the typed folio error`);
+  }
+  // front office + accounting CAN post a normal charge.
+  for (const uid of [U_FRONT, U_ACCT]) {
+    const res = await charge(uid, "charge");
+    assert.equal(res.code, 0, `${uid} may post a normal folio charge`);
+  }
+  // Corrections (refund/discount/…) are accounting-grade: front office is denied,
+  // accounting is allowed.
+  const foCorr = await charge(U_FRONT, "refund");
+  assert.notEqual(foCorr.code, 0, "front office cannot post an accounting correction");
+  const acctCorr = await charge(U_ACCT, "discount");
+  assert.equal(acctCorr.code, 0, "accounting may post a correction");
+});
+
+run("corrections: invoices & items — housekeeping/staff cannot direct-write drafts", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2044-01-01", "2044-01-03");
+  // Owner seeds a draft invoice (allowed).
+  const inv = lastLine(asUser(
+    U1,
+    `insert into public.invoices (hotel_id,reservation_id,type,status,currency,bill_to_name) values ('${HA}','${rid}','invoice','draft','EUR','X') returning id`,
+  ));
+  assert.match(inv, /^[0-9a-f-]{36}$/, "owner may create a draft invoice");
+
+  for (const uid of [U_HOUSE, U_STAFF]) {
+    const invRes = await asUserExpectFail(
+      uid,
+      `insert into public.invoices (hotel_id,reservation_id,type,status,currency,bill_to_name) values ('${HA}','${rid}','invoice','draft','EUR','Y')`,
+    );
+    assert.notEqual(invRes.code, 0, `${uid} cannot create a draft invoice`);
+    const itemRes = await asUserExpectFail(
+      uid,
+      `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents) values ('${inv}','${HA}','x','extra',1,100,0,100)`,
+    );
+    assert.notEqual(itemRes.code, 0, `${uid} cannot add an invoice item`);
+  }
+  // front office may add a draft item.
+  const foItem = await asUserExpectFail(
+    U_FRONT,
+    `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents) values ('${inv}','${HA}','room','accommodation',1,100,0,100)`,
+  );
+  assert.equal(foItem.code, 0, "front office may add a draft invoice item");
+});
+
+run("corrections: atomic batch housekeeping (all-or-nothing, dedupe, role gate)", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const reset = () => psql(`update public.rooms set housekeeping_status='clean' where hotel_id='${HA}';`);
+  const statusOf = (r: string) => psql(`select housekeeping_status from public.rooms where id='${r}';`).trim();
+
+  // (a) three rooms all update; exact count returned.
+  reset();
+  const three = lastLine(asUser(U1, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}','${R102}','${R103}']::uuid[], 'dirty')->>'updated'`));
+  assert.equal(three, "3", "batch updates all three rooms");
+  assert.equal(statusOf(R101), "dirty");
+  assert.equal(statusOf(R102), "dirty");
+  assert.equal(statusOf(R103), "dirty");
+
+  // (b) one FOREIGN room rolls the whole batch back (no partial write).
+  reset();
+  const foreign = await asUserExpectFail(U1, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}','${RB201}']::uuid[], 'dirty')`);
+  assert.notEqual(foreign.code, 0, "foreign room fails the batch");
+  assert.equal(statusOf(R101), "clean", "foreign-room batch left R101 untouched");
+
+  // (c) one NONEXISTENT room rolls the whole batch back.
+  reset();
+  const ghost = await asUserExpectFail(U1, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}','99999999-0000-0000-0000-000000000000']::uuid[], 'dirty')`);
+  assert.notEqual(ghost.code, 0, "nonexistent room fails the batch");
+  assert.equal(statusOf(R101), "clean", "nonexistent-room batch left R101 untouched");
+
+  // (d) duplicate ids update once (count = 1, not 2).
+  reset();
+  const dup = lastLine(asUser(U1, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}','${R101}']::uuid[], 'inspected')->>'updated'`));
+  assert.equal(dup, "1", "duplicate ids collapse to one update");
+  assert.equal(statusOf(R101), "inspected");
+
+  // (e) invalid status changes nothing.
+  reset();
+  const bad = await asUserExpectFail(U1, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}']::uuid[], 'banana')`);
+  assert.notEqual(bad.code, 0, "invalid status is rejected");
+  assert.equal(statusOf(R101), "clean", "invalid-status batch changed nothing");
+
+  // (f) unauthorized roles (staff, accounting) change nothing; housekeeping may.
+  reset();
+  for (const uid of [U_STAFF, U_ACCT]) {
+    const res = await asUserExpectFail(uid, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}']::uuid[], 'dirty')`);
+    assert.notEqual(res.code, 0, `${uid} cannot batch-update housekeeping`);
+    assert.equal(statusOf(R101), "clean", `${uid} batch changed nothing`);
+  }
+  asUser(U_HOUSE, `select public.set_rooms_housekeeping_status('${HA}', array['${R101}','${R102}']::uuid[], 'dirty')`);
+  assert.equal(statusOf(R101), "dirty");
+  assert.equal(statusOf(R102), "dirty");
+});
+
+run("corrections: capability version monotonicity (greatest, never downgrade)", () => {
+  applyHarness();
+  const ver = () => psql(`select capability_version from public.application_capabilities where capability_key='front_office_role_authorization_hardening';`).trim();
+  const roleAuthVer = () => psql(`select (public.front_office_capabilities()->'roleAuthorization'->>'version');`).trim();
+
+  // The corrections migration set the hardening row to 2 and reports role authz
+  // v3. Re-running the corrective migration is MONOTONIC: the upsert uses
+  // greatest(), so the row stays 2 and the reported version stays 3 — never a
+  // reset, no duplicate row.
+  assert.equal(ver(), "2", "corrections bumped hardening capability to 2");
+  assert.equal(roleAuthVer(), "3", "roleAuthorization reports 3 after corrections");
+  psqlFile(CORRECTIONS_SQL);
+  assert.equal(ver(), "2", "re-running the corrective migration keeps version 2 (greatest)");
+  assert.equal(roleAuthVer(), "3", "roleAuthorization stays 3 on a corrective re-run");
+
+  // The greatest() upsert semantics directly: 3+2→3, 2+2→2 (unchanged), 1+2→2.
+  const probe = (existing: number, incoming: number, key: string) => {
+    psql(`insert into public.application_capabilities(capability_key,capability_version,installed_by_migration) values ('${key}',${existing},'seed') on conflict (capability_key) do update set capability_version=${existing};`);
+    psql(`insert into public.application_capabilities(capability_key,capability_version,installed_by_migration) values ('${key}',${incoming},'m') on conflict (capability_key) do update set capability_version = greatest(public.application_capabilities.capability_version, excluded.capability_version);`);
+    return psql(`select capability_version from public.application_capabilities where capability_key='${key}';`).trim();
+  };
+  assert.equal(probe(3, 2, "mono_a"), "3", "existing 3 + incoming 2 stays 3");
+  assert.equal(probe(2, 2, "mono_b"), "2", "existing 2 + incoming 2 unchanged");
+  assert.equal(probe(1, 2, "mono_c"), "2", "existing 1 + incoming 2 upgrades to 2");
+});
+
+run("corrections: SQL authz manifest matches the TypeScript PERMISSION_MATRIX", () => {
+  applyHarness();
+  const manifest = JSON.parse(psql(`select public.front_office_authz_manifest();`).trim()) as Record<string, string[]>;
+  for (const [permission, roles] of Object.entries(manifest)) {
+    const tsRoles = [...rolesWithPermission(permission as HotelPermission)].sort();
+    assert.deepEqual([...roles].sort(), tsRoles, `manifest role set for ${permission} must equal the TS matrix`);
+  }
+});
+
+run("corrections migration: fails fast on a missing prerequisite (no partial apply)", () => {
+  // Clean slate WITHOUT the role-authorization stack: apply bootstrap + only the
+  // migrations up to (not incl.) role authorization, then run the corrective
+  // migration directly. It must abort BEFORE making any change.
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psqlFile(path.join(HARNESS, "bootstrap.sql"));
+  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
+    if (f >= "20260720142531_front_office_role_authorization.sql") break;
+    psqlFile(path.join(MIGRATIONS, f));
+  }
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-q", URL as string, "-f", CORRECTIONS_SQL], { encoding: "utf8" });
+  assert.notEqual(res.status, 0, "corrective migration must fail without its prerequisites");
+  assert.match(res.stderr, /migration_prerequisite_missing/, "it names the missing-prerequisite condition");
+  // No new objects leaked in before the abort (transactional).
+  assert.equal(psql(`select count(*) from pg_proc where proname='set_rooms_housekeeping_status';`).trim(), "0", "no partial apply");
+});
+
+run("corrections migration: idempotent re-run (no dup policies/triggers/capability rows)", () => {
+  applyHarness();
+  const countPolicies = () => psql(`select count(*) from pg_policy p join pg_class c on c.oid=p.polrelid where c.relname in ('reservations','folio_entries','invoices','invoice_items');`).trim();
+  const countTriggers = () => psql(`select count(*) from pg_trigger where tgname in ('enforce_folio_authz','enforce_invoice_draft_role','enforce_invoice_item_role') and not tgisinternal;`).trim();
+  const countCapRows = () => psql(`select count(*) from public.application_capabilities where capability_key in ('front_office_role_authorization_hardening','front_office_authz_hardening_corrections');`).trim();
+  const p0 = countPolicies(), t0 = countTriggers(), c0 = countCapRows();
+  // Re-apply the corrective migration a second time.
+  psqlFile(CORRECTIONS_SQL);
+  assert.equal(countPolicies(), p0, "no duplicate policies after a second run");
+  assert.equal(countTriggers(), t0, "no duplicate triggers after a second run");
+  assert.equal(countCapRows(), c0, "no duplicate capability rows after a second run");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='front_office_role_authorization_hardening';`).trim(), "2", "no version downgrade on re-run");
 });
