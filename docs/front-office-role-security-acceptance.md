@@ -373,13 +373,13 @@ refund AND 80 € transfer = 160 €). Covered by DB-backed tests in
   charge are serialized and can never jointly over-allocate.
 - **Charge-only eligible sources** — a correction/transfer source must be a
   genuine charge (`entry_type = 'charge'`, positive amount). A positive
-  transfer-in leg, a refund/discount entry, or any non-charge is rejected
-  (`folio_source_invalid` / `folio_transfer_invalid`).
+  transfer-in leg, a refund/discount entry, a payment, or any non-charge is
+  rejected with a **distinguishable** typed error `folio_source_not_allocatable`
+  (kept separate from the generic `folio_source_invalid`/`folio_transfer_invalid`).
 - **Source-anchored transfers** — the transfer source window and source guest are
   derived from the original charge, not caller-controlled. A conflicting
-  caller-supplied `from_window`/`from_guest` is rejected
-  (`folio_transfer_invalid` — `source_window_mismatch` / `source_guest_mismatch`),
-  never silently overridden.
+  caller-supplied `from_window`/`from_guest` is rejected with a **distinguishable**
+  typed error `folio_transfer_source_mismatch`, never silently overridden.
 - **Internal-only helper** — `pms_folio_source_consumed_cents` `EXECUTE` is
   revoked from `public`/`anon`/`authenticated` (only `service_role` kept); the
   SECURITY DEFINER RPCs reach it via ownership.

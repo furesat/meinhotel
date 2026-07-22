@@ -83,9 +83,20 @@ test("the new POS/correction/transfer error codes are typed and mapped", () => {
     "guest_relation_probe_forbidden",
     "financial_capability_v3_required",
     "financial_capability_v4_required",
+    "folio_source_not_allocatable",
+    "folio_transfer_source_mismatch",
+    "folio_source_allocation_exceeded",
   ]) {
     assert.ok(appErrors.includes(`"${code}"`), `${code} present in the AppErrorCode union`);
   }
+  // Source-type and source-mismatch failures are DISTINGUISHABLE — their markers
+  // are ordered before the generic folio_source_invalid / folio_transfer_invalid.
+  const notAlloc = appErrors.indexOf('/folio_source_not_allocatable/i');
+  const genericSource = appErrors.indexOf('/folio_source_invalid/i');
+  const mismatch = appErrors.indexOf('/folio_transfer_source_mismatch/i');
+  const genericTransfer = appErrors.indexOf('/folio_transfer_invalid/i');
+  assert.ok(notAlloc > 0 && notAlloc < genericSource, "source-not-allocatable precedes the generic source catch");
+  assert.ok(mismatch > 0 && mismatch < genericTransfer, "transfer-source-mismatch precedes the generic transfer catch");
   // The internal guest helper's function-level denial maps to a typed message,
   // ordered BEFORE the generic permission_denied|42501 catch.
   const probeIdx = appErrors.indexOf("permission denied for function pms_guest_in_reservation");

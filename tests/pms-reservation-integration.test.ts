@@ -1461,8 +1461,9 @@ run("transfer: same-target, over-transfer, cross-hotel/source and guest-in-reser
   assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','99999999-0000-0000-0000-000000000000',100,'main','w',null,null,'bad source','xfer2-nosrc-1')`)).err, /folio_transfer_invalid/, "unknown source rejected");
   // Source belongs to a DIFFERENT reservation → rejected.
   assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid2}','${src}',100,'main','w',null,null,'wrong res','xfer2-wrongres')`)).err, /folio_transfer_invalid/, "source of another reservation rejected");
-  // A guest that is not part of the reservation cannot be a transfer party.
-  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','${src}',100,'main','w','${GA2}',null,'bad guest','xfer2-badguest')`)).err, /folio_transfer_invalid|folio_target_guest_invalid|not_same_hotel/, "guest not in reservation rejected");
+  // A DESTINATION guest that is not part of the reservation cannot be a transfer
+  // party (the source guest is anchored to the charge, so it is not caller-chosen).
+  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','${src}',100,'main','w',null,'${GA2}','bad guest','xfer2-badguest')`)).err, /folio_transfer_invalid|folio_target_guest_invalid|not_same_hotel/, "destination guest not in reservation rejected");
 });
 
 run("correction: transfer/split are removed; only refund/discount are accepted", async () => {
@@ -1603,6 +1604,15 @@ run("source allocation: refund and transfer draw from ONE shared pool (no over-a
   assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcB}','refund',3000,'r',null,null,null,null,'refund 30','salloc-B-r30')`)).err, /folio_correction_exceeds_remaining/, "refund beyond the SHARED remaining is rejected");
   // the shared consumed amount is exactly the 80€ transfer-out leg (the +80 leg does not count).
   assert.equal(psql(`select public.pms_folio_source_consumed_cents('${HA}','${srcB}');`).trim(), "8000", "consumed counts the transfer-out leg once");
+
+  // C) three DIFFERENT operation types share one pool: 40€ discount + 30€ refund +
+  //    30€ transfer against a 100€ charge all succeed, and the next cent is rejected.
+  const srcC = chargeAs(U_ACCT, rid, 10000, "salloc-C-src01");
+  assert.equal((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcC}','discount',4000,'d',null,null,null,null,'discount 40','salloc-C-d40')`)).code, 0, "40€ discount ok");
+  assert.equal((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcC}','refund',3000,'r',null,null,null,null,'refund 30','salloc-C-r30')`)).code, 0, "30€ refund ok");
+  assert.equal(jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${srcC}',3000,'main','w4',null,null,'move 30','salloc-C-x30')`)).net_cents, 0, "30€ transfer ok (pool exactly exhausted)");
+  assert.equal(psql(`select public.pms_folio_source_consumed_cents('${HA}','${srcC}');`).trim(), "10000", "discount+refund+transfer consume the same 100€ pool");
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcC}','refund',1,'r',null,null,null,null,'one more','salloc-C-r1')`)).err, /folio_correction_exceeds_remaining/, "no allocatable amount remains after the three operations");
 });
 
 run("source allocation: only genuine CHARGE entries are eligible sources", async () => {
@@ -1614,13 +1624,19 @@ run("source allocation: only genuine CHARGE entries are eligible sources", async
   jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',4000,'main','w2',null,null,'split','selig-x-0001')`));
   const inLeg = psql(`select id from public.folio_entries where source_entry_id='${src}' and entry_type='transfer' and amount_cents > 0 limit 1;`).trim();
   assert.match(inLeg, /^[0-9a-f-]{36}$/, "a positive transfer-in leg exists");
-  // A transfer-in leg cannot be corrected...
-  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${inLeg}','refund',100,'r',null,null,null,null,'bad source','selig-corr-01')`)).err, /folio_source_invalid/, "transfer-in leg rejected as a correction source");
+  // A transfer-in leg cannot be corrected... (DISTINGUISHABLE typed error).
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${inLeg}','refund',100,'r',null,null,null,null,'bad source','selig-corr-01')`)).err, /folio_source_not_allocatable/, "transfer-in leg rejected as a correction source");
   // ...nor be a transfer source.
-  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${inLeg}',100,'w2','w3',null,null,'bad src','selig-xfer-01')`)).err, /folio_transfer_invalid/, "transfer-in leg rejected as a transfer source");
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${inLeg}',100,'w2','w3',null,null,'bad src','selig-xfer-01')`)).err, /folio_source_not_allocatable/, "transfer-in leg rejected as a transfer source");
   // A refund (negative) entry is likewise not an eligible source.
   const refundId = jparse(asUser(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${src}','refund',1000,'r',null,null,null,null,'a refund','selig-ref-0001')`)).folio_entry_id as string;
-  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${refundId}','refund',100,'r',null,null,null,null,'refund a refund','selig-refref-1')`)).err, /folio_source_invalid/, "a refund entry is not correctable");
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${refundId}','refund',100,'r',null,null,null,null,'refund a refund','selig-refref-1')`)).err, /folio_source_not_allocatable/, "a refund entry is not correctable");
+  // A payment-type folio entry (seeded directly by the trusted backend) is not a
+  // valid source either — only genuine charges are allocatable.
+  const payId = psql(`insert into public.folio_entries (hotel_id,reservation_id,entry_type,description,amount_cents,source,posting_date) values ('${HA}','${rid}','payment','Cash',5000,'front_desk',current_date) returning id;`).trim();
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${payId}','refund',100,'r',null,null,null,null,'refund a payment','selig-pay-0001')`)).err, /folio_source_not_allocatable/, "a payment entry is not an allocatable source");
+  // A genuine positive charge IS an eligible source.
+  assert.equal((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${src}','refund',100,'r',null,null,null,null,'valid charge source','selig-good-0001')`)).code, 0, "a genuine charge is an allocatable source");
 });
 
 run("source allocation: transfer source window/guest are anchored to the original charge", async () => {
@@ -1634,10 +1650,11 @@ run("source allocation: transfer source window/guest are anchored to the origina
   assert.equal(ok.net_cents, 0, "transfer with derived source side succeeds");
   const srcLegWin = psql(`select target_window from public.folio_entries where transfer_group_id='${ok.transfer_group_id}' and amount_cents < 0;`).trim();
   assert.equal(srcLegWin, "balcony", "source leg window is derived from the original charge");
-  // A conflicting caller-supplied from_window is rejected (not silently overridden).
-  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',1000,'main','w2',null,null,'wrong win','sanchor-badwin')`)).err, /folio_transfer_invalid/, "mismatching from_window rejected");
+  // A conflicting caller-supplied from_window is rejected (not silently overridden) —
+  // a DISTINGUISHABLE typed error, not the generic folio_transfer_invalid.
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',1000,'main','w2',null,null,'wrong win','sanchor-badwin')`)).err, /folio_transfer_source_mismatch/, "mismatching from_window rejected");
   // A conflicting caller-supplied from_guest is rejected.
-  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',1000,'balcony','w2','${GA2}',null,'wrong guest','sanchor-badgst')`)).err, /folio_transfer_invalid/, "mismatching from_guest rejected");
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',1000,'balcony','w2','${GA2}',null,'wrong guest','sanchor-badgst')`)).err, /folio_transfer_source_mismatch/, "mismatching from_guest rejected");
 });
 
 run("source allocation: concurrent correction + transfer on one source cannot exceed it", async () => {

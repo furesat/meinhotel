@@ -134,9 +134,10 @@ begin
     if v_src.reservation_id is distinct from p_reservation_id then
       raise exception 'folio_source_invalid' using errcode='PT409', detail='source_reservation'; end if;
     -- Only a genuine CHARGE is an eligible source. A positive transfer-in leg, a
-    -- refund/discount, or a payment can never be corrected.
+    -- refund/discount, a payment or another correction can never be a source →
+    -- a DISTINGUISHABLE typed error (not the generic folio_source_invalid).
     if coalesce(v_src.entry_type,'') <> 'charge' or coalesce(v_src.amount_cents, 0) <= 0 then
-      raise exception 'folio_source_invalid' using errcode='PT422', detail='source_not_correctable'; end if;
+      raise exception 'folio_source_not_allocatable' using errcode='PT422', detail='source_not_correctable'; end if;
     -- SHARED remaining = original charge − everything already allocated against it
     -- (refund + discount + transfer-out), computed under the row lock above.
     v_consumed := public.pms_folio_source_consumed_cents(p_hotel_id, p_source_entry_id);
@@ -218,17 +219,19 @@ begin
   if v_src.reservation_id is distinct from p_reservation_id then
     raise exception 'folio_transfer_invalid' using errcode='PT409', detail='source_reservation'; end if;
   -- Only a genuine CHARGE is transferable; a transfer-in leg / refund / discount
-  -- / payment can never be a transfer source.
+  -- / payment / another correction can never be a transfer source → a
+  -- DISTINGUISHABLE typed error (not the generic folio_transfer_invalid).
   if coalesce(v_src.entry_type,'') <> 'charge' or coalesce(v_src.amount_cents, 0) <= 0 then
-    raise exception 'folio_transfer_invalid' using errcode='PT422', detail='source_not_transferable'; end if;
+    raise exception 'folio_source_not_allocatable' using errcode='PT422', detail='source_not_transferable'; end if;
 
   -- Source window/guest are AUTHORITATIVE from the original charge; a caller that
-  -- supplies a conflicting value is rejected rather than silently overridden.
+  -- supplies a conflicting value is rejected (folio_transfer_source_mismatch),
+  -- never silently overridden.
   v_from_win := coalesce(nullif(btrim(v_src.target_window),''), 'main');
   if nullif(btrim(p_from_window),'') is not null and btrim(p_from_window) <> v_from_win then
-    raise exception 'folio_transfer_invalid' using errcode='PT409', detail='source_window_mismatch'; end if;
+    raise exception 'folio_transfer_source_mismatch' using errcode='PT409', detail='source_window'; end if;
   if p_from_guest_id is not null and p_from_guest_id is distinct from v_src.target_guest_id then
-    raise exception 'folio_transfer_invalid' using errcode='PT409', detail='source_guest_mismatch'; end if;
+    raise exception 'folio_transfer_source_mismatch' using errcode='PT409', detail='source_guest'; end if;
 
   v_to_win := coalesce(nullif(btrim(p_to_window),''), 'main');
   -- Source and destination must differ in window OR guest.

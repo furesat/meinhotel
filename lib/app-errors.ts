@@ -61,7 +61,10 @@ export type AppErrorCode =
   | "folio_correction_exceeds_remaining"
   | "guest_relation_probe_forbidden"
   | "financial_capability_v3_required"
-  | "financial_capability_v4_required";
+  | "financial_capability_v4_required"
+  | "folio_source_not_allocatable"
+  | "folio_transfer_source_mismatch"
+  | "folio_source_allocation_exceeded";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -164,6 +167,12 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
     "Bu mali işlem için gerekli veritabanı güvenlik güncellemesi (v3) henüz uygulanmamış.",
   financial_capability_v4_required:
     "Bu mali işlem için gerekli veritabanı güvenlik güncellemesi (v4) henüz uygulanmamış.",
+  folio_source_not_allocatable:
+    "Bu folyo kalemi düzeltme veya aktarım için uygun bir kaynak değil. Yalnızca gerçek bir harcama kalemi kaynak olabilir.",
+  folio_transfer_source_mismatch:
+    "Aktarım kaynağı, orijinal harcama kaleminin penceresi/misafiri ile eşleşmiyor.",
+  folio_source_allocation_exceeded:
+    "Bu işlem, kaynak harcama kaleminin kalan tahsis edilebilir tutarını aşıyor.",
 };
 
 export function appErrorMessage(code: AppErrorCode): string {
@@ -206,6 +215,10 @@ export function toSafeErrorMessage(error: unknown): string {
     [/pos_idempotency_key_mismatch/i, "pos_idempotency_key_mismatch"],
     [/pos_quantity_invalid/i, "pos_quantity_invalid"],
     [/pos_item_invalid/i, "pos_item_invalid"],
+    // Distinguishable source-allocation markers (before the generic source/transfer catches).
+    [/folio_source_not_allocatable/i, "folio_source_not_allocatable"],
+    [/folio_transfer_source_mismatch/i, "folio_transfer_source_mismatch"],
+    [/folio_source_allocation_exceeded/i, "folio_source_allocation_exceeded"],
     [/folio_transfer_same_target/i, "folio_transfer_same_target"],
     [/folio_transfer_exceeds_remaining/i, "folio_transfer_exceeds_remaining"],
     [/folio_transfer_invalid/i, "folio_transfer_invalid"],
