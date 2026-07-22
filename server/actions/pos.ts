@@ -24,6 +24,8 @@ import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 
 const listPath = "/pos";
 const checkPath = (id: string) => `/pos/checks/${id}`;
+// Outlet administration now lives in Settings → POS Definitions.
+const outletSettingsPath = "/settings?section=pos-definitions";
 
 
 export async function quickUpdatePosTheme(input: { preset: PosThemePresetId; customAccent: string }) {
@@ -436,6 +438,12 @@ function revalidatePos(checkId?: string) {
   revalidatePath("/reservations");
 }
 
+// Outlet definitions render in Settings and are read by the bar terminal.
+function revalidatePosDefinitions() {
+  revalidatePath("/settings");
+  revalidatePath("/bar-pos");
+}
+
 function f(formData: FormData, key: string) {
   return formString(formData, key);
 }
@@ -443,7 +451,7 @@ function f(formData: FormData, key: string) {
 // ---- Outlets -------------------------------------------------------------
 
 export async function createPosOutletAction(formData: FormData) {
-  const hotel = await currentHotel();
+  const hotel = await currentHotel(outletSettingsPath);
   const parsed = posOutletSchema.safeParse({
     hotel_id: hotel.id,
     code: f(formData, "code"),
@@ -452,16 +460,16 @@ export async function createPosOutletAction(formData: FormData) {
     default_revenue_code_id: f(formData, "default_revenue_code_id"),
     active: formData.get("active") ?? false,
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
+  if (!parsed.success) actionError(outletSettingsPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).insert(parsed.data);
-  if (error) actionError(listPath, describeDbError(error, "Could not add outlet."));
-  revalidatePos();
-  redirect(listPath);
+  if (error) actionError(outletSettingsPath, describeDbError(error, "Could not add outlet."));
+  revalidatePosDefinitions();
+  redirect(outletSettingsPath);
 }
 
 export async function updatePosOutletAction(formData: FormData) {
-  const hotel = await currentHotel();
+  const hotel = await currentHotel(outletSettingsPath);
   const parsed = updatePosOutletSchema.safeParse({
     id: f(formData, "id"),
     hotel_id: hotel.id,
@@ -471,26 +479,26 @@ export async function updatePosOutletAction(formData: FormData) {
     default_revenue_code_id: f(formData, "default_revenue_code_id"),
     active: formData.get("active") ?? false,
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
+  if (!parsed.success) actionError(outletSettingsPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
   const { id, ...data } = parsed.data;
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
-  if (error) actionError(listPath, describeDbError(error, "Could not update outlet."));
-  revalidatePos();
-  redirect(listPath);
+  if (error) actionError(outletSettingsPath, describeDbError(error, "Could not update outlet."));
+  revalidatePosDefinitions();
+  redirect(outletSettingsPath);
 }
 
 export async function deletePosOutletAction(formData: FormData) {
-  const hotel = await currentHotel();
+  const hotel = await currentHotel(outletSettingsPath);
   const id = f(formData, "id");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).delete().eq("id", id).eq("hotel_id", hotel.id);
   if (error) {
     const { error: deactivateError } = await (supabase.from("pos_outlets" as never) as any).update({ active: false }).eq("id", id).eq("hotel_id", hotel.id);
-    if (deactivateError) actionError(listPath, describeDbError(deactivateError, "Could not remove outlet."));
+    if (deactivateError) actionError(outletSettingsPath, describeDbError(deactivateError, "Could not remove outlet."));
   }
-  revalidatePos();
-  redirect(listPath);
+  revalidatePosDefinitions();
+  redirect(outletSettingsPath);
 }
 
 // ---- Checks --------------------------------------------------------------

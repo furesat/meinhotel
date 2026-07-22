@@ -135,42 +135,51 @@ export async function deletePaymentMethodAction(formData: FormData) {
 }
 
 // ---- POS tables ----------------------------------------------------------
+// POS table administration lives in Settings → POS Definitions. The bar terminal
+// still reads pos_tables, so its cache is revalidated too.
 
-const posPath = "/pos";
+const posDefinitionsSection = "pos-definitions";
+function posOk(message = "Saved.") {
+  return ok(posDefinitionsSection, message);
+}
 function posFail(message: string): never {
-  redirect(`${posPath}?error=${encodeURIComponent(message)}`);
+  fail(posDefinitionsSection, message);
+}
+function revalidatePosDefinitions() {
+  revalidatePath(settingsPath);
+  revalidatePath("/bar-pos");
 }
 
 export async function createPosTableAction(formData: FormData) {
-  const hotel = await requireHotel("property");
+  const hotel = await requireHotel(posDefinitionsSection);
   const parsed = posTableSchema.safeParse({ hotel_id: hotel.id, outlet_id: f(formData, "outlet_id"), name: f(formData, "name"), capacity: f(formData, "capacity") || "4", active: formData.get("active") ?? false });
   if (!parsed.success) posFail(parsed.error.issues[0]?.message ?? "Invalid table.");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_tables" as never) as any).insert(parsed.data);
   if (error) posFail(describeDbError(error, "Could not add table."));
-  revalidatePath(posPath);
-  redirect(posPath);
+  revalidatePosDefinitions();
+  redirect(posOk());
 }
 
 export async function updatePosTableAction(formData: FormData) {
-  const hotel = await requireHotel("property");
+  const hotel = await requireHotel(posDefinitionsSection);
   const parsed = updatePosTableSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id, outlet_id: f(formData, "outlet_id"), name: f(formData, "name"), capacity: f(formData, "capacity") || "4", active: formData.get("active") ?? false });
   if (!parsed.success) posFail(parsed.error.issues[0]?.message ?? "Invalid table.");
   const { id, ...data } = parsed.data;
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_tables" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
   if (error) posFail(describeDbError(error, "Could not update table."));
-  revalidatePath(posPath);
-  redirect(posPath);
+  revalidatePosDefinitions();
+  redirect(posOk());
 }
 
 export async function deletePosTableAction(formData: FormData) {
-  const hotel = await requireHotel("property");
+  const hotel = await requireHotel(posDefinitionsSection);
   const parsed = posTableIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
   if (!parsed.success) posFail("Invalid table.");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_tables" as never) as any).delete().eq("id", parsed.data.id).eq("hotel_id", hotel.id);
   if (error) posFail(describeDbError(error, "Could not delete table."));
-  revalidatePath(posPath);
-  redirect(posPath);
+  revalidatePosDefinitions();
+  redirect(posOk());
 }
