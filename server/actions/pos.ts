@@ -43,7 +43,7 @@ export async function quickUpdatePosTheme(input: { preset: PosThemePresetId; cus
   const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
   const posTheme = { preset: input.preset, customAccent, mode: "dark", version: POS_THEME_VERSION, updatedAt: new Date().toISOString() };
   const { error } = await supabase.from("hotels").update({ settings: { ...currentSettings, posTheme } }).eq("id", hotel.id);
-  if (error) return { ok: false as const, error: error.message };
+  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   revalidatePath("/bar-pos");
   return { ok: true as const, posTheme };
 }
@@ -96,7 +96,7 @@ export async function quickUpdatePosTableLayout(input: BarPosFloorLayout) {
   const posTableLayout: BarPosFloorLayout = { version: 2, tables, elements };
   const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
   const { error } = await supabase.from("hotels").update({ settings: { ...currentSettings, posTableLayout } }).eq("id", hotel.id);
-  if (error) return { ok: false as const, error: error.message };
+  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   revalidatePath("/bar-pos");
   return { ok: true as const, tableLayout: posTableLayout };
 }
@@ -136,7 +136,7 @@ async function quickContext(checkId: string): Promise<
     .eq("id", checkId)
     .eq("hotel_id", hotel.id)
     .maybeSingle();
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   if (!data) return { ok: false, error: "Check not found." };
   if (data.status !== "open") return { ok: false, error: "This check is already closed." };
   return { ok: true, hotelId: hotel.id, timezone: hotel.timezone, supabase, checkReservationId: data.reservation_id ?? null };
@@ -161,7 +161,7 @@ export async function quickAddPosItemFromProduct(input: { check_id: string; prod
     .eq("id", parsed.data.product_id)
     .eq("hotel_id", ctx.hotelId)
     .maybeSingle();
-  if (productError) return { ok: false, error: productError.message };
+  if (productError) return { ok: false, error: toSafeErrorMessage(new Error(productError.message ?? "")) };
   if (!product) return { ok: false, error: "Product not found." };
   const revenueCode = product.revenue_codes as { department_id?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;
   const unitGross = Number(product.price_gross_cents ?? product.unit_price_gross_cents ?? 0);
@@ -216,7 +216,7 @@ export async function quickUpdatePosItemQuantity(input: { check_id: string; item
     .eq("check_id", parsed.data.check_id)
     .eq("hotel_id", ctx.hotelId)
     .maybeSingle();
-  if (itemError) return { ok: false, error: itemError.message };
+  if (itemError) return { ok: false, error: toSafeErrorMessage(new Error(itemError.message ?? "")) };
   if (!item) return { ok: false, error: "Item not found." };
   const { error } = await (ctx.supabase.from("pos_check_items" as never) as any)
     .update({
@@ -261,7 +261,7 @@ async function settlePosCheckCore(
     .select("product_id, revenue_code_id, department_id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents")
     .eq("check_id", check.id)
     .eq("hotel_id", hotel.id);
-  if (itemsError) return { ok: false, error: itemsError.message };
+  if (itemsError) return { ok: false, error: toSafeErrorMessage(new Error(itemsError.message ?? "")) };
   const lines = (items ?? []) as any[];
   if (lines.length === 0) return { ok: false, error: "Add at least one item before settling." };
 
@@ -290,7 +290,7 @@ async function settlePosCheckCore(
     .eq("hotel_id", hotel.id)
     .eq("status", "open")
     .select("id");
-  if (settleError) return { ok: false, error: settleError.message };
+  if (settleError) return { ok: false, error: toSafeErrorMessage(new Error(settleError.message ?? "")) };
   if (!claimed?.length) return { ok: false, error: "This check is already closed." };
 
   return { ok: true, reservationId: reservationId ?? null };
