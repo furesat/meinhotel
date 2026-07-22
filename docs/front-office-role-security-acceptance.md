@@ -297,6 +297,60 @@ mandatory. Covered by DB-backed tests in `tests/pms-reservation-integration.test
   and the corrected RPCs all exist; the app requires v2 (fails closed below it).
   The `application_capabilities` anti-downgrade trigger blocks v2 → v1.
 
+## POS and correction integrity boundary
+
+`20260721190000_front_office_pos_and_correction_integrity.sql` closes the
+remaining POS / folio-correction integrity gaps. Covered by DB-backed tests in
+`tests/pms-reservation-integration.test.ts` ("pos integrity: …", "transfer: …",
+"correction: …", "guest helper: …", "pos/correction integrity: …") and source
+invariants in `tests/folio-idempotency.test.ts`.
+
+- **Mandatory external POS idempotency** — `POST /api/pos/charge` no longer
+  invents a UUID when the caller omits a key. The stable identity comes from the
+  JSON `externalRef` **or** the `Idempotency-Key` header; when both are supplied
+  they must be **identical** (else `pos_idempotency_key_mismatch`). The key is
+  validated 8–200 chars against the DB alphabet; missing/malformed →
+  `pos_idempotency_key_required` (HTTP 400). It is never derived from the mutable
+  lines/timestamp/guest, so a lost-response retry always de-duplicates.
+- **POS quantity validation in PostgreSQL** — `post_pos_product_charges` now
+  validates **every raw JSON line before any casting/aggregation**: the item is
+  an object naming a valid-UUID, active product in the hotel, and the quantity is
+  a finite decimal `> 0` within a reasonable bound (default `1` only when absent).
+  `0`, `-1`, `"-1"`, `"abc"`, an excessive quantity, a missing/malformed/unknown/
+  inactive/cross-hotel product each raise `pos_quantity_invalid` /
+  `pos_item_invalid`. A single bad line **rolls back the whole batch** (no
+  registry row, no folio entry) — the front office can never mint a credit through
+  a negative quantity.
+- **Net-zero transfers (separate from corrections)** — a new atomic
+  `public.transfer_folio_amount(...)` (owner/manager/accounting) posts **two
+  linked, append-only** entries that share one `transfer_group_id`: a source leg
+  (`-amount`, at the source window/guest) and a destination leg (`+amount`, at the
+  destination). The net balance change is **exactly zero**; both commit or
+  neither. It validates a positive amount, source ≠ destination, the source
+  belongs to the reservation/hotel, both guests belong to the reservation, the
+  transfer stays within the source's remaining transferable amount
+  (`folio_transfer_exceeds_remaining`), the folio lock, a real reason and a stable
+  key. `create_folio_correction` is now restricted to **crediting ops only**
+  (`refund`/`discount`); `transfer`/`split` are removed from it and from the UI
+  correction select.
+- **Over-refund / over-discount protection** — when a correction names a source
+  entry, `create_folio_correction` locks it `FOR UPDATE`, verifies it is a
+  positive charge of the same hotel/reservation, and caps the credit at the
+  **remaining correctable amount** (original − already-linked refund/discount).
+  A request over the remaining amount is rejected with
+  `folio_correction_exceeds_remaining`; the row lock serializes two concurrent
+  corrections against the same source so they cannot jointly over-refund.
+- **Internal-only guest helper** — `pms_guest_in_reservation` is a relationship
+  helper: `EXECUTE` is revoked from `public`/`anon`/`authenticated` (only
+  `service_role` is kept). A direct authenticated/anon probe is denied at the
+  function-privilege layer (surfaced as `guest_relation_probe_forbidden`); the
+  trusted SECURITY DEFINER folio RPCs still reach it via ownership.
+- **Capability v3** — `financialTransactions` is v3, `available` only when the
+  paired transfer RPC, the hardened POS/correction bodies, the `transfer_group_id`
+  column and the internal-only guest helper all exist (in addition to the v2
+  registry objects); the app requires v3 (fails closed below it). The
+  anti-downgrade trigger blocks v3 → v2 and v3 → v1.
+
 ## Deployment order (production)
 
 The corrective migration is **additive and transactional** but depends on the
@@ -311,7 +365,8 @@ set, not just the newest):
 5. `20260721054426_front_office_role_authorization_hardening.sql`
 6. `20260721160000_front_office_authz_hardening_corrections.sql`
 7. `20260721170000_front_office_financial_transaction_hardening.sql`
-8. `20260721180000_front_office_financial_idempotency_corrections.sql` ← this PR's fourth-round follow-up
+8. `20260721180000_front_office_financial_idempotency_corrections.sql`
+9. `20260721190000_front_office_pos_and_correction_integrity.sql` ← this PR's fifth-round follow-up
 
 The corrective migration performs an **object preflight** at the top: if a
 prerequisite object is missing it raises `migration_prerequisite_missing` naming

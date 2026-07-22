@@ -974,7 +974,7 @@ run("financial migration: idempotent re-run (no dup policies/triggers/functions/
   assert.equal(countCapRows(), c0, "no duplicate capability rows after a second run");
   assert.equal(countPermRoles(), pr0, "permission-roles rows are refreshed, not duplicated");
   assert.equal(folioInsertPolicies(), "0", "folio INSERT policy still absent after re-run");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "2", "no version downgrade on re-run (idempotency corrections set v2)");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "3", "no version downgrade on re-run (POS/correction integrity set v3)");
 });
 
 run("financial: folio charge/correction RPC role matrix + idempotency + folio-lock + tenant", async () => {
@@ -1114,10 +1114,10 @@ run("financial: capability exact-object checks + anti-downgrade trigger", () => 
   applyHarness();
   const setVer = (v: number) => spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
     `update public.application_capabilities set capability_version=${v} where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
-  assert.notEqual(setVer(0).status, 0, "version 2 → 0 downgrade rejected");
+  assert.notEqual(setVer(0).status, 0, "version 3 → 0 downgrade rejected");
   assert.match(setVer(0).stderr, /capability_version_downgrade/, "typed downgrade error");
-  assert.equal(setVer(2).status, 0, "version 2 → 2 (equal) allowed");
-  assert.equal(setVer(5).status, 0, "version 2 → 5 (upgrade) allowed");
+  assert.equal(setVer(3).status, 0, "version 3 → 3 (equal) allowed");
+  assert.equal(setVer(5).status, 0, "version 3 → 5 (upgrade) allowed");
   assert.notEqual(setVer(3).status, 0, "version 5 → 3 downgrade rejected");
 });
 
@@ -1311,12 +1311,12 @@ run("idempotency: registry protection, per-hotel key isolation, capability v2 + 
     `insert into public.financial_txn_idempotency (hotel_id,operation_type,idempotency_key,request_fingerprint) values ('bbbbbbbb-0000-0000-0000-00000000000b','folio_charge','shared-key-01','fp2');`], { encoding: "utf8" });
   assert.notEqual(dup.status, 0, "duplicate (hotel,op,key) rejected by the unique index");
 
-  // Capability v2 + anti-downgrade.
-  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "2", "financialTransactions reports v2");
-  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "true", "available when v2 objects exist");
+  // Capability v3 + anti-downgrade.
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "3", "financialTransactions reports v3");
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "true", "available when v3 objects exist");
   const down = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
     `update public.application_capabilities set capability_version=1 where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
-  assert.notEqual(down.status, 0, "v2 → v1 downgrade rejected");
+  assert.notEqual(down.status, 0, "v3 → v1 downgrade rejected");
   assert.match(down.stderr, /capability_version_downgrade/, "typed downgrade error");
   // Dropping a required v2 object flips availability closed.
   psql(`drop table public.financial_txn_idempotency cascade;`);
@@ -1349,5 +1349,227 @@ run("idempotency migration: prerequisite fail-fast + idempotent re-run", () => {
   psqlFile(FINANCIAL2_SQL);
   assert.equal(countObjects(), o0, "no duplicate table/functions/trigger/constraint after re-run");
   assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "2", "no version downgrade on re-run");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "3", "re-running the v2 migration never downgrades the v3 capability");
+});
+
+// ── POS + correction INTEGRITY (round 5) ─────────────────────────────────────
+
+const POS_CORRECTION_SQL = path.join(MIGRATIONS, "20260721190000_front_office_pos_and_correction_integrity.sql");
+
+// Two active products in hotel A for the POS batch tests.
+const PP1 = "c3000000-0000-0000-0000-0000000000d1";
+const PP2 = "c3000000-0000-0000-0000-0000000000d2";
+function seedPosProducts() {
+  psql(`insert into public.products (id,hotel_id,code,name,price_gross_cents,is_active) values ('${PP1}','${HA}','PA','PA',1000,true),('${PP2}','${HA}','PB','PB',2000,true) on conflict do nothing;`);
+}
+
+run("pos integrity: negative/zero/malformed quantities rejected and the WHOLE batch rolls back", async () => {
+  applyHarness();
+  seedRoleMembers();
+  seedPosProducts();
+  const rid = createAs(U1, R101, "2080-01-01", "2080-01-03");
+  const batch = (items: string, k: string) =>
+    asUserExpectFail(U_FRONT, `select public.post_pos_product_charges('${HA}','${rid}','${items}'::jsonb,'pos','${k}',null)`);
+
+  // Each malformed quantity is rejected with the typed quantity error.
+  for (const [q, key] of [["-1", "posq-neg-0001"], ["0", "posq-zero-001"], [`"-1"`, "posq-sneg-001"], [`"abc"`, "posq-abc-0001"], ["200000", "posq-exc-0001"]] as const) {
+    const res = await batch(`[{"product_id":"${PP1}","quantity":${q}}]`, key);
+    assert.match(res.err, /pos_quantity_invalid/, `quantity ${q} → pos_quantity_invalid`);
+  }
+  // A negative quantity can never post a credit — no folio row exists.
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(), "0", "no folio movement from any rejected batch");
+
+  // A single bad line aborts the ENTIRE batch — the sibling valid line is not posted.
+  const mixed = await batch(`[{"product_id":"${PP1}","quantity":2},{"product_id":"${PP2}","quantity":-3}]`, "posq-mixed-01");
+  assert.match(mixed.err, /pos_quantity_invalid/, "one bad line rejects the batch");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(), "0", "no partial batch: the good line rolled back too");
+  assert.equal(psql(`select count(*) from public.financial_txn_idempotency where idempotency_key='posq-mixed-01';`).trim(), "0", "the rejected batch consumed no idempotency row");
+
+  // A missing/absent quantity defaults to 1 (contract default); a valid line posts.
+  const ok = jparse(asUser(U_FRONT, `select public.post_pos_product_charges('${HA}','${rid}','[{"product_id":"${PP1}"}]'::jsonb,'pos','posq-def-0001',null)`));
+  assert.equal(ok.posted, 1, "absent quantity defaults to 1 and posts");
+  assert.equal(psql(`select amount_cents from public.folio_entries where reservation_id='${rid}' and source='pos';`).trim(), "1000", "amount is unit price × 1");
+});
+
+run("pos integrity: unknown/inactive product and malformed product_id rejected as pos_item_invalid", async () => {
+  applyHarness();
+  seedRoleMembers();
+  seedPosProducts();
+  psql(`insert into public.products (id,hotel_id,code,name,price_gross_cents,is_active) values ('c3000000-0000-0000-0000-0000000000d9','${HA}','PX','PX',500,false) on conflict do nothing;`);
+  const inactive = "c3000000-0000-0000-0000-0000000000d9";
+  const rid = createAs(U1, R101, "2081-01-01", "2081-01-03");
+  const batch = (items: string, k: string) =>
+    asUserExpectFail(U_FRONT, `select public.post_pos_product_charges('${HA}','${rid}','${items}'::jsonb,'pos','${k}',null)`);
+
+  assert.match((await batch(`[{"quantity":1}]`, "posi-miss-001")).err, /pos_item_invalid/, "missing product_id → pos_item_invalid");
+  assert.match((await batch(`[{"product_id":"not-a-uuid","quantity":1}]`, "posi-bad-0001")).err, /pos_item_invalid/, "malformed product_id → pos_item_invalid");
+  assert.match((await batch(`[{"product_id":"99999999-0000-0000-0000-000000000000","quantity":1}]`, "posi-unk-0001")).err, /pos_item_invalid/, "unknown product → pos_item_invalid");
+  assert.match((await batch(`[{"product_id":"${inactive}","quantity":1}]`, "posi-inact-01")).err, /pos_item_invalid/, "inactive product → pos_item_invalid");
+  // A hotel-B product cannot be charged to a hotel-A reservation.
+  psql(`insert into public.products (id,hotel_id,code,name,price_gross_cents,is_active) values ('c3000000-0000-0000-0000-0000000000e1','bbbbbbbb-0000-0000-0000-00000000000b','PBH','PBH',700,true) on conflict do nothing;`);
+  assert.match((await batch(`[{"product_id":"c3000000-0000-0000-0000-0000000000e1","quantity":1}]`, "posi-cross-01")).err, /pos_item_invalid/, "cross-hotel product → pos_item_invalid");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(), "0", "nothing posted from any rejected batch");
+});
+
+run("transfer: two linked legs net to zero, replay is idempotent, role-gated to o/m/accounting", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2082-01-01", "2082-01-03");
+  const src = jparse(asUser(U_ACCT, `select public.create_folio_charge('${HA}','${rid}','SrcCharge',1,10000,0,null,null,null,null,'main',null,null,'xfer-src-0001')`)).folio_entry_id as string;
+  const xfer = (amount: number, from: string, to: string, k: string, uid = U_ACCT) =>
+    asUserExpectFail(uid, `select public.transfer_folio_amount('${HA}','${rid}','${src}',${amount},'${from}','${to}',null,null,'move to ${to}','${k}')`);
+
+  // Roles: owner/manager/accounting succeed; front office/housekeeping/staff denied.
+  for (const uid of [U1, U_MANAGER, U_ACCT]) {
+    const res = jparse(asUser(uid, `select public.transfer_folio_amount('${HA}','${rid}','${src}',500,'main','win-${uid.slice(0,4)}',null,null,'window move','xfer-role-${uid.slice(0,4)}')`));
+    assert.equal(res.created, true, `${uid} may transfer`);
+    assert.equal(res.net_cents, 0, "each transfer nets to zero");
+  }
+  for (const uid of [U_FRONT, U_HOUSE, U_STAFF]) {
+    const res = await xfer(500, "main", "window9", `xfer-deny-${uid.slice(0,4)}`, uid);
+    assert.notEqual(res.code, 0, `${uid} cannot transfer`);
+    assert.match(res.err, /financial_transaction_forbidden/, `${uid} typed denial`);
+  }
+
+  // A concrete transfer creates exactly two linked legs (−amount, +amount) sharing a group.
+  const t = jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',4000,'main','balcony',null,null,'split','xfer-pair-0001')`));
+  assert.equal(t.amount_cents, 4000, "amount echoed");
+  const legs = psql(`select coalesce(sum(amount_cents),0) from public.folio_entries where transfer_group_id='${t.transfer_group_id}';`).trim();
+  assert.equal(legs, "0", "the two legs of one transfer group net to exactly zero");
+  assert.equal(psql(`select count(*) from public.folio_entries where transfer_group_id='${t.transfer_group_id}';`).trim(), "2", "exactly two linked entries");
+  // Replay by the same key does not post again.
+  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and entry_type='transfer';`).trim();
+  const rep = jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',4000,'main','balcony',null,null,'split','xfer-pair-0001')`));
+  assert.equal(rep.idempotent_replay, true, "same key replays");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and entry_type='transfer';`).trim(), before, "replay posts no new legs");
+});
+
+run("transfer: same-target, over-transfer, cross-hotel/source and guest-in-reservation are all rejected", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2083-01-01", "2083-01-03"); // primary guest GA1
+  const rid2 = createAs(U1, R102, "2083-02-01", "2083-02-03");
+  const src = jparse(asUser(U_ACCT, `select public.create_folio_charge('${HA}','${rid}','SrcCharge',1,6000,0,null,null,null,null,'main',null,null,'xfer2-src-001')`)).folio_entry_id as string;
+  const xfer = (sql: string) => asUserExpectFail(U_ACCT, sql);
+
+  // source == destination (same window, same guest) rejected.
+  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','${src}',100,'main','main',null,null,'noop','xfer2-same-01')`)).err, /folio_transfer_same_target/, "same target rejected");
+  // Move 5000, then attempt 2000 more (5000+2000 > 6000) → exceeds remaining.
+  assert.equal(jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',5000,'main','window2',null,null,'part','xfer2-ok-0001')`)).created, true, "first transfer within remaining");
+  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','${src}',2000,'main','window3',null,null,'over','xfer2-over-01')`)).err, /folio_transfer_exceeds_remaining/, "over-transfer rejected");
+  // Unknown source entry rejected.
+  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','99999999-0000-0000-0000-000000000000',100,'main','w',null,null,'bad source','xfer2-nosrc-1')`)).err, /folio_transfer_invalid/, "unknown source rejected");
+  // Source belongs to a DIFFERENT reservation → rejected.
+  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid2}','${src}',100,'main','w',null,null,'wrong res','xfer2-wrongres')`)).err, /folio_transfer_invalid/, "source of another reservation rejected");
+  // A guest that is not part of the reservation cannot be a transfer party.
+  assert.match((await xfer(`select public.transfer_folio_amount('${HA}','${rid}','${src}',100,'main','w','${GA2}',null,'bad guest','xfer2-badguest')`)).err, /folio_transfer_invalid|folio_target_guest_invalid|not_same_hotel/, "guest not in reservation rejected");
+});
+
+run("correction: transfer/split are removed; only refund/discount are accepted", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2084-01-01", "2084-01-03");
+  const corr = (type: string, k: string) =>
+    asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}',null,'${type}',500,'x',null,null,null,null,'valid reason','${k}')`);
+  for (const type of ["transfer", "split"]) {
+    assert.match((await corr(type, `corr-${type}-01`)).err, /folio_source_invalid/, `${type} rejected by the correction RPC`);
+  }
+  for (const type of ["refund", "discount"]) {
+    assert.equal((await corr(type, `corr-${type}-ok`)).code, 0, `${type} accepted`);
+  }
+});
+
+run("correction: a refund/discount cannot exceed the source's remaining correctable amount", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2085-01-01", "2085-01-03");
+  const src = jparse(asUser(U_ACCT, `select public.create_folio_charge('${HA}','${rid}','SrcCharge',1,10000,0,null,null,null,null,'main',null,null,'corrrem-src-1')`)).folio_entry_id as string;
+  const refund = (amount: number, k: string) =>
+    asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${src}','refund',${amount},'r',null,null,null,null,'guest goodwill','${k}')`);
+
+  assert.equal((await refund(6000, "corrrem-a-0001")).code, 0, "first 6000 refund ok");
+  // 6000 already refunded; another 6000 (=12000 > 10000) exceeds the remaining.
+  assert.match((await refund(6000, "corrrem-b-0001")).err, /folio_correction_exceeds_remaining/, "over-refund rejected");
+  // The remaining 4000 is still refundable.
+  assert.equal((await refund(4000, "corrrem-c-0001")).code, 0, "remaining 4000 refund ok");
+  // Now fully corrected — even 1 more cent is rejected.
+  assert.match((await refund(1, "corrrem-d-0001")).err, /folio_correction_exceeds_remaining/, "nothing left to correct");
+
+  // Concurrency: two DIFFERENT keys, each 6000, against a fresh 10000 charge →
+  // the source row lock serializes them so exactly one commits.
+  const rid2 = createAs(U1, R102, "2085-02-01", "2085-02-03");
+  const src2 = jparse(asUser(U_ACCT, `select public.create_folio_charge('${HA}','${rid2}','Src2',1,10000,0,null,null,null,null,'main',null,null,'corrrem-src-2')`)).folio_entry_id as string;
+  const conc = (k: string) => asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid2}','${src2}','refund',6000,'r',null,null,null,null,'race refund','${k}')`);
+  const [a, b] = await Promise.all([conc("corrrem-race-a"), conc("corrrem-race-b")]);
+  const ok = [a, b].filter((r) => r.code === 0);
+  const bad = [a, b].filter((r) => r.code !== 0);
+  assert.equal(ok.length, 1, `exactly one concurrent refund commits (got ${ok.length})`);
+  assert.match(bad[0].err, /folio_correction_exceeds_remaining|folio_idempotency_conflict/, "the loser is a controlled remaining/idempotency rejection");
+  assert.equal(psql(`select coalesce(sum(-amount_cents),0) from public.folio_entries where source_entry_id='${src2}' and entry_type='refund';`).trim(), "6000", "only 6000 refunded in total");
+});
+
+run("guest helper: pms_guest_in_reservation is internal-only (authenticated/anon denied; RPC path still works)", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2086-01-01", "2086-01-03");
+  // A direct authenticated probe is denied at the function-privilege layer.
+  const authed = await asUserExpectFail(U_FRONT, `select public.pms_guest_in_reservation('${HA}','${rid}','${GA1}')`);
+  assert.notEqual(authed.code, 0, "authenticated cannot probe the helper");
+  assert.match(authed.err, /permission denied for function pms_guest_in_reservation/, "function-level EXECUTE denial");
+  // anon is likewise denied.
+  const anon = await spawnPsql(`begin; set local role anon; select public.pms_guest_in_reservation('${HA}','${rid}','${GA1}'); rollback;`);
+  assert.notEqual(anon.code, 0, "anon cannot probe the helper");
+  // has_function_privilege confirms the grant matrix.
+  assert.equal(psql(`select has_function_privilege('authenticated','public.pms_guest_in_reservation(uuid,uuid,uuid)','EXECUTE');`).trim(), "f", "authenticated lacks EXECUTE");
+  assert.equal(psql(`select has_function_privilege('service_role','public.pms_guest_in_reservation(uuid,uuid,uuid)','EXECUTE');`).trim(), "t", "service_role retains EXECUTE");
+  // The trusted folio RPC still validates the target guest internally (via ownership).
+  const charge = jparse(asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','G',1,500,0,null,null,null,null,'main','${GA1}',null,'guesthelp-ok-1')`));
+  assert.equal(charge.created, true, "the SECURITY DEFINER RPC reaches the helper via ownership");
+});
+
+run("pos/correction integrity: capability v3 gating (available flips closed when a v3 object is missing)", () => {
+  applyHarness();
+  // Fully migrated → v3 available.
+  assert.equal(psql(`select public.front_office_has_financial_transaction_objects();`).trim(), "t", "v3 objects present → available");
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "3", "reports v3");
+  // Granting the internal guest helper back to authenticated flips availability closed.
+  applyHarness();
+  psql(`grant execute on function public.pms_guest_in_reservation(uuid,uuid,uuid) to authenticated;`);
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "false", "guest helper reachable → not v3-ready");
+  // Dropping the transfer RPC flips availability closed.
+  applyHarness();
+  psql(`drop function public.transfer_folio_amount(uuid, uuid, uuid, integer, text, text, uuid, uuid, text, text);`);
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "false", "missing transfer RPC → not v3-ready");
+  // Dropping the transfer-group column flips availability closed.
+  applyHarness();
+  psql(`alter table public.folio_entries drop column transfer_group_id;`);
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "false", "missing transfer_group_id → not v3-ready");
+});
+
+run("pos/correction integrity migration: prerequisite fail-fast + idempotent re-run", () => {
+  // (a) missing prerequisite: apply through 20260721170000 only (no v2 registry),
+  //     then the v3 migration must abort before creating any object.
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psqlFile(path.join(HARNESS, "bootstrap.sql"));
+  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
+    psqlFile(path.join(MIGRATIONS, f));
+    if (f === "20260721170000_front_office_financial_transaction_hardening.sql") break;
+  }
+  const missing = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-q", URL as string, "-f", POS_CORRECTION_SQL], { encoding: "utf8" });
+  assert.notEqual(missing.status, 0, "aborts without the v2 prerequisites");
+  assert.match(missing.stderr, /migration_prerequisite_missing/, "typed prerequisite error");
+  assert.equal(psql(`select count(*) from information_schema.columns where table_name='folio_entries' and column_name='transfer_group_id';`).trim(), "0", "no partial object leak (transfer_group_id absent)");
+
+  // (b) idempotent re-run on a fully-migrated DB.
+  applyHarness();
+  const countObjects = () => psql(`select
+    (select count(*) from pg_proc where proname='transfer_folio_amount')
+    + (select count(*) from information_schema.columns where table_name='folio_entries' and column_name='transfer_group_id')
+    + (select count(*) from pg_indexes where indexname='folio_entries_transfer_group_idx');`).trim();
+  const o0 = countObjects();
+  const rows0 = psql(`select count(*) from public.application_capabilities;`).trim();
+  psqlFile(POS_CORRECTION_SQL);
+  assert.equal(countObjects(), o0, "no duplicate function/column/index after re-run");
+  assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "3", "version stays 3 on re-run");
 });

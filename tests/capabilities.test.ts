@@ -94,21 +94,22 @@ test("all-at-required-version is fully ready with no missing migrations", () => 
   assert.deepEqual(missingCapabilityMigrations(caps), []);
 });
 
-test("financialTransactions requires v2 and points at both financial migrations", () => {
-  assert.equal(REQUIRED_CAPABILITY_VERSION.financialTransactions, 2, "idempotency corrections bump it to v2");
-  // v1 (transaction hardening applied, idempotency corrections NOT) is no longer ready.
-  const onlyV1 = parseCapabilities({ financialTransactions: { available: true, version: 1 } });
-  assert.equal(isCapabilityReady(onlyV1, "financialTransactions"), false, "v1 < required v2");
-  const filesV1 = missingCapabilityMigrations(onlyV1);
-  assert.ok(filesV1.some((f) => /front_office_financial_idempotency_corrections/.test(f)), "hints the idempotency migration");
-  // v2 available → ready.
-  const v2 = parseCapabilities({ financialTransactions: { available: true, version: 2 } });
-  assert.equal(isCapabilityReady(v2, "financialTransactions"), true, "v2 available → ready");
-  // Fully unavailable → both financial migrations listed, in chronological order.
+test("financialTransactions requires v3 and points at all three financial migrations", () => {
+  assert.equal(REQUIRED_CAPABILITY_VERSION.financialTransactions, 3, "POS + correction integrity bumps it to v3");
+  // v2 (idempotency corrections applied, POS/correction integrity NOT) is no longer ready.
+  const onlyV2 = parseCapabilities({ financialTransactions: { available: true, version: 2 } });
+  assert.equal(isCapabilityReady(onlyV2, "financialTransactions"), false, "v2 < required v3");
+  const filesV2 = missingCapabilityMigrations(onlyV2);
+  assert.ok(filesV2.some((f) => /front_office_pos_and_correction_integrity/.test(f)), "hints the POS/correction integrity migration");
+  // v3 available → ready.
+  const v3 = parseCapabilities({ financialTransactions: { available: true, version: 3 } });
+  assert.equal(isCapabilityReady(v3, "financialTransactions"), true, "v3 available → ready");
+  // Fully unavailable → all three financial migrations listed, in chronological order.
   const off = parseCapabilities({ financialTransactions: { available: false, version: 0 } });
   const files = missingCapabilityMigrations(off);
   assert.ok(files.some((f) => /front_office_financial_transaction_hardening/.test(f)), "hints the hardening migration");
   assert.ok(files.some((f) => /front_office_financial_idempotency_corrections/.test(f)), "hints the idempotency migration");
+  assert.ok(files.some((f) => /front_office_pos_and_correction_integrity/.test(f)), "hints the POS/correction integrity migration");
 });
 
 test("an available-but-old capability still lists its migration (not ready)", () => {
