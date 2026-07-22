@@ -55,6 +55,7 @@ export type AppErrorCode =
   | "pos_idempotency_key_mismatch"
   | "pos_item_invalid"
   | "pos_quantity_invalid"
+  | "quick_post_reservation_not_in_house"
   | "folio_transfer_invalid"
   | "folio_transfer_same_target"
   | "folio_transfer_exceeds_remaining"
@@ -155,6 +156,8 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
     "externalRef ve Idempotency-Key farklı. Aynı işlem için tek bir sabit anahtar gönderin.",
   pos_item_invalid: "POS satır kalemi geçersiz. Ürün bilgisini kontrol edin.",
   pos_quantity_invalid: "POS miktarı geçersiz. Miktar sıfırdan büyük olmalıdır.",
+  quick_post_reservation_not_in_house:
+    "Yalnızca giriş yapmış (in-house) rezervasyona hızlı posting yapılabilir.",
   folio_transfer_invalid: "Folyo aktarımı için verilen bilgiler geçersiz.",
   folio_transfer_same_target:
     "Aktarımın kaynağı ile hedefi aynı olamaz. Farklı bir pencere veya misafir seçin.",
