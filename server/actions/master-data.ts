@@ -3,8 +3,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { appErrorMessage } from "@/lib/app-errors";
 import { syncHotelCurrencyRates } from "@/lib/currencies/sync";
 import {
   currencyIdSchema,
@@ -34,6 +35,16 @@ async function requireHotel(section: string) {
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) fail(section, "Create a hotel first.");
   return hotel!;
+}
+// POS table definitions are administrative master data — only owner/manager may
+// write them (RLS on pos_tables is the hard backstop). Enforced in every table
+// mutation, not merely by hiding the Settings UI.
+async function requireTableManager(section: string) {
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) fail(section, "Create a hotel first.");
+  if (!["owner", "manager"].includes(membership.role)) fail(section, appErrorMessage("role_not_allowed"));
+  return membership.hotel;
 }
 function revalidateAll() {
   ["/settings", "/pos", "/dashboard", "/payments", "/reservations"].forEach((p) => revalidatePath(p));
@@ -151,7 +162,7 @@ function revalidatePosDefinitions() {
 }
 
 export async function createPosTableAction(formData: FormData) {
-  const hotel = await requireHotel(posDefinitionsSection);
+  const hotel = await requireTableManager(posDefinitionsSection);
   const parsed = posTableSchema.safeParse({ hotel_id: hotel.id, outlet_id: f(formData, "outlet_id"), name: f(formData, "name"), capacity: f(formData, "capacity") || "4", active: formData.get("active") ?? false });
   if (!parsed.success) posFail(parsed.error.issues[0]?.message ?? "Invalid table.");
   const supabase = await createClient();
@@ -162,7 +173,7 @@ export async function createPosTableAction(formData: FormData) {
 }
 
 export async function updatePosTableAction(formData: FormData) {
-  const hotel = await requireHotel(posDefinitionsSection);
+  const hotel = await requireTableManager(posDefinitionsSection);
   const parsed = updatePosTableSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id, outlet_id: f(formData, "outlet_id"), name: f(formData, "name"), capacity: f(formData, "capacity") || "4", active: formData.get("active") ?? false });
   if (!parsed.success) posFail(parsed.error.issues[0]?.message ?? "Invalid table.");
   const { id, ...data } = parsed.data;
@@ -174,7 +185,7 @@ export async function updatePosTableAction(formData: FormData) {
 }
 
 export async function deletePosTableAction(formData: FormData) {
-  const hotel = await requireHotel(posDefinitionsSection);
+  const hotel = await requireTableManager(posDefinitionsSection);
   const parsed = posTableIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
   if (!parsed.success) posFail("Invalid table.");
   const supabase = await createClient();

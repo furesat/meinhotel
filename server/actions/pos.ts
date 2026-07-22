@@ -3,9 +3,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { toSafeErrorMessage } from "@/lib/app-errors";
+import { appErrorMessage, toSafeErrorMessage } from "@/lib/app-errors";
 import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
 import type { BarPosFloorElementStyle, BarPosFloorLayout, BarPosTableArea, BarPosTableShape, BarPosZoneTone } from "@/lib/pos/bar-types";
 import {
@@ -431,6 +431,17 @@ async function currentHotel(errorPath = listPath) {
   return hotel;
 }
 
+// POS outlet definitions are administrative master data — only owner/manager may
+// write them. Enforced server-side in every mutation, not merely by hiding the
+// Settings UI. RLS on pos_outlets is the hard backstop (owner/manager only).
+async function requireOutletManager() {
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) actionError(outletSettingsPath, "Create a hotel first.");
+  if (!["owner", "manager"].includes(membership.role)) actionError(outletSettingsPath, appErrorMessage("role_not_allowed"));
+  return membership.hotel;
+}
+
 function revalidatePos(checkId?: string) {
   revalidatePath(listPath);
   revalidatePath("/bar-pos");
@@ -451,7 +462,7 @@ function f(formData: FormData, key: string) {
 // ---- Outlets -------------------------------------------------------------
 
 export async function createPosOutletAction(formData: FormData) {
-  const hotel = await currentHotel(outletSettingsPath);
+  const hotel = await requireOutletManager();
   const parsed = posOutletSchema.safeParse({
     hotel_id: hotel.id,
     code: f(formData, "code"),
@@ -469,7 +480,7 @@ export async function createPosOutletAction(formData: FormData) {
 }
 
 export async function updatePosOutletAction(formData: FormData) {
-  const hotel = await currentHotel(outletSettingsPath);
+  const hotel = await requireOutletManager();
   const parsed = updatePosOutletSchema.safeParse({
     id: f(formData, "id"),
     hotel_id: hotel.id,
@@ -489,7 +500,7 @@ export async function updatePosOutletAction(formData: FormData) {
 }
 
 export async function deletePosOutletAction(formData: FormData) {
-  const hotel = await currentHotel(outletSettingsPath);
+  const hotel = await requireOutletManager();
   const id = f(formData, "id");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).delete().eq("id", id).eq("hotel_id", hotel.id);
