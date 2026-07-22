@@ -94,14 +94,21 @@ test("all-at-required-version is fully ready with no missing migrations", () => 
   assert.deepEqual(missingCapabilityMigrations(caps), []);
 });
 
-test("financialTransactions is required and points at the financial migration", () => {
-  assert.equal(REQUIRED_CAPABILITY_VERSION.financialTransactions, 1);
-  const caps = parseCapabilities({
-    financialTransactions: { available: false, version: 0 },
-  });
-  assert.equal(isCapabilityReady(caps, "financialTransactions"), false, "unavailable → not ready");
-  const files = missingCapabilityMigrations(caps);
-  assert.ok(files.some((f) => /front_office_financial_transaction_hardening/.test(f)), "hints the financial migration");
+test("financialTransactions requires v2 and points at both financial migrations", () => {
+  assert.equal(REQUIRED_CAPABILITY_VERSION.financialTransactions, 2, "idempotency corrections bump it to v2");
+  // v1 (transaction hardening applied, idempotency corrections NOT) is no longer ready.
+  const onlyV1 = parseCapabilities({ financialTransactions: { available: true, version: 1 } });
+  assert.equal(isCapabilityReady(onlyV1, "financialTransactions"), false, "v1 < required v2");
+  const filesV1 = missingCapabilityMigrations(onlyV1);
+  assert.ok(filesV1.some((f) => /front_office_financial_idempotency_corrections/.test(f)), "hints the idempotency migration");
+  // v2 available → ready.
+  const v2 = parseCapabilities({ financialTransactions: { available: true, version: 2 } });
+  assert.equal(isCapabilityReady(v2, "financialTransactions"), true, "v2 available → ready");
+  // Fully unavailable → both financial migrations listed, in chronological order.
+  const off = parseCapabilities({ financialTransactions: { available: false, version: 0 } });
+  const files = missingCapabilityMigrations(off);
+  assert.ok(files.some((f) => /front_office_financial_transaction_hardening/.test(f)), "hints the hardening migration");
+  assert.ok(files.some((f) => /front_office_financial_idempotency_corrections/.test(f)), "hints the idempotency migration");
 });
 
 test("an available-but-old capability still lists its migration (not ready)", () => {

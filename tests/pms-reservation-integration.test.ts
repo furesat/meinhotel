@@ -974,7 +974,7 @@ run("financial migration: idempotent re-run (no dup policies/triggers/functions/
   assert.equal(countCapRows(), c0, "no duplicate capability rows after a second run");
   assert.equal(countPermRoles(), pr0, "permission-roles rows are refreshed, not duplicated");
   assert.equal(folioInsertPolicies(), "0", "folio INSERT policy still absent after re-run");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "1", "no version downgrade on re-run");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "2", "no version downgrade on re-run (idempotency corrections set v2)");
 });
 
 run("financial: folio charge/correction RPC role matrix + idempotency + folio-lock + tenant", async () => {
@@ -999,10 +999,10 @@ run("financial: folio charge/correction RPC role matrix + idempotency + folio-lo
   assert.notEqual(noKey.code, 0, "missing idempotency key rejected");
   assert.match(noKey.err, /folio_idempotency_key_required/, "typed key-required error");
   // Same key replays (one row, idempotent).
-  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:dup';`).trim();
-  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Dup',1,500,0,null,null,null,null,null,null,null,'dup')`);
-  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Dup',1,500,0,null,null,null,null,null,null,null,'dup')`);
-  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:dup';`).trim(), String(Number(before) + 1), "same key posts exactly one entry");
+  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:dupkey-01';`).trim();
+  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Dup',1,500,0,null,null,null,null,null,null,null,'dupkey-01')`);
+  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Dup',1,500,0,null,null,null,null,null,null,null,'dupkey-01')`);
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:dupkey-01';`).trim(), String(Number(before) + 1), "same key posts exactly one entry");
 
   // Correction RPC: owner/manager/accounting succeed; front office denied.
   const correction = (uid: string, key: string) =>
@@ -1022,7 +1022,7 @@ run("financial: folio charge/correction RPC role matrix + idempotency + folio-lo
   assert.match(locked.err, /folio_locked/, "typed folio_locked error");
 
   // Cross-hotel reservation is invalid.
-  const cross = await asUserExpectFail(U1, `select public.create_folio_charge('${HA}','${RB201}','x',1,100,0,null,null,null,null,null,null,null,'x-key')`);
+  const cross = await asUserExpectFail(U1, `select public.create_folio_charge('${HA}','${RB201}','x',1,100,0,null,null,null,null,null,null,null,'xkey-0001')`);
   assert.notEqual(cross.code, 0, "cross-hotel/unknown reservation rejected");
 });
 
@@ -1114,10 +1114,10 @@ run("financial: capability exact-object checks + anti-downgrade trigger", () => 
   applyHarness();
   const setVer = (v: number) => spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
     `update public.application_capabilities set capability_version=${v} where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
-  assert.notEqual(setVer(0).status, 0, "version 1 → 0 downgrade rejected");
+  assert.notEqual(setVer(0).status, 0, "version 2 → 0 downgrade rejected");
   assert.match(setVer(0).stderr, /capability_version_downgrade/, "typed downgrade error");
-  assert.equal(setVer(1).status, 0, "version 1 → 1 (equal) allowed");
-  assert.equal(setVer(5).status, 0, "version 1 → 5 (upgrade) allowed");
+  assert.equal(setVer(2).status, 0, "version 2 → 2 (equal) allowed");
+  assert.equal(setVer(5).status, 0, "version 2 → 5 (upgrade) allowed");
   assert.notEqual(setVer(3).status, 0, "version 5 → 3 downgrade rejected");
 });
 
@@ -1137,8 +1137,217 @@ run("financial: authz manifest is TABLE-backed and matches the TypeScript matrix
   seedRoleMembers();
   const rid = createAs(U1, R101, "2048-01-01", "2048-01-03");
   // folio.add_charge = o/m/fo/accounting (front office allowed, staff denied).
-  const foCharge = await asUserExpectFail(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','b',1,100,0,null,null,null,null,null,null,null,'beh-fo')`);
+  const foCharge = await asUserExpectFail(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','b',1,100,0,null,null,null,null,null,null,null,'beh-fo-01')`);
   assert.equal(foCharge.code, 0, "fo may charge (matrix)");
-  const stCharge = await asUserExpectFail(U_STAFF, `select public.create_folio_charge('${HA}','${rid}','b',1,100,0,null,null,null,null,null,null,null,'beh-st')`);
+  const stCharge = await asUserExpectFail(U_STAFF, `select public.create_folio_charge('${HA}','${rid}','b',1,100,0,null,null,null,null,null,null,null,'beh-st-01')`);
   assert.notEqual(stCharge.code, 0, "staff denied charge (matrix)");
+});
+
+// ── financial IDEMPOTENCY corrections (round 4) ──────────────────────────────
+
+const FINANCIAL2_SQL = path.join(MIGRATIONS, "20260721180000_front_office_financial_idempotency_corrections.sql");
+const jparse = (s: string) => JSON.parse(lastLine(s)) as Record<string, unknown>;
+
+run("idempotency: manual folio charge — payload-bound replay & conflict, concurrency", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2060-01-01", "2060-01-03");
+  const rid2 = createAs(U1, R102, "2060-02-01", "2060-02-03");
+  const key = "manual-key-0001";
+  const chargeSql = (amount: number, k: string, res = rid) =>
+    `select public.create_folio_charge('${HA}','${res}','Test',1,${amount},0,null,null,null,null,null,null,null,'${k}')`;
+
+  const r1 = jparse(asUser(U_FRONT, chargeSql(1000, key)));
+  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim();
+  const r2 = jparse(asUser(U_FRONT, chargeSql(1000, key)));
+  assert.equal(r2.idempotent_replay, true, "identical payload → replay");
+  assert.equal(r1.folio_entry_id, r2.folio_entry_id, "same original entry id");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(), before, "no second row");
+
+  const cAmount = await asUserExpectFail(U_FRONT, chargeSql(2000, key));
+  assert.match(cAmount.err, /folio_idempotency_conflict/, "same key + different amount → conflict");
+  const cRes = await asUserExpectFail(U_FRONT, chargeSql(1000, key, rid2));
+  assert.match(cRes.err, /folio_idempotency_conflict/, "same key + different reservation → conflict");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid2}';`).trim(), "0", "conflicting call wrote nothing to the other reservation");
+
+  // Missing key → rejected.
+  const noKey = await asUserExpectFail(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','x',1,100,0,null,null,null,null,null,null,null,'')`);
+  assert.match(noKey.err, /folio_idempotency_key_required/, "blank key rejected");
+
+  // Two concurrent identical requests → exactly one financial movement.
+  const k3 = "manual-conc-0001";
+  const [a, b] = await Promise.all([
+    asUserExpectFail(U_FRONT, chargeSql(700, k3)),
+    asUserExpectFail(U_FRONT, chargeSql(700, k3)),
+  ]);
+  assert.ok(a.code === 0 && b.code === 0, "both concurrent callers get a valid result");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:${k3}';`).trim(), "1", "concurrent identical → exactly one entry");
+});
+
+run("idempotency: product charge is retry-safe with a NULL external_ref", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2064-01-01", "2064-01-03");
+  psql(`insert into public.products (id,hotel_id,code,name,price_gross_cents,is_active) values ('c1000000-0000-0000-0000-0000000000a1','${HA}','SPA','Spa',5000,true),('c1000000-0000-0000-0000-0000000000a2','${HA}','BAR','Bar',3000,true) on conflict do nothing;`);
+  const P1 = "c1000000-0000-0000-0000-0000000000a1";
+  const P2 = "c1000000-0000-0000-0000-0000000000a2";
+  const pcSql = (product: string, qty: number, k: string) =>
+    `select public.create_product_folio_charge('${HA}','${rid}','${product}',${qty},null,null,null,null,'${k}')`;
+  // external_ref is null throughout; the operation KEY is the replay identity.
+  const r1 = jparse(asUser(U_FRONT, pcSql(P1, 1, "prod-key-0001")));
+  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim();
+  const r2 = jparse(asUser(U_FRONT, pcSql(P1, 1, "prod-key-0001")));
+  assert.equal(r2.idempotent_replay, true, "null external_ref still replays by key");
+  assert.equal(r1.folio_entry_id, r2.folio_entry_id, "same entry");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(), before, "one row only");
+  // different product / quantity, same key → conflict
+  assert.match((await asUserExpectFail(U_FRONT, pcSql(P2, 1, "prod-key-0001"))).err, /folio_idempotency_conflict/, "different product → conflict");
+  assert.match((await asUserExpectFail(U_FRONT, pcSql(P1, 2, "prod-key-0001"))).err, /folio_idempotency_conflict/, "different quantity → conflict");
+  // price is server-derived (5000), not client-supplied
+  assert.equal(psql(`select amount_cents from public.folio_entries where id='${r1.folio_entry_id}';`).trim(), "5000", "amount derived from the product");
+});
+
+run("idempotency: POS product batch — dedupe, canonical normalization, replay/conflict", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2065-01-01", "2065-01-03");
+  psql(`insert into public.products (id,hotel_id,code,name,price_gross_cents,is_active) values ('c2000000-0000-0000-0000-0000000000b1','${HA}','A','A',1000,true),('c2000000-0000-0000-0000-0000000000b2','${HA}','B','B',2000,true) on conflict do nothing;`);
+  const P1 = "c2000000-0000-0000-0000-0000000000b1";
+  const P2 = "c2000000-0000-0000-0000-0000000000b2";
+  const ref = "pos-batch-0001";
+  const batchSql = (items: string, k: string) =>
+    `select public.post_pos_product_charges('${HA}','${rid}','${items}'::jsonb,'pos','${k}',null)`;
+  // duplicate product ids are consolidated deterministically (P1 x2 → one line, qty 2)
+  const items1 = `[{"product_id":"${P1}","quantity":1},{"product_id":"${P1}","quantity":1},{"product_id":"${P2}","quantity":1}]`;
+  const r1 = jparse(asUser(U_FRONT, batchSql(items1, ref)));
+  assert.equal(r1.posted, 2, "two canonical lines (P1 consolidated)");
+  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim();
+  // reordering the same logical lines → SAME fingerprint → replay (no false conflict)
+  const items2 = `[{"product_id":"${P2}","quantity":1},{"product_id":"${P1}","quantity":2}]`;
+  const r2 = jparse(asUser(U_FRONT, batchSql(items2, ref)));
+  assert.equal(r2.idempotent_replay, true, "reordered/equivalent batch → replay");
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(), before, "no duplicate lines");
+  // different lines, same ref → conflict
+  const items3 = `[{"product_id":"${P1}","quantity":5}]`;
+  assert.match((await asUserExpectFail(U_FRONT, batchSql(items3, ref))).err, /folio_idempotency_conflict/, "different lines → conflict");
+  // a failed batch (unknown product) leaves no registry row and no folio rows
+  const badRef = "pos-batch-bad-01";
+  await asUserExpectFail(U_FRONT, batchSql(`[{"product_id":"99999999-0000-0000-0000-000000000000","quantity":1}]`, badRef));
+  assert.equal(psql(`select count(*) from public.financial_txn_idempotency where idempotency_key='${badRef}';`).trim(), "0", "failed batch consumed no idempotency row");
+});
+
+run("idempotency: POS room settlement — retry no double-post, no reservation redirect", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2066-01-01", "2066-01-03");
+  const rid2 = createAs(U1, R102, "2066-02-01", "2066-02-03");
+  // outlet + open check + one priced item (trusted backend inserts).
+  const outlet = "d0000000-0000-0000-0000-0000000000f1";
+  const check = "d0000000-0000-0000-0000-0000000000c1";
+  psql(
+    `insert into public.pos_outlets (id,hotel_id,code,name) values ('${outlet}','${HA}','BAR1','Bar') on conflict do nothing;` +
+    `insert into public.pos_checks (id,hotel_id,outlet_id,status) values ('${check}','${HA}','${outlet}','open') on conflict do nothing;` +
+    `insert into public.pos_check_items (hotel_id,check_id,description,quantity,unit_price_gross_cents,line_gross_cents) values ('${HA}','${check}','Beer',2,500,1000);`,
+  );
+  const r1 = jparse(asUser(U_FRONT, `select public.settle_pos_check_room_charge('${HA}','${check}','${rid}')`));
+  assert.equal(r1.posted, 1, "one folio line posted");
+  const before = psql(`select count(*) from public.folio_entries where source='pos' and external_ref='${check}';`).trim();
+  const r2 = jparse(asUser(U_FRONT, `select public.settle_pos_check_room_charge('${HA}','${check}','${rid}')`));
+  assert.equal(r2.idempotent_replay, true, "re-settling the same check replays");
+  assert.equal(psql(`select count(*) from public.folio_entries where source='pos' and external_ref='${check}';`).trim(), before, "no double-post");
+  // cannot redirect the same check to a different reservation on replay
+  assert.match((await asUserExpectFail(U_FRONT, `select public.settle_pos_check_room_charge('${HA}','${check}','${rid2}')`)).err, /folio_idempotency_conflict/, "cannot redirect to another reservation");
+});
+
+run("idempotency: folio correction requires a reason + payload-bound replay", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2067-01-01", "2067-01-03");
+  const corrSql = (k: string, reason: string, amount = 300) =>
+    `select public.create_folio_correction('${HA}','${rid}',null,'discount',${amount},'Adj',null,null,null,null,'${reason}','${k}')`;
+  assert.match((await asUserExpectFail(U_ACCT, corrSql("corr-key-0001", ""))).err, /folio_correction_reason_required/, "blank reason rejected");
+  assert.match((await asUserExpectFail(U_ACCT, corrSql("corr-key-0002", "   "))).err, /folio_correction_reason_required/, "whitespace-only reason rejected");
+  const ok = jparse(asUser(U_ACCT, corrSql("corr-key-0003", "  Guest goodwill  ")));
+  assert.ok(psql(`select audit_note from public.folio_entries where id='${ok.folio_entry_id}';`).includes("Guest goodwill"), "reason persisted, trimmed, in the audit note");
+  const rep = jparse(asUser(U_ACCT, corrSql("corr-key-0003", "  Guest goodwill  ")));
+  assert.equal(rep.idempotent_replay, true, "same correction replays");
+  assert.match((await asUserExpectFail(U_ACCT, corrSql("corr-key-0003", "Guest goodwill", 500))).err, /folio_idempotency_conflict/, "different amount → conflict");
+});
+
+run("idempotency: target guest must belong to the reservation (same-hotel is not enough)", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2068-01-01", "2068-01-03"); // primary = GA1
+  const chargeGuest = (guest: string | null, k: string) =>
+    asUserExpectFail(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','G',1,100,0,null,null,null,null,null,${guest ? `'${guest}'` : "null"},null,'${k}')`);
+  assert.equal((await chargeGuest(GA1, "guest-prim-0001")).code, 0, "primary guest accepted");
+  const other = await chargeGuest(GA2, "guest-other-0001");
+  assert.notEqual(other.code, 0, "same-hotel guest of ANOTHER reservation rejected");
+  assert.match(other.err, /folio_target_guest_invalid/, "typed guest error");
+  assert.notEqual((await chargeGuest(GB1, "guest-cross-0001")).code, 0, "cross-hotel guest rejected");
+  assert.equal((await chargeGuest(null, "guest-null-0001")).code, 0, "null target guest accepted");
+  // once GA2 is legitimately linked to the reservation → accepted
+  psql(`insert into public.reservation_guests (hotel_id,reservation_id,guest_id) values ('${HA}','${rid}','${GA2}') on conflict do nothing;`);
+  assert.equal((await chargeGuest(GA2, "guest-add-0001")).code, 0, "linked additional guest accepted");
+});
+
+run("idempotency: registry protection, per-hotel key isolation, capability v2 + anti-downgrade", async () => {
+  applyHarness();
+  seedRoleMembers();
+  // Direct registry write denied for every authenticated role.
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_HOUSE, U_STAFF]) {
+    const res = await asUserExpectFail(uid, `insert into public.financial_txn_idempotency (hotel_id,operation_type,idempotency_key,request_fingerprint) values ('${HA}','x','directkey01','fp')`);
+    assert.notEqual(res.code, 0, `${uid} cannot write the registry directly`);
+    assert.equal(psql(`select count(*) from public.financial_txn_idempotency where idempotency_key='directkey01';`).trim(), "0", "no registry row created");
+  }
+  // Same op+key in two different hotels does not collide (charge in A then a
+  // trusted-backend registry row for hotel B with the same key succeeds).
+  const rid = createAs(U1, R101, "2069-01-01", "2069-01-03");
+  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','X',1,100,0,null,null,null,null,null,null,null,'shared-key-01')`);
+  psql(`insert into public.financial_txn_idempotency (hotel_id,operation_type,idempotency_key,request_fingerprint,status) values ('bbbbbbbb-0000-0000-0000-00000000000b','folio_charge','shared-key-01','fp','completed');`);
+  assert.equal(psql(`select count(*) from public.financial_txn_idempotency where operation_type='folio_charge' and idempotency_key='shared-key-01';`).trim(), "2", "same op+key isolated per hotel");
+  // Duplicate identity is impossible even for a trusted backend (unique index).
+  const dup = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
+    `insert into public.financial_txn_idempotency (hotel_id,operation_type,idempotency_key,request_fingerprint) values ('bbbbbbbb-0000-0000-0000-00000000000b','folio_charge','shared-key-01','fp2');`], { encoding: "utf8" });
+  assert.notEqual(dup.status, 0, "duplicate (hotel,op,key) rejected by the unique index");
+
+  // Capability v2 + anti-downgrade.
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "2", "financialTransactions reports v2");
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "true", "available when v2 objects exist");
+  const down = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
+    `update public.application_capabilities set capability_version=1 where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
+  assert.notEqual(down.status, 0, "v2 → v1 downgrade rejected");
+  assert.match(down.stderr, /capability_version_downgrade/, "typed downgrade error");
+  // Dropping a required v2 object flips availability closed.
+  psql(`drop table public.financial_txn_idempotency cascade;`);
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "false", "missing registry → unavailable");
+});
+
+run("idempotency migration: prerequisite fail-fast + idempotent re-run", () => {
+  // (a) missing prerequisite: apply through 202607170008 only, then the new
+  // migration must abort before creating any object.
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psqlFile(path.join(HARNESS, "bootstrap.sql"));
+  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
+    psqlFile(path.join(MIGRATIONS, f));
+    if (f === "202607170008_invoice_folio_reconciliation.sql") break;
+  }
+  const missing = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-q", URL as string, "-f", FINANCIAL2_SQL], { encoding: "utf8" });
+  assert.notEqual(missing.status, 0, "aborts without prerequisites");
+  assert.match(missing.stderr, /migration_prerequisite_missing/, "typed prerequisite error");
+  assert.equal(psql(`select count(*) from pg_tables where tablename='financial_txn_idempotency';`).trim(), "0", "no partial object leak");
+
+  // (b) idempotent re-run on a fully-migrated DB.
+  applyHarness();
+  const countObjects = () => psql(`select
+    (select count(*) from pg_tables where tablename='financial_txn_idempotency')
+    + (select count(*) from pg_proc where proname in ('pms_txn_idem_claim','pms_txn_idem_complete','pms_guest_in_reservation','pms_valid_idem_token'))
+    + (select count(*) from pg_trigger where tgname='enforce_financial_idempotency_guard' and not tgisinternal)
+    + (select count(*) from pg_constraint where conname='financial_txn_idempotency_identity');`).trim();
+  const o0 = countObjects();
+  const rows0 = psql(`select count(*) from public.application_capabilities;`).trim();
+  psqlFile(FINANCIAL2_SQL);
+  assert.equal(countObjects(), o0, "no duplicate table/functions/trigger/constraint after re-run");
+  assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "2", "no version downgrade on re-run");
 });

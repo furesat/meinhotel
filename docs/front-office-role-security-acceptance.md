@@ -246,6 +246,57 @@ only inside the approved RPC.
       reconciliation test compares it directly to the TypeScript
       `PERMISSION_MATRIX` and runs behavioural per-role checks.
 
+## Financial idempotency & replay integrity
+
+`20260721180000_front_office_financial_idempotency_corrections.sql` makes every
+folio RPC **payload-bound idempotent** through a real transaction registry, adds
+target-guest/reservation validation, and makes a folio-correction reason
+mandatory. Covered by DB-backed tests in `tests/pms-reservation-integration.test.ts`
+("idempotency: …") and source invariants in `tests/folio-idempotency.test.ts`.
+
+- **Idempotency registry** — `public.financial_txn_idempotency` with a hard
+  uniqueness guarantee `unique (hotel_id, operation_type, idempotency_key)`. RLS
+  is ON with **no policies** (authenticated can neither read nor write); a
+  `before insert/update/delete` guard rejects the direct authenticated path. The
+  only writers are the SECURITY DEFINER folio RPCs.
+- **Canonical fingerprint** — built INSIDE PostgreSQL from server-validated,
+  normalized values (`jsonb_build_object` → `md5`; jsonb sorts keys, and
+  `trim_scale()` normalizes `1`, `1.0`, `1.00`). Never trusts a browser
+  fingerprint. POS batches consolidate duplicate product ids, sort by product id,
+  and derive price/tax/routing server-side before fingerprinting.
+- **Claim/complete flow** — `pms_txn_idem_claim` takes a transaction advisory
+  lock on the identity, then: same key + same fingerprint → replay
+  (`idempotent_replay=true`); same key + different fingerprint →
+  `folio_idempotency_conflict`; first request → reserve a `pending` row (rolled
+  back with the transaction on failure, so a retry after a *failed* attempt can
+  still succeed) and `pms_txn_idem_complete` finalizes it. The unique index is
+  the backstop even if a future code path forgets the lock.
+- **Operations covered** — `create_folio_charge` (`folio_charge`),
+  `create_product_folio_charge` (`product_folio_charge`, replay ALWAYS by the
+  operation key — a null `external_ref` is fully retry-safe),
+  `create_folio_correction` (`folio_correction`), `post_pos_product_charges`
+  (`pos_product_charge`, keyed on the external transaction ref),
+  `settle_pos_check_room_charge` (`pos_room_settlement`, keyed on the immutable
+  check id; a replay can never be redirected to a different reservation).
+- **Stable app tokens** — server actions no longer mint a fresh UUID per
+  execution. Folio forms hold a client-only token in a ref (never rendered into
+  SSR HTML) and reuse it for every retry; POS settlement uses the check id; the
+  external POS route uses the terminal's external transaction ref. A lost-response
+  retry is de-duplicated.
+- **Target guest** — `pms_guest_in_reservation` requires the target guest to be
+  the reservation's primary, an additional `reservation_guests` guest, or a
+  `stay_guests` occupant. A same-hotel guest of another reservation is rejected
+  (`folio_target_guest_invalid`); cross-hotel is rejected; null is allowed.
+- **Mandatory correction reason** — the form schema and the RPC both require a
+  trimmed, non-blank, length-checked reason
+  (`folio_correction_reason_required`); the exact user text is persisted in the
+  append-only audit note. The one-tap storno/refund posts an entry-specific
+  reason, never a generic synthesized default.
+- **Capability v2** — `financialTransactions` is v2, `available` only when the
+  registry, its unique constraint, `pms_txn_idem_claim`, `pms_guest_in_reservation`
+  and the corrected RPCs all exist; the app requires v2 (fails closed below it).
+  The `application_capabilities` anti-downgrade trigger blocks v2 → v1.
+
 ## Deployment order (production)
 
 The corrective migration is **additive and transactional** but depends on the
@@ -259,7 +310,8 @@ set, not just the newest):
 4. `20260720142531_front_office_role_authorization.sql`
 5. `20260721054426_front_office_role_authorization_hardening.sql`
 6. `20260721160000_front_office_authz_hardening_corrections.sql`
-7. `20260721170000_front_office_financial_transaction_hardening.sql` ← this PR's final follow-up
+7. `20260721170000_front_office_financial_transaction_hardening.sql`
+8. `20260721180000_front_office_financial_idempotency_corrections.sql` ← this PR's fourth-round follow-up
 
 The corrective migration performs an **object preflight** at the top: if a
 prerequisite object is missing it raises `migration_prerequisite_missing` naming
