@@ -24,3 +24,6 @@ pnpm-debug.log*
 # OS/editor
 .DS_Store
 .vscode/
+
+# Supabase CLI temporary files
+supabase/.temp/
