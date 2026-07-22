@@ -351,6 +351,58 @@ invariants in `tests/folio-idempotency.test.ts`.
   registry objects); the app requires v3 (fails closed below it). The
   anti-downgrade trigger blocks v3 → v2 and v3 → v1.
 
+## Shared folio source-allocation boundary
+
+`20260721200000_front_office_folio_source_allocation_integrity.sql` closes the
+shared-source-allocation gap left by v3: corrections and transfers had SEPARATE
+remaining-amount pools, so a 100 € charge could be over-allocated (e.g. 80 €
+refund AND 80 € transfer = 160 €). Covered by DB-backed tests in
+`tests/pms-reservation-integration.test.ts` ("source allocation: …").
+
+- **One shared allocation pool** — a single canonical helper
+  `public.pms_folio_source_consumed_cents(hotel, source)` returns everything
+  already allocated against a charge: refund + discount (storno is posted as a
+  discount) + transfer-out (negative) legs, all linked by `source_entry_id`. BOTH
+  `create_folio_correction` and `transfer_folio_amount` compute
+  `remaining = charge − consumed` from it, so 80 € refunded leaves only 20 €
+  transferable and vice-versa (`folio_correction_exceeds_remaining` /
+  `folio_transfer_exceeds_remaining`).
+- **Same source row lock** — both operations `SELECT … FOR UPDATE` the *original*
+  source row (and the reservation via `pms_folio_txn_guard`) before reading the
+  shared consumed amount, so a concurrent correction and transfer against one
+  charge are serialized and can never jointly over-allocate.
+- **Charge-only eligible sources** — a correction/transfer source must be a
+  genuine charge (`entry_type = 'charge'`, positive amount). A positive
+  transfer-in leg, a refund/discount entry, or any non-charge is rejected
+  (`folio_source_invalid` / `folio_transfer_invalid`).
+- **Source-anchored transfers** — the transfer source window and source guest are
+  derived from the original charge, not caller-controlled. A conflicting
+  caller-supplied `from_window`/`from_guest` is rejected
+  (`folio_transfer_invalid` — `source_window_mismatch` / `source_guest_mismatch`),
+  never silently overridden.
+- **Internal-only helper** — `pms_folio_source_consumed_cents` `EXECUTE` is
+  revoked from `public`/`anon`/`authenticated` (only `service_role` kept); the
+  SECURITY DEFINER RPCs reach it via ownership.
+- **Capability v4** — `financialTransactions` is v4, `available` only when the
+  shared helper exists, is internal-only, and BOTH the correction and transfer
+  bodies consult it (in addition to the v3 objects); the app requires v4 (fails
+  closed below it). The anti-downgrade trigger blocks v4 → v3/v2/v1.
+
+### Operation matrix
+
+| Operation | Stable key required | Direct write | RPC | Net balance effect | Reason |
+| --- | --- | --- | --- | --- | --- |
+| POS product charge | Yes | No | `post_pos_product_charges` | Positive | N/A |
+| Refund / discount | Yes | No | `create_folio_correction` | Negative | Operator required |
+| Transfer / split | Yes | No | `transfer_folio_amount` | Zero | Operator required |
+| POS room settlement | Check id | No | `settle_pos_check_room_charge` | Positive | N/A |
+
+External POS requests without a stable key are rejected; negative POS quantities
+are rejected in PostgreSQL; transfer/split are paired net-zero transactions;
+source corrections **and** transfers cannot exceed the shared remaining amount of
+the source charge; row corrections require operator-entered reasons; the
+guest-link and source-allocation helpers are internal-only.
+
 ## Deployment order (production)
 
 The corrective migration is **additive and transactional** but depends on the
@@ -366,7 +418,8 @@ set, not just the newest):
 6. `20260721160000_front_office_authz_hardening_corrections.sql`
 7. `20260721170000_front_office_financial_transaction_hardening.sql`
 8. `20260721180000_front_office_financial_idempotency_corrections.sql`
-9. `20260721190000_front_office_pos_and_correction_integrity.sql` ← this PR's fifth-round follow-up
+9. `20260721190000_front_office_pos_and_correction_integrity.sql`
+10. `20260721200000_front_office_folio_source_allocation_integrity.sql` ← this PR's sixth-round follow-up
 
 The corrective migration performs an **object preflight** at the top: if a
 prerequisite object is missing it raises `migration_prerequisite_missing` naming

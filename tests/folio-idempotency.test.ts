@@ -82,6 +82,7 @@ test("the new POS/correction/transfer error codes are typed and mapped", () => {
     "folio_correction_exceeds_remaining",
     "guest_relation_probe_forbidden",
     "financial_capability_v3_required",
+    "financial_capability_v4_required",
   ]) {
     assert.ok(appErrors.includes(`"${code}"`), `${code} present in the AppErrorCode union`);
   }

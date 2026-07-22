@@ -974,7 +974,7 @@ run("financial migration: idempotent re-run (no dup policies/triggers/functions/
   assert.equal(countCapRows(), c0, "no duplicate capability rows after a second run");
   assert.equal(countPermRoles(), pr0, "permission-roles rows are refreshed, not duplicated");
   assert.equal(folioInsertPolicies(), "0", "folio INSERT policy still absent after re-run");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "3", "no version downgrade on re-run (POS/correction integrity set v3)");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "4", "no version downgrade on re-run (source-allocation set v4)");
 });
 
 run("financial: folio charge/correction RPC role matrix + idempotency + folio-lock + tenant", async () => {
@@ -1114,11 +1114,11 @@ run("financial: capability exact-object checks + anti-downgrade trigger", () => 
   applyHarness();
   const setVer = (v: number) => spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
     `update public.application_capabilities set capability_version=${v} where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
-  assert.notEqual(setVer(0).status, 0, "version 3 → 0 downgrade rejected");
+  assert.notEqual(setVer(0).status, 0, "version 4 → 0 downgrade rejected");
   assert.match(setVer(0).stderr, /capability_version_downgrade/, "typed downgrade error");
-  assert.equal(setVer(3).status, 0, "version 3 → 3 (equal) allowed");
-  assert.equal(setVer(5).status, 0, "version 3 → 5 (upgrade) allowed");
-  assert.notEqual(setVer(3).status, 0, "version 5 → 3 downgrade rejected");
+  assert.equal(setVer(4).status, 0, "version 4 → 4 (equal) allowed");
+  assert.equal(setVer(6).status, 0, "version 4 → 6 (upgrade) allowed");
+  assert.notEqual(setVer(3).status, 0, "version 6 → 3 downgrade rejected");
 });
 
 run("financial: authz manifest is TABLE-backed and matches the TypeScript matrix", async () => {
@@ -1312,11 +1312,11 @@ run("idempotency: registry protection, per-hotel key isolation, capability v2 + 
   assert.notEqual(dup.status, 0, "duplicate (hotel,op,key) rejected by the unique index");
 
   // Capability v3 + anti-downgrade.
-  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "3", "financialTransactions reports v3");
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "4", "financialTransactions reports v4");
   assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "true", "available when v3 objects exist");
   const down = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
     `update public.application_capabilities set capability_version=1 where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
-  assert.notEqual(down.status, 0, "v3 → v1 downgrade rejected");
+  assert.notEqual(down.status, 0, "v4 → v1 downgrade rejected");
   assert.match(down.stderr, /capability_version_downgrade/, "typed downgrade error");
   // Dropping a required v2 object flips availability closed.
   psql(`drop table public.financial_txn_idempotency cascade;`);
@@ -1349,7 +1349,7 @@ run("idempotency migration: prerequisite fail-fast + idempotent re-run", () => {
   psqlFile(FINANCIAL2_SQL);
   assert.equal(countObjects(), o0, "no duplicate table/functions/trigger/constraint after re-run");
   assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "3", "re-running the v2 migration never downgrades the v3 capability");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "4", "re-running the v2 migration never downgrades the v4 capability");
 });
 
 // ── POS + correction INTEGRITY (round 5) ─────────────────────────────────────
@@ -1531,7 +1531,7 @@ run("pos/correction integrity: capability v3 gating (available flips closed when
   applyHarness();
   // Fully migrated → v3 available.
   assert.equal(psql(`select public.front_office_has_financial_transaction_objects();`).trim(), "t", "v3 objects present → available");
-  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "3", "reports v3");
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "4", "reports v4");
   // Granting the internal guest helper back to authenticated flips availability closed.
   applyHarness();
   psql(`grant execute on function public.pms_guest_in_reservation(uuid,uuid,uuid) to authenticated;`);
@@ -1571,5 +1571,142 @@ run("pos/correction integrity migration: prerequisite fail-fast + idempotent re-
   psqlFile(POS_CORRECTION_SQL);
   assert.equal(countObjects(), o0, "no duplicate function/column/index after re-run");
   assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "3", "version stays 3 on re-run");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "4", "version stays 4 on re-run");
+});
+
+// ── shared folio SOURCE ALLOCATION (round 6) ─────────────────────────────────
+
+const SOURCE_ALLOC_SQL = path.join(MIGRATIONS, "20260721200000_front_office_folio_source_allocation_integrity.sql");
+
+// Post a charge as accounting and return its folio entry id.
+function chargeAs(uid: string, rid: string, cents: number, key: string): string {
+  return jparse(asUser(uid, `select public.create_folio_charge('${HA}','${rid}','Src',1,${cents},0,null,null,null,null,'main',null,null,'${key}')`)).folio_entry_id as string;
+}
+
+run("source allocation: refund and transfer draw from ONE shared pool (no over-allocation)", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2100-01-01", "2100-01-03");
+
+  // A) 100€ charge → 80€ refund, then a 30€ transfer must be rejected (80+30 > 100).
+  const srcA = chargeAs(U_ACCT, rid, 10000, "salloc-A-src01");
+  assert.equal((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcA}','refund',8000,'r',null,null,null,null,'refund 80','salloc-A-r80')`)).code, 0, "80€ refund ok");
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${srcA}',3000,'main','w2',null,null,'move 30','salloc-A-x30')`)).err, /folio_transfer_exceeds_remaining/, "transfer beyond the SHARED remaining is rejected");
+  // exactly the remaining 20€ transfers.
+  assert.equal(jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${srcA}',2000,'main','w2',null,null,'move 20','salloc-A-x20')`)).net_cents, 0, "the remaining 20€ transfers (net zero)");
+  // now fully allocated — even 1 cent more (either op) is rejected.
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcA}','discount',1,'r',null,null,null,null,'one more','salloc-A-d1')`)).err, /folio_correction_exceeds_remaining/, "nothing left to allocate");
+
+  // B) fresh 100€ charge → 80€ transfer, then a 30€ refund must be rejected.
+  const srcB = chargeAs(U_ACCT, rid, 10000, "salloc-B-src01");
+  assert.equal(jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${srcB}',8000,'main','w3',null,null,'move 80','salloc-B-x80')`)).net_cents, 0, "80€ transfer ok");
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${srcB}','refund',3000,'r',null,null,null,null,'refund 30','salloc-B-r30')`)).err, /folio_correction_exceeds_remaining/, "refund beyond the SHARED remaining is rejected");
+  // the shared consumed amount is exactly the 80€ transfer-out leg (the +80 leg does not count).
+  assert.equal(psql(`select public.pms_folio_source_consumed_cents('${HA}','${srcB}');`).trim(), "8000", "consumed counts the transfer-out leg once");
+});
+
+run("source allocation: only genuine CHARGE entries are eligible sources", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2101-01-01", "2101-01-03");
+  const src = chargeAs(U_ACCT, rid, 10000, "selig-src-0001");
+  // make a transfer so a transfer-in (+) leg exists.
+  jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',4000,'main','w2',null,null,'split','selig-x-0001')`));
+  const inLeg = psql(`select id from public.folio_entries where source_entry_id='${src}' and entry_type='transfer' and amount_cents > 0 limit 1;`).trim();
+  assert.match(inLeg, /^[0-9a-f-]{36}$/, "a positive transfer-in leg exists");
+  // A transfer-in leg cannot be corrected...
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${inLeg}','refund',100,'r',null,null,null,null,'bad source','selig-corr-01')`)).err, /folio_source_invalid/, "transfer-in leg rejected as a correction source");
+  // ...nor be a transfer source.
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${inLeg}',100,'w2','w3',null,null,'bad src','selig-xfer-01')`)).err, /folio_transfer_invalid/, "transfer-in leg rejected as a transfer source");
+  // A refund (negative) entry is likewise not an eligible source.
+  const refundId = jparse(asUser(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${src}','refund',1000,'r',null,null,null,null,'a refund','selig-ref-0001')`)).folio_entry_id as string;
+  assert.match((await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${refundId}','refund',100,'r',null,null,null,null,'refund a refund','selig-refref-1')`)).err, /folio_source_invalid/, "a refund entry is not correctable");
+});
+
+run("source allocation: transfer source window/guest are anchored to the original charge", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2102-01-01", "2102-01-03"); // primary guest GA1
+  // A charge posted to window 'balcony' for guest GA1.
+  const src = jparse(asUser(U_ACCT, `select public.create_folio_charge('${HA}','${rid}','Src',1,10000,0,null,null,null,null,'balcony','${GA1}',null,'sanchor-src-01')`)).folio_entry_id as string;
+  // Deriving from source: passing NULL from-window/guest uses the source's own.
+  const ok = jparse(asUser(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',2000,null,'main',null,null,'anchored','sanchor-ok-01')`));
+  assert.equal(ok.net_cents, 0, "transfer with derived source side succeeds");
+  const srcLegWin = psql(`select target_window from public.folio_entries where transfer_group_id='${ok.transfer_group_id}' and amount_cents < 0;`).trim();
+  assert.equal(srcLegWin, "balcony", "source leg window is derived from the original charge");
+  // A conflicting caller-supplied from_window is rejected (not silently overridden).
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',1000,'main','w2',null,null,'wrong win','sanchor-badwin')`)).err, /folio_transfer_invalid/, "mismatching from_window rejected");
+  // A conflicting caller-supplied from_guest is rejected.
+  assert.match((await asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',1000,'balcony','w2','${GA2}',null,'wrong guest','sanchor-badgst')`)).err, /folio_transfer_invalid/, "mismatching from_guest rejected");
+});
+
+run("source allocation: concurrent correction + transfer on one source cannot exceed it", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2103-01-01", "2103-01-03");
+  const src = chargeAs(U_ACCT, rid, 10000, "sconc-src-0001");
+  // Two different-key operations, each 6000, against the same 10000 source: the
+  // shared row lock serializes them so their combined effect never exceeds 10000.
+  const [a, b] = await Promise.all([
+    asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}','${src}','refund',6000,'r',null,null,null,null,'race refund','sconc-ref-01')`),
+    asUserExpectFail(U_ACCT, `select public.transfer_folio_amount('${HA}','${rid}','${src}',6000,'main','w2',null,null,'race transfer','sconc-xfer-01')`),
+  ]);
+  const ok = [a, b].filter((r) => r.code === 0);
+  const bad = [a, b].filter((r) => r.code !== 0);
+  assert.equal(ok.length, 1, `exactly one of the two 6000 allocations commits (got ${ok.length})`);
+  assert.match(bad[0].err, /exceeds_remaining|folio_idempotency_conflict/, "the loser is a controlled remaining rejection");
+  // Total allocated against the source is exactly 6000 (never 12000).
+  assert.equal(psql(`select public.pms_folio_source_consumed_cents('${HA}','${src}');`).trim(), "6000", "shared consumed never exceeds the source");
+});
+
+run("source allocation: shared helper is internal-only + capability v4 gating", async () => {
+  applyHarness();
+  // v4 available on a fully-migrated DB.
+  assert.equal(psql(`select public.front_office_has_financial_transaction_objects();`).trim(), "t", "v4 objects present → available");
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'version');`).trim(), "4", "reports v4");
+  // The shared allocation helper is internal-only.
+  assert.equal(psql(`select has_function_privilege('authenticated','public.pms_folio_source_consumed_cents(uuid,uuid)','EXECUTE');`).trim(), "f", "authenticated lacks EXECUTE on the shared helper");
+  assert.equal(psql(`select has_function_privilege('service_role','public.pms_folio_source_consumed_cents(uuid,uuid)','EXECUTE');`).trim(), "t", "service_role retains EXECUTE");
+  const authed = await asUserExpectFail(U_FRONT, `select public.pms_folio_source_consumed_cents('${HA}','00000000-0000-0000-0000-000000000000')`);
+  assert.notEqual(authed.code, 0, "authenticated cannot probe the shared helper");
+  assert.match(authed.err, /permission denied for function pms_folio_source_consumed_cents/, "function-level EXECUTE denial");
+  // Granting it to authenticated flips availability closed.
+  applyHarness();
+  psql(`grant execute on function public.pms_folio_source_consumed_cents(uuid,uuid) to authenticated;`);
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "false", "shared helper reachable → not v4-ready");
+  // Dropping the shared helper flips availability closed.
+  applyHarness();
+  psql(`drop function public.pms_folio_source_consumed_cents(uuid, uuid) cascade;`);
+  assert.equal(psql(`select (public.front_office_capabilities()->'financialTransactions'->>'available');`).trim(), "false", "missing shared helper → not v4-ready");
+  // Anti-downgrade v4 → v3 rejected.
+  applyHarness();
+  const down = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
+    `update public.application_capabilities set capability_version=3 where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
+  assert.notEqual(down.status, 0, "v4 → v3 downgrade rejected");
+  assert.match(down.stderr, /capability_version_downgrade/, "typed downgrade error");
+});
+
+run("source allocation migration: prerequisite fail-fast + idempotent re-run", () => {
+  // (a) missing prerequisite: apply through 20260721180000 only (no transfer RPC /
+  //     transfer_group_id), then the v4 migration must abort before any change.
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psqlFile(path.join(HARNESS, "bootstrap.sql"));
+  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
+    psqlFile(path.join(MIGRATIONS, f));
+    if (f === "20260721180000_front_office_financial_idempotency_corrections.sql") break;
+  }
+  const missing = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-q", URL as string, "-f", SOURCE_ALLOC_SQL], { encoding: "utf8" });
+  assert.notEqual(missing.status, 0, "aborts without the v3 prerequisites");
+  assert.match(missing.stderr, /migration_prerequisite_missing/, "typed prerequisite error");
+  assert.equal(psql(`select count(*) from pg_proc where proname='pms_folio_source_consumed_cents';`).trim(), "0", "no partial object leak (shared helper absent)");
+
+  // (b) idempotent re-run on a fully-migrated DB.
+  applyHarness();
+  const countObjects = () => psql(`select count(*) from pg_proc where proname in ('pms_folio_source_consumed_cents','transfer_folio_amount','create_folio_correction');`).trim();
+  const o0 = countObjects();
+  const rows0 = psql(`select count(*) from public.application_capabilities;`).trim();
+  psqlFile(SOURCE_ALLOC_SQL);
+  assert.equal(countObjects(), o0, "no duplicate functions after re-run");
+  assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "4", "version stays 4 on re-run");
 });
