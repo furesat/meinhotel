@@ -60,7 +60,8 @@ export type AppErrorCode =
   | "folio_transfer_exceeds_remaining"
   | "folio_correction_exceeds_remaining"
   | "guest_relation_probe_forbidden"
-  | "financial_capability_v3_required";
+  | "financial_capability_v3_required"
+  | "financial_capability_v4_required";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -161,6 +162,8 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
   guest_relation_probe_forbidden: "Bu iç işlem doğrudan çağrılamaz.",
   financial_capability_v3_required:
     "Bu mali işlem için gerekli veritabanı güvenlik güncellemesi (v3) henüz uygulanmamış.",
+  financial_capability_v4_required:
+    "Bu mali işlem için gerekli veritabanı güvenlik güncellemesi (v4) henüz uygulanmamış.",
 };
 
 export function appErrorMessage(code: AppErrorCode): string {
@@ -215,6 +218,7 @@ export function toSafeErrorMessage(error: unknown): string {
     // Direct probing of the internal guest-relationship helper (function-level
     // EXECUTE denial) — surfaced as a typed, non-generic message.
     [/permission denied for function pms_guest_in_reservation|guest_relation_probe_forbidden/i, "guest_relation_probe_forbidden"],
+    [/financial_capability_v4_required/i, "financial_capability_v4_required"],
     [/financial_capability_v3_required/i, "financial_capability_v3_required"],
     [/folio_rpc_required/i, "folio_rpc_required"],
     [/folio_locked/i, "folio_locked"],
