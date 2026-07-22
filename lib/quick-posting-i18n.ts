@@ -1,8 +1,10 @@
 import type { AppLanguage } from "@/lib/i18n";
+import type { QuickPostingErrorCode } from "@/lib/pos/quick-posting";
 
 // Quick Posting (/pos) strings. Turkish-first (owner communicates in Turkish);
 // German + English kept in full parity. No hardcoded English is allowed on the
-// page — every visible label comes from here.
+// page — every visible label AND every validation/error message comes from here
+// (validation returns typed codes, resolved via `errors[code]`).
 
 const tr = {
   eyebrow: "Hızlı Posting",
@@ -36,7 +38,6 @@ const tr = {
   amount: "Tutar",
   // Shared
   description: "Açıklama / not",
-  descriptionOptional: "Açıklama (opsiyonel)",
   descriptionRequired: "Açıklama",
   // Accounting preview
   accounting: "Muhasebe önizleme",
@@ -60,6 +61,22 @@ const tr = {
   receiptRef: "Folyo kaydı",
   replayNote: "Bu posting daha önce oluşturulmuştu (tekrar oluşturulmadı).",
   postedAnother: "Yeni posting yap",
+  // Typed validation / error codes → localized messages
+  errors: {
+    reservation_invalid: "Rezervasyon geçersiz. Lütfen tekrar seçin.",
+    reservation_not_in_house: "Yalnızca giriş yapmış (in-house) rezervasyona posting yapılabilir.",
+    folio_locked: "Bu folyo kilitli. Yeni hareket eklenemez.",
+    product_invalid: "Ürün geçersiz veya pasif. Başka bir ürün seçin.",
+    revenue_code_invalid: "Gelir kodu geçersiz. Lütfen tekrar seçin.",
+    revenue_code_unavailable: "Seçilen gelir kodu pasif veya folyoya işlenemiyor.",
+    quantity_invalid: "Adet geçersiz. Sıfırdan büyük ve makul bir değer girin.",
+    amount_invalid: "Tutar geçersiz. Sıfırdan büyük ve makul bir değer girin.",
+    description_required: "Açıklama gereklidir (en fazla 300 karakter).",
+    idempotency_key_invalid: "İşlem anahtarı geçersiz. Sayfayı yenileyip tekrar deneyin.",
+    idempotency_conflict: "Bu işlem anahtarı farklı bir içerikle zaten kullanılmış.",
+    permission_denied: "Bu işlem için yetkiniz yok.",
+    failed: "İşlem tamamlanamadı. Lütfen tekrar deneyin.",
+  } satisfies Record<QuickPostingErrorCode, string>,
 };
 
 export type QuickPostingStrings = typeof tr;
@@ -91,7 +108,6 @@ const de: QuickPostingStrings = {
   selectRevenueCode: "Erlöscode wählen…",
   amount: "Betrag",
   description: "Bezeichnung / Notiz",
-  descriptionOptional: "Bezeichnung (optional)",
   descriptionRequired: "Bezeichnung",
   accounting: "Buchungsvorschau",
   department: "Abteilung",
@@ -113,6 +129,21 @@ const de: QuickPostingStrings = {
   receiptRef: "Folio-Eintrag",
   replayNote: "Diese Buchung bestand bereits (nicht erneut erstellt).",
   postedAnother: "Neue Buchung",
+  errors: {
+    reservation_invalid: "Reservierung ungültig. Bitte erneut wählen.",
+    reservation_not_in_house: "Nur auf eingecheckte (In-House) Reservierungen kann gebucht werden.",
+    folio_locked: "Dieses Folio ist gesperrt. Keine neue Buchung möglich.",
+    product_invalid: "Artikel ungültig oder inaktiv. Wählen Sie einen anderen Artikel.",
+    revenue_code_invalid: "Erlöscode ungültig. Bitte erneut wählen.",
+    revenue_code_unavailable: "Der gewählte Erlöscode ist inaktiv oder nicht folio-fähig.",
+    quantity_invalid: "Menge ungültig. Größer als 0 und im zulässigen Bereich.",
+    amount_invalid: "Betrag ungültig. Größer als 0 und im zulässigen Bereich.",
+    description_required: "Bezeichnung erforderlich (max. 300 Zeichen).",
+    idempotency_key_invalid: "Vorgangs-Token ungültig. Seite neu laden und erneut versuchen.",
+    idempotency_conflict: "Dieses Vorgangs-Token wurde bereits mit anderem Inhalt verwendet.",
+    permission_denied: "Sie haben keine Berechtigung für diese Aktion.",
+    failed: "Aktion nicht abgeschlossen. Bitte erneut versuchen.",
+  } satisfies Record<QuickPostingErrorCode, string>,
 };
 
 const en: QuickPostingStrings = {
@@ -142,7 +173,6 @@ const en: QuickPostingStrings = {
   selectRevenueCode: "Choose a revenue code…",
   amount: "Amount",
   description: "Description / note",
-  descriptionOptional: "Description (optional)",
   descriptionRequired: "Description",
   accounting: "Accounting preview",
   department: "Department",
@@ -164,6 +194,21 @@ const en: QuickPostingStrings = {
   receiptRef: "Folio entry",
   replayNote: "This posting already existed (not created again).",
   postedAnother: "Post another",
+  errors: {
+    reservation_invalid: "Invalid reservation. Please select again.",
+    reservation_not_in_house: "Only checked-in (in-house) reservations can be posted to.",
+    folio_locked: "This folio is locked. No new posting is possible.",
+    product_invalid: "Product invalid or inactive. Choose another product.",
+    revenue_code_invalid: "Invalid revenue code. Please select again.",
+    revenue_code_unavailable: "The chosen revenue code is inactive or cannot post to a folio.",
+    quantity_invalid: "Invalid quantity. Enter a value above 0 and within range.",
+    amount_invalid: "Invalid amount. Enter a value above 0 and within range.",
+    description_required: "Description is required (max 300 characters).",
+    idempotency_key_invalid: "Invalid operation token. Reload the page and try again.",
+    idempotency_conflict: "This operation token was already used with different content.",
+    permission_denied: "You don't have permission for this action.",
+    failed: "Could not complete the action. Please try again.",
+  } satisfies Record<QuickPostingErrorCode, string>,
 };
 
 const dictionaries: Record<AppLanguage, QuickPostingStrings> = { de, en, tr };

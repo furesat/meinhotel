@@ -73,7 +73,7 @@ export function QuickPosting({
   const [quantity, setQuantity] = useState(1);
   const [revenueCodeId, setRevenueCodeId] = useState("");
   const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
+  const [description, setDescription] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -110,7 +110,7 @@ export function QuickPosting({
   const canSubmit =
     postable &&
     !pending &&
-    (mode === "product" ? !!productId && Number(quantity) > 0 : !!revenueCodeId && manualAmountCents > 0 && note.trim().length > 0);
+    (mode === "product" ? !!productId && Number(quantity) > 0 : !!revenueCodeId && manualAmountCents > 0 && description.trim().length > 0);
 
   function pickReservation(id: string) {
     setReservationId(id);
@@ -155,20 +155,20 @@ export function QuickPosting({
               reservation_id: reservation.id,
               product_id: productId,
               quantity,
-              note: note.trim() || null,
               idempotency_key: key,
             })
           : await quickPostManual({
               reservation_id: reservation.id,
               revenue_code_id: revenueCodeId,
               amount,
-              description: note.trim(),
+              description: description.trim(),
               idempotency_key: key,
             });
 
       if (!result.ok) {
-        // Keep the token so a retry of the SAME request de-duplicates.
-        setError(result.error);
+        // Keep the token so a retry of the SAME request de-duplicates. The typed
+        // code is resolved to the viewer's language here (never a raw DB string).
+        setError(s.errors[result.code] ?? s.errors.failed);
         return;
       }
       // Success: show the receipt, keep the reservation, clear the entry fields
@@ -185,11 +185,11 @@ export function QuickPosting({
       setQuantity(1);
       setRevenueCodeId("");
       setAmount("");
-      setNote("");
+      setDescription("");
       resetToken();
     } catch {
       // Network/unknown failure: keep the token so the retry replays.
-      setError(s.posting);
+      setError(s.errors.failed);
     } finally {
       setPending(false);
     }
@@ -337,26 +337,24 @@ export function QuickPosting({
               <div className="flex items-center gap-2 sm:col-span-2">
                 <span className="text-xs text-muted-foreground">{s.quantity}: 1</span>
               </div>
+              {/* Manual mode requires a description; product mode has none
+                  (create_product_folio_charge stores the canonical product name). */}
+              <label className="block text-sm sm:col-span-2">
+                <span className="mb-1 block text-xs font-medium text-muted-foreground">{s.descriptionRequired}</span>
+                <input
+                  value={description}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    resetToken();
+                  }}
+                  maxLength={300}
+                  placeholder={s.description}
+                  aria-label={s.descriptionRequired}
+                  className="h-11 w-full rounded-xl border px-3 text-sm"
+                />
+              </label>
             </div>
           )}
-
-          {/* Description / note */}
-          <label className="mt-3 block text-sm">
-            <span className="mb-1 block text-xs font-medium text-muted-foreground">
-              {mode === "manual" ? s.descriptionRequired : s.descriptionOptional}
-            </span>
-            <input
-              value={note}
-              onChange={(e) => {
-                setNote(e.target.value);
-                resetToken();
-              }}
-              maxLength={300}
-              placeholder={s.description}
-              aria-label={s.description}
-              className="h-11 w-full rounded-xl border px-3 text-sm"
-            />
-          </label>
         </section>
       </div>
 
