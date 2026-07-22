@@ -58,13 +58,12 @@ export function FolioActionsPanel({
     await postFolioCharge(formData);
   };
   const submitCorrection = async (formData: FormData) => {
-    const entryType = String(formData.get("entry_type") ?? "refund");
     const amountCents = displayToCents(String(formData.get("amount_display") ?? ""));
-    const sign = entryType === "transfer" || entryType === "split" ? 1 : -1;
+    // Corrections are crediting operations only (refund/discount) → always negative.
     pendingFolio?.addPending({
       key: `correction-${Date.now()}`,
       description: String(formData.get("description") ?? ""),
-      amountCents: amountCents != null ? sign * amountCents : null,
+      amountCents: amountCents != null ? -amountCents : null,
       postingDate: String(formData.get("posting_date") ?? today),
     });
     formData.set("idempotency_key", token(correctionToken));
@@ -182,8 +181,6 @@ export function FolioActionsPanel({
             >
               <option value="refund">{ff.refund}</option>
               <option value="discount">{ff.discount}</option>
-              <option value="transfer">{ff.transfer}</option>
-              <option value="split">{ff.split}</option>
             </select>
             <input
               name="amount_display"

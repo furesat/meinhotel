@@ -4,15 +4,41 @@ import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createClient as createCookieClient } from "@/lib/supabase/server";
 import { hotelToday } from "@/lib/front-office/metrics";
-import { toSafeErrorMessage } from "@/lib/app-errors";
+import { appErrorMessage, toSafeErrorMessage } from "@/lib/app-errors";
 
 const schema = z.object({
   reservationId: z.string().uuid(),
   items: z.array(z.object({ productId: z.string().uuid(), quantity: z.number().positive().default(1) })).min(1),
-  externalRef: z.string().trim().max(120).optional(),
+  // A stable POS transaction identity may also arrive via the `Idempotency-Key`
+  // header; it is validated + reconciled with this field in resolveIdempotencyKey.
+  externalRef: z.string().trim().max(200).optional(),
   source: z.enum(["pos", "front_desk", "channel", "import"]).default("pos"),
   postingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
+
+// Mirrors the database validator (pms_valid_idem_token): 8–200 chars from a
+// restricted alphabet. The key is the POS terminal's IMMUTABLE reference, reused
+// verbatim on a retry — never derived from the mutable payload.
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9:_.\-]+$/;
+
+/**
+ * Resolve the mandatory idempotency key from the JSON `externalRef` and/or the
+ * HTTP `Idempotency-Key` header. There is NO random fallback: a caller that omits
+ * a stable key is rejected so a lost-response retry can always de-duplicate.
+ *   - both supplied and different → pos_idempotency_key_mismatch
+ *   - none supplied / malformed / wrong length → pos_idempotency_key_required
+ */
+function resolveIdempotencyKey(
+  bodyRef: string | undefined,
+  header: string | null,
+): { key: string } | { error: "pos_idempotency_key_required" | "pos_idempotency_key_mismatch" } {
+  const fromBody = (bodyRef ?? "").trim();
+  const fromHeader = (header ?? "").trim();
+  if (fromBody && fromHeader && fromBody !== fromHeader) return { error: "pos_idempotency_key_mismatch" };
+  const key = fromBody || fromHeader;
+  if (key.length < 8 || key.length > 200 || !IDEMPOTENCY_KEY_RE.test(key)) return { error: "pos_idempotency_key_required" };
+  return { key };
+}
 
 /**
  * External POS sales → guest folio.
@@ -63,10 +89,15 @@ export async function POST(request: Request) {
     const postingDate = body.postingDate ?? hotelToday(timezone);
 
     // Idempotency identity: the POS terminal's immutable external transaction ref
-    // (a retry after an uncertain network result MUST reuse it). When the caller
-    // supplies none, generate a stable per-request token so the RPC's payload-
-    // bound registry still applies within this request.
-    const idempotencyKey = body.externalRef && body.externalRef.length >= 8 ? body.externalRef : crypto.randomUUID();
+    // (a retry after an uncertain network result MUST reuse it), supplied via the
+    // JSON `externalRef` OR the `Idempotency-Key` header. There is NO random
+    // fallback — a caller without a stable key is rejected so a duplicate sale can
+    // always be de-duplicated.
+    const idem = resolveIdempotencyKey(body.externalRef, request.headers.get("idempotency-key"));
+    if ("error" in idem) {
+      return NextResponse.json({ error: appErrorMessage(idem.error) }, { status: 400 });
+    }
+    const idempotencyKey = idem.key;
 
     // Post through the scoped, atomic, idempotent RPC. Price/tax/revenue routing
     // are derived from the products SERVER-SIDE (never browser-supplied), the
@@ -81,9 +112,9 @@ export async function POST(request: Request) {
     });
     if (error) {
       const msg = error.message ?? "";
-      const status = /unknown_product|nothing_to_charge|items/.test(msg)
+      const status = /unknown_product|nothing_to_charge|items|pos_item_invalid|pos_quantity_invalid/.test(msg)
         ? 422
-        : /folio_locked|reservation_status/.test(msg)
+        : /folio_locked|reservation_status|folio_idempotency_conflict/.test(msg)
           ? 409
           : /financial_transaction_forbidden/.test(msg)
             ? 403

@@ -50,7 +50,17 @@ export type AppErrorCode =
   | "capability_version_downgrade"
   | "financial_transaction_forbidden"
   | "folio_target_guest_invalid"
-  | "folio_correction_reason_required";
+  | "folio_correction_reason_required"
+  | "pos_idempotency_key_required"
+  | "pos_idempotency_key_mismatch"
+  | "pos_item_invalid"
+  | "pos_quantity_invalid"
+  | "folio_transfer_invalid"
+  | "folio_transfer_same_target"
+  | "folio_transfer_exceeds_remaining"
+  | "folio_correction_exceeds_remaining"
+  | "guest_relation_probe_forbidden"
+  | "financial_capability_v3_required";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -135,6 +145,22 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
     "Seçilen misafir bu rezervasyona ait değil. Yalnızca rezervasyondaki misafirler hedeflenebilir.",
   folio_correction_reason_required:
     "Folyo düzeltmesi için geçerli bir gerekçe girmelisiniz.",
+  pos_idempotency_key_required:
+    "POS satışı için sabit bir işlem anahtarı (externalRef veya Idempotency-Key) gerekiyor.",
+  pos_idempotency_key_mismatch:
+    "externalRef ve Idempotency-Key farklı. Aynı işlem için tek bir sabit anahtar gönderin.",
+  pos_item_invalid: "POS satır kalemi geçersiz. Ürün bilgisini kontrol edin.",
+  pos_quantity_invalid: "POS miktarı geçersiz. Miktar sıfırdan büyük olmalıdır.",
+  folio_transfer_invalid: "Folyo aktarımı için verilen bilgiler geçersiz.",
+  folio_transfer_same_target:
+    "Aktarımın kaynağı ile hedefi aynı olamaz. Farklı bir pencere veya misafir seçin.",
+  folio_transfer_exceeds_remaining:
+    "Aktarım tutarı, kaynak kalemin aktarılabilir kalan tutarını aşıyor.",
+  folio_correction_exceeds_remaining:
+    "Düzeltme tutarı, kaynak kalemin düzeltilebilir kalan tutarını aşıyor.",
+  guest_relation_probe_forbidden: "Bu iç işlem doğrudan çağrılamaz.",
+  financial_capability_v3_required:
+    "Bu mali işlem için gerekli veritabanı güvenlik güncellemesi (v3) henüz uygulanmamış.",
 };
 
 export function appErrorMessage(code: AppErrorCode): string {
@@ -173,11 +199,23 @@ export function toSafeErrorMessage(error: unknown): string {
     [/capability_version_downgrade/i, "capability_version_downgrade"],
     [/capability_version_regression/i, "capability_version_regression"],
     // Financial transaction boundary markers (before the generic 42501 catch).
+    [/pos_idempotency_key_required/i, "pos_idempotency_key_required"],
+    [/pos_idempotency_key_mismatch/i, "pos_idempotency_key_mismatch"],
+    [/pos_quantity_invalid/i, "pos_quantity_invalid"],
+    [/pos_item_invalid/i, "pos_item_invalid"],
+    [/folio_transfer_same_target/i, "folio_transfer_same_target"],
+    [/folio_transfer_exceeds_remaining/i, "folio_transfer_exceeds_remaining"],
+    [/folio_transfer_invalid/i, "folio_transfer_invalid"],
+    [/folio_correction_exceeds_remaining/i, "folio_correction_exceeds_remaining"],
     [/folio_idempotency_key_required/i, "folio_idempotency_key_required"],
     [/folio_idempotency_conflict/i, "folio_idempotency_conflict"],
     [/folio_target_guest_invalid/i, "folio_target_guest_invalid"],
     [/folio_correction_reason_required/i, "folio_correction_reason_required"],
     [/folio_source_invalid/i, "folio_source_invalid"],
+    // Direct probing of the internal guest-relationship helper (function-level
+    // EXECUTE denial) — surfaced as a typed, non-generic message.
+    [/permission denied for function pms_guest_in_reservation|guest_relation_probe_forbidden/i, "guest_relation_probe_forbidden"],
+    [/financial_capability_v3_required/i, "financial_capability_v3_required"],
     [/folio_rpc_required/i, "folio_rpc_required"],
     [/folio_locked/i, "folio_locked"],
     [/invoice_issue_rpc_required/i, "invoice_issue_rpc_required"],

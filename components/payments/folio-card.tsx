@@ -49,6 +49,12 @@ export function FolioCard({
     confirmRefundEntry: strings.confirmRefundEntry,
     stornoPrefix: strings.stornoPrefix,
     refundPrefix: strings.rowTypes.refund,
+    reasonLabel: strings.folioForm.reason,
+    reasonPlaceholder: strings.correctionReasonPlaceholder,
+    amountLabel: strings.amount,
+    typeLabel: strings.type,
+    confirm: strings.confirmAction,
+    cancel: strings.cancelAction,
   };
   const canCorrectRow = (row: FolioRow) =>
     rowActionsEnabled && row.id.startsWith("folio-") && row.type === "folio_charge" && row.debit_cents > 0;
@@ -59,6 +65,7 @@ export function FolioCard({
         entryId={row.id.slice("folio-".length)}
         description={row.description}
         amountCents={row.debit_cents}
+        currency={folio.currency}
         today={today as string}
         returnTo={returnTo as string}
         strings={rowActionStrings}

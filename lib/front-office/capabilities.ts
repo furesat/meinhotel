@@ -35,7 +35,7 @@ export const REQUIRED_CAPABILITY_VERSION: Record<FrontOfficeCapabilityKey, numbe
   checkoutBalanceOverride: 2,
   invoiceReconciliationV2: 2,
   viewProfilesPersistence: 1,
-  financialTransactions: 2, // v2: payload-bound idempotency registry + guest/reason integrity
+  financialTransactions: 3, // v3: mandatory POS idempotency, POS quantity validation, net-zero transfer RPC, over-refund guard, internal-only guest helper
 };
 
 const OFF: CapabilityState = { available: false, version: 0 };
@@ -113,6 +113,7 @@ export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string[]> =
   financialTransactions: [
     "20260721170000_front_office_financial_transaction_hardening.sql",
     "20260721180000_front_office_financial_idempotency_corrections.sql",
+    "20260721190000_front_office_pos_and_correction_integrity.sql",
   ],
 };
 

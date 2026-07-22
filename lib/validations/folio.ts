@@ -65,7 +65,10 @@ export const folioChargeFromProductSchema = z.object({
 export const folioCorrectionSchema = z.object({
   reservation_id: uuid,
   source_entry_id: optionalUuid,
-  entry_type: z.enum(["refund", "discount", "transfer", "split"]),
+  // Corrections are CREDITING operations only. A transfer/split is a separate,
+  // balanced money movement (transfer_folio_amount) — never a one-sided
+  // positive correction — so it is intentionally NOT accepted here.
+  entry_type: z.enum(["refund", "discount"]),
   amount_cents: z.preprocess((v) => v || undefined, z.coerce.number().int().positive().optional()),
   amount_display: z.string().optional(),
   description: z.string().trim().min(1).max(300),
