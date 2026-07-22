@@ -7,6 +7,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { folioChargeSchema, folioChargeFromProductSchema, folioCorrectionSchema } from "@/lib/validations/folio";
 import { actionError, formString, safeRedirectPath } from "@/server/actions/helpers";
+import { toSafeErrorMessage } from "@/lib/app-errors";
 
 async function currentHotel(errorPath: string) {
   const user = await requireUser();
@@ -17,14 +18,6 @@ async function currentHotel(errorPath: string) {
 
 function revalidateOps() {
   ["/reservations", "/payments", "/invoices", "/dashboard", "/room-rack", "/reception"].forEach((p) => revalidatePath(p));
-}
-
-async function ensureReservation(hotelId: string, reservationId: string, errorPath: string) {
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("reservations").select("id, folio_locked").eq("id", reservationId).eq("hotel_id", hotelId).maybeSingle();
-  if (error) actionError(errorPath, error.message);
-  if (!data) actionError(errorPath, "Reservation not found.");
-  if ((data as { folio_locked?: boolean }).folio_locked) actionError(errorPath, "Folio is locked. Unlock it before posting new movements.");
 }
 
 export async function postFolioCharge(formData: FormData) {
@@ -44,14 +37,33 @@ export async function postFolioCharge(formData: FormData) {
     target_window: formString(formData, "target_window"),
     target_guest_id: formString(formData, "target_guest_id"),
     notes: formString(formData, "notes"),
+    idempotency_key: formString(formData, "idempotency_key"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid charge.");
-  await ensureReservation(hotel.id, parsed.data.reservation_id, returnTo);
-  const { unit_price_display: _unitPriceDisplay, ...data } = parsed.data;
+  const { unit_price_display: _unitPriceDisplay, idempotency_key, ...data } = parsed.data;
   void _unitPriceDisplay;
   const supabase = await createClient();
-  const { error } = await (supabase.from("folio_entries" as never) as any).insert({ ...data, hotel_id: hotel.id, entry_type: "charge" });
-  if (error) actionError(returnTo, error.message);
+  // Folio postings flow ONLY through the scoped transaction RPC (direct inserts
+  // are denied). The RPC re-checks role, hotel scope and folio lock server-side.
+  const { error } = await (supabase as any).rpc("create_folio_charge", {
+    p_hotel_id: hotel.id,
+    p_reservation_id: data.reservation_id,
+    p_description: data.description,
+    p_quantity: data.quantity,
+    p_unit_price_gross_cents: data.unit_price_gross_cents,
+    p_tax_rate_percent: data.tax_rate_percent,
+    p_department_id: data.department_id || null,
+    p_revenue_code_id: data.revenue_code_id || null,
+    p_product_id: data.product_id || null,
+    p_posting_date: data.posting_date || null,
+    p_target_window: data.target_window || null,
+    p_target_guest_id: data.target_guest_id || null,
+    p_notes: data.notes || null,
+    // Stable per-operation token from the form (created once, reused on retry) —
+    // NOT a fresh UUID per invocation, so a lost-response retry is de-duplicated.
+    p_idempotency_key: idempotency_key,
+  });
+  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateOps();
   redirect(returnTo);
 }
@@ -68,51 +80,25 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     target_guest_id: formString(formData, "target_guest_id"),
     source: formString(formData, "source") || undefined,
     external_ref: formString(formData, "external_ref"),
+    idempotency_key: formString(formData, "idempotency_key"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid product charge.");
   const supabase = await createClient();
-  // Resolve price, tax and revenue routing from the product definition server-side
-  // (the client only picks a product + quantity) so the folio cannot be tampered with.
-  // Reservation guard and product lookup are independent — run them in parallel
-  // to keep the posting round-trip short.
-  const [, { data: product, error: productError }] = await Promise.all([
-    ensureReservation(hotel.id, parsed.data.reservation_id, returnTo),
-    (supabase.from("products") as any)
-      .select("name, code, kind, unit_price_gross_cents, price_gross_cents, department_id, revenue_code_id, revenue_codes(kind, department_id, tax_rates(rate_percent))")
-      .eq("id", parsed.data.product_id)
-      .eq("hotel_id", hotel.id)
-      .maybeSingle(),
-  ]);
-  if (productError) actionError(returnTo, productError.message);
-  if (!product) actionError(returnTo, "Product not found.");
-  const revenueCode = product.revenue_codes as { kind?: string | null; department_id?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;
-  const unitGross = Number(product.price_gross_cents ?? product.unit_price_gross_cents ?? 0);
-  const quantity = parsed.data.quantity;
-  const amountCents = Math.round(unitGross * quantity);
-  if (amountCents === 0) actionError(returnTo, "This product has no price configured.");
-  const description = [product.code, product.name].filter(Boolean).join(" · ") || (product.name as string);
-  const taxRate = Number(revenueCode?.tax_rates?.rate_percent ?? 0);
-  const { error } = await (supabase.from("folio_entries" as never) as any).insert({
-    hotel_id: hotel.id,
-    reservation_id: parsed.data.reservation_id,
-    entry_type: "charge",
-    product_id: parsed.data.product_id,
-    revenue_code_id: product.revenue_code_id ?? null,
-    department_id: product.department_id ?? revenueCode?.department_id ?? null,
-    description,
-    quantity,
-    unit_price_gross_cents: unitGross,
-    amount_cents: amountCents,
-    tax_rate_percent: taxRate,
-    posting_date: parsed.data.posting_date,
-    target_window: parsed.data.target_window,
-    target_guest_id: parsed.data.target_guest_id,
-    // Only set when provided so the DB default ('front_desk') applies and the
-    // insert stays compatible with pre-migration schemas.
-    ...(parsed.data.source ? { source: parsed.data.source } : {}),
-    ...(parsed.data.external_ref ? { external_ref: parsed.data.external_ref } : {}),
+  // Price, tax and revenue routing are derived from the product INSIDE the RPC
+  // (the client only picks a product + quantity) so the folio cannot be tampered
+  // with. The RPC also re-checks role, hotel scope and folio lock.
+  const { error } = await (supabase as any).rpc("create_product_folio_charge", {
+    p_hotel_id: hotel.id,
+    p_reservation_id: parsed.data.reservation_id,
+    p_product_id: parsed.data.product_id,
+    p_quantity: parsed.data.quantity,
+    p_posting_date: parsed.data.posting_date || null,
+    p_target_window: parsed.data.target_window || null,
+    p_target_guest_id: parsed.data.target_guest_id || null,
+    p_external_ref: parsed.data.external_ref || null,
+    p_idempotency_key: parsed.data.idempotency_key,
   });
-  if (error) actionError(returnTo, error.message);
+  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateOps();
   redirect(returnTo);
 }
@@ -131,15 +117,33 @@ export async function postFolioCorrection(formData: FormData) {
     target_window: formString(formData, "target_window"),
     target_guest_id: formString(formData, "target_guest_id"),
     notes: formString(formData, "notes"),
+    reason: formString(formData, "reason"),
+    idempotency_key: formString(formData, "idempotency_key"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid correction.");
-  await ensureReservation(hotel.id, parsed.data.reservation_id, returnTo);
-  const sign = parsed.data.entry_type === "transfer" || parsed.data.entry_type === "split" ? 1 : -1;
-  const { amount_display: _amountDisplay, ...data } = parsed.data;
+  const { amount_display: _amountDisplay, idempotency_key, reason, ...data } = parsed.data;
   void _amountDisplay;
   const supabase = await createClient();
-  const { error } = await (supabase.from("folio_entries" as never) as any).insert({ ...data, amount_cents: sign * data.amount_cents, hotel_id: hotel.id, audit_note: `${data.entry_type} append-only correction` });
-  if (error) actionError(returnTo, error.message);
+  // Corrections are accounting-grade and flow only through the scoped RPC, which
+  // applies the sign, requires a reason and writes an append-only compensating
+  // entry (never mutating the source).
+  const { error } = await (supabase as any).rpc("create_folio_correction", {
+    p_hotel_id: hotel.id,
+    p_reservation_id: data.reservation_id,
+    p_source_entry_id: data.source_entry_id || null,
+    p_correction_type: data.entry_type,
+    p_amount_cents: data.amount_cents,
+    p_description: data.description,
+    p_posting_date: data.posting_date || null,
+    p_target_window: data.target_window || null,
+    p_target_guest_id: data.target_guest_id || null,
+    p_notes: data.notes || null,
+    // The exact user-entered reason — NO synthesized fallback. The DB independently
+    // rejects a blank/short reason (folio_correction_reason_required).
+    p_reason: reason,
+    p_idempotency_key: idempotency_key,
+  });
+  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateOps();
   redirect(returnTo);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { postFolioChargeFromProduct } from "@/server/actions/folio";
@@ -42,6 +42,8 @@ export function ProductChargePicker({
   const [quantity, setQuantity] = useState(1);
   const [postingDate, setPostingDate] = useState(today);
   const pendingFolio = usePendingFolio();
+  // Stable per-operation idempotency token (client-only, reused on retry).
+  const idemToken = useRef<string | null>(null);
 
   const priceOf = (p: SaleProduct) => Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0);
   const pickerProducts = useMemo(() => products.map((p) => ({ id: p.id, code: p.code, name: p.name, price_gross_cents: priceOf(p) })), [products]);
@@ -62,6 +64,7 @@ export function ProductChargePicker({
         postingDate,
       });
     }
+    formData.set("idempotency_key", (idemToken.current ??= crypto.randomUUID()));
     await postFolioChargeFromProduct(formData);
   };
 

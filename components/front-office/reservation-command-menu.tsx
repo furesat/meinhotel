@@ -134,7 +134,16 @@ export function useReservationCommandRuntime(options: {
         return result;
       },
       deleteReservation: async (reservationId) => {
-        const result = await callFormAction(deleteReservation, { id: reservationId });
+        // Erroneous-record hard delete requires the operator to type an EXACT,
+        // reservation-specific phrase — no default is ever sent to the server.
+        const expected = `SIL ${reservationId.slice(0, 8).toUpperCase()}`;
+        const typed = window.prompt(
+          `Bu rezervasyonu kalıcı olarak silmek için onay metnini birebir yazın:\n\n${expected}`,
+        );
+        if (typed !== expected) {
+          return { ok: false, message: "Silme onayı hatalı. İşlem iptal edildi." };
+        }
+        const result = await callFormAction(deleteReservation, { id: reservationId, confirmation: typed });
         mutated();
         return result;
       },

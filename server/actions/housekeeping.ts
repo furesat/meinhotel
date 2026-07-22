@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -6,6 +7,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { housekeepingStatuses } from "@/types/domain";
 import { actionError, formString } from "@/server/actions/helpers";
+import { toSafeErrorMessage } from "@/lib/app-errors";
 
 const path = "/housekeeping";
 
@@ -41,12 +43,15 @@ export async function setHousekeepingStatusAction(formData: FormData) {
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid housekeeping update.");
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("rooms")
-    .update({ housekeeping_status: parsed.data.status })
-    .in("id", parsed.data.room_ids)
-    .eq("hotel_id", hotel.id);
-  if (error) actionError(path, error.message);
+  // Atomic, all-or-nothing batch RPC (column-safe: only the housekeeping status;
+  // direct rooms UPDATE is denied for housekeeping). A single foreign/unknown
+  // room rolls back the WHOLE batch — no partial commits.
+  const { error } = await (supabase as any).rpc("set_rooms_housekeeping_status", {
+    p_hotel_id: hotel.id,
+    p_room_ids: parsed.data.room_ids,
+    p_status: parsed.data.status,
+  });
+  if (error) actionError(path, toSafeErrorMessage(new Error(error.message ?? "")));
 
   revalidateHousekeeping();
 }

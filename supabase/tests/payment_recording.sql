@@ -18,13 +18,20 @@ declare
   ib uuid := 'db111111-0000-0000-0000-000000000001';
   p1 uuid; p2 uuid; r jsonb; caught boolean; msg text; n int;
 begin
-  perform set_config('request.jwt.claim.sub', ua::text, false);
+  -- Seed cross-hotel reservations/invoices as the TRUSTED BACKEND (no JWT
+  -- subject). Post-hardening, the reservation-create and invoice-draft authz
+  -- triggers enforce the caller's role in EVERY path keyed on auth.uid(); a
+  -- single JWT subject cannot legitimately create rows in two different hotels,
+  -- so these fixtures are inserted as system writes (auth.uid() IS NULL).
+  perform set_config('request.jwt.claim.sub', '', false);
   insert into public.reservations (id,hotel_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type)
   values (ra,ha,'a9111111-0000-0000-0000-000000000001','confirmed','2030-01-01','2030-01-02',1,0,'overnight'),
          (ra2,ha,'a9111111-0000-0000-0000-000000000002','confirmed','2030-02-01','2030-02-02',1,0,'overnight'),
          (rb,hb,'b9111111-0000-0000-0000-000000000001','confirmed','2030-01-01','2030-01-02',1,0,'overnight');
   insert into public.invoices (id,hotel_id,reservation_id,type,status,currency,bill_to_name)
   values (ia,ha,ra,'invoice','draft','USD','A'), (ib,hb,rb,'invoice','draft','EUR','B');
+  -- Act as hotel A's owning member for the payment operations below.
+  perform set_config('request.jwt.claim.sub', ua::text, false);
 
   -- Invoice-derived currency, reservation derivation, non-cash fiscal state.
   r := public.create_pms_payment(ha,null,ia,'charge','card',1234,' Ref ','', 'same-key');

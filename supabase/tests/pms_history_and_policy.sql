@@ -243,7 +243,8 @@ begin
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
-  perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_out', null, null);
+  -- checked_out only through checkout_reservation (direct transition is rejected).
+  perform public.checkout_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, false, null);
   select housekeeping_status into hk from public.rooms where id='a0111111-0000-0000-0000-000000000102';
   assert hk<>'dirty', 'H12 room was dirtied despite auto_dirty=false, hk='||hk;
   update public.hotels set settings='{}'::jsonb where id='aaaaaaaa-0000-0000-0000-00000000000a';

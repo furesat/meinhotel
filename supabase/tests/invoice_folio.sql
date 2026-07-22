@@ -22,9 +22,15 @@ begin
   perform set_config('request.jwt.claim.sub', ua::text, false);
   update public.hotels set legal_name='A GmbH', legal_address='Main 1', address_zip='1010', address_city='Wien', country='AT', tax_id='ATU1', iban='AT61', currency='EUR' where id=ha;
   update public.hotels set legal_name='B GmbH', legal_address='Haupt 2', address_zip='8010', address_city='Graz', country='AT', tax_id='ATU2', currency='EUR' where id=hb;
+  -- Seed the cross-hotel reservations as the TRUSTED BACKEND (no JWT subject):
+  -- post-hardening the reservation-create trigger enforces the caller's role in
+  -- EVERY path keyed on auth.uid(), and hotel A's owner is not a member of hotel
+  -- B. Restore the hotel-A owner subject immediately afterwards.
+  perform set_config('request.jwt.claim.sub', '', false);
   insert into public.reservations (id,hotel_id,room_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type)
   values (ra,ha,'a0111111-0000-0000-0000-000000000101','a9111111-0000-0000-0000-000000000001','checked_in','2030-01-01','2030-01-03',1,0,'overnight'),
          (rb,hb,'b0111111-0000-0000-0000-000000000201','b9111111-0000-0000-0000-000000000001','checked_in','2030-01-01','2030-01-03',1,0,'overnight');
+  perform set_config('request.jwt.claim.sub', ua::text, false);
 
   -- ============ Draft creation, server-derived totals, multi-rate tax ============
   insert into public.invoices (id,hotel_id,reservation_id,type,status,currency,bill_to_name,subtotal_net_cents,tax_total_cents,total_gross_cents)
@@ -119,8 +125,12 @@ begin
   raise notice 'I3 credit note: full reversal, original immutable+preserved, idempotent replay';
 
   -- ============ Tenant integrity (direct-write attempts) ============
+  -- Cross-hotel direct invoice-item insert is rejected. Post-hardening the
+  -- invoice-item role trigger (keyed on auth.uid()) fires FIRST — hotel A's
+  -- owner is not a member of hotel B — so the write is refused with
+  -- invoice_item_forbidden (42501) even before the composite FK would fire.
   caught:=false; begin insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order)
-    values (inv2,hb,'x','extra',1,1,0,1,0); exception when foreign_key_violation then caught:=true; end;
+    values (inv2,hb,'x','extra',1,1,0,1,0); exception when foreign_key_violation or sqlstate '42501' then caught:=true; end;
   if not caught then raise exception 'cross-hotel invoice item accepted'; end if;
   caught:=false; begin insert into public.invoices (hotel_id,reservation_id,type,status,currency,bill_to_name)
     values (ha,rb,'invoice','draft','EUR','x'); exception when foreign_key_violation then caught:=true; end;
@@ -186,8 +196,14 @@ begin
   insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order)
   values (std_inv2,ha,'Isolated','extra',1,5000,20,5000,0);
   perform public.issue_invoice(std_inv2,'isolated-key');
+  -- Synthetic credit_note fixture: a direct credit-note INSERT is now blocked
+  -- (credit_note_rpc_required) unless it comes through create_credit_note, so
+  -- seed this throwaway row as the TRUSTED BACKEND (no JWT subject), then restore
+  -- the acting member. It is deleted immediately below.
+  perform set_config('request.jwt.claim.sub','',false);
   insert into public.invoices (id,hotel_id,reservation_id,type,cancels_invoice_id,status,currency,bill_to_name)
   values (gen_random_uuid(),ha,null,'credit_note',std_inv2,'draft','EUR','Isolated Ltd') returning id into noninv;
+  perform set_config('request.jwt.claim.sub', ua::text, false);
   caught:=false; begin perform public.issue_invoice(noninv,'noninv-key'); exception when sqlstate 'PT409' then caught:=true; msg:=sqlerrm; get stacked diagnostics detail_txt = pg_exception_detail; end;
   if not caught or msg<>'invalid_invoice_state' or detail_txt<>'not_an_invoice' then raise exception 'non-invoice issuance not rejected (% / %)', msg, detail_txt; end if;
   delete from public.invoices where id=noninv;   -- isolate: never leaves a stray credit-note fixture behind
@@ -241,6 +257,11 @@ begin
   -- Same-hotel links succeed; cross-hotel links raise a foreign-key violation; a
   -- parent delete nulls ONLY the linked id (single-column SET NULL) while the
   -- composite NO ACTION key keeps hotel_id intact.
+  -- Cross-hotel FK fixtures: seed reservations, invoices AND payments as the
+  -- trusted backend (no JWT subject) so the role-authorization triggers exempt
+  -- this setup — hotel A's owner is not a member of hotel B, and this section
+  -- tests FK/tenant links, not create/draft/payment authz.
+  perform set_config('request.jwt.claim.sub','',true);
   insert into public.reservations (id,hotel_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type)
   values (gen_random_uuid(),ha,'a9111111-0000-0000-0000-000000000001','confirmed','2036-01-01','2036-01-03',1,0,'overnight') returning id into fk_res_a;
   insert into public.reservations (id,hotel_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type)
@@ -253,6 +274,7 @@ begin
   values (gen_random_uuid(),ha,fk_res_a,'charge','cash',1000,'EUR','fk-pay-a','fp-a') returning id into fk_pay_a;
   insert into public.payments (id,hotel_id,reservation_id,type,method,amount_cents,currency,idempotency_key,request_fingerprint)
   values (gen_random_uuid(),hb,fk_res_b,'charge','cash',1000,'EUR','fk-pay-b','fp-b') returning id into fk_pay_b;
+  perform set_config('request.jwt.claim.sub', ua::text, false);
 
   -- (1) same-hotel invoice link succeeds
   insert into public.folio_entries (id,hotel_id,reservation_id,invoice_id,entry_type,description,amount_cents)

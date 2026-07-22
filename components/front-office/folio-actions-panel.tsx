@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { postFolioCharge, postFolioCorrection } from "@/server/actions/folio";
 import { usePendingFolio } from "@/components/front-office/folio-pending";
@@ -34,6 +34,14 @@ export function FolioActionsPanel({
   const returnTo = `/reservations?selected=${reservationId}&tab=folio`;
   const pendingFolio = usePendingFolio();
 
+  // A stable idempotency token PER operation: created lazily on the client (never
+  // rendered into SSR HTML, so no hydration mismatch) and REUSED for every retry
+  // while the panel stays mounted. It resets naturally when the panel remounts
+  // after a successful post (the redirect) — i.e. once per user operation.
+  const chargeToken = useRef<string | null>(null);
+  const correctionToken = useRef<string | null>(null);
+  const token = (ref: React.MutableRefObject<string | null>) => (ref.current ??= crypto.randomUUID());
+
   // Optimistic previews mirror the server's parsing (displayToCents); the
   // server-validated posting remains the source of truth and the pending row
   // reverts automatically when the action completes.
@@ -46,18 +54,19 @@ export function FolioActionsPanel({
       amountCents: unitCents != null && Number.isFinite(quantity) ? Math.round(unitCents * quantity) : null,
       postingDate: String(formData.get("posting_date") ?? today),
     });
+    formData.set("idempotency_key", token(chargeToken));
     await postFolioCharge(formData);
   };
   const submitCorrection = async (formData: FormData) => {
-    const entryType = String(formData.get("entry_type") ?? "refund");
     const amountCents = displayToCents(String(formData.get("amount_display") ?? ""));
-    const sign = entryType === "transfer" || entryType === "split" ? 1 : -1;
+    // Corrections are crediting operations only (refund/discount) → always negative.
     pendingFolio?.addPending({
       key: `correction-${Date.now()}`,
       description: String(formData.get("description") ?? ""),
-      amountCents: amountCents != null ? sign * amountCents : null,
+      amountCents: amountCents != null ? -amountCents : null,
       postingDate: String(formData.get("posting_date") ?? today),
     });
+    formData.set("idempotency_key", token(correctionToken));
     await postFolioCorrection(formData);
   };
 
@@ -172,8 +181,6 @@ export function FolioActionsPanel({
             >
               <option value="refund">{ff.refund}</option>
               <option value="discount">{ff.discount}</option>
-              <option value="transfer">{ff.transfer}</option>
-              <option value="split">{ff.split}</option>
             </select>
             <input
               name="amount_display"
@@ -188,6 +195,15 @@ export function FolioActionsPanel({
             required
             placeholder={ff.description}
             aria-label={ff.description}
+            className="h-10 rounded-xl border px-3 text-sm"
+          />
+          <input
+            name="reason"
+            required
+            minLength={3}
+            maxLength={500}
+            placeholder={ff.reason}
+            aria-label={ff.reason}
             className="h-10 rounded-xl border px-3 text-sm"
           />
           <div className="flex flex-wrap items-center gap-2">

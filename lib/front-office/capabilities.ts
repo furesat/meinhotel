@@ -1,72 +1,136 @@
 // Application-level readiness model. The repository code expects database
-// capabilities that may not exist in a given deployment yet (the production
-// migration history is incomplete relative to the schema). Rather than trusting
+// capabilities that may not exist in a given deployment yet. Rather than trusting
 // the migration-history table, a narrowly-scoped read-only RPC probes the ACTUAL
-// required objects/signatures and reports them here.
+// required objects/signatures AND reports a migration-owned VERSION per capability
+// (from the application_capabilities registry). An older same-named function can
+// no longer masquerade as a newer capability.
 //
-// Everything fails CLOSED: when a capability is unavailable the corresponding
-// feature is disabled and (for owner/manager) a "database migration required"
-// warning is shown — never a silent downgrade to an unsafe direct write.
+// Everything fails CLOSED: when a capability is unavailable or its version is too
+// old, the feature is disabled and (for owner/manager) a "database migration
+// required" warning is shown — never a silent downgrade to an unsafe direct write.
+
+export type CapabilityState = {
+  /** The required objects/signatures actually exist. */
+  available: boolean;
+  /** Migration-owned version (0 when the capability is not installed). */
+  version: number;
+};
 
 export type FrontOfficeCapabilities = {
-  /** The shared reservation-command UI — a client feature, always available. */
-  reservationCommands: boolean;
-  /** 4-arg checkout_reservation(..., p_override_reason) + checkout_balance_overrides. */
-  checkoutBalanceOverride: boolean;
-  /** issue_invoice / create_credit_note reconciliation RPCs. */
-  invoiceReconciliationV2: boolean;
-  /** user_view_profiles table for saved column/filter profiles. */
-  viewProfilesPersistence: boolean;
-  /** front_office_role_authorization: role helpers + pristine-delete RPC. */
-  roleAuthorization: boolean;
+  reservationCommands: CapabilityState;
+  roleAuthorization: CapabilityState;
+  checkoutBalanceOverride: CapabilityState;
+  invoiceReconciliationV2: CapabilityState;
+  viewProfilesPersistence: CapabilityState;
+  financialTransactions: CapabilityState;
 };
+
+export type FrontOfficeCapabilityKey = keyof FrontOfficeCapabilities;
+
+/** Minimum version each capability must report to be considered "ready". A lower
+ *  installed version means the deployment predates a required security fix. */
+export const REQUIRED_CAPABILITY_VERSION: Record<FrontOfficeCapabilityKey, number> = {
+  reservationCommands: 1,
+  roleAuthorization: 3, // hardening (2) + authz-hardening corrections (3)
+  checkoutBalanceOverride: 2,
+  invoiceReconciliationV2: 2,
+  viewProfilesPersistence: 1,
+  financialTransactions: 4, // v4: shared source-allocation pool across corrections + transfers, charge-only source eligibility, source-anchored transfers
+};
+
+const OFF: CapabilityState = { available: false, version: 0 };
 
 /** The fail-closed baseline: only the pure client feature is on. Used whenever
- *  the capability probe itself is unavailable (migration not applied at all). */
+ *  the capability probe itself is unavailable (nothing migrated). */
 export const FALLBACK_CAPABILITIES: FrontOfficeCapabilities = {
-  reservationCommands: true,
-  checkoutBalanceOverride: false,
-  invoiceReconciliationV2: false,
-  viewProfilesPersistence: false,
-  roleAuthorization: false,
+  reservationCommands: { available: true, version: 1 },
+  roleAuthorization: OFF,
+  checkoutBalanceOverride: OFF,
+  invoiceReconciliationV2: OFF,
+  viewProfilesPersistence: OFF,
+  financialTransactions: OFF,
 };
 
-/** Map a raw probe result (jsonb from the capability RPC) to the typed model.
- *  Any missing / non-boolean field fails closed to `false`. */
-export function parseCapabilities(raw: unknown): FrontOfficeCapabilities {
-  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const flag = (key: keyof FrontOfficeCapabilities): boolean => obj[key] === true;
-  return {
-    reservationCommands: true, // pure client feature — always on
-    checkoutBalanceOverride: flag("checkoutBalanceOverride"),
-    invoiceReconciliationV2: flag("invoiceReconciliationV2"),
-    viewProfilesPersistence: flag("viewProfilesPersistence"),
-    roleAuthorization: flag("roleAuthorization"),
-  };
+const KEYS: FrontOfficeCapabilityKey[] = [
+  "reservationCommands",
+  "roleAuthorization",
+  "checkoutBalanceOverride",
+  "invoiceReconciliationV2",
+  "viewProfilesPersistence",
+  "financialTransactions",
+];
+
+function coerceState(raw: unknown): CapabilityState {
+  if (!raw || typeof raw !== "object") return OFF;
+  const obj = raw as Record<string, unknown>;
+  const available = obj.available === true;
+  const version = typeof obj.version === "number" && Number.isFinite(obj.version) ? obj.version : 0;
+  return { available, version };
 }
 
-/** The migration filenames an owner/manager must apply to light up each missing
- *  capability. Shown in the readiness warning — normal users never see these. */
-export const CAPABILITY_MIGRATIONS: Record<keyof FrontOfficeCapabilities, string | null> = {
-  reservationCommands: null,
-  checkoutBalanceOverride: "202607170008_invoice_folio_reconciliation.sql",
-  invoiceReconciliationV2: "202607170008_invoice_folio_reconciliation.sql",
-  viewProfilesPersistence: "20260720102851_user_view_profiles.sql",
-  roleAuthorization: "20260720_front_office_role_authorization.sql",
+/** Map a raw probe result (jsonb from the capability RPC) to the typed model.
+ *  Any missing / malformed field fails closed. */
+export function parseCapabilities(raw: unknown): FrontOfficeCapabilities {
+  const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const out = {} as FrontOfficeCapabilities;
+  for (const key of KEYS) {
+    out[key] = key === "reservationCommands"
+      ? { available: true, version: Math.max(1, coerceState(obj[key]).version) }
+      : coerceState(obj[key]);
+  }
+  return out;
+}
+
+/** A capability is READY only when it is available AND at the required version. */
+export function isCapabilityReady(
+  caps: FrontOfficeCapabilities,
+  key: FrontOfficeCapabilityKey,
+): boolean {
+  const state = caps[key];
+  return state.available && state.version >= REQUIRED_CAPABILITY_VERSION[key];
+}
+
+/** The migration filenames an owner/manager must apply — in dependency order — to
+ *  light up each capability. A capability can need MORE than one migration; the
+ *  array is ordered so an operator applies them front-to-back. Filenames are
+ *  timestamp-prefixed, so array order == chronological (safe) apply order. */
+export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string[]> = {
+  reservationCommands: [],
+  roleAuthorization: [
+    "20260720142531_front_office_role_authorization.sql",
+    "20260721054426_front_office_role_authorization_hardening.sql",
+    "20260721160000_front_office_authz_hardening_corrections.sql",
+  ],
+  checkoutBalanceOverride: [
+    "202607170008_invoice_folio_reconciliation.sql",
+    "20260719133927_invoice_folio_reconciliation_corrections.sql",
+  ],
+  invoiceReconciliationV2: [
+    "202607170008_invoice_folio_reconciliation.sql",
+    "20260719133927_invoice_folio_reconciliation_corrections.sql",
+  ],
+  viewProfilesPersistence: ["20260720102851_user_view_profiles.sql"],
+  financialTransactions: [
+    "20260721170000_front_office_financial_transaction_hardening.sql",
+    "20260721180000_front_office_financial_idempotency_corrections.sql",
+    "20260721190000_front_office_pos_and_correction_integrity.sql",
+    "20260721200000_front_office_folio_source_allocation_integrity.sql",
+  ],
 };
 
-/** The distinct migration files still required by any missing capability. */
+/** Migration files still required by any not-ready capability, DEDUPED while
+ *  preserving the safe (chronological) apply order across all capabilities. */
 export function missingCapabilityMigrations(caps: FrontOfficeCapabilities): string[] {
   const files = new Set<string>();
-  (Object.keys(caps) as (keyof FrontOfficeCapabilities)[]).forEach((key) => {
-    if (!caps[key]) {
-      const file = CAPABILITY_MIGRATIONS[key];
-      if (file) files.add(file);
+  for (const key of KEYS) {
+    if (!isCapabilityReady(caps, key)) {
+      for (const file of CAPABILITY_MIGRATIONS[key]) files.add(file);
     }
-  });
-  return [...files];
+  }
+  // Filenames are timestamp-prefixed → lexical sort == dependency/apply order.
+  return [...files].sort();
 }
 
 export function allCapabilitiesReady(caps: FrontOfficeCapabilities): boolean {
-  return (Object.keys(caps) as (keyof FrontOfficeCapabilities)[]).every((key) => caps[key]);
+  return KEYS.every((key) => isCapabilityReady(caps, key));
 }
