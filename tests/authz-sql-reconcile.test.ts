@@ -30,7 +30,7 @@ const SQL_ENFORCED: Partial<Record<HotelPermission, HotelMemberRole[]>> = {
   "reservation.hard_delete": ["owner", "manager"],
   // set_room_housekeeping_status
   "room.update_housekeeping": ["owner", "manager", "front_office", "housekeeping"],
-  // folio_entries role-aware INSERT + enforce_folio_authz (charge class)
+  // create_folio_charge / create_product_folio_charge RPC (folio is RPC-only)
   "folio.add_charge": ["owner", "manager", "front_office", "accounting"],
   // set_reservation_folio_lock (+ reservation trigger folio branch)
   "folio.lock": ["owner", "manager", "accounting"],

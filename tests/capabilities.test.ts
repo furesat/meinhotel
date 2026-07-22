@@ -88,9 +88,20 @@ test("all-at-required-version is fully ready with no missing migrations", () => 
     checkoutBalanceOverride: { available: true, version: 2 },
     invoiceReconciliationV2: { available: true, version: 2 },
     viewProfilesPersistence: { available: true, version: 1 },
+    financialTransactions: { available: true, version: REQUIRED_CAPABILITY_VERSION.financialTransactions },
   });
   assert.ok(allCapabilitiesReady(caps));
   assert.deepEqual(missingCapabilityMigrations(caps), []);
+});
+
+test("financialTransactions is required and points at the financial migration", () => {
+  assert.equal(REQUIRED_CAPABILITY_VERSION.financialTransactions, 1);
+  const caps = parseCapabilities({
+    financialTransactions: { available: false, version: 0 },
+  });
+  assert.equal(isCapabilityReady(caps, "financialTransactions"), false, "unavailable → not ready");
+  const files = missingCapabilityMigrations(caps);
+  assert.ok(files.some((f) => /front_office_financial_transaction_hardening/.test(f)), "hints the financial migration");
 });
 
 test("an available-but-old capability still lists its migration (not ready)", () => {

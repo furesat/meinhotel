@@ -196,8 +196,14 @@ begin
   insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order)
   values (std_inv2,ha,'Isolated','extra',1,5000,20,5000,0);
   perform public.issue_invoice(std_inv2,'isolated-key');
+  -- Synthetic credit_note fixture: a direct credit-note INSERT is now blocked
+  -- (credit_note_rpc_required) unless it comes through create_credit_note, so
+  -- seed this throwaway row as the TRUSTED BACKEND (no JWT subject), then restore
+  -- the acting member. It is deleted immediately below.
+  perform set_config('request.jwt.claim.sub','',false);
   insert into public.invoices (id,hotel_id,reservation_id,type,cancels_invoice_id,status,currency,bill_to_name)
   values (gen_random_uuid(),ha,null,'credit_note',std_inv2,'draft','EUR','Isolated Ltd') returning id into noninv;
+  perform set_config('request.jwt.claim.sub', ua::text, false);
   caught:=false; begin perform public.issue_invoice(noninv,'noninv-key'); exception when sqlstate 'PT409' then caught:=true; msg:=sqlerrm; get stacked diagnostics detail_txt = pg_exception_detail; end;
   if not caught or msg<>'invalid_invoice_state' or detail_txt<>'not_an_invoice' then raise exception 'non-invoice issuance not rejected (% / %)', msg, detail_txt; end if;
   delete from public.invoices where id=noninv;   -- isolate: never leaves a stray credit-note fixture behind

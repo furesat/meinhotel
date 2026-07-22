@@ -175,18 +175,76 @@ database-backed test in `tests/pms-reservation-integration.test.ts` ("correction
 | Status transition (check-in, cancel, no-show) | commands | changeReservationStatus | transition_pms_reservation | reservation.* (o/m/fo) | no (RPC) | no UPDATE policy | reservation trigger every path; checked_out REJECTED here (marker required) |
 | Checkout (normal / override) | commands / detail | changeReservationStatus | checkout_reservation | reservation.check_out (o/m/fo) / checkout.override_balance (o/m/accounting) | no (RPC) | no UPDATE policy | ONLY route to checked_out (sets txn-local marker); balance gate + audit in one transaction |
 | Folio lock/unlock | commands | lockFolio/unlockFolio | set_reservation_folio_lock | folio.lock / folio.unlock (o/m/accounting) | no (RPC) | no UPDATE policy | RPC role + reservation trigger folio branch (o/m/accounting) |
-| Folio charge | folio | postFolioCharge / POS | (direct insert) | folio.add_charge (o/m/fo/accounting) | yes (role-gated RLS + trigger) | role-aware INSERT (o/m/fo/accounting) | enforce_folio_authz (charge class) + append-only |
-| Folio correction | folio | postFolioCorrection | (direct insert) | (accounting-grade: o/m/accounting) | yes (role-gated RLS + trigger) | role-aware INSERT | enforce_folio_authz (correction class = o/m/accounting) + append-only |
-| Payment / refund | folio/payments | recordPayment | create_pms_payment | payment.create (o/m/fo/accounting) / payment.refund (o/m/accounting) | no (RPC) | SELECT only | payment trigger (role by type) + append-only |
-| Invoice draft | invoices | createInvoiceFromReservation / updateInvoiceRecipient / deleteInvoiceDraft | (direct insert/update/delete) | invoice.create_draft / invoice.edit_draft (o/m/fo/accounting) | yes (role-gated RLS + trigger) | role-aware INSERT/UPDATE/DELETE (o/m/fo/accounting) | enforce_invoice_draft_role + immutability (issued frozen) |
-| Invoice item | invoices | addInvoiceItem / updateInvoiceItem / deleteInvoiceItem | (direct insert/update/delete) | invoice.edit_draft (o/m/fo/accounting) | yes (role-gated RLS + trigger) | role-aware INSERT/UPDATE/DELETE | enforce_invoice_item_role + immutability (issued frozen) |
-| Invoice issue | invoices | issueInvoice | issue_invoice | invoice.issue (o/m/accounting) | no (RPC) | (RPC bypasses RLS) | enforce_invoice_authz (draft→issued, both paths) + gapless number in one transaction |
-| Credit note | invoices | createCreditNote | create_credit_note | invoice.credit (o/m/accounting) | no (RPC) | (RPC bypasses RLS) | enforce_invoice_authz (credit, both paths) + one-per-original unique index |
+| Folio charge | folio/POS | postFolioCharge / postFolioChargeFromProduct / POS | create_folio_charge / create_product_folio_charge / post_pos_product_charges / settle_pos_check_room_charge | folio.add_charge (o/m/fo/accounting) | NO (RPC-only; no INSERT policy) | SELECT + append-only only | RPC role + folio-lock + tenant + idempotency in one transaction |
+| Folio correction | folio | postFolioCorrection | create_folio_correction | (accounting-grade: o/m/accounting) | NO (RPC-only) | SELECT + append-only only | RPC role + reason + internal sign + append-only compensating entry |
+| Payment / refund | folio/payments | recordPayment | create_pms_payment | payment.create (o/m/fo/accounting) / payment.refund (o/m/accounting) | NO (RPC-only; no INSERT policy) | SELECT only | RPC exact role by type + payment trigger + append-only |
+| Invoice draft | invoices | createInvoiceFromReservation / updateInvoiceRecipient / deleteInvoiceDraft | (direct draft insert/update/delete) | invoice.create_draft / invoice.edit_draft (o/m/fo/accounting) | draft only (role-gated RLS + trigger) | role-aware INSERT/UPDATE/DELETE (o/m/fo/accounting) | enforce_invoice_authz (clean draft, no fiscal fields) + enforce_invoice_draft_role + immutability |
+| Invoice item | invoices | addInvoiceItem / updateInvoiceItem / deleteInvoiceItem | (direct draft insert/update/delete) | invoice.edit_draft (o/m/fo/accounting) | draft only (role-gated RLS + trigger) | role-aware INSERT/UPDATE/DELETE | enforce_invoice_item_role (parent-draft, same-hotel, value validation) + immutability |
+| Invoice issue | invoices | issueInvoice | issue_invoice | invoice.issue (o/m/accounting) | NO (RPC-only; marker-gated) | (RPC bypasses RLS) | enforce_invoice_authz requires app.invoice_issue_via_rpc marker + accounting role + gapless number, one transaction |
+| Credit note | invoices | createCreditNote | create_credit_note | invoice.credit (o/m/accounting) | NO (RPC-only; marker-gated) | (RPC bypasses RLS) | enforce_invoice_authz requires app.credit_note_via_rpc marker + accounting role + one-per-original |
 | Housekeeping single | reception/room-rack | setHousekeepingStatusAction / updateRoomHousekeepingStatusAction | set_room_housekeeping_status | room.update_housekeeping (o/m/fo/housekeeping) | no (RPC) | direct rooms UPDATE denied | RPC role + column-safe |
 | Housekeeping batch | reception/housekeeping | setHousekeepingStatusAction, bulkMarkRoomsClean | set_rooms_housekeeping_status | room.update_housekeeping (o/m/fo/housekeeping) | no (RPC) | direct rooms UPDATE denied | atomic all-or-nothing; dedupe; every-room-in-hotel check; deterministic lock |
 | Pristine delete | detail (owner/manager) | deleteReservation | delete_pristine_reservation | reservation.hard_delete (o/m) | no (RPC) | no DELETE policy | RPC role + exact confirmation + full dependency scan + audit |
 | Member role / remove / transfer | Settings → Team | updateMemberRoleAction, removeMemberAction | set_hotel_member_role / remove_hotel_member / transfer_hotel_ownership | (owner/manager hierarchy) | no (RPC) | no hotel_members UPDATE/DELETE policy | RPC hierarchy + append-only audit |
 | Hotel-scope view profile | Reservations | saveViewProfile | (RLS) | view_profile.hotel_manage (o/m) | yes (role-gated RLS) | role-gated RLS owner/manager | single-row upsert |
+
+## Financial transaction boundary
+
+The `20260721170000_front_office_financial_transaction_hardening.sql` migration
+makes every financial posting flow through a scoped, atomic, idempotent
+SECURITY DEFINER RPC. Direct table writes to `folio_entries` and `payments` are
+denied for **every** authenticated role, and invoice fiscal transitions
+(issue / credit / cancel) are impossible without a transaction-local marker set
+only inside the approved RPC.
+
+| Operation | Direct table write | Approved RPC | Required role | Idempotent | Folio-lock aware | Atomic |
+|---|---:|---|---|---:|---:|---:|
+| Manual folio charge | No | `create_folio_charge` | o/m/fo/accounting | Yes | Yes | Yes |
+| Product charge | No | `create_product_folio_charge` | o/m/fo/accounting | Yes | Yes | Yes |
+| POS product charge (batch) | No | `post_pos_product_charges` | o/m/fo/accounting | Yes | Yes | Yes |
+| POS check → room | No | `settle_pos_check_room_charge` | o/m/fo/accounting | Yes | Yes | Yes |
+| Folio correction | No | `create_folio_correction` | o/m/accounting | Yes | Yes | Yes |
+| Payment | No | `create_pms_payment` | o/m/fo/accounting | Yes | Yes | Yes |
+| Refund | No | `create_pms_payment` | o/m/accounting | Yes | Yes | Yes |
+| Invoice issue | No | `issue_invoice` | o/m/accounting | Yes | N/A | Yes |
+| Credit note | No | `create_credit_note` | o/m/accounting | Yes | N/A | Yes |
+
+### Manual bypass tests (all must be REJECTED despite holding the permission)
+
+- [ ] Accounting directly runs `update invoices set status='issued'` on a draft →
+      rejected (`invoice_issue_rpc_required`); the invoice stays a draft.
+- [ ] Accounting directly `insert`s a `type='credit_note'` invoice → rejected
+      (`credit_note_rpc_required`).
+- [ ] Front office directly `insert`s into `payments` → rejected (no INSERT
+      policy); zero rows written. Payments flow only through `create_pms_payment`.
+- [ ] Owner directly `insert`s into `folio_entries` → rejected (no INSERT
+      policy); zero rows. Charges flow only through the folio RPCs.
+- [ ] Front office calls `create_folio_correction(...)` → rejected
+      (`financial_transaction_forbidden`); corrections are owner/manager/accounting.
+- [ ] Front office calls `create_pms_payment(..., 'refund', ...)` → rejected;
+      refunds are owner/manager/accounting.
+- [ ] A charge on a **locked** folio via `create_folio_charge` → rejected
+      (`folio_locked`).
+- [ ] `service_role` calls `issue_invoice` / `create_credit_note` /
+      `create_pms_payment` → rejected (fiscal RPCs are `authenticated`-only).
+
+### Capability exactness + anti-downgrade
+
+- [ ] `front_office_capabilities()` reports each capability's `available` using
+      the **same** exact-object helper functions the migration uses for
+      registration (`front_office_has_checkout_v2_objects`,
+      `front_office_has_invoice_reconciliation_v2_objects`,
+      `front_office_has_role_authorization_v3_objects`,
+      `front_office_has_financial_transaction_objects`). Dropping any required
+      object flips `available` to false at runtime — no name-only false positives.
+- [ ] `application_capabilities` has an anti-downgrade trigger: a direct UPDATE
+      lowering `capability_version` is rejected (`capability_version_downgrade`);
+      equal/higher is allowed. A re-run of an older migration cannot silently
+      downgrade a newer installed version.
+- [ ] `front_office_authz_manifest()` reads the migration-owned
+      `front_office_permission_roles` table (single SQL source); the DB-backed
+      reconciliation test compares it directly to the TypeScript
+      `PERMISSION_MATRIX` and runs behavioural per-role checks.
 
 ## Deployment order (production)
 
@@ -200,7 +258,8 @@ set, not just the newest):
 3. `20260720102851_user_view_profiles.sql`
 4. `20260720142531_front_office_role_authorization.sql`
 5. `20260721054426_front_office_role_authorization_hardening.sql`
-6. `20260721160000_front_office_authz_hardening_corrections.sql` ← this PR's follow-up
+6. `20260721160000_front_office_authz_hardening_corrections.sql`
+7. `20260721170000_front_office_financial_transaction_hardening.sql` ← this PR's final follow-up
 
 The corrective migration performs an **object preflight** at the top: if a
 prerequisite object is missing it raises `migration_prerequisite_missing` naming

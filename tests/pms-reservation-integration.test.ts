@@ -726,6 +726,7 @@ const R102 = "a0111111-0000-0000-0000-000000000102";
 const R103 = "a0111111-0000-0000-0000-000000000103";
 // RB201 (hotel B room) is declared earlier in this file.
 const CORRECTIONS_SQL = path.join(MIGRATIONS, "20260721160000_front_office_authz_hardening_corrections.sql");
+const FINANCIAL_SQL = path.join(MIGRATIONS, "20260721170000_front_office_financial_transaction_hardening.sql");
 
 // create_pms_reservation via a role user; returns the reservation id or "" on failure.
 function createAs(uid: string, room: string | null, checkIn: string, checkOut: string): string {
@@ -801,34 +802,25 @@ run("corrections: checkout is reachable ONLY through checkout_reservation", asyn
   assert.equal(psql(`select status from public.reservations where id='${rid}';`).trim(), "checked_out", "front office departs via the wrapper");
 });
 
-run("corrections: folio entries — role-aware charge vs correction, housekeeping/staff denied", async () => {
+run("financial: direct folio INSERT denied for EVERY role (postings are RPC-only)", async () => {
   applyHarness();
   seedRoleMembers();
   const rid = createAs(U1, R101, "2043-01-01", "2043-01-03");
 
-  const charge = (uid: string, entryType: string) =>
-    asUserExpectFail(
+  // Post-financial-hardening the folio INSERT policy is GONE — a direct Data API
+  // insert changes nothing for ANY role, including owner/accounting/front_office.
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_HOUSE, U_STAFF]) {
+    const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim();
+    await asUserExpectFail(
       uid,
-      `insert into public.folio_entries (hotel_id,reservation_id,entry_type,description,amount_cents) values ('${HA}','${rid}','${entryType}','x',1000)`,
+      `insert into public.folio_entries (hotel_id,reservation_id,entry_type,description,amount_cents) values ('${HA}','${rid}','charge','x',1000)`,
     );
-
-  // housekeeping + staff cannot post ANY folio entry.
-  for (const uid of [U_HOUSE, U_STAFF]) {
-    const res = await charge(uid, "charge");
-    assert.notEqual(res.code, 0, `${uid} cannot post a folio charge`);
-    assert.match(res.err, /folio_direct_insert_forbidden/, `${uid} gets the typed folio error`);
+    assert.equal(
+      psql(`select count(*) from public.folio_entries where reservation_id='${rid}';`).trim(),
+      before,
+      `direct folio insert by ${uid} must add no row`,
+    );
   }
-  // front office + accounting CAN post a normal charge.
-  for (const uid of [U_FRONT, U_ACCT]) {
-    const res = await charge(uid, "charge");
-    assert.equal(res.code, 0, `${uid} may post a normal folio charge`);
-  }
-  // Corrections (refund/discount/…) are accounting-grade: front office is denied,
-  // accounting is allowed.
-  const foCorr = await charge(U_FRONT, "refund");
-  assert.notEqual(foCorr.code, 0, "front office cannot post an accounting correction");
-  const acctCorr = await charge(U_ACCT, "discount");
-  assert.equal(acctCorr.code, 0, "accounting may post a correction");
 });
 
 run("corrections: invoices & items — housekeeping/staff cannot direct-write drafts", async () => {
@@ -964,16 +956,189 @@ run("corrections migration: fails fast on a missing prerequisite (no partial app
   assert.equal(psql(`select count(*) from pg_proc where proname='set_rooms_housekeeping_status';`).trim(), "0", "no partial apply");
 });
 
-run("corrections migration: idempotent re-run (no dup policies/triggers/capability rows)", () => {
-  applyHarness();
-  const countPolicies = () => psql(`select count(*) from pg_policy p join pg_class c on c.oid=p.polrelid where c.relname in ('reservations','folio_entries','invoices','invoice_items');`).trim();
-  const countTriggers = () => psql(`select count(*) from pg_trigger where tgname in ('enforce_folio_authz','enforce_invoice_draft_role','enforce_invoice_item_role') and not tgisinternal;`).trim();
-  const countCapRows = () => psql(`select count(*) from public.application_capabilities where capability_key in ('front_office_role_authorization_hardening','front_office_authz_hardening_corrections');`).trim();
-  const p0 = countPolicies(), t0 = countTriggers(), c0 = countCapRows();
-  // Re-apply the corrective migration a second time.
-  psqlFile(CORRECTIONS_SQL);
+run("financial migration: idempotent re-run (no dup policies/triggers/functions/capability rows, no downgrade)", () => {
+  applyHarness(); // applies every migration incl. the latest financial one
+  const countPolicies = () => psql(`select count(*) from pg_policy p join pg_class c on c.oid=p.polrelid where c.relname in ('folio_entries','payments','invoices','invoice_items','front_office_permission_roles');`).trim();
+  const countTriggers = () => psql(`select count(*) from pg_trigger where tgname in ('enforce_folio_authz','enforce_invoice_authz','enforce_invoice_item_role','enforce_capability_no_downgrade') and not tgisinternal;`).trim();
+  const countFns = () => psql(`select count(*) from pg_proc where proname in ('create_folio_charge','create_product_folio_charge','create_folio_correction','settle_pos_check_room_charge','post_pos_product_charges','pms_folio_txn_guard');`).trim();
+  const countCapRows = () => psql(`select count(*) from public.application_capabilities;`).trim();
+  const countPermRoles = () => psql(`select count(*) from public.front_office_permission_roles;`).trim();
+  const folioInsertPolicies = () => psql(`select count(*) from pg_policy p join pg_class c on c.oid=p.polrelid where c.relname='folio_entries' and p.polcmd='a';`).trim();
+  const p0 = countPolicies(), t0 = countTriggers(), f0 = countFns(), c0 = countCapRows(), pr0 = countPermRoles();
+  assert.equal(folioInsertPolicies(), "0", "folio INSERT policy removed by the financial migration");
+  // Re-apply the financial migration a second time.
+  psqlFile(FINANCIAL_SQL);
   assert.equal(countPolicies(), p0, "no duplicate policies after a second run");
   assert.equal(countTriggers(), t0, "no duplicate triggers after a second run");
+  assert.equal(countFns(), f0, "no duplicate functions after a second run");
   assert.equal(countCapRows(), c0, "no duplicate capability rows after a second run");
-  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='front_office_role_authorization_hardening';`).trim(), "2", "no version downgrade on re-run");
+  assert.equal(countPermRoles(), pr0, "permission-roles rows are refreshed, not duplicated");
+  assert.equal(folioInsertPolicies(), "0", "folio INSERT policy still absent after re-run");
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "1", "no version downgrade on re-run");
+});
+
+run("financial: folio charge/correction RPC role matrix + idempotency + folio-lock + tenant", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2045-01-01", "2045-01-03");
+  const charge = (uid: string, key: string) =>
+    asUserExpectFail(uid, `select public.create_folio_charge('${HA}','${rid}','Test',1,1000,0,null,null,null,null,null,null,null,'${key}')`);
+
+  // Charge RPC: owner/manager/front_office/accounting succeed; housekeeping/staff denied.
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT]) {
+    const res = await charge(uid, `k-${uid}`);
+    assert.equal(res.code, 0, `${uid} may post a folio charge via the RPC`);
+  }
+  for (const uid of [U_HOUSE, U_STAFF]) {
+    const res = await charge(uid, `k-${uid}`);
+    assert.notEqual(res.code, 0, `${uid} cannot post a folio charge`);
+    assert.match(res.err, /financial_transaction_forbidden/, `${uid} typed error`);
+  }
+  // Missing idempotency key → rejected.
+  const noKey = await asUserExpectFail(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Test',1,1000,0,null,null,null,null,null,null,null,'')`);
+  assert.notEqual(noKey.code, 0, "missing idempotency key rejected");
+  assert.match(noKey.err, /folio_idempotency_key_required/, "typed key-required error");
+  // Same key replays (one row, idempotent).
+  const before = psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:dup';`).trim();
+  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Dup',1,500,0,null,null,null,null,null,null,null,'dup')`);
+  asUser(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','Dup',1,500,0,null,null,null,null,null,null,null,'dup')`);
+  assert.equal(psql(`select count(*) from public.folio_entries where reservation_id='${rid}' and external_ref='charge:dup';`).trim(), String(Number(before) + 1), "same key posts exactly one entry");
+
+  // Correction RPC: owner/manager/accounting succeed; front office denied.
+  const correction = (uid: string, key: string) =>
+    asUserExpectFail(uid, `select public.create_folio_correction('${HA}','${rid}',null,'discount',300,'Adj',null,null,null,null,'reason','${key}')`);
+  for (const uid of [U1, U_MANAGER, U_ACCT]) {
+    assert.equal((await correction(uid, `c-${uid}`)).code, 0, `${uid} may post a correction`);
+  }
+  assert.notEqual((await correction(U_FRONT, "c-fo")).code, 0, "front office cannot post an accounting correction");
+  // Correction requires a reason.
+  const noReason = await asUserExpectFail(U_ACCT, `select public.create_folio_correction('${HA}','${rid}',null,'discount',300,'Adj',null,null,null,null,'','need-reason')`);
+  assert.notEqual(noReason.code, 0, "correction requires a reason");
+
+  // Folio-lock: lock via the RPC, then a charge is rejected.
+  asUser(U_ACCT, `select public.set_reservation_folio_lock('${HA}','${rid}',true)`);
+  const locked = await charge(U_FRONT, "locked-key");
+  assert.notEqual(locked.code, 0, "charge on a locked folio is rejected");
+  assert.match(locked.err, /folio_locked/, "typed folio_locked error");
+
+  // Cross-hotel reservation is invalid.
+  const cross = await asUserExpectFail(U1, `select public.create_folio_charge('${HA}','${RB201}','x',1,100,0,null,null,null,null,null,null,null,'x-key')`);
+  assert.notEqual(cross.code, 0, "cross-hotel/unknown reservation rejected");
+});
+
+run("financial: invoice issue + credit note ONLY through the RPC (direct fiscal writes blocked)", async () => {
+  applyHarness();
+  seedRoleMembers();
+  // issue_invoice freezes a seller snapshot — hotel A needs legal identity fields.
+  psql(`update public.hotels set legal_name='A GmbH', legal_address='Main 1', address_city='Wien', address_zip='1010', country='AT' where id='${HA}';`);
+  const rid = createAs(U1, R101, "2046-01-01", "2046-01-03");
+  const draft = () => {
+    const inv = lastLine(asUser(U1, `insert into public.invoices (hotel_id,reservation_id,type,status,currency,bill_to_name) values ('${HA}','${rid}','invoice','draft','EUR','X') returning id`));
+    asUser(U1, `insert into public.invoice_items (invoice_id,hotel_id,description,kind,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents,sort_order) values ('${inv}','${HA}','Room','accommodation',1,10000,0,10000,0)`);
+    return inv;
+  };
+
+  // Direct draft→issued update is blocked for EVERY role incl. accounting.
+  for (const uid of [U1, U_MANAGER, U_ACCT]) {
+    const inv = draft();
+    const res = await asUserExpectFail(uid, `update public.invoices set status='issued', invoice_number='9999', issued_at=now() where id='${inv}'`);
+    assert.notEqual(res.code, 0, `${uid} cannot forge an issue via direct update`);
+    assert.match(res.err, /invoice_issue_rpc_required|invoice_fiscal_field_forbidden/, `${uid} typed fiscal error`);
+    assert.equal(psql(`select status from public.invoices where id='${inv}';`).trim(), "draft", "invoice stays draft");
+  }
+  // Direct credit-note INSERT is blocked for every role (incl. accounting).
+  const issuedInv = draft();
+  asUser(U_ACCT, `select public.issue_invoice('${issuedInv}','issue-key')`);
+  assert.equal(psql(`select status from public.invoices where id='${issuedInv}';`).trim(), "issued", "accounting issues via the RPC");
+  const directCredit = await asUserExpectFail(U_ACCT, `insert into public.invoices (hotel_id,reservation_id,type,cancels_invoice_id,status,currency,bill_to_name) values ('${HA}','${rid}','credit_note','${issuedInv}','issued','EUR','X')`);
+  assert.notEqual(directCredit.code, 0, "direct credit-note insert blocked");
+  assert.match(directCredit.err, /credit_note_rpc_required/, "typed credit-note error");
+
+  // Issue RPC: front office denied; accounting allowed (already shown).
+  const foInv = draft();
+  const foIssue = await asUserExpectFail(U_FRONT, `select public.issue_invoice('${foInv}','fo-issue')`);
+  assert.notEqual(foIssue.code, 0, "front office cannot issue");
+  assert.equal(psql(`select status from public.invoices where id='${foInv}';`).trim(), "draft");
+
+  // Credit-note RPC works for accounting; one credit note per original.
+  asUser(U_ACCT, `select public.create_credit_note('${issuedInv}','credit-key')`);
+  assert.equal(psql(`select count(*) from public.invoices where type='credit_note' and cancels_invoice_id='${issuedInv}';`).trim(), "1", "credit note created via the RPC");
+  assert.equal(psql(`select status from public.invoices where id='${issuedInv}';`).trim(), "cancelled", "original cancelled inside the credit transaction");
+});
+
+run("financial: direct payment INSERT denied for every role; payment RPC role matrix", async () => {
+  applyHarness();
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2047-01-01", "2047-01-03");
+
+  // Direct payments INSERT is denied for EVERY authenticated role (no policy).
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_HOUSE, U_STAFF]) {
+    const before = psql(`select count(*) from public.payments where reservation_id='${rid}';`).trim();
+    await asUserExpectFail(uid, `insert into public.payments (hotel_id,reservation_id,type,method,amount_cents,currency,idempotency_key,request_fingerprint) values ('${HA}','${rid}','charge','cash',100,'EUR','d-${uid}','fp')`);
+    assert.equal(psql(`select count(*) from public.payments where reservation_id='${rid}';`).trim(), before, `direct payment insert by ${uid} adds no row`);
+  }
+  // Charge RPC: owner/manager/front_office/accounting succeed.
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT]) {
+    assert.equal((await asUserExpectFail(uid, `select public.create_pms_payment('${HA}','${rid}',null,'charge','cash',100,'','','pc-${uid}')`)).code, 0, `${uid} may take a payment`);
+  }
+  // Charge RPC: housekeeping/staff denied.
+  for (const uid of [U_HOUSE, U_STAFF]) {
+    const res = await asUserExpectFail(uid, `select public.create_pms_payment('${HA}','${rid}',null,'charge','cash',100,'','','ph-${uid}')`);
+    assert.notEqual(res.code, 0, `${uid} cannot take a payment`);
+    assert.match(res.err, /financial_transaction_forbidden|payment_forbidden/, `${uid} denied`);
+  }
+  // Refund RPC: accounting allowed; front office denied.
+  assert.equal((await asUserExpectFail(U_ACCT, `select public.create_pms_payment('${HA}','${rid}',null,'refund','cash',50,'','','rf-acct')`)).code, 0, "accounting may refund");
+  const foRefund = await asUserExpectFail(U_FRONT, `select public.create_pms_payment('${HA}','${rid}',null,'refund','cash',50,'','','rf-fo')`);
+  assert.notEqual(foRefund.code, 0, "front office cannot refund");
+  assert.match(foRefund.err, /financial_transaction_forbidden/, "typed refund-denied error");
+});
+
+run("financial: capability exact-object checks + anti-downgrade trigger", () => {
+  applyHarness();
+  // Exact-object helpers all pass on a fully-migrated DB.
+  for (const helper of [
+    "front_office_has_checkout_v2_objects",
+    "front_office_has_invoice_reconciliation_v2_objects",
+    "front_office_has_role_authorization_v3_objects",
+    "front_office_has_financial_transaction_objects",
+  ]) {
+    assert.equal(psql(`select public.${helper}();`).trim(), "t", `${helper} → true on a migrated DB`);
+  }
+  // Removing a required object flips availability closed (runtime == registration).
+  psql(`drop trigger enforce_folio_authz on public.folio_entries;`);
+  assert.equal(psql(`select public.front_office_has_role_authorization_v3_objects();`).trim(), "f", "missing trigger → unavailable");
+  assert.equal(psql(`select (public.front_office_capabilities()->'roleAuthorization'->>'available');`).trim(), "false", "runtime available flips to false");
+
+  // Anti-downgrade trigger: a lower version UPDATE is rejected; equal/higher allowed.
+  applyHarness();
+  const setVer = (v: number) => spawnSync("psql", ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
+    `update public.application_capabilities set capability_version=${v} where capability_key='financial_transaction_hardening';`], { encoding: "utf8" });
+  assert.notEqual(setVer(0).status, 0, "version 1 → 0 downgrade rejected");
+  assert.match(setVer(0).stderr, /capability_version_downgrade/, "typed downgrade error");
+  assert.equal(setVer(1).status, 0, "version 1 → 1 (equal) allowed");
+  assert.equal(setVer(5).status, 0, "version 1 → 5 (upgrade) allowed");
+  assert.notEqual(setVer(3).status, 0, "version 5 → 3 downgrade rejected");
+});
+
+run("financial: authz manifest is TABLE-backed and matches the TypeScript matrix", async () => {
+  applyHarness();
+  // The manifest now reads front_office_permission_roles (single SQL source).
+  const rows = Number(psql(`select count(*) from public.front_office_permission_roles;`).trim());
+  assert.ok(rows > 0, "permission-roles table is populated");
+  const manifest = JSON.parse(psql(`select public.front_office_authz_manifest();`).trim()) as Record<string, string[]>;
+  // Every manifest permission equals the TS matrix, and every table row is reflected.
+  for (const [permission, roles] of Object.entries(manifest)) {
+    const tsRoles = [...rolesWithPermission(permission as HotelPermission)].sort();
+    assert.deepEqual([...roles].sort(), tsRoles, `table-backed manifest role set for ${permission} must equal the TS matrix`);
+  }
+  // Behavioural spot-checks proving the actual RPC/trigger enforcement matches
+  // the manifest for the sensitive financial permissions.
+  seedRoleMembers();
+  const rid = createAs(U1, R101, "2048-01-01", "2048-01-03");
+  // folio.add_charge = o/m/fo/accounting (front office allowed, staff denied).
+  const foCharge = await asUserExpectFail(U_FRONT, `select public.create_folio_charge('${HA}','${rid}','b',1,100,0,null,null,null,null,null,null,null,'beh-fo')`);
+  assert.equal(foCharge.code, 0, "fo may charge (matrix)");
+  const stCharge = await asUserExpectFail(U_STAFF, `select public.create_folio_charge('${HA}','${rid}','b',1,100,0,null,null,null,null,null,null,null,'beh-st')`);
+  assert.notEqual(stCharge.code, 0, "staff denied charge (matrix)");
 });
