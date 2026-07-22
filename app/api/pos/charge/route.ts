@@ -62,6 +62,12 @@ export async function POST(request: Request) {
     const timezone = (reservation as any).hotels?.timezone ?? "UTC";
     const postingDate = body.postingDate ?? hotelToday(timezone);
 
+    // Idempotency identity: the POS terminal's immutable external transaction ref
+    // (a retry after an uncertain network result MUST reuse it). When the caller
+    // supplies none, generate a stable per-request token so the RPC's payload-
+    // bound registry still applies within this request.
+    const idempotencyKey = body.externalRef && body.externalRef.length >= 8 ? body.externalRef : crypto.randomUUID();
+
     // Post through the scoped, atomic, idempotent RPC. Price/tax/revenue routing
     // are derived from the products SERVER-SIDE (never browser-supplied), the
     // role/hotel/folio-lock are re-checked, and direct folio inserts are denied.
@@ -70,7 +76,7 @@ export async function POST(request: Request) {
       p_reservation_id: body.reservationId,
       p_items: body.items.map((i) => ({ product_id: i.productId, quantity: i.quantity })),
       p_source: body.source,
-      p_external_ref: body.externalRef ?? null,
+      p_external_ref: idempotencyKey,
       p_posting_date: postingDate,
     });
     if (error) {

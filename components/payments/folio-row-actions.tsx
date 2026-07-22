@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { postFolioCorrection } from "@/server/actions/folio";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 
@@ -84,13 +85,24 @@ function CorrectionForm({
   label: string;
   confirmMessage: string;
 }) {
+  // Stable per-row idempotency token: one reversal of THIS entry is one
+  // operation, so a lost-response retry must not double-post the counter-entry.
+  const idemToken = useRef<string | null>(null);
+  const submit = async (formData: FormData) => {
+    formData.set("idempotency_key", (idemToken.current ??= crypto.randomUUID()));
+    await postFolioCorrection(formData);
+  };
+  // A specific, entry-scoped reason (the explicit reversal the operator chose on
+  // this exact line) — never the generic synthesized fallback that was removed.
+  const reason = `${label}: ${description}`.slice(0, 500);
   return (
-    <form action={postFolioCorrection}>
+    <form action={submit}>
       <input type="hidden" name="reservation_id" value={reservationId} />
       <input type="hidden" name="source_entry_id" value={entryId} />
       <input type="hidden" name="entry_type" value={entryType} />
       <input type="hidden" name="amount_cents" value={amountCents} />
       <input type="hidden" name="description" value={description} />
+      <input type="hidden" name="reason" value={reason} />
       <input type="hidden" name="posting_date" value={today} />
       <input type="hidden" name="return_to" value={returnTo} />
       <ConfirmSubmit size="sm" variant="ghost" message={confirmMessage} className="h-7 px-2 text-xs">

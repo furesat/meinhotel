@@ -48,7 +48,9 @@ export type AppErrorCode =
   | "invoice_fiscal_field_forbidden"
   | "payment_rpc_required"
   | "capability_version_downgrade"
-  | "financial_transaction_forbidden";
+  | "financial_transaction_forbidden"
+  | "folio_target_guest_invalid"
+  | "folio_correction_reason_required";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -129,6 +131,10 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
   capability_version_downgrade:
     "Daha yeni bir veritabanı yetenek sürümü eski bir sürümle değiştirilemez.",
   financial_transaction_forbidden: "Bu mali işlem için yetkiniz yok.",
+  folio_target_guest_invalid:
+    "Seçilen misafir bu rezervasyona ait değil. Yalnızca rezervasyondaki misafirler hedeflenebilir.",
+  folio_correction_reason_required:
+    "Folyo düzeltmesi için geçerli bir gerekçe girmelisiniz.",
 };
 
 export function appErrorMessage(code: AppErrorCode): string {
@@ -169,6 +175,8 @@ export function toSafeErrorMessage(error: unknown): string {
     // Financial transaction boundary markers (before the generic 42501 catch).
     [/folio_idempotency_key_required/i, "folio_idempotency_key_required"],
     [/folio_idempotency_conflict/i, "folio_idempotency_conflict"],
+    [/folio_target_guest_invalid/i, "folio_target_guest_invalid"],
+    [/folio_correction_reason_required/i, "folio_correction_reason_required"],
     [/folio_source_invalid/i, "folio_source_invalid"],
     [/folio_rpc_required/i, "folio_rpc_required"],
     [/folio_locked/i, "folio_locked"],

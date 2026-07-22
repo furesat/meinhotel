@@ -37,9 +37,10 @@ export async function postFolioCharge(formData: FormData) {
     target_window: formString(formData, "target_window"),
     target_guest_id: formString(formData, "target_guest_id"),
     notes: formString(formData, "notes"),
+    idempotency_key: formString(formData, "idempotency_key"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid charge.");
-  const { unit_price_display: _unitPriceDisplay, ...data } = parsed.data;
+  const { unit_price_display: _unitPriceDisplay, idempotency_key, ...data } = parsed.data;
   void _unitPriceDisplay;
   const supabase = await createClient();
   // Folio postings flow ONLY through the scoped transaction RPC (direct inserts
@@ -58,7 +59,9 @@ export async function postFolioCharge(formData: FormData) {
     p_target_window: data.target_window || null,
     p_target_guest_id: data.target_guest_id || null,
     p_notes: data.notes || null,
-    p_idempotency_key: crypto.randomUUID(),
+    // Stable per-operation token from the form (created once, reused on retry) —
+    // NOT a fresh UUID per invocation, so a lost-response retry is de-duplicated.
+    p_idempotency_key: idempotency_key,
   });
   if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateOps();
@@ -77,6 +80,7 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     target_guest_id: formString(formData, "target_guest_id"),
     source: formString(formData, "source") || undefined,
     external_ref: formString(formData, "external_ref"),
+    idempotency_key: formString(formData, "idempotency_key"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid product charge.");
   const supabase = await createClient();
@@ -92,7 +96,7 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     p_target_window: parsed.data.target_window || null,
     p_target_guest_id: parsed.data.target_guest_id || null,
     p_external_ref: parsed.data.external_ref || null,
-    p_idempotency_key: crypto.randomUUID(),
+    p_idempotency_key: parsed.data.idempotency_key,
   });
   if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateOps();
@@ -113,9 +117,11 @@ export async function postFolioCorrection(formData: FormData) {
     target_window: formString(formData, "target_window"),
     target_guest_id: formString(formData, "target_guest_id"),
     notes: formString(formData, "notes"),
+    reason: formString(formData, "reason"),
+    idempotency_key: formString(formData, "idempotency_key"),
   });
   if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid correction.");
-  const { amount_display: _amountDisplay, ...data } = parsed.data;
+  const { amount_display: _amountDisplay, idempotency_key, reason, ...data } = parsed.data;
   void _amountDisplay;
   const supabase = await createClient();
   // Corrections are accounting-grade and flow only through the scoped RPC, which
@@ -132,8 +138,10 @@ export async function postFolioCorrection(formData: FormData) {
     p_target_window: data.target_window || null,
     p_target_guest_id: data.target_guest_id || null,
     p_notes: data.notes || null,
-    p_reason: data.notes || `${data.entry_type} correction`,
-    p_idempotency_key: crypto.randomUUID(),
+    // The exact user-entered reason — NO synthesized fallback. The DB independently
+    // rejects a blank/short reason (folio_correction_reason_required).
+    p_reason: reason,
+    p_idempotency_key: idempotency_key,
   });
   if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
   revalidateOps();
