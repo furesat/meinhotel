@@ -5,10 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { hotelToday } from "@/lib/front-office/metrics";
+import { toSafeErrorMessage } from "@/lib/app-errors";
 import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
 import type { BarPosFloorElementStyle, BarPosFloorLayout, BarPosTableArea, BarPosTableShape, BarPosZoneTone } from "@/lib/pos/bar-types";
-import { posLineGross } from "@/lib/pos/totals";
 import {
   addPosItemFromProductSchema,
   addPosItemManualSchema,
@@ -265,22 +264,24 @@ async function settlePosCheckCore(
   if (lines.length === 0) return { ok: false, error: "Add at least one item before settling." };
 
   const reservationId = method === "room" ? (requestedReservationId ?? check.reservation_id) : check.reservation_id;
+
   if (method === "room") {
     if (!reservationId) return { ok: false, error: "Link a reservation to charge the room." };
-    const { data: reservation } = await supabase
-      .from("reservations")
-      .select("id, folio_locked")
-      .eq("id", reservationId)
-      .eq("hotel_id", hotel.id)
-      .maybeSingle();
-    if (!reservation) return { ok: false, error: "Reservation not found." };
-    if ((reservation as { folio_locked?: boolean }).folio_locked) return { ok: false, error: "The guest folio is locked." };
+    // Atomic claim + folio posting inside ONE SECURITY DEFINER RPC. It reads the
+    // FROZEN pos_check_items server-side (no client-supplied amounts), checks the
+    // role/hotel/folio-lock, and either posts all lines or rolls back entirely —
+    // the check can never be left "settled" with no matching folio charge.
+    const { error } = await (supabase as any).rpc("settle_pos_check_room_charge", {
+      p_hotel_id: hotel.id,
+      p_check_id: check.id,
+      p_reservation_id: reservationId,
+    });
+    if (error) return { ok: false, error: toSafeErrorMessage(new Error(error.message ?? "")) };
+    return { ok: true, reservationId };
   }
 
-  // Atomically claim the check (open -> settled) BEFORE posting any folio
-  // charges. The .eq("status","open") guard means a concurrent double-submit
-  // can only succeed once; the loser updates zero rows and bails out, so the
-  // guest folio is never double-charged.
+  // Non-room settlement (cash/card at the terminal): just claim the check; no
+  // folio movement. The .eq("status","open") guard makes a double-submit a no-op.
   const { data: claimed, error: settleError } = await (supabase.from("pos_checks" as never) as any)
     .update({ status: "settled", settlement_method: method, settled_at: new Date().toISOString(), reservation_id: reservationId })
     .eq("id", check.id)
@@ -289,46 +290,6 @@ async function settlePosCheckCore(
     .select("id");
   if (settleError) return { ok: false, error: settleError.message };
   if (!claimed?.length) return { ok: false, error: "This check is already closed." };
-
-  if (method === "room") {
-    const postingDate = hotelToday(hotel.timezone);
-    const entries = lines
-      .map((line) => ({
-        hotel_id: hotel.id,
-        reservation_id: reservationId,
-        entry_type: "charge",
-        source: "pos",
-        external_ref: check.id,
-        product_id: line.product_id ?? null,
-        revenue_code_id: line.revenue_code_id ?? null,
-        department_id: line.department_id ?? null,
-        description: line.description,
-        quantity: line.quantity,
-        unit_price_gross_cents: line.unit_price_gross_cents,
-        amount_cents: Math.round(line.line_gross_cents ?? posLineGross(line)),
-        tax_rate_percent: line.tax_rate_percent ?? 0,
-        posting_date: postingDate,
-        target_window: "main",
-      }))
-      .filter((entry) => entry.amount_cents !== 0);
-    const revert = () =>
-      (supabase.from("pos_checks" as never) as any)
-        .update({ status: "open", settlement_method: null, settled_at: null })
-        .eq("id", check.id)
-        .eq("hotel_id", hotel.id);
-    if (entries.length === 0) {
-      // Nothing chargeable — undo the claim so the check can be handled again.
-      await revert();
-      return { ok: false, error: "Nothing to charge (all lines are zero)." };
-    }
-    const { error } = await (supabase.from("folio_entries" as never) as any).insert(entries);
-    if (error) {
-      // Posting failed after the claim — revert so the check is not stuck as
-      // "settled" with no matching folio charge.
-      await revert();
-      return { ok: false, error: describeDbError(error, "Could not post to the folio.") };
-    }
-  }
 
   return { ok: true, reservationId: reservationId ?? null };
 }

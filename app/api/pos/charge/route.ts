@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createClient as createCookieClient } from "@/lib/supabase/server";
-import { buildPosFolioEntries, type PosChargeProduct } from "@/lib/pos/charge";
 import { hotelToday } from "@/lib/front-office/metrics";
+import { toSafeErrorMessage } from "@/lib/app-errors";
 
 const schema = z.object({
   reservationId: z.string().uuid(),
@@ -60,60 +60,34 @@ export async function POST(request: Request) {
     const hotelId = (reservation as any).hotel_id as string;
     const currency = (reservation as any).hotels?.currency ?? "EUR";
     const timezone = (reservation as any).hotels?.timezone ?? "UTC";
-    const productIds = [...new Set(body.items.map((i) => i.productId))];
-    const { data: productRows, error: productsError } = await supabase
-      .from("products")
-      .select("id, code, name, unit_price_gross_cents, price_gross_cents, department_id, revenue_code_id, revenue_codes(department_id, tax_rates(rate_percent))")
-      .eq("hotel_id", hotelId)
-      .in("id", productIds);
-    if (productsError) return NextResponse.json({ error: productsError.message }, { status: 400 });
-
-    const products: PosChargeProduct[] = ((productRows ?? []) as any[]).map((p) => ({
-      id: p.id,
-      code: p.code,
-      name: p.name,
-      unit_price_gross_cents: p.unit_price_gross_cents,
-      price_gross_cents: p.price_gross_cents,
-      department_id: p.department_id ?? p.revenue_codes?.department_id ?? null,
-      revenue_code_id: p.revenue_code_id,
-      tax_rate_percent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
-    }));
-
     const postingDate = body.postingDate ?? hotelToday(timezone);
-    const { entries, totalCents, missingProductIds } = buildPosFolioEntries({
-      reservationId: body.reservationId,
-      hotelId,
-      products,
-      items: body.items,
-      postingDate,
-      source: body.source,
-      externalRef: body.externalRef ?? null,
+
+    // Post through the scoped, atomic, idempotent RPC. Price/tax/revenue routing
+    // are derived from the products SERVER-SIDE (never browser-supplied), the
+    // role/hotel/folio-lock are re-checked, and direct folio inserts are denied.
+    const { data: result, error } = await (supabase as any).rpc("post_pos_product_charges", {
+      p_hotel_id: hotelId,
+      p_reservation_id: body.reservationId,
+      p_items: body.items.map((i) => ({ product_id: i.productId, quantity: i.quantity })),
+      p_source: body.source,
+      p_external_ref: body.externalRef ?? null,
+      p_posting_date: postingDate,
     });
-    if (missingProductIds.length > 0) return NextResponse.json({ error: "Unknown or inaccessible product(s)", missingProductIds }, { status: 422 });
-    if (entries.length === 0) return NextResponse.json({ error: "Nothing to charge (all lines are zero)" }, { status: 422 });
-
-    // Idempotency: a POS terminal that retries after a network timeout must not
-    // double-charge the guest. When an externalRef is supplied, treat it as the
-    // idempotency key — if charges for this (hotel, source, ref) already exist,
-    // return the prior result instead of inserting a second set of entries.
-    if (body.externalRef) {
-      const { data: existing, error: existingError } = await supabase
-        .from("folio_entries")
-        .select("amount_cents")
-        .eq("hotel_id", hotelId)
-        .eq("source", body.source)
-        .eq("external_ref", body.externalRef);
-      if (existingError) return NextResponse.json({ error: existingError.message }, { status: 400 });
-      if ((existing ?? []).length > 0) {
-        const priorTotal = (existing as { amount_cents: number }[]).reduce((sum, e) => sum + e.amount_cents, 0);
-        return NextResponse.json({ posted: existing.length, totalCents: priorTotal, currency, postingDate, reservationId: body.reservationId, idempotent: true });
-      }
+    if (error) {
+      const msg = error.message ?? "";
+      const status = /unknown_product|nothing_to_charge|items/.test(msg)
+        ? 422
+        : /folio_locked|reservation_status/.test(msg)
+          ? 409
+          : /financial_transaction_forbidden/.test(msg)
+            ? 403
+            : 400;
+      return NextResponse.json({ error: toSafeErrorMessage(new Error(msg)) }, { status });
     }
-
-    const { error: insertError } = await supabase.from("folio_entries").insert(entries);
-    if (insertError) return NextResponse.json({ error: insertError.message }, { status: 400 });
-
-    return NextResponse.json({ posted: entries.length, totalCents, currency, postingDate, reservationId: body.reservationId });
+    const posted = Number((result as { posted?: number } | null)?.posted ?? 0);
+    const totalCents = Number((result as { total_cents?: number } | null)?.total_cents ?? 0);
+    const idempotent = Boolean((result as { idempotent_replay?: boolean } | null)?.idempotent_replay);
+    return NextResponse.json({ posted, totalCents, currency, postingDate, reservationId: body.reservationId, ...(idempotent ? { idempotent: true } : {}) });
   } catch (error) {
     if (error instanceof z.ZodError) return NextResponse.json({ error: "Invalid request", issues: error.issues }, { status: 400 });
     return NextResponse.json({ error: error instanceof Error ? error.message : "POS charge failed" }, { status: 400 });

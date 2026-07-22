@@ -22,6 +22,7 @@ export type FrontOfficeCapabilities = {
   checkoutBalanceOverride: CapabilityState;
   invoiceReconciliationV2: CapabilityState;
   viewProfilesPersistence: CapabilityState;
+  financialTransactions: CapabilityState;
 };
 
 export type FrontOfficeCapabilityKey = keyof FrontOfficeCapabilities;
@@ -34,6 +35,7 @@ export const REQUIRED_CAPABILITY_VERSION: Record<FrontOfficeCapabilityKey, numbe
   checkoutBalanceOverride: 2,
   invoiceReconciliationV2: 2,
   viewProfilesPersistence: 1,
+  financialTransactions: 1, // scoped folio/payment/invoice transaction boundary
 };
 
 const OFF: CapabilityState = { available: false, version: 0 };
@@ -46,6 +48,7 @@ export const FALLBACK_CAPABILITIES: FrontOfficeCapabilities = {
   checkoutBalanceOverride: OFF,
   invoiceReconciliationV2: OFF,
   viewProfilesPersistence: OFF,
+  financialTransactions: OFF,
 };
 
 const KEYS: FrontOfficeCapabilityKey[] = [
@@ -54,6 +57,7 @@ const KEYS: FrontOfficeCapabilityKey[] = [
   "checkoutBalanceOverride",
   "invoiceReconciliationV2",
   "viewProfilesPersistence",
+  "financialTransactions",
 ];
 
 function coerceState(raw: unknown): CapabilityState {
@@ -106,6 +110,7 @@ export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string[]> =
     "20260719133927_invoice_folio_reconciliation_corrections.sql",
   ],
   viewProfilesPersistence: ["20260720102851_user_view_profiles.sql"],
+  financialTransactions: ["20260721170000_front_office_financial_transaction_hardening.sql"],
 };
 
 /** Migration files still required by any not-ready capability, DEDUPED while

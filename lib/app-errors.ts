@@ -37,7 +37,18 @@ export type AppErrorCode =
   | "invoice_item_forbidden"
   | "batch_housekeeping_failed"
   | "migration_prerequisite_missing"
-  | "capability_version_regression";
+  | "capability_version_regression"
+  | "folio_rpc_required"
+  | "folio_locked"
+  | "folio_idempotency_key_required"
+  | "folio_idempotency_conflict"
+  | "folio_source_invalid"
+  | "invoice_issue_rpc_required"
+  | "credit_note_rpc_required"
+  | "invoice_fiscal_field_forbidden"
+  | "payment_rpc_required"
+  | "capability_version_downgrade"
+  | "financial_transaction_forbidden";
 
 export class AppError extends Error {
   readonly code: AppErrorCode;
@@ -100,6 +111,24 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
     "Bu veritabanı güncellemesi için önce gerekli temel migration dosyaları uygulanmalı.",
   capability_version_regression:
     "Veritabanı güvenlik sürümü beklenenden eski. Lütfen en güncel migration dosyalarını uygulayın.",
+  folio_rpc_required:
+    "Folyo hareketleri yalnızca güvenli folyo işlemi üzerinden eklenebilir.",
+  folio_locked:
+    "Bu folyo kilitli. Yeni hareket eklemeden önce kilidi yetkili kullanıcı açmalıdır.",
+  folio_idempotency_key_required: "Folyo işlemi için bir işlem anahtarı gerekiyor.",
+  folio_idempotency_conflict: "Bu folyo işlemi zaten farklı bir içerikle kaydedilmiş.",
+  folio_source_invalid: "Folyo hareketi için verilen bilgiler geçersiz.",
+  invoice_issue_rpc_required:
+    "Fatura yalnızca Faturayı Kes işlemiyle kesinleştirilebilir.",
+  credit_note_rpc_required:
+    "İade faturası yalnızca güvenli iade işlemiyle oluşturulabilir.",
+  invoice_fiscal_field_forbidden:
+    "Fatura mali alanları doğrudan değiştirilemez. İlgili fatura işlemini kullanın.",
+  payment_rpc_required:
+    "Ödemeler doğrudan kaydedilemez. Ödeme alma işlemini kullanın.",
+  capability_version_downgrade:
+    "Daha yeni bir veritabanı yetenek sürümü eski bir sürümle değiştirilemez.",
+  financial_transaction_forbidden: "Bu mali işlem için yetkiniz yok.",
 };
 
 export function appErrorMessage(code: AppErrorCode): string {
@@ -135,7 +164,19 @@ export function toSafeErrorMessage(error: unknown): string {
     [/invoice_item_forbidden/i, "invoice_item_forbidden"],
     [/batch_housekeeping_failed/i, "batch_housekeeping_failed"],
     [/migration_prerequisite_missing/i, "migration_prerequisite_missing"],
+    [/capability_version_downgrade/i, "capability_version_downgrade"],
     [/capability_version_regression/i, "capability_version_regression"],
+    // Financial transaction boundary markers (before the generic 42501 catch).
+    [/folio_idempotency_key_required/i, "folio_idempotency_key_required"],
+    [/folio_idempotency_conflict/i, "folio_idempotency_conflict"],
+    [/folio_source_invalid/i, "folio_source_invalid"],
+    [/folio_rpc_required/i, "folio_rpc_required"],
+    [/folio_locked/i, "folio_locked"],
+    [/invoice_issue_rpc_required/i, "invoice_issue_rpc_required"],
+    [/credit_note_rpc_required/i, "credit_note_rpc_required"],
+    [/invoice_fiscal_field_forbidden/i, "invoice_fiscal_field_forbidden"],
+    [/payment_rpc_required/i, "payment_rpc_required"],
+    [/financial_transaction_forbidden/i, "financial_transaction_forbidden"],
     [/direct_update_forbidden/i, "direct_update_forbidden"],
     [/membership_hierarchy_violation/i, "membership_hierarchy_violation"],
     [/last_owner_required/i, "last_owner_required"],
