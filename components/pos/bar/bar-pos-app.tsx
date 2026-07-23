@@ -17,6 +17,7 @@ import type {
   BarPosProduct,
 } from "@/lib/pos/bar-types";
 import {
+  addPosProductItems,
   quickAddPosItemFromProduct,
   quickAddPosItemManual,
   quickMovePosCheck,
@@ -189,6 +190,13 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const [tables, setTables] = useState(data.tables);
   const [tableLayout, setTableLayout] = useState(data.tableLayout);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // One stable idempotency key per deliberate order save. Reused on a network
+  // retry, cleared on authoritative success (clearCart) OR any basket edit — a
+  // changed batch must never reuse a key.
+  const atomicKeyRef = useRef<string | null>(null);
+  const resetAtomicKey = () => {
+    atomicKeyRef.current = null;
+  };
 
   useEffect(() => setChecks(data.openChecks), [data.openChecks]);
   useEffect(() => { setTables(data.tables); setTableLayout(data.tableLayout); }, [data.tables, data.tableLayout]);
@@ -270,6 +278,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   }
 
   function addToCart(product: BarPosProduct, opts?: { quantity?: number; note?: string; modifierLabels?: string[]; unitPriceCents?: number }) {
+    resetAtomicKey();
     const note = opts?.note?.trim() ?? "";
     const modifierLabels = opts?.modifierLabels ?? [];
     const unitPriceCents = opts?.unitPriceCents ?? product.priceCents;
@@ -289,13 +298,18 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   }
 
   function updateQuantity(key: string, quantity: number) {
+    resetAtomicKey();
     setCart((current) =>
       quantity <= 0 ? current.filter((line) => line.key !== key) : current.map((line) => (line.key === key ? { ...line, quantity } : line)),
     );
   }
 
-  const removeLine = (key: string) => setCart((current) => current.filter((line) => line.key !== key));
+  const removeLine = (key: string) => {
+    resetAtomicKey();
+    setCart((current) => current.filter((line) => line.key !== key));
+  };
   const clearCart = () => {
+    resetAtomicKey();
     setCart([]);
     setOrderNote("");
     setDiscountPercent(0);
@@ -310,21 +324,44 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     return parts.join(" · ").slice(0, 300);
   }
 
-  async function pushCartLines(checkId: string): Promise<string | null> {
-    for (const line of cart) {
-      const customized =
-        line.product.demo || line.note !== "" || line.modifierLabels.length > 0 || line.unitPriceCents !== line.product.priceCents;
-      const result = customized
-        ? await quickAddPosItemManual({
-            check_id: checkId,
-            description: lineDescription(line),
-            quantity: String(line.quantity),
-            unit_price: centsToInput(line.unitPriceCents),
-            tax_rate_percent: String(line.product.taxRatePercent),
-          })
-        : await quickAddPosItemFromProduct({ check_id: checkId, product_id: line.product.id, quantity: line.quantity });
+  // A "customized" line carries client-entered accounting (manual price/note/
+  // modifier) and stays on the legacy manual path. A plain catalog line is
+  // server-authoritative and can be batched atomically.
+  const isCustomizedLine = (line: CartLine): boolean =>
+    line.product.demo || line.note !== "" || line.modifierLabels.length > 0 || line.unitPriceCents !== line.product.priceCents;
+
+  async function pushCartLines(checkId: string, atomicKey?: string): Promise<string | null> {
+    const catalogLines = cart.filter((line) => !isCustomizedLine(line));
+    const customizedLines = cart.filter((line) => isCustomizedLine(line));
+
+    // Catalog product lines: ONE atomic batch when the capability is applied
+    // (all lines or none, idempotent). Otherwise the legacy per-line path.
+    if (data.atomicProductItems && atomicKey && catalogLines.length > 0) {
+      const result = await addPosProductItems({
+        check_id: checkId,
+        items: catalogLines.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+        idempotency_key: atomicKey,
+      });
+      if (!result.ok) return result.error;
+    } else {
+      for (const line of catalogLines) {
+        const result = await quickAddPosItemFromProduct({ check_id: checkId, product_id: line.product.id, quantity: line.quantity });
+        if (!result.ok) return result.error;
+      }
+    }
+
+    // Customized/manual lines keep their existing (out-of-scope) manual path.
+    for (const line of customizedLines) {
+      const result = await quickAddPosItemManual({
+        check_id: checkId,
+        description: lineDescription(line),
+        quantity: String(line.quantity),
+        unit_price: centsToInput(line.unitPriceCents),
+        tax_rate_percent: String(line.product.taxRatePercent),
+      });
       if (!result.ok) return result.error;
     }
+
     if (orderNote.trim()) {
       // The order-level note travels as a zero-priced line so it reaches the
       // bar/kitchen printout without a schema change.
@@ -363,8 +400,10 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
         toastErr(resolved.error ?? s.errors.generic);
         return;
       }
-      const error = await pushCartLines(resolved.checkId);
+      const atomicKey = (atomicKeyRef.current ??= crypto.randomUUID());
+      const error = await pushCartLines(resolved.checkId, atomicKey);
       if (error) {
+        // Keep the basket AND the idempotency key so a retry replays safely.
         toastErr(error);
         return;
       }
@@ -392,7 +431,8 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
         toastErr(resolved.error ?? s.errors.generic);
         return;
       }
-      const error = await pushCartLines(resolved.checkId);
+      const atomicKey = (atomicKeyRef.current ??= crypto.randomUUID());
+      const error = await pushCartLines(resolved.checkId, atomicKey);
       if (error) {
         toastErr(error);
         return;

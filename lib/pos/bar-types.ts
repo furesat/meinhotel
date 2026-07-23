@@ -199,6 +199,10 @@ export type BarPosBootstrap = {
   daily: BarPosDailyStats;
   categoryCounts: Partial<Record<BarPosCategoryKey, number>>;
   posTheme: PosThemeConfig;
+  /** When true, the add_pos_product_items RPC (capability v1) is applied and the
+   *  terminal batches catalog lines atomically; otherwise it uses the legacy
+   *  per-line path. */
+  atomicProductItems: boolean;
 };
 
 /**

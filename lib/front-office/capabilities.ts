@@ -23,6 +23,8 @@ export type FrontOfficeCapabilities = {
   invoiceReconciliationV2: CapabilityState;
   viewProfilesPersistence: CapabilityState;
   financialTransactions: CapabilityState;
+  /** Atomic Bar POS catalog product-item posting (add_pos_product_items RPC). */
+  posAtomicProductItems: CapabilityState;
 };
 
 export type FrontOfficeCapabilityKey = keyof FrontOfficeCapabilities;
@@ -36,6 +38,7 @@ export const REQUIRED_CAPABILITY_VERSION: Record<FrontOfficeCapabilityKey, numbe
   invoiceReconciliationV2: 2,
   viewProfilesPersistence: 1,
   financialTransactions: 4, // v4: shared source-allocation pool across corrections + transfers, charge-only source eligibility, source-anchored transfers
+  posAtomicProductItems: 1,
 };
 
 const OFF: CapabilityState = { available: false, version: 0 };
@@ -49,6 +52,7 @@ export const FALLBACK_CAPABILITIES: FrontOfficeCapabilities = {
   invoiceReconciliationV2: OFF,
   viewProfilesPersistence: OFF,
   financialTransactions: OFF,
+  posAtomicProductItems: OFF,
 };
 
 const KEYS: FrontOfficeCapabilityKey[] = [
@@ -58,6 +62,7 @@ const KEYS: FrontOfficeCapabilityKey[] = [
   "invoiceReconciliationV2",
   "viewProfilesPersistence",
   "financialTransactions",
+  "posAtomicProductItems",
 ];
 
 function coerceState(raw: unknown): CapabilityState {
@@ -116,6 +121,7 @@ export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string[]> =
     "20260721190000_front_office_pos_and_correction_integrity.sql",
     "20260721200000_front_office_folio_source_allocation_integrity.sql",
   ],
+  posAtomicProductItems: ["20260722130000_pos_atomic_product_items.sql"],
 };
 
 /** Migration files still required by any not-ready capability, DEDUPED while

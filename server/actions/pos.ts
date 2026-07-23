@@ -5,12 +5,20 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { getAppLanguage } from "@/lib/i18n";
 import { appErrorMessage, toSafeErrorMessage } from "@/lib/app-errors";
+import {
+  asAtomicItemsErrorCode,
+  atomicItemsMessage,
+  mapAtomicItemsError,
+  type AtomicItemsErrorCode,
+} from "@/lib/pos/atomic-product-items";
 import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
 import type { BarPosFloorElementStyle, BarPosFloorLayout, BarPosTableArea, BarPosTableShape, BarPosZoneTone } from "@/lib/pos/bar-types";
 import {
   addPosItemFromProductSchema,
   addPosItemManualSchema,
+  addPosProductItemsSchema,
   openPosCheckSchema,
   posCheckIdSchema,
   posItemIdSchema,
@@ -203,6 +211,85 @@ export async function quickAddPosItemManual(input: { check_id: string; descripti
     .single();
   if (error) return { ok: false, error: describeDbError(error, "Could not add item.") };
   return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, parsed.data.check_id), addedItemId: inserted?.id };
+}
+
+// ---- Atomic catalog product-item posting (capability-gated) -----------------
+// One transactional RPC that adds ONE or MANY catalog product lines to an
+// existing OPEN check — all lines or none. The client sends only product ids +
+// quantities; the RPC re-derives price/tax/department/revenue-code/description
+// server-side, validates eligibility, and uses the registry idempotency
+// (operation_type = 'pos_add_product_items'). Manual/custom-price lines are NOT
+// routed here. When the capability is absent, callers fall back to the legacy
+// per-line quickAddPosItemFromProduct path — the fallback is TEMPORARY tech debt
+// kept only until every deployment has applied 20260722130000.
+
+export type PosAtomicItem = {
+  id: string;
+  product_id: string;
+  quantity: number;
+  unit_price_gross_cents: number;
+  tax_rate_percent: number;
+  line_gross_cents: number;
+  description: string;
+};
+
+export type AddPosProductItemsResult =
+  | {
+      ok: true;
+      checkId: string;
+      createdItemIds: string[];
+      items: PosAtomicItem[];
+      grossTotalCents: number;
+      taxTotalCents: number;
+      idempotentReplay: boolean;
+    }
+  | { ok: false; error: string; code: AtomicItemsErrorCode };
+
+const OPERATIONAL_POS_ROLES = ["owner", "manager", "front_office", "accounting", "staff"];
+
+export async function addPosProductItems(input: {
+  check_id: string;
+  items: { product_id: string; quantity: number }[];
+  idempotency_key: string;
+}): Promise<AddPosProductItemsResult> {
+  const language = await getAppLanguage();
+  const failWith = (code: AtomicItemsErrorCode): AddPosProductItemsResult => ({
+    ok: false,
+    code,
+    error: atomicItemsMessage(language, code),
+  });
+
+  const parsed = addPosProductItemsSchema.safeParse(input);
+  if (!parsed.success) return failWith(asAtomicItemsErrorCode(parsed.error.issues[0]?.message));
+
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) return failWith("permission_denied");
+  if (!OPERATIONAL_POS_ROLES.includes(membership.role)) return failWith("permission_denied");
+
+  const supabase = await createClient();
+  // The client never supplies accounting values — forward only ids + quantities.
+  const { data, error } = await (supabase as any).rpc("add_pos_product_items", {
+    p_hotel_id: membership.hotel.id,
+    p_check_id: parsed.data.check_id,
+    p_items: parsed.data.items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+    p_idempotency_key: parsed.data.idempotency_key,
+  });
+  if (error) return failWith(mapAtomicItemsError(error.message ?? ""));
+  if (!data || typeof data !== "object") return failWith("failed");
+
+  const result = data as Record<string, any>;
+  revalidatePath("/bar-pos");
+  if (result.check_id) revalidatePath(checkPath(String(result.check_id)));
+  return {
+    ok: true,
+    checkId: String(result.check_id ?? parsed.data.check_id),
+    createdItemIds: Array.isArray(result.created_item_ids) ? result.created_item_ids.map(String) : [],
+    items: Array.isArray(result.items) ? (result.items as PosAtomicItem[]) : [],
+    grossTotalCents: Number(result.gross_total_cents ?? 0),
+    taxTotalCents: Number(result.tax_total_cents ?? 0),
+    idempotentReplay: result.idempotent_replay === true,
+  };
 }
 
 export async function quickUpdatePosItemQuantity(input: { check_id: string; item_id: string; quantity: number }): Promise<PosQuickResult> {

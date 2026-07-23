@@ -67,3 +67,31 @@ export const settlePosCheckSchema = z.object({
   method: z.enum(["room", "cash", "card"]),
   reservation_id: optionalUuid,
 });
+
+// Atomic catalog product-item batch (add_pos_product_items). Client supplies
+// ONLY product identity + quantity; every accounting value is server-derived.
+// Messages are stable ERROR CODES (never language strings) — see
+// lib/pos/atomic-product-items.ts for their TR/DE/EN resolution.
+export const addPosProductItemsSchema = z.object({
+  check_id: z.string({ message: "check_invalid" }).uuid("check_invalid"),
+  items: z
+    .array(
+      z.object({
+        product_id: z.string({ message: "product_invalid" }).uuid("product_invalid"),
+        quantity: z.coerce
+          .number({ message: "quantity_invalid" })
+          .finite("quantity_invalid")
+          .positive("quantity_invalid")
+          .max(100000, "quantity_invalid"),
+      }),
+      { message: "item_malformed" },
+    )
+    .min(1, "items_empty")
+    .max(100, "too_many_lines"),
+  idempotency_key: z
+    .string({ message: "idempotency_key_invalid" })
+    .trim()
+    .min(8, "idempotency_key_invalid")
+    .max(200, "idempotency_key_invalid")
+    .regex(/^[A-Za-z0-9:_.-]+$/, "idempotency_key_invalid"),
+});
