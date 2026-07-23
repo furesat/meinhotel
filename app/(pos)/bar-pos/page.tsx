@@ -359,6 +359,10 @@ export default async function BarPosPage() {
   // Fails closed to the legacy per-line path when the probe/RPC is unavailable.
   const capabilities = await getFrontOfficeCapabilities();
   const atomicProductItems = isCapabilityReady(capabilities, "posAtomicProductItems");
+  // Capability-gated atomic COMPLETE-BASKET save (catalog + manual + notes in one
+  // transaction). Fails closed: when unavailable the terminal blocks mixed baskets
+  // rather than partially posting them.
+  const atomicBasket = isCapabilityReady(capabilities, "posAtomicBasket");
 
   const bootstrap: BarPosBootstrap = {
     hotel: { id: hotel.id, name: hotel.name, currency: hotel.currency, timezone: hotel.timezone },
@@ -376,6 +380,7 @@ export default async function BarPosPage() {
     categoryCounts,
     posTheme,
     atomicProductItems,
+    atomicBasket,
   };
 
   return <BarPosApp data={bootstrap} />;

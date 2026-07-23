@@ -90,6 +90,7 @@ test("all-at-required-version is fully ready with no missing migrations", () => 
     viewProfilesPersistence: { available: true, version: 1 },
     financialTransactions: { available: true, version: REQUIRED_CAPABILITY_VERSION.financialTransactions },
     posAtomicProductItems: { available: true, version: REQUIRED_CAPABILITY_VERSION.posAtomicProductItems },
+    posAtomicBasket: { available: true, version: REQUIRED_CAPABILITY_VERSION.posAtomicBasket },
   });
   assert.ok(allCapabilitiesReady(caps));
   assert.deepEqual(missingCapabilityMigrations(caps), []);

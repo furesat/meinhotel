@@ -27,7 +27,10 @@ import {
   quickVoidPosCheck,
   quickUpdatePosTheme,
   quickUpdatePosTableLayout,
+  savePosBasket,
 } from "@/server/actions/pos";
+import { basketMessage } from "@/lib/pos/atomic-basket";
+import type { SavePosBasketLine } from "@/lib/validations/pos";
 import { PosShell, type BarPosSection } from "@/components/pos/bar/pos-shell";
 import { PosButton, PosToast, posMoney } from "@/components/pos/bar/primitives";
 import { PosIcon } from "@/components/pos/bar/icons";
@@ -324,14 +327,21 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     return parts.join(" · ").slice(0, 300);
   }
 
-  // A "customized" line carries client-entered accounting (manual price/note/
-  // modifier) and stays on the legacy manual path. A plain catalog line is
-  // server-authoritative and can be batched atomically.
-  const isCustomizedLine = (line: CartLine): boolean =>
-    line.product.demo || line.note !== "" || line.modifierLabels.length > 0 || line.unitPriceCents !== line.product.priceCents;
+  // Basket line classification for the atomic save. A PLAIN catalog line keeps
+  // the product's own price → the RPC re-derives price/tax/department server-side.
+  // A MANUAL line carries a client-entered price (or is a demo catalog item that
+  // is not a real DB product) → owner/manager only, enforced in the RPC.
+  const isPlainCatalog = (line: CartLine): boolean =>
+    !line.product.demo && line.unitPriceCents === line.product.priceCents;
+  const isManualLine = (line: CartLine): boolean => !isPlainCatalog(line);
+  // Modifiers/notes on a plain catalog line become a real ITEM NOTE (stored in
+  // pos_check_items.notes) — never a price change, never a separate line.
+  const catalogNote = (line: CartLine): string =>
+    [line.modifierLabels.join(", "), line.note].filter(Boolean).join(" · ").slice(0, 300);
 
-  // Legacy per-line catalog add (fallback path). Preserves the pending basket:
-  // returns the first line error without clearing the cart.
+  // Legacy per-line catalog add — the EXPLICIT non-capable path (chosen up-front
+  // from capability flags, NOT an automatic mid-operation fallback). Preserves
+  // the pending basket: returns the first line error without clearing the cart.
   async function pushCatalogLegacy(checkId: string, catalogLines: CartLine[]): Promise<string | null> {
     for (const line of catalogLines) {
       const result = await quickAddPosItemFromProduct({ check_id: checkId, product_id: line.product.id, quantity: line.quantity });
@@ -341,57 +351,45 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   }
 
   async function pushCartLines(checkId: string, atomicKey?: string): Promise<string | null> {
-    const catalogLines = cart.filter((line) => !isCustomizedLine(line));
-    const customizedLines = cart.filter((line) => isCustomizedLine(line));
+    const catalogLines = cart.filter(isPlainCatalog);
+    const manualLines = cart.filter(isManualLine);
+    const orderNoteText = orderNote.trim();
 
-    // Catalog product lines: ONE atomic batch when the capability is applied
-    // (all lines or none, idempotent). Otherwise the legacy per-line path.
+    // COMPLETE-BASKET path: ONE transaction for the WHOLE basket (catalog +
+    // authorized manual + item notes + order-level note), all-or-nothing. There
+    // is NO automatic legacy fallback — if the RPC did not execute (capability
+    // reported ready but missing/stale) the error surfaces unchanged so we never
+    // double-post or silently drop manual lines/notes.
+    if (data.atomicBasket && atomicKey) {
+      const lines: SavePosBasketLine[] = [];
+      for (const line of catalogLines) {
+        const note = catalogNote(line);
+        lines.push({ kind: "catalog", product_id: line.product.id, quantity: line.quantity, note: note || undefined });
+      }
+      for (const line of manualLines) {
+        lines.push({ kind: "manual", description: lineDescription(line), quantity: line.quantity, unit_price_gross_cents: line.unitPriceCents });
+      }
+      if (orderNoteText) lines.push({ kind: "note", description: orderNoteText.slice(0, 500) });
+      const result = await savePosBasket({ check_id: checkId, lines, idempotency_key: atomicKey });
+      return result.ok ? null : result.error;
+    }
+
+    // Capability absent: a basket that needs the atomic path (manual/custom price,
+    // item notes, or an order-level note) is BLOCKED rather than partially posted.
+    const needsBasket = manualLines.length > 0 || orderNoteText !== "" || catalogLines.some((line) => catalogNote(line) !== "");
+    if (needsBasket) return basketMessage(data.language, "mixed_basket_requires_update");
+
+    // Pure plain-catalog basket: the catalog-only atomic batch when applied,
+    // otherwise the explicit legacy per-line path. No error-triggered fallback.
     if (data.atomicProductItems && atomicKey && catalogLines.length > 0) {
       const result = await addPosProductItems({
         check_id: checkId,
         items: catalogLines.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
         idempotency_key: atomicKey,
       });
-      if (!result.ok) {
-        // Fall back to the legacy path ONLY when the atomic RPC did not execute
-        // (missing function / schema cache). NEVER for conflict/permission/
-        // validation/check-not-open/network — those must surface unchanged so we
-        // do not double-post or hide a real failure.
-        if (result.code === "atomic_unavailable") {
-          const legacyError = await pushCatalogLegacy(checkId, catalogLines);
-          if (legacyError) return legacyError;
-        } else {
-          return result.error;
-        }
-      }
-    } else if (catalogLines.length > 0) {
-      const legacyError = await pushCatalogLegacy(checkId, catalogLines);
-      if (legacyError) return legacyError;
+      return result.ok ? null : result.error;
     }
-
-    // Customized/manual lines keep their existing (out-of-scope) manual path.
-    for (const line of customizedLines) {
-      const result = await quickAddPosItemManual({
-        check_id: checkId,
-        description: lineDescription(line),
-        quantity: String(line.quantity),
-        unit_price: centsToInput(line.unitPriceCents),
-        tax_rate_percent: String(line.product.taxRatePercent),
-      });
-      if (!result.ok) return result.error;
-    }
-
-    if (orderNote.trim()) {
-      // The order-level note travels as a zero-priced line so it reaches the
-      // bar/kitchen printout without a schema change.
-      await quickAddPosItemManual({
-        check_id: checkId,
-        description: `${s.order.note}: ${orderNote.trim()}`.slice(0, 300),
-        quantity: "1",
-        unit_price: "0",
-        tax_rate_percent: "0",
-      });
-    }
+    if (catalogLines.length > 0) return pushCatalogLegacy(checkId, catalogLines);
     return null;
   }
 

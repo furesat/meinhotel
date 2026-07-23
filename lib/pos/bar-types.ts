@@ -203,6 +203,12 @@ export type BarPosBootstrap = {
    *  terminal batches catalog lines atomically; otherwise it uses the legacy
    *  per-line path. */
   atomicProductItems: boolean;
+  /** When true, the save_pos_basket RPC (capability v1) is applied and the
+   *  terminal commits the WHOLE basket — catalog + authorized manual/custom-price
+   *  lines + item notes + order-level check note — in ONE transaction. When false
+   *  the terminal blocks baskets that need it (manual/custom/notes) and only a
+   *  pure plain-catalog basket may post via the catalog-only path. */
+  atomicBasket: boolean;
 };
 
 /**

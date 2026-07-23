@@ -13,6 +13,12 @@ import {
   mapAtomicItemsError,
   type AtomicItemsErrorCode,
 } from "@/lib/pos/atomic-product-items";
+import {
+  asBasketErrorCode,
+  basketMessage,
+  mapBasketError,
+  type BasketErrorCode,
+} from "@/lib/pos/atomic-basket";
 import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
 import type { BarPosFloorElementStyle, BarPosFloorLayout, BarPosTableArea, BarPosTableShape, BarPosZoneTone } from "@/lib/pos/bar-types";
 import {
@@ -23,9 +29,11 @@ import {
   posCheckIdSchema,
   posItemIdSchema,
   posOutletSchema,
+  savePosBasketSchema,
   settlePosCheckSchema,
   updatePosItemQuantitySchema,
   updatePosOutletSchema,
+  type SavePosBasketLine,
 } from "@/lib/validations/pos";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
@@ -297,6 +305,124 @@ export async function addPosProductItems(input: {
     checkId: String(result.check_id ?? parsed.data.check_id),
     createdItemIds: Array.isArray(result.created_item_ids) ? result.created_item_ids.map(String) : [],
     items: Array.isArray(result.items) ? (result.items as PosAtomicItem[]) : [],
+    batchGrossTotalCents: Number(result.batch_gross_total_cents ?? 0),
+    batchTaxTotalCents: Number(result.batch_tax_total_cents ?? 0),
+    checkGrossTotalCents: checkGross,
+    checkTaxTotalCents: checkTax,
+    grossTotalCents: checkGross,
+    taxTotalCents: checkTax,
+    idempotentReplay: result.idempotent_replay === true,
+  };
+}
+
+// ---- Atomic COMPLETE-BASKET posting (capability-gated) ----------------------
+// One transactional RPC (save_pos_basket) that commits an ENTIRE basket to an
+// OPEN check — catalog product lines, authorized manual/custom-price lines, item
+// notes and a single order-level check note — all-or-nothing. Catalog accounting
+// is server-derived (client sends id + quantity); manual lines are OWNER/MANAGER
+// only and take tax ONLY from a same-hotel active tax_rate_id, never a client %.
+// Order-level notes attach to pos_checks.notes; item notes to a real
+// pos_check_items.notes column — never as zero-priced sale lines. Idempotency
+// (operation_type = 'save_pos_basket') is bound to the NORMALIZED basket intent.
+// There is NO automatic legacy fallback: when the capability is reported ready
+// but the RPC is missing/stale the error surfaces unchanged (atomic_unavailable).
+
+export type PosBasketItem = {
+  id: string;
+  product_id: string | null;
+  quantity: number;
+  unit_price_gross_cents: number;
+  tax_rate_percent: number;
+  line_gross_cents: number;
+  description: string;
+  notes: string | null;
+};
+
+export type SavePosBasketResult =
+  | {
+      ok: true;
+      checkId: string;
+      createdItemIds: string[];
+      items: PosBasketItem[];
+      /** The order-level check note after this save (pos_checks.notes), or null. */
+      checkNote: string | null;
+      /** Totals for ONLY the lines added by this request. */
+      batchGrossTotalCents: number;
+      batchTaxTotalCents: number;
+      /** Authoritative totals for the WHOLE check after the insert. */
+      checkGrossTotalCents: number;
+      checkTaxTotalCents: number;
+      /** Transitional aliases — resolve to the FULL check totals, never the batch. */
+      grossTotalCents: number;
+      taxTotalCents: number;
+      idempotentReplay: boolean;
+    }
+  | { ok: false; error: string; code: BasketErrorCode };
+
+export async function savePosBasket(input: {
+  check_id: string;
+  lines: SavePosBasketLine[];
+  idempotency_key: string;
+}): Promise<SavePosBasketResult> {
+  const language = await getAppLanguage();
+  const failWith = (code: BasketErrorCode): SavePosBasketResult => ({
+    ok: false,
+    code,
+    error: basketMessage(language, code),
+  });
+
+  const parsed = savePosBasketSchema.safeParse(input);
+  if (!parsed.success) return failWith(asBasketErrorCode(parsed.error.issues[0]?.message));
+
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) return failWith("permission_denied");
+  // Operational POS role is the floor for ANY line. The manual-line owner/manager
+  // restriction is enforced inside the RPC (it raises pos_manual_forbidden).
+  if (!OPERATIONAL_POS_ROLES.includes(membership.role)) return failWith("permission_denied");
+
+  // Forward the basket verbatim per kind — the RPC re-derives every accounting
+  // value it does not trust the client with.
+  const lines = parsed.data.lines.map((line) => {
+    if (line.kind === "catalog") {
+      return { kind: "catalog", product_id: line.product_id, quantity: line.quantity, note: line.note ?? null };
+    }
+    if (line.kind === "manual") {
+      return {
+        kind: "manual",
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_gross_cents: line.unit_price_gross_cents,
+        tax_rate_id: line.tax_rate_id ?? null,
+        department_id: line.department_id ?? null,
+        revenue_code_id: line.revenue_code_id ?? null,
+        note: line.note ?? null,
+      };
+    }
+    return { kind: "note", description: line.description };
+  });
+
+  const supabase = await createClient();
+  const { data, error } = await (supabase as any).rpc("save_pos_basket", {
+    p_hotel_id: membership.hotel.id,
+    p_check_id: parsed.data.check_id,
+    p_lines: lines,
+    p_idempotency_key: parsed.data.idempotency_key,
+  });
+  if (error) return failWith(mapBasketError(error.message ?? ""));
+  if (!data || typeof data !== "object") return failWith("failed");
+
+  const result = data as Record<string, any>;
+  revalidatePath("/bar-pos");
+  if (result.check_id) revalidatePath(checkPath(String(result.check_id)));
+  const checkGross = Number(result.check_gross_total_cents ?? result.gross_total_cents ?? 0);
+  const checkTax = Number(result.check_tax_total_cents ?? result.tax_total_cents ?? 0);
+  return {
+    ok: true,
+    checkId: String(result.check_id ?? parsed.data.check_id),
+    createdItemIds: Array.isArray(result.created_item_ids) ? result.created_item_ids.map(String) : [],
+    items: Array.isArray(result.items) ? (result.items as PosBasketItem[]) : [],
+    checkNote: result.check_note == null ? null : String(result.check_note),
     batchGrossTotalCents: Number(result.batch_gross_total_cents ?? 0),
     batchTaxTotalCents: Number(result.batch_tax_total_cents ?? 0),
     checkGrossTotalCents: checkGross,

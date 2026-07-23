@@ -108,19 +108,28 @@ test("the server action forwards ONLY product ids + quantities and maps errors t
   assert.ok(/checkGrossTotalCents: checkGross/.test(src) && /grossTotalCents: checkGross/.test(src), "check total + alias resolve to the full-check total");
 });
 
-test("the client falls back to legacy ONLY for atomic_unavailable", () => {
+test("the client no longer auto-falls-back on atomic errors (unsafe fallback removed)", () => {
   const app = readFileSync("components/pos/bar/bar-pos-app.tsx", "utf8");
-  assert.ok(/if \(result\.code === "atomic_unavailable"\)\s*\{\s*const legacyError = await pushCatalogLegacy/.test(app), "fallback path taken only for atomic_unavailable");
-  assert.ok(/\} else \{\s*return result\.error;/.test(app), "every other atomic error surfaces unchanged (no fallback, no double-post)");
-  assert.ok(/async function pushCatalogLegacy/.test(app), "legacy catalog helper preserves the basket (returns first error)");
+  // The old atomic_unavailable → pushCatalogLegacy AUTOMATIC fallback is gone: a
+  // failed atomic call surfaces its error unchanged, never a silent double-post.
+  assert.ok(!/if \(result\.code === "atomic_unavailable"\)/.test(app), "no error-triggered legacy fallback remains");
+  assert.ok(/return result\.ok \? null : result\.error;/.test(app), "atomic call error surfaces unchanged");
+  // pushCatalogLegacy stays, but ONLY as the EXPLICIT non-capable path chosen
+  // up-front from capability flags — not after a partial write.
+  assert.ok(/async function pushCatalogLegacy/.test(app), "legacy catalog helper preserved as the explicit non-capable path");
 });
 
-// ── Migration: additive, latest, no duplicate version, server-authoritative ───
-test("the atomic migration is the latest, unique, and self-contained", () => {
+// ── Migration: additive, unique, precedes its successor, server-authoritative ──
+test("the atomic product-items migration is unique and self-contained", () => {
   const files = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
   const versions = files.map((f) => f.split("_")[0]);
   assert.equal(new Set(versions).size, versions.length, "no duplicate migration versions");
-  assert.equal(files[files.length - 1], "20260722130000_pos_atomic_product_items.sql", "atomic migration is the latest");
+  assert.ok(files.includes("20260722130000_pos_atomic_product_items.sql"), "product-items migration present");
+  // The complete-basket successor is a LATER additive migration; product-items stays v1.
+  assert.ok(
+    files.indexOf("20260722130000_pos_atomic_product_items.sql") < files.indexOf("20260722140000_pos_atomic_basket.sql"),
+    "product-items migration precedes the complete-basket successor",
+  );
 
   const sql = readFileSync("supabase/migrations/20260722130000_pos_atomic_product_items.sql", "utf8");
   assert.ok(/create or replace function public\.add_pos_product_items\(\s*p_hotel_id uuid, p_check_id uuid, p_items jsonb, p_idempotency_key text\)/.test(sql), "RPC signature");

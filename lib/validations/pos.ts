@@ -95,3 +95,69 @@ export const addPosProductItemsSchema = z.object({
     .max(200, "idempotency_key_invalid")
     .regex(/^[A-Za-z0-9:_.-]+$/, "idempotency_key_invalid"),
 });
+
+// Atomic COMPLETE-BASKET save (save_pos_basket). ONE call commits the whole
+// basket — catalog product lines, authorized manual/custom-price lines, item
+// notes and an order-level check note — all-or-nothing. Messages are stable
+// ERROR CODES (never language strings); see lib/pos/atomic-basket.ts for TR/DE/EN.
+//
+// Every accounting value the CLIENT cannot be trusted with is server-derived by
+// the RPC: catalog price/tax/department/revenue-code from the product, and a
+// manual line's tax ONLY from a same-hotel active tax_rate_id — never a raw %.
+const basketIdempotencyKey = z
+  .string({ message: "idempotency_key_invalid" })
+  .trim()
+  .min(8, "idempotency_key_invalid")
+  .max(200, "idempotency_key_invalid")
+  .regex(/^[A-Za-z0-9:_.-]+$/, "idempotency_key_invalid");
+
+// Empty/missing → undefined; a non-empty non-uuid emits the typed code.
+const optionalUuidCode = (message: string) =>
+  z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().uuid(message).optional());
+
+const basketQuantity = z.coerce
+  .number({ message: "quantity_invalid" })
+  .finite("quantity_invalid")
+  .positive("quantity_invalid")
+  .max(100000, "quantity_invalid");
+
+const catalogBasketLine = z.object({
+  kind: z.literal("catalog"),
+  product_id: z.string({ message: "product_invalid" }).uuid("product_invalid"),
+  quantity: basketQuantity,
+  note: z.string().trim().max(300, "note_too_long").optional(),
+});
+
+const manualBasketLine = z.object({
+  kind: z.literal("manual"),
+  description: z.string({ message: "manual_malformed" }).trim().min(1, "manual_malformed").max(300, "manual_malformed"),
+  quantity: basketQuantity,
+  unit_price_gross_cents: z.coerce
+    .number({ message: "manual_price_invalid" })
+    .int("manual_price_invalid")
+    .positive("manual_price_invalid")
+    .max(1000000000, "manual_price_invalid"),
+  tax_rate_id: optionalUuidCode("manual_tax_rate_invalid"),
+  department_id: optionalUuidCode("manual_department_invalid"),
+  revenue_code_id: optionalUuidCode("manual_revenue_code_invalid"),
+  note: z.string().trim().max(300, "note_too_long").optional(),
+});
+
+const noteBasketLine = z.object({
+  kind: z.literal("note"),
+  description: z.string({ message: "note_too_long" }).trim().min(1, "item_malformed").max(500, "note_too_long"),
+});
+
+export const savePosBasketSchema = z.object({
+  check_id: z.string({ message: "check_invalid" }).uuid("check_invalid"),
+  lines: z
+    .array(z.discriminatedUnion("kind", [catalogBasketLine, manualBasketLine, noteBasketLine], { message: "item_malformed" }), {
+      message: "item_malformed",
+    })
+    .min(1, "items_empty")
+    .max(200, "too_many_lines"),
+  idempotency_key: basketIdempotencyKey,
+});
+
+export type SavePosBasketInput = z.infer<typeof savePosBasketSchema>;
+export type SavePosBasketLine = SavePosBasketInput["lines"][number];
