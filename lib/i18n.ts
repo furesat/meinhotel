@@ -103,6 +103,7 @@ const de = {
     totalGuests: "Gäste gesamt",
     generated: "Erstellt",
     room: "Zimmer",
+    ratePlan: "Preisplan",
     stay: "Aufenthalt",
     guest: "Gast",
     contact: "Kontakt",
@@ -390,6 +391,7 @@ const de = {
   },
   reservationForm: {
     selectRoom: "Zimmer wählen",
+    ratePlan: "Preisplan",
     selectGuest: "Gast wählen",
     primaryGuest: "Hauptgast",
     room: "Zimmer",
@@ -919,6 +921,7 @@ const en: Dictionary = {
     totalGuests: "Total guests",
     generated: "Generated",
     room: "Room",
+    ratePlan: "Rate plan",
     stay: "Stay",
     guest: "Guest",
     contact: "Contact",
@@ -1197,6 +1200,7 @@ const en: Dictionary = {
   },
   reservationForm: {
     selectRoom: "Select room",
+    ratePlan: "Rate plan",
     selectGuest: "Select guest",
     primaryGuest: "Primary guest",
     room: "Room",
@@ -1717,6 +1721,7 @@ const tr: Dictionary = {
     totalGuests: "Toplam misafir",
     generated: "Oluşturulma",
     room: "Oda",
+    ratePlan: "Fiyat planı",
     stay: "Konaklama",
     guest: "Misafir",
     contact: "İletişim",
@@ -2003,6 +2008,7 @@ const tr: Dictionary = {
   },
   reservationForm: {
     selectRoom: "Oda seç",
+    ratePlan: "Fiyat planı",
     selectGuest: "Misafir seç",
     primaryGuest: "Ana misafir",
     room: "Oda",

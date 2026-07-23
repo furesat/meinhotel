@@ -190,13 +190,11 @@ test("the client sends the WHOLE basket in one call and never auto-falls-back", 
   assert.ok(/kind: "note", description: orderNoteText/.test(app), "order note travels as a note line — never a zero-priced sale line");
 });
 
-// ── Migration: additive, latest, all-or-nothing, server-authoritative ─────────
-test("the complete-basket migration is the latest, unique, and self-contained", () => {
+// ── Migration: additive, all-or-nothing, server-authoritative ─────────
+test("the complete-basket migration is unique and self-contained", () => {
   const files = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
   const versions = files.map((f) => f.split("_")[0]);
   assert.equal(new Set(versions).size, versions.length, "no duplicate migration versions");
-  assert.equal(files[files.length - 1], "20260722140000_pos_atomic_basket.sql", "basket migration is the latest");
-
   const sql = readFileSync("supabase/migrations/20260722140000_pos_atomic_basket.sql", "utf8");
   assert.ok(
     /create or replace function public\.save_pos_basket\(\s*p_hotel_id uuid, p_check_id uuid, p_lines jsonb, p_idempotency_key text\)/.test(sql),

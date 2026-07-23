@@ -38,7 +38,7 @@ import type { Invoice, Payment } from "@/types/domain";
 // the nested join dominated the page's load time, and only the opened
 // reservation's detail view needs the extra occupants (fetched separately).
 const reservationSelectWithDefinitions =
-  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, board_type_id, rate_type_id, agency_id, market_id, segment_id, source_id, cancellation_reason_id, cancellation_note, cancelled_at, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
+  "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, board_type_id, rate_type_id, agency_id, market_id, segment_id, source_id, rate_plan_id, cancellation_reason_id, cancellation_note, cancelled_at, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
 const reservationSelectBase =
   "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, notes, created_at, folio_locked, rooms(id, number, housekeeping_status), guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)";
 
@@ -75,14 +75,14 @@ async function loadReservations(
 
 async function loadDefinitionOptions(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  table: "board_types" | "rate_types" | "agencies" | "markets" | "segments" | "source_codes",
+  table: "board_types" | "rate_types" | "rate_plans" | "agencies" | "markets" | "segments" | "source_codes",
   hotelId: string,
 ) {
-  const result = await (supabase.from(table as never) as any)
+  const query = (supabase.from(table as never) as any)
     .select("id, code, name")
     .eq("hotel_id", hotelId)
-    .eq("is_active", true)
     .order("code");
+  const result = table === "rate_plans" ? await query.eq("active", true) : await query.eq("is_active", true);
   return isMissingDefinitionSchemaError(result.error)
     ? { data: [], error: null }
     : result;
@@ -156,6 +156,7 @@ export default async function ReservationsPage({
       boardTypesResult,
       rateTypesResult,
       agenciesResult,
+      ratePlansResult,
       marketsResult,
       segmentsResult,
       sourceCodesResult,
@@ -185,6 +186,7 @@ export default async function ReservationsPage({
       loadDefinitionOptions(supabase, "board_types", hotel.id),
       loadDefinitionOptions(supabase, "rate_types", hotel.id),
       loadDefinitionOptions(supabase, "agencies", hotel.id),
+      loadDefinitionOptions(supabase, "rate_plans", hotel.id),
       loadDefinitionOptions(supabase, "markets", hotel.id),
       loadDefinitionOptions(supabase, "segments", hotel.id),
       loadDefinitionOptions(supabase, "source_codes", hotel.id),
@@ -236,6 +238,11 @@ export default async function ReservationsPage({
               "guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)",
             )
             .eq("reservation_id", selectedId),
+          (supabase.from("reservation_pricing" as never) as any)
+            .select("*, reservation_night_prices(*)")
+            .eq("hotel_id", hotel.id)
+            .eq("reservation_id", selectedId)
+            .maybeSingle(),
         ] as const)
       : Promise.resolve(null),
   ]);
@@ -246,6 +253,7 @@ export default async function ReservationsPage({
     boardTypesResult.error ??
     rateTypesResult.error ??
     agenciesResult.error ??
+    ratePlansResult.error ??
     marketsResult.error ??
     segmentsResult.error ??
     sourceCodesResult.error;
@@ -257,6 +265,7 @@ export default async function ReservationsPage({
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
+  const ratePlans = ratePlansResult.data ?? [];
   const markets = marketsResult.data ?? [];
   const segments = segmentsResult.data ?? [];
   const sources = sourceCodesResult.data ?? [];
@@ -353,11 +362,12 @@ export default async function ReservationsPage({
     | "created_at"
   >[] = [];
   let products: any[] = [];
+  let selectedPricing: any = null;
   if (selected && detailResults) {
     // Every workspace tab is rendered up front (tab switching is client-side
     // and instant), so the full detail context is always loaded — fetched in
     // the single parallel stage above, scoped to this one reservation.
-    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult, productsResult, occupantsResult] =
+    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult, productsResult, occupantsResult, pricingResult] =
       detailResults;
     selected = {
       ...selected,
@@ -368,6 +378,7 @@ export default async function ReservationsPage({
     selectedFolioEntries = (folioEntriesResult.data ??
       []) as typeof selectedFolioEntries;
     selectedRoomStays = roomStaysResult.data ?? [];
+    selectedPricing = (pricingResult as any).error ? null : ((pricingResult as any).data ?? null);
     products = ((productsResult as any).error ? [] : (((productsResult as any).data ?? []) as any[])).map((p: any) => ({
       id: p.id,
       code: p.code,
@@ -416,6 +427,7 @@ export default async function ReservationsPage({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            ratePlans={ratePlans}
             markets={markets}
             segments={segments}
             sources={sources}
@@ -446,6 +458,7 @@ export default async function ReservationsPage({
             boardTypes={boardTypes}
             rateTypes={rateTypes}
             agencies={agencies}
+            ratePlans={ratePlans}
             markets={markets}
             segments={segments}
             sources={sources}
@@ -456,6 +469,7 @@ export default async function ReservationsPage({
             roomStays={selectedRoomStays}
             products={products}
             today={today}
+            pricing={selectedPricing}
           />
         </Modal>
       ) : moveDatesReservation ? (

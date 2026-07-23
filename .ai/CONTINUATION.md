@@ -1,19 +1,31 @@
 st: stable
-phase: done
-last: "Implemented additive 170008 invoice/folio reconciliation migration and aligned checkout RPC caller/test signatures."
+phase: active
+last: "Hardened reservation-pricing PR foundation after review and added a first functional manual pricing/posting path."
 chg:
-- f: supabase/migrations/202607170008_invoice_folio_reconciliation.sql
+- f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
+  a: fix
+  n: "removes authenticated execute from totals helper, adds prerequisites, composite pricing/night/folio integrity, validation trigger, authorized save RPC, and idempotent free-night-safe posting RPC"
+- f: app/(app)/reservations/page.tsx
+  a: fix
+  n: "rate_plans loader selects only id/code/name and loads reservation_pricing with nights for the workspace"
+- f: lib/reservation-pricing/calculate.ts
+  a: fix
+  n: "rate-engine discount conversion now stores non-negative discount magnitudes and exact final cents; manual-total weighting uses automatic final amount"
+- f: server/actions/reservation-pricing.ts
   a: add
-  n: "folio composite FKs with PT450 preflight, append-only checkout overrides, strict invoice/credit keys, snapshot diagnostic and narrow grants"
-- f: lib/invoices/transactions.ts
+  n: "server actions for saving draft/confirmed manual pricing snapshots and posting one/all unposted nights through pricing RPCs"
+- f: components/front-office/reservation-detail.tsx
   a: edit
-  n: "passes the required checkout override reason RPC argument"
-- f: supabase/tests/invoice_folio.sql
+  n: "Pricing tab now displays reservation snapshot summaries/night rows and has save/confirm/post controls"
+- f: server/actions/invoices.ts
   a: edit
-  n: "uses four-argument checkout RPC"
-- f: tests/pms-reservation-integration.test.ts
+  n: "draft invoice creation checks confirmed reservation pricing snapshot before rate-engine fallback"
+- f: components/front-office/reservation-form.tsx + lib/i18n.ts
+  a: fix
+  n: "rate-plan label uses DE/EN/TR dictionary text and no longer shows mixed hardcoded label"
+- f: tests/reservation-pricing.test.ts
   a: edit
-  n: "uses mandatory issuance keys and four-argument checkout RPC"
+  n: "adds regression coverage for rate-plan column selection, positive discount semantics, tax preservation, secured helper grants and idempotent posting tokens"
 vfy:
 - c: "npm run typecheck"
   r: pass
@@ -21,17 +33,15 @@ vfy:
   r: pass
 - c: "npm test"
   r: pass
-  n: "300 tests: 288 passed, 12 skipped because psql/PMS_TEST_DATABASE_URL are unavailable"
+  n: "572 tests: 509 passed, 63 skipped because SQL integration database/psql are unavailable"
 - c: "npm run build"
   r: pass
+  n: "Next.js build passes with existing Supabase Edge Runtime warning"
 - c: "git diff --check"
   r: pass
-- c: "PMS_TEST_DATABASE_URL='postgresql://...' npm test"
-  r: skip
-  n: "no psql client or disposable PostgreSQL URL in this environment"
-db:
-- "Migration count from clean install: 37. Apply only 202607170008_invoice_folio_reconciliation.sql after review; do not reapply 170005, 170006 or 170007."
 next:
-- "Run supabase/tests against a disposable PostgreSQL instance before production deployment; expand/fix SQL assertions if real schema execution exposes a compatibility issue."
+- "Complete automatic quote preview/snapshot creation, individual posted-night adjustment corrections, due/today/next-night posting actions, date reconciliation, rate-plan recalculation preview, and database-backed PostgreSQL tests when a disposable DB is available."
 avoid:
-- "Do not edit/reapply 170005, 170006 or 170007; do not backfill frozen historical invoice snapshots."
+- "Do not grant execute on recalculate_reservation_pricing_totals; it is internal-only."
+- "Do not query rate_plans.currency; use hotel currency or rate_calendar currency."
+- "Do not claim SQL integration passed unless PMS_TEST_DATABASE_URL and psql are available."

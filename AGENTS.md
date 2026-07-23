@@ -112,6 +112,28 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 ## Recent Changes
 
+## 2026-07-23 — Reservation pricing hardening and manual pricing path
+
+chg:
+
+- f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
+  a: fix
+  n: pricing migration now has explicit prerequisites, composite tenant/reservation integrity, internal-only totals helper, authorized save/post RPCs, stable accommodation idempotency and free-night posting support
+- f: app/(app)/reservations/page.tsx + components/front-office/reservation-detail.tsx + server/actions/reservation-pricing.ts
+  a: edit
+  n: reservation workspace loads pricing snapshots; Pricing tab can save draft/confirmed manual pricing and post one/all unposted nights through server actions/RPCs
+- f: lib/reservation-pricing/calculate.ts + tests/reservation-pricing.test.ts
+  a: fix
+  n: rate-engine discounts become positive magnitudes, taxes/finals are preserved, manual-total weighting avoids adding discounts, and rate-plan currency regression/security guards are covered
+- f: server/actions/invoices.ts
+  a: edit
+  n: invoice draft creation prefers confirmed reservation pricing snapshots before rate-engine/static fallbacks
+
+next:
+
+- Finish automatic quote preview/snapshot creation, posted-night adjustment corrections, date/rate-plan reconciliation, due/today/next-night posting, full translated pricing UX and disposable PostgreSQL integration tests.
+
+
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
 ## 2026-07-17 — Invoice/Folio reconciliation phase split
