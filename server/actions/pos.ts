@@ -239,6 +239,14 @@ export type AddPosProductItemsResult =
       checkId: string;
       createdItemIds: string[];
       items: PosAtomicItem[];
+      /** Totals for ONLY the lines added by this request. */
+      batchGrossTotalCents: number;
+      batchTaxTotalCents: number;
+      /** Authoritative totals for the WHOLE check after the insert. */
+      checkGrossTotalCents: number;
+      checkTaxTotalCents: number;
+      /** Transitional aliases — resolve to the FULL check totals, never the
+       *  batch. Prefer checkGrossTotalCents/checkTaxTotalCents in new code. */
       grossTotalCents: number;
       taxTotalCents: number;
       idempotentReplay: boolean;
@@ -281,13 +289,20 @@ export async function addPosProductItems(input: {
   const result = data as Record<string, any>;
   revalidatePath("/bar-pos");
   if (result.check_id) revalidatePath(checkPath(String(result.check_id)));
+  // The aliases resolve to the full CHECK totals (never the batch), matching the RPC.
+  const checkGross = Number(result.check_gross_total_cents ?? result.gross_total_cents ?? 0);
+  const checkTax = Number(result.check_tax_total_cents ?? result.tax_total_cents ?? 0);
   return {
     ok: true,
     checkId: String(result.check_id ?? parsed.data.check_id),
     createdItemIds: Array.isArray(result.created_item_ids) ? result.created_item_ids.map(String) : [],
     items: Array.isArray(result.items) ? (result.items as PosAtomicItem[]) : [],
-    grossTotalCents: Number(result.gross_total_cents ?? 0),
-    taxTotalCents: Number(result.tax_total_cents ?? 0),
+    batchGrossTotalCents: Number(result.batch_gross_total_cents ?? 0),
+    batchTaxTotalCents: Number(result.batch_tax_total_cents ?? 0),
+    checkGrossTotalCents: checkGross,
+    checkTaxTotalCents: checkTax,
+    grossTotalCents: checkGross,
+    taxTotalCents: checkTax,
     idempotentReplay: result.idempotent_replay === true,
   };
 }

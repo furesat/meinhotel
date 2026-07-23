@@ -59,11 +59,16 @@ declare
   v_max_qty       constant numeric := 100000;      -- documented per-line quantity cap
   v_max_cents     constant bigint  := 1000000000;  -- 1e9, well under int4 max (2,147,483,647)
   v_check         public.pos_checks%rowtype;
+  v_outlet        public.pos_outlets%rowtype;
   v_elem          jsonb;
+  v_intent        jsonb;
   v_qty           numeric;
   v_rec           record;
+  v_prod_id       uuid;
   v_prod          public.products%rowtype;
   v_rc            public.revenue_codes%rowtype;
+  v_taxrow        public.tax_rates%rowtype;
+  v_deptrow       public.departments%rowtype;
   v_unit          integer;
   v_tax           numeric;
   v_dept          uuid;
@@ -74,6 +79,8 @@ declare
   v_gross         bigint := 0;
   v_taxtotal      bigint := 0;
   v_existing      bigint;
+  v_check_gross   bigint;
+  v_check_tax     bigint;
   v_resolved      jsonb := '[]'::jsonb;
   v_items         jsonb := '[]'::jsonb;
   v_created       uuid[] := array[]::uuid[];
@@ -89,7 +96,7 @@ begin
   end if;
   if not public.pms_valid_idem_token(v_key) then raise exception 'folio_idempotency_key_required' using errcode = 'PT400'; end if;
 
-  -- Batch shape.
+  -- ── Basic input shape (STABLE — safe to check before the idempotency claim) ─
   if p_items is null or jsonb_typeof(p_items) <> 'array' then raise exception 'pos_item_malformed' using errcode = 'PT422'; end if;
   if jsonb_array_length(p_items) = 0 then raise exception 'pos_items_empty' using errcode = 'PT422'; end if;
   if jsonb_array_length(p_items) > v_max_lines then raise exception 'pos_items_too_many' using errcode = 'PT422'; end if;
@@ -107,36 +114,59 @@ begin
     if v_qty > v_max_qty then raise exception 'pos_quantity_invalid' using errcode = 'PT422'; end if;
   end loop;
 
-  -- Lock the check; must be same-hotel and OPEN.
+  -- ── Normalize the client INTENT deterministically ──────────────────────────
+  -- Combine duplicate product ids (quantities summed), ordered by product_id.
+  -- The idempotency fingerprint is built from THIS stable intent — NOT from
+  -- mutable server price/tax/department or the check's current total — so a valid
+  -- retry after the price changed or the check was settled still REPLAYS instead
+  -- of failing.
+  select jsonb_agg(jsonb_build_object('product_id', product_id, 'quantity', trim_scale(quantity)) order by product_id)
+    into v_intent
+    from (
+      select (t.elem->>'product_id')::uuid as product_id, sum((t.elem->>'quantity')::numeric) as quantity
+      from jsonb_array_elements(p_items) as t(elem)
+      group by (t.elem->>'product_id')::uuid
+    ) s;
+  v_fp := md5(jsonb_build_object('op','pos_add_product_items','hotel',p_hotel_id,'check',p_check_id,'lines',v_intent)::text);
+
+  -- ── Claim / replay BEFORE any mutable business-state validation ─────────────
+  -- A completed matching request returns its ORIGINAL result immediately (no
+  -- re-check of the check status, current catalog price or overflow). A changed
+  -- normalized payload under the same key conflicts. A first-time failure below
+  -- rolls back this pending claim with the transaction, so a retry can succeed.
+  v_claim := public.pms_txn_idem_claim(p_hotel_id, 'pos_add_product_items', v_key, v_fp);
+  if (v_claim->>'replay')::boolean then
+    return (v_claim->'result') || jsonb_build_object('idempotent_replay', true);
+  end if;
+
+  -- ── First-time request: lock + validate mutable state, then insert ──────────
   select * into v_check from public.pos_checks where id = p_check_id and hotel_id = p_hotel_id for update;
   if not found then raise exception 'pos_check_invalid' using errcode = 'PT404'; end if;
   if v_check.status <> 'open' then raise exception 'pos_check_not_open' using errcode = 'PT409'; end if;
 
-  -- Resolve every line server-side. Duplicate product ids are COMBINED
-  -- (quantities summed) deterministically, ordered by product_id. Nothing is
-  -- inserted yet — this pass only resolves + validates + accumulates.
-  for v_rec in
-    select product_id, sum(quantity)::numeric as quantity
-    from (
-      select (t.elem->>'product_id')::uuid as product_id, (t.elem->>'quantity')::numeric as quantity
-      from jsonb_array_elements(p_items) as t(elem)
-    ) s
-    group by product_id
-    order by product_id
-  loop
-    v_qty := v_rec.quantity;
+  -- The check's OUTLET must exist, be same-hotel and active (the FK alone is not
+  -- a same-hotel guarantee).
+  select * into v_outlet from public.pos_outlets where id = v_check.outlet_id and hotel_id = p_hotel_id;
+  if not found then raise exception 'pos_outlet_invalid' using errcode = 'PT403'; end if;
+  if not coalesce(v_outlet.active, true) then raise exception 'pos_outlet_invalid' using errcode = 'PT422'; end if;
+
+  -- Resolve every line from the normalized intent, FULLY hotel-scoping the
+  -- product AND all of its accounting references. Nothing is inserted yet.
+  for v_rec in select value as line from jsonb_array_elements(v_intent) loop
+    v_prod_id := (v_rec.line->>'product_id')::uuid;
+    v_qty := (v_rec.line->>'quantity')::numeric;
     if v_qty is null or v_qty <= 0 or v_qty > v_max_qty then raise exception 'pos_quantity_invalid' using errcode = 'PT422'; end if;
 
-    select * into v_prod from public.products where id = v_rec.product_id and hotel_id = p_hotel_id;
+    select * into v_prod from public.products where id = v_prod_id and hotel_id = p_hotel_id;
     if not found then raise exception 'pos_product_invalid' using errcode = 'PT403'; end if;
     if not coalesce(v_prod.is_active, true) then raise exception 'pos_product_inactive' using errcode = 'PT422'; end if;
 
     v_unit := coalesce(v_prod.price_gross_cents, v_prod.unit_price_gross_cents, 0);
     if v_unit <= 0 then raise exception 'pos_product_zero_price' using errcode = 'PT422'; end if;
 
-    -- Revenue routing: when the product carries a revenue code it MUST be active
-    -- and folio-postable; a product with no revenue code posts with null routing
-    -- (consistent with create_product_folio_charge).
+    -- Revenue routing: when the product carries a revenue code it MUST be
+    -- same-hotel, active and folio-postable; a product with no revenue code posts
+    -- with null routing (consistent with create_product_folio_charge).
     v_rc_id := v_prod.revenue_code_id;
     v_tax := 0;
     v_dept := v_prod.department_id;
@@ -145,9 +175,24 @@ begin
       if not found or not coalesce(v_rc.is_active, false) or not coalesce(v_rc.posts_to_folio, false) then
         raise exception 'pos_revenue_code_unavailable' using errcode = 'PT422';
       end if;
+      -- Department: the product's when set, otherwise the revenue code's fallback.
       v_dept := coalesce(v_prod.department_id, v_rc.department_id);
+      -- Tax rate: resolved by (id, hotel) — NEVER by id alone — and must be
+      -- active. A configured-but-invalid reference is REJECTED, never silently 0.
       if v_rc.tax_rate_id is not null then
-        select coalesce(rate_percent, 0) into v_tax from public.tax_rates where id = v_rc.tax_rate_id;
+        select * into v_taxrow from public.tax_rates where id = v_rc.tax_rate_id and hotel_id = p_hotel_id;
+        if not found or not coalesce(v_taxrow.is_active, false) then
+          raise exception 'pos_tax_rate_invalid' using errcode = 'PT403';
+        end if;
+        v_tax := coalesce(v_taxrow.rate_percent, 0);
+      end if;
+    end if;
+    -- The resolved department (product's or revenue-code fallback) must itself be
+    -- same-hotel and active.
+    if v_dept is not null then
+      select * into v_deptrow from public.departments where id = v_dept and hotel_id = p_hotel_id;
+      if not found or not coalesce(v_deptrow.is_active, true) then
+        raise exception 'pos_department_invalid' using errcode = 'PT403';
       end if;
     end if;
     v_tax := coalesce(v_tax, 0);
@@ -173,14 +218,6 @@ begin
   select coalesce(sum(line_gross_cents), 0) into v_existing from public.pos_check_items where check_id = p_check_id and hotel_id = p_hotel_id;
   if v_existing + v_gross > v_max_cents then raise exception 'pos_amount_overflow' using errcode = 'PT422'; end if;
 
-  -- Payload-bound idempotency: the fingerprint is the SERVER-resolved lines
-  -- (ordered), so a changed request under the same key conflicts.
-  v_fp := md5(jsonb_build_object('op','pos_add_product_items','hotel',p_hotel_id,'check',p_check_id,'lines',v_resolved)::text);
-  v_claim := public.pms_txn_idem_claim(p_hotel_id, 'pos_add_product_items', v_key, v_fp);
-  if (v_claim->>'replay')::boolean then
-    return (v_claim->'result') || jsonb_build_object('idempotent_replay', true);
-  end if;
-
   -- Insert all lines in this ONE transaction (all-or-nothing).
   for v_rec in select value as line from jsonb_array_elements(v_resolved) loop
     insert into public.pos_check_items
@@ -199,11 +236,23 @@ begin
     );
   end loop;
 
+  -- Authoritative FULL-check totals, recomputed from ALL current items post-insert.
+  select coalesce(sum(line_gross_cents), 0),
+         coalesce(sum(case when tax_rate_percent > 0 then line_gross_cents - round(line_gross_cents / (1 + tax_rate_percent / 100)) else 0 end), 0)
+    into v_check_gross, v_check_tax
+    from public.pos_check_items where check_id = p_check_id and hotel_id = p_hotel_id;
+
   v_result := jsonb_build_object(
     'check_id', p_check_id, 'created_item_ids', to_jsonb(v_created), 'items', v_items,
-    'gross_total_cents', v_gross, 'tax_total_cents', v_taxtotal
+    -- Batch = only the lines added by THIS request.
+    'batch_gross_total_cents', v_gross, 'batch_tax_total_cents', v_taxtotal,
+    -- Check = the full authoritative check total after this insert.
+    'check_gross_total_cents', v_check_gross, 'check_tax_total_cents', v_check_tax,
+    -- Transitional aliases resolve to the FULL check totals (never the batch).
+    'gross_total_cents', v_check_gross, 'tax_total_cents', v_check_tax
   );
-  -- Complete the registry ONLY after every insert succeeded.
+  -- Complete the registry ONLY after every insert succeeded. The stored result is
+  -- what a later exact-payload replay returns verbatim.
   perform public.pms_txn_idem_complete(p_hotel_id, 'pos_add_product_items', v_key, v_result, p_check_id, v_created);
   return v_result || jsonb_build_object('idempotent_replay', false);
 end;

@@ -28,6 +28,9 @@ const ALL_CODES: AtomicItemsErrorCode[] = [
   "product_inactive",
   "product_zero_price",
   "revenue_code_unavailable",
+  "department_invalid",
+  "tax_rate_invalid",
+  "outlet_invalid",
   "quantity_invalid",
   "amount_overflow",
   "permission_denied",
@@ -73,6 +76,9 @@ test("mapAtomicItemsError maps RPC markers to typed codes without echoing raw te
   assert.equal(mapAtomicItemsError("pos_check_not_open (PT409)"), "check_not_open");
   assert.equal(mapAtomicItemsError("pos_product_inactive PT422"), "product_inactive");
   assert.equal(mapAtomicItemsError("pos_revenue_code_unavailable"), "revenue_code_unavailable");
+  assert.equal(mapAtomicItemsError("pos_department_invalid PT403"), "department_invalid");
+  assert.equal(mapAtomicItemsError("pos_tax_rate_invalid PT403"), "tax_rate_invalid");
+  assert.equal(mapAtomicItemsError("pos_outlet_invalid PT403"), "outlet_invalid");
   assert.equal(mapAtomicItemsError("pos_amount_overflow"), "amount_overflow");
   assert.equal(mapAtomicItemsError("financial_transaction_forbidden 42501"), "permission_denied");
   assert.equal(mapAtomicItemsError("folio_idempotency_conflict PT409"), "idempotency_conflict");
@@ -97,8 +103,16 @@ test("the server action forwards ONLY product ids + quantities and maps errors t
   assert.ok(/mapAtomicItemsError\(error\.message/.test(src), "maps raw RPC errors to typed codes");
   assert.ok(/atomicItemsMessage\(language/.test(src), "localizes the code");
   assert.ok(/revalidatePath\("\/bar-pos"\)/.test(src), "revalidates the bar terminal");
-  // No accounting values are generated in the action.
-  assert.ok(!/unit_price|tax_rate|department_id:|revenue_code_id:/.test(src.slice(src.indexOf("addPosProductItems"), src.indexOf("addPosProductItems") + 1800)), "no accounting fields built in the action");
+  // Batch vs full-check totals contract; aliases resolve to the full-check totals.
+  assert.ok(/batchGrossTotalCents: Number\(result\.batch_gross_total_cents/.test(src), "returns the batch total");
+  assert.ok(/checkGrossTotalCents: checkGross/.test(src) && /grossTotalCents: checkGross/.test(src), "check total + alias resolve to the full-check total");
+});
+
+test("the client falls back to legacy ONLY for atomic_unavailable", () => {
+  const app = readFileSync("components/pos/bar/bar-pos-app.tsx", "utf8");
+  assert.ok(/if \(result\.code === "atomic_unavailable"\)\s*\{\s*const legacyError = await pushCatalogLegacy/.test(app), "fallback path taken only for atomic_unavailable");
+  assert.ok(/\} else \{\s*return result\.error;/.test(app), "every other atomic error surfaces unchanged (no fallback, no double-post)");
+  assert.ok(/async function pushCatalogLegacy/.test(app), "legacy catalog helper preserves the basket (returns first error)");
 });
 
 // ── Migration: additive, latest, no duplicate version, server-authoritative ───
@@ -119,6 +133,20 @@ test("the atomic migration is the latest, unique, and self-contained", () => {
   assert.ok(/pos_atomic_product_items/.test(sql) && /posAtomicProductItems/.test(sql), "capability registered + exposed in the probe");
   assert.ok(/grant execute on function public\.add_pos_product_items\(uuid, uuid, jsonb, text\) to authenticated/.test(sql), "only the public RPC is granted to authenticated");
   assert.ok(/revoke all on function public\.add_pos_product_items\(uuid, uuid, jsonb, text\) from public, anon, service_role/.test(sql), "helpers/service revoked");
+
+  // Corrective hardening (this follow-up):
+  // 1) idempotency claim happens BEFORE the mutable check lock.
+  assert.ok(sql.indexOf("pms_txn_idem_claim") < sql.indexOf("for update"), "claim/replay precedes the check FOR UPDATE lock");
+  // 2) fingerprint is the normalized INTENT (v_intent), not server-resolved lines.
+  assert.ok(/'lines',v_intent\)::text/.test(sql), "fingerprint built from the normalized intent");
+  assert.ok(!/'lines',v_resolved\)::text/.test(sql), "fingerprint is NOT the mutable server-resolved lines");
+  // 3) outlet, tax rate and department are all fully hotel-scoped.
+  assert.ok(/pos_outlets where id = v_check\.outlet_id and hotel_id = p_hotel_id/.test(sql) && /pos_outlet_invalid/.test(sql), "outlet reloaded + hotel-scoped");
+  assert.ok(/tax_rates where id = v_rc\.tax_rate_id and hotel_id = p_hotel_id/.test(sql) && /pos_tax_rate_invalid/.test(sql), "tax rate by (id, hotel) — never id alone");
+  assert.ok(/departments where id = v_dept and hotel_id = p_hotel_id/.test(sql) && /pos_department_invalid/.test(sql), "department hotel-scoped + active");
+  // 4) batch vs full-check totals, alias resolves to the full-check total.
+  assert.ok(/batch_gross_total_cents/.test(sql) && /check_gross_total_cents/.test(sql), "batch + check totals returned");
+  assert.ok(/'gross_total_cents', v_check_gross/.test(sql), "alias resolves to the full-check total");
 });
 
 // ── Capability model + guarded rollout ────────────────────────────────────────

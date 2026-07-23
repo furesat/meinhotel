@@ -330,6 +330,16 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const isCustomizedLine = (line: CartLine): boolean =>
     line.product.demo || line.note !== "" || line.modifierLabels.length > 0 || line.unitPriceCents !== line.product.priceCents;
 
+  // Legacy per-line catalog add (fallback path). Preserves the pending basket:
+  // returns the first line error without clearing the cart.
+  async function pushCatalogLegacy(checkId: string, catalogLines: CartLine[]): Promise<string | null> {
+    for (const line of catalogLines) {
+      const result = await quickAddPosItemFromProduct({ check_id: checkId, product_id: line.product.id, quantity: line.quantity });
+      if (!result.ok) return result.error;
+    }
+    return null;
+  }
+
   async function pushCartLines(checkId: string, atomicKey?: string): Promise<string | null> {
     const catalogLines = cart.filter((line) => !isCustomizedLine(line));
     const customizedLines = cart.filter((line) => isCustomizedLine(line));
@@ -342,12 +352,21 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
         items: catalogLines.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
         idempotency_key: atomicKey,
       });
-      if (!result.ok) return result.error;
-    } else {
-      for (const line of catalogLines) {
-        const result = await quickAddPosItemFromProduct({ check_id: checkId, product_id: line.product.id, quantity: line.quantity });
-        if (!result.ok) return result.error;
+      if (!result.ok) {
+        // Fall back to the legacy path ONLY when the atomic RPC did not execute
+        // (missing function / schema cache). NEVER for conflict/permission/
+        // validation/check-not-open/network — those must surface unchanged so we
+        // do not double-post or hide a real failure.
+        if (result.code === "atomic_unavailable") {
+          const legacyError = await pushCatalogLegacy(checkId, catalogLines);
+          if (legacyError) return legacyError;
+        } else {
+          return result.error;
+        }
       }
+    } else if (catalogLines.length > 0) {
+      const legacyError = await pushCatalogLegacy(checkId, catalogLines);
+      if (legacyError) return legacyError;
     }
 
     // Customized/manual lines keep their existing (out-of-scope) manual path.

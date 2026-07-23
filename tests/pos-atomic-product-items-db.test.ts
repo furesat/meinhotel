@@ -77,6 +77,11 @@ run("add_pos_product_items DO-block suite (QP-ATOMIC 1..21)", () => {
   assert.match(output, /PASS QP-ATOMIC18 same key \+ changed payload → conflict/);
   assert.match(output, /PASS QP-ATOMIC20 housekeeping rejected, staff allowed/);
   assert.match(output, /PASS QP-ATOMIC21 registry completes only after success/);
+  // Corrective follow-up scenarios.
+  assert.match(output, /PASS ATOMIC-C1\.\.C6 accounting \+ outlet hotel-scoping/);
+  assert.match(output, /PASS ATOMIC-R1 replay independent of settled check/);
+  assert.match(output, /PASS ATOMIC-R2 replay independent of product price/);
+  assert.match(output, /PASS ATOMIC-T1 batch vs full-check totals contract/);
 });
 
 run("QP-ATOMIC19: two concurrent identical requests create ONE item set", async () => {

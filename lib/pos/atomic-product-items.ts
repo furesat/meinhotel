@@ -16,6 +16,9 @@ export type AtomicItemsErrorCode =
   | "product_inactive"
   | "product_zero_price"
   | "revenue_code_unavailable"
+  | "department_invalid"
+  | "tax_rate_invalid"
+  | "outlet_invalid"
   | "quantity_invalid"
   | "amount_overflow"
   | "permission_denied"
@@ -34,6 +37,9 @@ const CODES = new Set<string>([
   "product_inactive",
   "product_zero_price",
   "revenue_code_unavailable",
+  "department_invalid",
+  "tax_rate_invalid",
+  "outlet_invalid",
   "quantity_invalid",
   "amount_overflow",
   "permission_denied",
@@ -63,6 +69,9 @@ export function mapAtomicItemsError(raw: string): AtomicItemsErrorCode {
   if (/pos_product_inactive/i.test(raw)) return "product_inactive";
   if (/pos_product_zero_price/i.test(raw)) return "product_zero_price";
   if (/pos_revenue_code_unavailable/i.test(raw)) return "revenue_code_unavailable";
+  if (/pos_department_invalid/i.test(raw)) return "department_invalid";
+  if (/pos_tax_rate_invalid/i.test(raw)) return "tax_rate_invalid";
+  if (/pos_outlet_invalid/i.test(raw)) return "outlet_invalid";
   if (/pos_quantity_invalid/i.test(raw)) return "quantity_invalid";
   if (/pos_amount_overflow/i.test(raw)) return "amount_overflow";
   if (/folio_idempotency_conflict/i.test(raw)) return "idempotency_conflict";
@@ -83,6 +92,9 @@ const tr: Record<AtomicItemsErrorCode, string> = {
   product_inactive: "Ürün pasif.",
   product_zero_price: "Ürün fiyatı tanımlı değil.",
   revenue_code_unavailable: "Ürünün gelir kodu pasif veya folyoya işlenemiyor.",
+  department_invalid: "Ürünün departmanı geçersiz veya pasif.",
+  tax_rate_invalid: "Ürünün vergi oranı geçersiz veya pasif.",
+  outlet_invalid: "Satış noktası geçersiz veya pasif.",
   quantity_invalid: "Adet geçersiz.",
   amount_overflow: "Tutar sınırların dışında.",
   permission_denied: "Bu işlem için yetkiniz yok.",
@@ -102,6 +114,9 @@ const de: Record<AtomicItemsErrorCode, string> = {
   product_inactive: "Artikel inaktiv.",
   product_zero_price: "Artikelpreis nicht definiert.",
   revenue_code_unavailable: "Der Erlöscode des Artikels ist inaktiv oder nicht folio-fähig.",
+  department_invalid: "Die Abteilung des Artikels ist ungültig oder inaktiv.",
+  tax_rate_invalid: "Der Steuersatz des Artikels ist ungültig oder inaktiv.",
+  outlet_invalid: "Outlet ungültig oder inaktiv.",
   quantity_invalid: "Menge ungültig.",
   amount_overflow: "Betrag außerhalb des zulässigen Bereichs.",
   permission_denied: "Keine Berechtigung für diese Aktion.",
@@ -121,6 +136,9 @@ const en: Record<AtomicItemsErrorCode, string> = {
   product_inactive: "Inactive product.",
   product_zero_price: "Product has no price.",
   revenue_code_unavailable: "The product's revenue code is inactive or cannot post to a folio.",
+  department_invalid: "The product's department is invalid or inactive.",
+  tax_rate_invalid: "The product's tax rate is invalid or inactive.",
+  outlet_invalid: "Outlet is invalid or inactive.",
   quantity_invalid: "Invalid quantity.",
   amount_overflow: "Amount out of range.",
   permission_denied: "You don't have permission for this action.",
