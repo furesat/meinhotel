@@ -25,10 +25,14 @@ export type BasketErrorCode =
   | "quantity_invalid"
   | "amount_overflow"
   | "note_too_long"
+  | "check_note_too_long"
+  // Catalog price override (owner/manager only).
+  | "override_price_invalid"
   // Manual / custom-price lines (owner/manager only).
   | "manual_permission_denied"
   | "manual_malformed"
   | "manual_price_invalid"
+  | "manual_revenue_required"
   | "manual_tax_rate_invalid"
   | "manual_department_invalid"
   | "manual_revenue_code_invalid"
@@ -38,6 +42,8 @@ export type BasketErrorCode =
   | "idempotency_key_invalid"
   // Client-only: capability absent but the basket needs the atomic path.
   | "mixed_basket_requires_update"
+  // Client-only: a demo/sample catalog item cannot post to a real folio.
+  | "demo_not_postable"
   | "atomic_unavailable"
   | "failed";
 
@@ -57,9 +63,12 @@ const CODES = new Set<string>([
   "quantity_invalid",
   "amount_overflow",
   "note_too_long",
+  "check_note_too_long",
+  "override_price_invalid",
   "manual_permission_denied",
   "manual_malformed",
   "manual_price_invalid",
+  "manual_revenue_required",
   "manual_tax_rate_invalid",
   "manual_department_invalid",
   "manual_revenue_code_invalid",
@@ -67,6 +76,7 @@ const CODES = new Set<string>([
   "idempotency_conflict",
   "idempotency_key_invalid",
   "mixed_basket_requires_update",
+  "demo_not_postable",
   "atomic_unavailable",
   "failed",
 ]);
@@ -83,13 +93,15 @@ export function asBasketErrorCode(value: string | undefined | null): BasketError
  * migration is not applied yet → `atomic_unavailable`.
  */
 export function mapBasketError(raw: string): BasketErrorCode {
-  // Manual-line specifics (must precede the generic permission/42501 test).
+  // Manual/override specifics (must precede the generic permission/42501 test).
   if (/pos_manual_forbidden/i.test(raw)) return "manual_permission_denied";
   if (/pos_manual_malformed/i.test(raw)) return "manual_malformed";
   if (/pos_manual_price_invalid/i.test(raw)) return "manual_price_invalid";
+  if (/pos_manual_revenue_required/i.test(raw)) return "manual_revenue_required";
+  if (/pos_manual_revenue_invalid/i.test(raw)) return "manual_revenue_code_invalid";
   if (/pos_manual_tax_invalid/i.test(raw)) return "manual_tax_rate_invalid";
   if (/pos_manual_department_invalid/i.test(raw)) return "manual_department_invalid";
-  if (/pos_manual_revenue_invalid/i.test(raw)) return "manual_revenue_code_invalid";
+  if (/pos_override_price_invalid/i.test(raw)) return "override_price_invalid";
   // Check / outlet.
   if (/pos_check_not_open/i.test(raw)) return "check_not_open";
   if (/pos_check_invalid/i.test(raw)) return "check_invalid";
@@ -98,6 +110,8 @@ export function mapBasketError(raw: string): BasketErrorCode {
   if (/pos_basket_empty/i.test(raw)) return "items_empty";
   if (/pos_basket_too_many/i.test(raw)) return "too_many_lines";
   if (/pos_line_malformed/i.test(raw)) return "item_malformed";
+  // check-note overflow must precede the generic note-too-long test.
+  if (/pos_check_note_too_long/i.test(raw)) return "check_note_too_long";
   if (/pos_note_too_long/i.test(raw)) return "note_too_long";
   // Catalog resolution.
   if (/pos_product_invalid/i.test(raw)) return "product_invalid";
@@ -134,16 +148,20 @@ const tr: Record<BasketErrorCode, string> = {
   quantity_invalid: "Adet geçersiz.",
   amount_overflow: "Tutar sınırların dışında.",
   note_too_long: "Not çok uzun.",
-  manual_permission_denied: "Elle fiyat girişi yalnızca yönetici veya sahibi tarafından yapılabilir.",
+  check_note_too_long: "Adisyon notu desteklenen uzunluğu aşıyor.",
+  override_price_invalid: "Girilen özel fiyat geçersiz.",
+  manual_permission_denied: "Elle fiyat/özel fiyat girişi yalnızca yönetici veya sahibi tarafından yapılabilir.",
   manual_malformed: "Elle kalem bilgisi hatalı.",
   manual_price_invalid: "Elle girilen fiyat geçersiz.",
-  manual_tax_rate_invalid: "Seçilen vergi oranı geçersiz veya pasif.",
-  manual_department_invalid: "Seçilen departman geçersiz veya pasif.",
+  manual_revenue_required: "Elle kalem için gelir kodu seçilmelidir.",
+  manual_tax_rate_invalid: "Gelir kodunun vergi oranı geçersiz veya pasif.",
+  manual_department_invalid: "Gelir kodunun departmanı geçersiz veya pasif.",
   manual_revenue_code_invalid: "Seçilen gelir kodu geçersiz veya folyoya işlenemiyor.",
   permission_denied: "Bu işlem için yetkiniz yok.",
   idempotency_conflict: "Bu işlem anahtarı farklı bir sepetle zaten kullanılmış.",
   idempotency_key_invalid: "İşlem anahtarı geçersiz.",
   mixed_basket_requires_update: "Elle fiyat veya not içeren sepet için veritabanı güncellemesi henüz uygulanmamış.",
+  demo_not_postable: "Örnek (demo) ürünler gerçek folyoya işlenemez; önce menüyü tanımlayın.",
   atomic_unavailable: "Atomik sepet işlemi için veritabanı güncellemesi henüz uygulanmamış.",
   failed: "İşlem tamamlanamadı. Lütfen tekrar deneyin.",
 };
@@ -164,16 +182,20 @@ const de: Record<BasketErrorCode, string> = {
   quantity_invalid: "Menge ungültig.",
   amount_overflow: "Betrag außerhalb des zulässigen Bereichs.",
   note_too_long: "Notiz zu lang.",
-  manual_permission_denied: "Manuelle Preiseingabe ist nur für Eigentümer oder Manager erlaubt.",
+  check_note_too_long: "Die Rechnungsnotiz überschreitet die zulässige Länge.",
+  override_price_invalid: "Der eingegebene Sonderpreis ist ungültig.",
+  manual_permission_denied: "Manuelle Preis-/Sonderpreiseingabe ist nur für Eigentümer oder Manager erlaubt.",
   manual_malformed: "Manuelle Positionsdaten fehlerhaft.",
   manual_price_invalid: "Manuell eingegebener Preis ungültig.",
-  manual_tax_rate_invalid: "Gewählter Steuersatz ungültig oder inaktiv.",
-  manual_department_invalid: "Gewählte Abteilung ungültig oder inaktiv.",
+  manual_revenue_required: "Für eine manuelle Position muss ein Erlöscode gewählt werden.",
+  manual_tax_rate_invalid: "Der Steuersatz des Erlöscodes ist ungültig oder inaktiv.",
+  manual_department_invalid: "Die Abteilung des Erlöscodes ist ungültig oder inaktiv.",
   manual_revenue_code_invalid: "Gewählter Erlöscode ungültig oder nicht folio-fähig.",
   permission_denied: "Keine Berechtigung für diese Aktion.",
   idempotency_conflict: "Dieses Vorgangs-Token wurde bereits mit anderem Warenkorb verwendet.",
   idempotency_key_invalid: "Vorgangs-Token ungültig.",
   mixed_basket_requires_update: "Datenbank-Update für Warenkörbe mit manuellem Preis oder Notiz noch nicht angewendet.",
+  demo_not_postable: "Demo-Artikel können nicht auf ein echtes Folio gebucht werden; bitte zuerst die Speisekarte anlegen.",
   atomic_unavailable: "Datenbank-Update für atomare Warenkorbbuchung noch nicht angewendet.",
   failed: "Aktion nicht abgeschlossen. Bitte erneut versuchen.",
 };
@@ -194,16 +216,20 @@ const en: Record<BasketErrorCode, string> = {
   quantity_invalid: "Invalid quantity.",
   amount_overflow: "Amount out of range.",
   note_too_long: "Note is too long.",
-  manual_permission_denied: "Manual pricing is limited to owners or managers.",
+  check_note_too_long: "The check note exceeds the supported length.",
+  override_price_invalid: "The custom price is invalid.",
+  manual_permission_denied: "Manual/custom pricing is limited to owners or managers.",
   manual_malformed: "Malformed manual line data.",
   manual_price_invalid: "The manually entered price is invalid.",
-  manual_tax_rate_invalid: "The selected tax rate is invalid or inactive.",
-  manual_department_invalid: "The selected department is invalid or inactive.",
+  manual_revenue_required: "A manual line requires a revenue code.",
+  manual_tax_rate_invalid: "The revenue code's tax rate is invalid or inactive.",
+  manual_department_invalid: "The revenue code's department is invalid or inactive.",
   manual_revenue_code_invalid: "The selected revenue code is invalid or cannot post to a folio.",
   permission_denied: "You don't have permission for this action.",
   idempotency_conflict: "This operation token was already used with a different basket.",
   idempotency_key_invalid: "Invalid operation token.",
   mixed_basket_requires_update: "The database update for baskets with manual pricing or notes is not applied yet.",
+  demo_not_postable: "Demo/sample items can't post to a real folio; define your menu first.",
   atomic_unavailable: "The database update for atomic basket posting is not applied yet.",
   failed: "Could not complete the action. Please try again.",
 };

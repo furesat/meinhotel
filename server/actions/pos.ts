@@ -382,10 +382,21 @@ export async function savePosBasket(input: {
   if (!OPERATIONAL_POS_ROLES.includes(membership.role)) return failWith("permission_denied");
 
   // Forward the basket verbatim per kind — the RPC re-derives every accounting
-  // value it does not trust the client with.
+  // value it does not trust the client with. A catalog_override sends ONLY an
+  // overridden unit price (identity + routing stay server-derived); a manual line
+  // sends its chosen revenue_code_id (tax/department come from that code).
   const lines = parsed.data.lines.map((line) => {
     if (line.kind === "catalog") {
       return { kind: "catalog", product_id: line.product_id, quantity: line.quantity, note: line.note ?? null };
+    }
+    if (line.kind === "catalog_override") {
+      return {
+        kind: "catalog_override",
+        product_id: line.product_id,
+        quantity: line.quantity,
+        unit_price_gross_cents: line.unit_price_gross_cents,
+        note: line.note ?? null,
+      };
     }
     if (line.kind === "manual") {
       return {
@@ -393,9 +404,7 @@ export async function savePosBasket(input: {
         description: line.description,
         quantity: line.quantity,
         unit_price_gross_cents: line.unit_price_gross_cents,
-        tax_rate_id: line.tax_rate_id ?? null,
-        department_id: line.department_id ?? null,
-        revenue_code_id: line.revenue_code_id ?? null,
+        revenue_code_id: line.revenue_code_id,
         note: line.note ?? null,
       };
     }

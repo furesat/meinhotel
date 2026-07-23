@@ -75,14 +75,78 @@ wins (no version/updated-at conflict check).
 |---|---|---|---|---|
 | R1 | **Raw DB error text leaked to the terminal UI** (`return { error: error.message }` in 7 spots) | `pos.ts` | 14/18 | **FIXED** (routed through `toSafeErrorMessage`) |
 | R2 | Cash/card settlement writes **no `payments` ledger row** — reports reconcile only against settled checks, not payments | `settlePosCheckCore` | 5/11 | Documented; reconciliation module added (Phase 11); ledger write **deferred** (needs DB verification) |
-| R3 | `quickAddPosItemManual` **trusts client `unit_price` + `tax_rate_percent`** on a financial line | `pos.ts` | 3/9 | Documented; not changed (legitimate operator "custom amount" on the operational terminal) — flagged for a role gate + server clamp in a follow-up |
+| R3 | `quickAddPosItemManual` **trusts client `unit_price` + `tax_rate_percent`** on a financial line | `pos.ts` | 3/9 | **Resolved on the atomic path**: `save_pos_basket` manual lines are owner/manager only and derive tax/department from a chosen revenue code (no client %); `catalog_override` keeps product routing and overrides only the price. The legacy `quickAddPosItemManual` still trusts the client but is used only for settle-time service/discount and the pre-capability path — removed when its writes move to RPCs (see R6 plan) |
 | R4 | Multi-call item persistence is **non-atomic** (each add/update/remove is its own call) — a batch can partially save | `pos.ts` | 3 | **Deferred** — needs an atomic order RPC authored *and verified* against a DB |
 | R5 | `quickOpenPosCheck` has **no idempotency key** and **no one-active-check-per-table** guard → duplicate checks on double-open | `pos.ts` | 4 | Deferred (needs DB: partial unique index / locked txn + integration test) |
-| R6 | `pos_checks`/`pos_check_items` RLS is `is_hotel_member` for **all members incl. housekeeping** | migrations | 12 | Deferred (changing operational-table RLS without a DB to verify staff writes still pass is a regression risk) |
+| R6 | `pos_checks`/`pos_check_items` RLS is `is_hotel_member` for **all members incl. housekeeping** → the `save_pos_basket` owner/manager gate is **not an absolute DB boundary** (direct-write bypass) | migrations | 12 | Documented in detail below with the full direct-write enumeration + a staged RPC-then-RLS plan; **not** tightened this phase (would break active open/add/update/void/settle flows without a DB to verify the replacement RPCs first) |
 | R7 | Floor-plan save is **last-write-wins** (no version/updated-at conflict detection) | `quickUpdatePosTableLayout` | 8 | Documented |
 | R8 | Split/merge check operations — verify existence & atomicity | `tables-screen` | 7 | To inspect |
 | R9 | "Stock" screen truthfulness (real tables vs placeholder) | `stock-screen` | 10 | To inspect |
 | R10 | Void/discount lack mandatory reason + audit trail | `pos.ts` | 6/13 | Documented |
+
+## Manual-line authority vs. the direct-write bypass (R6, detail)
+
+The complete-basket RPC `save_pos_basket` enforces **owner/manager-only** for
+price-override (`catalog_override`) and arbitrary `manual` lines, and derives all
+tax/department routing server-side. **This is an application-level gate on the RPC
+path — it is NOT yet an absolute database boundary.**
+
+Both operational tables still carry the original broad policy
+(`202606210003_pos.sql`):
+
+```sql
+create policy "hotel members manage pos checks"      on public.pos_checks      for all
+  using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
+create policy "hotel members manage pos check items" on public.pos_check_items for all
+  using (public.is_hotel_member(hotel_id)) with check (public.is_hotel_member(hotel_id));
+```
+
+So **any** hotel member — including `staff`, `front_office`, `accounting`,
+`housekeeping` — can INSERT/UPDATE/DELETE these rows directly (via PostgREST with
+the anon/authenticated key, or via the legacy direct-write server actions below),
+setting an arbitrary `unit_price_gross_cents` / `tax_rate_percent` and bypassing
+the RPC's owner/manager gate and its server-derived accounting entirely. The gate
+is real for the atomic path; it is defeatable off that path until RLS is hardened.
+
+### Every current direct write to `pos_checks` / `pos_check_items`
+
+Enumerated so the follow-up can migrate each to a trusted `SECURITY DEFINER` RPC
+before RLS is tightened (all in `server/actions/pos.ts`, all via the user's
+authenticated client, all relying on the broad RLS above):
+
+| Action (JSON + form variants) | Table | Op | Notes |
+|---|---|---|---|
+| `quickOpenPosCheck` / `openPosCheckAction` | `pos_checks` | INSERT | no idempotency, no one-check-per-table (R5) |
+| `quickAddPosItemFromProduct` / `addPosItemFromProductAction` | `pos_check_items` | INSERT | legacy per-line; server reloads product |
+| `quickAddPosItemManual` / `addPosItemManualAction` | `pos_check_items` | INSERT | **trusts client price + tax %** (R3) |
+| `quickUpdatePosItemQuantity` / `updatePosItemQuantityAction` | `pos_check_items` | UPDATE | recomputes `line_gross` from stored unit price |
+| `quickRemovePosItem` / `removePosItemAction` | `pos_check_items` | DELETE | — |
+| `quickMovePosCheck` | `pos_checks` | UPDATE | `table_label` |
+| `quickVoidPosCheck` / `voidPosCheckAction` | `pos_checks` | UPDATE | `status='void'` (no reason/audit — R10) |
+| `settlePosCheckCore` (cash/card) | `pos_checks` | UPDATE | `status='settled'` (room path is the RPC) |
+| `settlePosCheckCore` (service/discount) | `pos_check_items` | INSERT | via `quickAddPosItemManual` at settle time |
+
+Atomic/trusted paths already off direct writes: `add_pos_product_items`,
+`save_pos_basket` (item inserts), `settle_pos_check_room_charge` (room folio).
+
+### Planned migration/refactor to remove the bypass (next phase — NOT this one)
+
+1. Author `SECURITY DEFINER` RPCs for the remaining mutations (open check with
+   idempotency + one-active-check-per-table, add/override/manual item — folded
+   into `save_pos_basket` — update qty, remove, move, void-with-reason, cash/card
+   settle-with-ledger), each with `has_hotel_role` gates matching the intended
+   permission model (manual/override/void/settle = owner/manager; catalog
+   add/update/remove = operational roles).
+2. Rewire every server action + the terminal onto those RPCs (delete the direct
+   `.insert/.update/.delete` calls).
+3. **Only then** replace the `for all` member policies with SELECT-only for
+   members + no direct write (writes go exclusively through the definer RPCs),
+   verified on a throwaway Postgres so no operational flow regresses.
+
+RLS is intentionally **not** tightened in this phase: doing so before step 2
+would break the active open/add/update/remove/void/settle flows (they write
+directly today), and there is no disposable database here to prove the
+replacement RPCs preserve behaviour first.
 
 ## What is safe to land in THIS session (verifiable via typecheck/lint/build/unit)
 

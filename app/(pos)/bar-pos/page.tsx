@@ -142,6 +142,13 @@ export default async function BarPosPage() {
       .eq("hotel_id", hotel.id)
       .eq("active", true)
       .order("code");
+  const queryRevenueCodes = () =>
+    (supabase.from("revenue_codes" as never) as any)
+      .select("id, code, name")
+      .eq("hotel_id", hotel.id)
+      .eq("is_active", true)
+      .eq("posts_to_folio", true)
+      .order("code");
   const queryTables = () =>
     (supabase.from("pos_tables" as never) as any)
       .select("id, name, capacity, active, sort_order")
@@ -150,11 +157,12 @@ export default async function BarPosPage() {
       .order("sort_order")
       .order("name");
 
-  const [productsRes, outletsRes, tablesRes, openRes, settledRes, reservationsRes, memberRes] =
+  const [productsRes, outletsRes, tablesRes, revenueCodesRes, openRes, settledRes, reservationsRes, memberRes] =
     await Promise.all([
       queryProducts(),
       queryOutlets(),
       queryTables(),
+      queryRevenueCodes(),
       (supabase.from("pos_checks" as never) as any)
         .select(
           "id, table_label, reservation_id, opened_at, reservations(rooms(number), guests(first_name,last_name,company_name)), pos_check_items(id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents, created_at)",
@@ -354,6 +362,13 @@ export default async function BarPosPage() {
 
   const memberRole = (memberRes.data as { role?: string } | null)?.role ?? "staff";
   const canManagePosTheme = ["owner", "admin", "general_manager", "manager"].includes(memberRole);
+  // Manual/override lines are owner/manager only — the RPC enforces this too.
+  const canPostManual = ["owner", "manager"].includes(memberRole);
+  const revenueCodes = ((revenueCodesRes.data ?? []) as any[]).map((rc) => ({
+    id: rc.id,
+    code: rc.code ?? null,
+    name: rc.name ?? rc.code ?? "—",
+  }));
   const posTheme = parsePosThemeConfig(hotel.settings);
   // Capability-gated atomic product posting: only ON when the RPC is applied.
   // Fails closed to the legacy per-line path when the probe/RPC is unavailable.
@@ -366,7 +381,7 @@ export default async function BarPosPage() {
 
   const bootstrap: BarPosBootstrap = {
     hotel: { id: hotel.id, name: hotel.name, currency: hotel.currency, timezone: hotel.timezone },
-    staff: { name: staffNameFromEmail(user.email), role: memberRole, canManagePosTheme },
+    staff: { name: staffNameFromEmail(user.email), role: memberRole, canManagePosTheme, canPostManual },
     language,
     products,
     productsAreDemo,
@@ -374,6 +389,7 @@ export default async function BarPosPage() {
     tableLayout,
     tablesAreDemo,
     outletId: outlets.find((o) => o.code === "BAR")?.id ?? outlets[0]?.id ?? null,
+    revenueCodes,
     openChecks,
     reservations,
     daily: { totalCents, settledCount: settled.length, byMethodCents, hourlyCents, topSellers, recent: recent.slice(0, 8) },

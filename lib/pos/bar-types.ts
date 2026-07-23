@@ -181,6 +181,15 @@ export type BarPosStaff = {
   name: string;
   role: string;
   canManagePosTheme: boolean;
+  /** owner/manager — may post price-override and arbitrary manual lines. */
+  canPostManual: boolean;
+};
+
+/** Active, folio-postable revenue code offered in the manual-line dialog. */
+export type BarPosRevenueCode = {
+  id: string;
+  code: string | null;
+  name: string;
 };
 
 export type BarPosBootstrap = {
@@ -194,6 +203,8 @@ export type BarPosBootstrap = {
   tablesAreDemo: boolean;
   /** preferred outlet for new checks; null → server auto-provisions a bar outlet */
   outletId: string | null;
+  /** Active + posts_to_folio revenue codes (owner/manager manual-line routing). */
+  revenueCodes: BarPosRevenueCode[];
   openChecks: BarPosOpenCheck[];
   reservations: BarPosReservation[];
   daily: BarPosDailyStats;
