@@ -97,23 +97,21 @@ export const addPosProductItemsSchema = z.object({
 });
 
 // Atomic COMPLETE-BASKET save (save_pos_basket). ONE call commits the whole
-// basket — catalog product lines, authorized manual/custom-price lines, item
-// notes and an order-level check note — all-or-nothing. Messages are stable
-// ERROR CODES (never language strings); see lib/pos/atomic-basket.ts for TR/DE/EN.
+// basket — catalog lines, price-overridden catalog lines, arbitrary manual lines
+// (routed through a revenue code), item notes and an order-level check note —
+// all-or-nothing. Messages are stable ERROR CODES (never language strings); see
+// lib/pos/atomic-basket.ts for TR/DE/EN.
 //
 // Every accounting value the CLIENT cannot be trusted with is server-derived by
-// the RPC: catalog price/tax/department/revenue-code from the product, and a
-// manual line's tax ONLY from a same-hotel active tax_rate_id — never a raw %.
+// the RPC: catalog/override price-tax-department-revenue-code from the product
+// (a `catalog_override` overrides ONLY the unit price), and a manual line's tax
+// and department FROM the selected revenue code — never a raw client percentage.
 const basketIdempotencyKey = z
   .string({ message: "idempotency_key_invalid" })
   .trim()
   .min(8, "idempotency_key_invalid")
   .max(200, "idempotency_key_invalid")
   .regex(/^[A-Za-z0-9:_.-]+$/, "idempotency_key_invalid");
-
-// Empty/missing → undefined; a non-empty non-uuid emits the typed code.
-const optionalUuidCode = (message: string) =>
-  z.preprocess((v) => (v === "" || v == null ? undefined : v), z.string().uuid(message).optional());
 
 const basketQuantity = z.coerce
   .number({ message: "quantity_invalid" })
@@ -128,6 +126,22 @@ const catalogBasketLine = z.object({
   note: z.string().trim().max(300, "note_too_long").optional(),
 });
 
+// Real catalog product with an owner/manager-overridden unit price. Only the
+// price is client-supplied; the RPC keeps product identity and derives the rest.
+const catalogOverrideBasketLine = z.object({
+  kind: z.literal("catalog_override"),
+  product_id: z.string({ message: "product_invalid" }).uuid("product_invalid"),
+  quantity: basketQuantity,
+  unit_price_gross_cents: z.coerce
+    .number({ message: "override_price_invalid" })
+    .int("override_price_invalid")
+    .positive("override_price_invalid")
+    .max(1000000000, "override_price_invalid"),
+  note: z.string().trim().max(300, "note_too_long").optional(),
+});
+
+// Arbitrary (non-catalog) product: description + price + a REQUIRED revenue code.
+// Tax/department are derived from that revenue code — the client sends neither.
 const manualBasketLine = z.object({
   kind: z.literal("manual"),
   description: z.string({ message: "manual_malformed" }).trim().min(1, "manual_malformed").max(300, "manual_malformed"),
@@ -137,9 +151,7 @@ const manualBasketLine = z.object({
     .int("manual_price_invalid")
     .positive("manual_price_invalid")
     .max(1000000000, "manual_price_invalid"),
-  tax_rate_id: optionalUuidCode("manual_tax_rate_invalid"),
-  department_id: optionalUuidCode("manual_department_invalid"),
-  revenue_code_id: optionalUuidCode("manual_revenue_code_invalid"),
+  revenue_code_id: z.string({ message: "manual_revenue_required" }).uuid("manual_revenue_code_invalid"),
   note: z.string().trim().max(300, "note_too_long").optional(),
 });
 
@@ -151,9 +163,10 @@ const noteBasketLine = z.object({
 export const savePosBasketSchema = z.object({
   check_id: z.string({ message: "check_invalid" }).uuid("check_invalid"),
   lines: z
-    .array(z.discriminatedUnion("kind", [catalogBasketLine, manualBasketLine, noteBasketLine], { message: "item_malformed" }), {
-      message: "item_malformed",
-    })
+    .array(
+      z.discriminatedUnion("kind", [catalogBasketLine, catalogOverrideBasketLine, manualBasketLine, noteBasketLine], { message: "item_malformed" }),
+      { message: "item_malformed" },
+    )
     .min(1, "items_empty")
     .max(200, "too_many_lines"),
   idempotency_key: basketIdempotencyKey,

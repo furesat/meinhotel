@@ -168,9 +168,11 @@ test("the capability model registers posAtomicProductItems v1 and points at the 
 
 test("the terminal is capability-gated: atomic batch when ready, legacy per-line otherwise", () => {
   const app = readFileSync("components/pos/bar/bar-pos-app.tsx", "utf8");
-  assert.ok(/data\.atomicProductItems && atomicKey && catalogLines\.length > 0/.test(app), "atomic path gated on capability + key");
+  // The catalog-only path is the non-capable branch of the complete-basket save:
+  // gated on the product-items capability + key over the plain-catalog lines.
+  assert.ok(/data\.atomicProductItems && atomicKey && plainCatalog\.length > 0/.test(app), "catalog-only atomic path gated on capability + key");
   assert.ok(/addPosProductItems\(\{/.test(app), "batches via the atomic action");
-  assert.ok(/for \(const line of catalogLines\)[\s\S]*quickAddPosItemFromProduct/.test(app), "legacy per-line fallback preserved");
+  assert.ok(/for \(const line of catalogLines\)[\s\S]*quickAddPosItemFromProduct/.test(app), "legacy per-line helper preserved");
   // Stable idempotency key: minted once per save, reused on retry, cleared on edit/success.
   assert.ok(/atomicKeyRef\.current\s*\?\?=\s*crypto\.randomUUID\(\)/.test(app), "one stable key per save, reused on retry");
   assert.ok(/resetAtomicKey\(\)/.test(app), "key reset on cart edit / success");

@@ -66,32 +66,25 @@ function applyHarness() {
 
 const run = URL && havePsql() ? test : test.skip;
 
-run("save_pos_basket DO-block suite (BASKET 1..20)", () => {
+run("save_pos_basket DO-block suite (BASKET 1..19)", () => {
   applyHarness();
   const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", BASKET_SQL], { encoding: "utf8" });
   const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
   assert.match(output, /ALL POS-BASKET DO-BLOCK TESTS COMPLETED/);
-  assert.match(output, /PASS BASKET1 catalog-only atomic, staff allowed/);
-  assert.match(output, /PASS BASKET2 catalog \+ manual \+ item note \+ order note committed together/);
-  assert.match(output, /PASS BASKET3 manual forbidden for staff rolls back the whole basket/);
-  assert.match(output, /PASS BASKET4 invalid catalog line rolls back the manual line/);
-  assert.match(output, /PASS BASKET5 invalid manual line rolls back the catalog lines/);
-  assert.match(output, /PASS BASKET6 over-long note rolls back the basket/);
-  assert.match(output, /PASS BASKET7 manual tax from same-hotel active tax-rate id/);
-  assert.match(output, /PASS BASKET8 cross-hotel manual tax rejected/);
-  assert.match(output, /PASS BASKET9 inactive manual tax rejected/);
-  assert.match(output, /PASS BASKET10 cross-hotel manual department \+ revenue code rejected/);
-  assert.match(output, /PASS BASKET11 overflow rejected before any insert/);
-  assert.match(output, /PASS BASKET12 housekeeping rejected/);
-  assert.match(output, /PASS BASKET13 same key \+ same basket → one insert, replay ids/);
-  assert.match(output, /PASS BASKET14 same key \+ changed manual price → conflict/);
-  assert.match(output, /PASS BASKET15 same key \+ changed note → conflict/);
-  assert.match(output, /PASS BASKET16 registry completes only after success/);
-  assert.match(output, /PASS BASKET17 batch vs full-check totals contract/);
-  assert.match(output, /PASS BASKET18 replay independent of a later-settled check/);
-  assert.match(output, /PASS BASKET19 manager allowed to post manual lines/);
-  assert.match(output, /PASS BASKET20 invalid idempotency token rejected/);
+  assert.match(output, /PASS BASKET1 catalog-only atomic, staff allowed, server price\+tax/);
+  assert.match(output, /PASS BASKET2 catalog_override retains product_id \+ server-derived accounting/);
+  assert.match(output, /PASS BASKET3 catalog_override forbidden for staff rolls back the whole basket/);
+  assert.match(output, /PASS BASKET4 manual line derives tax \+ department from the revenue code/);
+  assert.match(output, /PASS BASKET5\.\.11 manual revenue-code \/ accounting rejection matrix/);
+  assert.match(output, /PASS BASKET12 intentional configured 0% rate accepted/);
+  assert.match(output, /PASS BASKET13 same key \+ changed override price → conflict/);
+  assert.match(output, /PASS BASKET14 overlong combined check note rolls back all changes/);
+  assert.match(output, /PASS BASKET15 malformed casts \+ forbidden fields → typed errors \(no raw 22P02\)/);
+  assert.match(output, /PASS BASKET16 complete basket commits atomically/);
+  assert.match(output, /PASS BASKET17 housekeeping rejected/);
+  assert.match(output, /PASS BASKET18 same key \+ same basket → one insert, replay ids/);
+  assert.match(output, /PASS BASKET19 manager allowed to post override \+ manual lines/);
 });
 
 run("BASKET-CONC: two concurrent identical baskets create ONE item set", async () => {

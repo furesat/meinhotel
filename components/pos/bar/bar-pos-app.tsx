@@ -44,6 +44,7 @@ import { StockScreen } from "@/components/pos/bar/stock-screen";
 import { SettingsScreen } from "@/components/pos/bar/settings-screen";
 import { ReservationsScreen } from "@/components/pos/bar/reservations-screen";
 import { ReceiptModal } from "@/components/pos/bar/receipt-preview";
+import { ManualLineModal } from "@/components/pos/bar/manual-line-modal";
 
 export type CartLine = {
   key: string;
@@ -52,6 +53,9 @@ export type CartLine = {
   note: string;
   modifierLabels: string[];
   unitPriceCents: number;
+  /** Set for an ARBITRARY manual line (not a catalog product): the chosen
+   *  active folio-postable revenue code that routes its tax/department. */
+  manual?: { revenueCodeId: string };
 };
 
 export type CartTotals = {
@@ -188,6 +192,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const [notePopover, setNotePopover] = useState(false);
   const [discountPopover, setDiscountPopover] = useState(false);
   const [morePopover, setMorePopover] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [receipt, setReceipt] = useState<Parameters<BarPosController["openReceipt"]>[0] | null>(null);
   const [posTheme, setPosTheme] = useState(data.posTheme);
   const [tables, setTables] = useState(data.tables);
@@ -320,21 +325,57 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
 
   const checkForTable = (tableName: string) => checks.find((check) => check.tableLabel === tableName);
 
-  function lineDescription(line: CartLine): string {
-    const parts = [line.product.name];
-    if (line.modifierLabels.length > 0) parts.push(line.modifierLabels.join(", "));
-    if (line.note) parts.push(`${s.order.note}: ${line.note}`);
-    return parts.join(" · ").slice(0, 300);
+  // Arbitrary manual product (owner/manager only): stored as a synthetic cart
+  // line carrying the chosen revenue code. It is NOT a catalog product, so the
+  // basket sends it as a `manual` line and the server derives tax/department from
+  // the revenue code. The synthetic product's name IS the line description.
+  function addManualLine(input: { description: string; unitPriceCents: number; quantity: number; revenueCodeId: string; note: string }) {
+    if (!data.staff.canPostManual) {
+      toastErr(s.errors.generic);
+      return;
+    }
+    resetAtomicKey();
+    const product: BarPosProduct = {
+      id: `manual-${++keySeq}`,
+      demo: false,
+      code: null,
+      name: input.description,
+      category: "snack",
+      priceCents: input.unitPriceCents,
+      taxRatePercent: 0,
+      icon: "receipt",
+      description: null,
+      prepMinutes: null,
+      portion: null,
+      ingredients: null,
+      allergens: null,
+      pairing: null,
+      popular: false,
+    };
+    setCart((current) => [
+      ...current,
+      { key: `line-${++keySeq}`, product, quantity: input.quantity, note: input.note, modifierLabels: [], unitPriceCents: input.unitPriceCents, manual: { revenueCodeId: input.revenueCodeId } },
+    ]);
+    setManualOpen(false);
+    toastOk(s.manual.add);
   }
 
-  // Basket line classification for the atomic save. A PLAIN catalog line keeps
-  // the product's own price → the RPC re-derives price/tax/department server-side.
-  // A MANUAL line carries a client-entered price (or is a demo catalog item that
-  // is not a real DB product) → owner/manager only, enforced in the RPC.
+  // Basket line classification for the atomic save.
+  //  • MANUAL  — an arbitrary (non-catalog) product entered via the owner/manager
+  //    dialog; it carries the chosen revenue code that routes its accounting.
+  //  • DEMO    — a sample/placeholder catalog item (not a real DB product); it
+  //    cannot post to a real folio and is BLOCKED (never a silent tax-free line).
+  //  • OVERRIDE— a real catalog product whose price was changed (modifiers or a
+  //    manual price tweak); routed as catalog_override so product identity and
+  //    tax/department stay server-derived and only the unit price is overridden.
+  //  • CATALOG — a real product at its own price.
+  const isManualLine = (line: CartLine): boolean => line.manual != null;
+  const isDemoLine = (line: CartLine): boolean => !isManualLine(line) && line.product.demo;
+  const isCatalogOverride = (line: CartLine): boolean =>
+    !isManualLine(line) && !line.product.demo && line.unitPriceCents !== line.product.priceCents;
   const isPlainCatalog = (line: CartLine): boolean =>
-    !line.product.demo && line.unitPriceCents === line.product.priceCents;
-  const isManualLine = (line: CartLine): boolean => !isPlainCatalog(line);
-  // Modifiers/notes on a plain catalog line become a real ITEM NOTE (stored in
+    !isManualLine(line) && !line.product.demo && line.unitPriceCents === line.product.priceCents;
+  // Text-only modifiers + kitchen note become a real ITEM NOTE (stored in
   // pos_check_items.notes) — never a price change, never a separate line.
   const catalogNote = (line: CartLine): string =>
     [line.modifierLabels.join(", "), line.note].filter(Boolean).join(" · ").slice(0, 300);
@@ -351,45 +392,54 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   }
 
   async function pushCartLines(checkId: string, atomicKey?: string): Promise<string | null> {
-    const catalogLines = cart.filter(isPlainCatalog);
+    // Demo/sample products can never post to a real folio (no DB product, no
+    // revenue routing) — block rather than silently create a tax-free line.
+    if (cart.some(isDemoLine)) return basketMessage(data.language, "demo_not_postable");
+
+    const plainCatalog = cart.filter(isPlainCatalog);
+    const overrideLines = cart.filter(isCatalogOverride);
     const manualLines = cart.filter(isManualLine);
     const orderNoteText = orderNote.trim();
 
     // COMPLETE-BASKET path: ONE transaction for the WHOLE basket (catalog +
-    // authorized manual + item notes + order-level note), all-or-nothing. There
-    // is NO automatic legacy fallback — if the RPC did not execute (capability
-    // reported ready but missing/stale) the error surfaces unchanged so we never
-    // double-post or silently drop manual lines/notes.
+    // catalog_override + manual + item notes + order-level note), all-or-nothing.
+    // There is NO automatic legacy fallback — if the RPC did not execute
+    // (capability reported ready but missing/stale) the error surfaces unchanged
+    // so we never double-post or silently drop override/manual lines/notes.
     if (data.atomicBasket && atomicKey) {
       const lines: SavePosBasketLine[] = [];
-      for (const line of catalogLines) {
-        const note = catalogNote(line);
-        lines.push({ kind: "catalog", product_id: line.product.id, quantity: line.quantity, note: note || undefined });
-      }
-      for (const line of manualLines) {
-        lines.push({ kind: "manual", description: lineDescription(line), quantity: line.quantity, unit_price_gross_cents: line.unitPriceCents });
+      for (const line of cart) {
+        const note = catalogNote(line) || undefined;
+        if (isManualLine(line)) {
+          lines.push({ kind: "manual", description: line.product.name.slice(0, 300), quantity: line.quantity, unit_price_gross_cents: line.unitPriceCents, revenue_code_id: line.manual!.revenueCodeId, note });
+        } else if (isCatalogOverride(line)) {
+          lines.push({ kind: "catalog_override", product_id: line.product.id, quantity: line.quantity, unit_price_gross_cents: line.unitPriceCents, note });
+        } else {
+          lines.push({ kind: "catalog", product_id: line.product.id, quantity: line.quantity, note });
+        }
       }
       if (orderNoteText) lines.push({ kind: "note", description: orderNoteText.slice(0, 500) });
       const result = await savePosBasket({ check_id: checkId, lines, idempotency_key: atomicKey });
       return result.ok ? null : result.error;
     }
 
-    // Capability absent: a basket that needs the atomic path (manual/custom price,
-    // item notes, or an order-level note) is BLOCKED rather than partially posted.
-    const needsBasket = manualLines.length > 0 || orderNoteText !== "" || catalogLines.some((line) => catalogNote(line) !== "");
+    // Capability absent: a basket that needs the atomic path (override/manual
+    // price, item notes, or an order-level note) is BLOCKED, not partially posted.
+    const needsBasket =
+      overrideLines.length > 0 || manualLines.length > 0 || orderNoteText !== "" || plainCatalog.some((line) => catalogNote(line) !== "");
     if (needsBasket) return basketMessage(data.language, "mixed_basket_requires_update");
 
     // Pure plain-catalog basket: the catalog-only atomic batch when applied,
     // otherwise the explicit legacy per-line path. No error-triggered fallback.
-    if (data.atomicProductItems && atomicKey && catalogLines.length > 0) {
+    if (data.atomicProductItems && atomicKey && plainCatalog.length > 0) {
       const result = await addPosProductItems({
         check_id: checkId,
-        items: catalogLines.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+        items: plainCatalog.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
         idempotency_key: atomicKey,
       });
       return result.ok ? null : result.error;
     }
-    if (catalogLines.length > 0) return pushCatalogLegacy(checkId, catalogLines);
+    if (plainCatalog.length > 0) return pushCatalogLegacy(checkId, plainCatalog);
     return null;
   }
 
@@ -723,6 +773,15 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
 
       {morePopover ? (
         <div className="absolute right-0 top-12 z-50 w-60 rounded-2xl border border-[var(--pos-border-strong)] bg-[var(--pos-panel)] p-2 shadow-[var(--pos-shadow)]">
+          {data.staff.canPostManual ? (
+            <button
+              type="button"
+              className="block w-full rounded-xl px-3 py-2.5 text-left text-sm text-[var(--pos-text)] transition hover:bg-[var(--pos-card)]"
+              onClick={() => (setManualOpen(true), setMorePopover(false))}
+            >
+              ＋ {s.manual.trigger}
+            </button>
+          ) : null}
           <Link
             href="/pos"
             className="block rounded-xl px-3 py-2.5 text-sm text-[var(--pos-text)] transition hover:bg-[var(--pos-card)]"
@@ -779,6 +838,9 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
 
         {toast ? <PosToast kind={toast.kind} text={toast.text} /> : null}
         {receipt ? <ReceiptModal ctrl={ctrl} payload={receipt} onClose={() => setReceipt(null)} /> : null}
+        {manualOpen && data.staff.canPostManual ? (
+          <ManualLineModal s={s} revenueCodes={data.revenueCodes} onSubmit={addManualLine} onClose={() => setManualOpen(false)} />
+        ) : null}
       </PosShell>
     </div>
   );
