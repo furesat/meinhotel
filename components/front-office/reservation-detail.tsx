@@ -11,6 +11,7 @@ import {
   unlockFolio,
   removeReservationGuest,
 } from "@/server/actions/reservations";
+import { postAllDueReservationNights, postNextReservationNight, postReservationBusinessDate, postReservationFullStay, postReservationNight, saveReservationPricing } from "@/server/actions/reservation-pricing";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { recordPayment } from "@/server/actions/payments";
 import { FolioActionsPanel } from "@/components/front-office/folio-actions-panel";
@@ -27,6 +28,7 @@ import { QuickCollect } from "@/components/payments/quick-collect";
 import type { AppLanguage } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
@@ -49,6 +51,7 @@ import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
+type RatePlanOption = DefinitionOption;
 type CancelReasonOption = { id: string; code?: string | null; name: string; reason_type?: string | null };
 export type SaleProduct = { id: string; code?: string | null; name: string; price_gross_cents?: number | null; unit_price_gross_cents?: number | null; tax_rate_percent?: number | null };
 type ReservationWorkspaceTab =
@@ -94,6 +97,7 @@ export function ReservationDetail({
   cashSettings,
   boardTypes = [],
   rateTypes = [],
+  ratePlans = [],
   agencies = [],
   markets = [],
   segments = [],
@@ -105,6 +109,7 @@ export function ReservationDetail({
   roomStays = [],
   products = [],
   today,
+  pricing = null,
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -128,6 +133,7 @@ export function ReservationDetail({
   cashSettings: unknown;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
+  ratePlans?: RatePlanOption[];
   agencies?: DefinitionOption[];
   markets?: DefinitionOption[];
   segments?: DefinitionOption[];
@@ -139,6 +145,7 @@ export function ReservationDetail({
   roomStays?: any[];
   products?: SaleProduct[];
   today?: string;
+  pricing?: any;
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
@@ -343,6 +350,7 @@ export function ReservationDetail({
             fiscalWarning={fs.cash_handling_enabled}
             boardTypes={boardTypes}
             rateTypes={rateTypes}
+            ratePlans={ratePlans}
             agencies={agencies}
             markets={markets}
             segments={segments}
@@ -351,6 +359,7 @@ export function ReservationDetail({
             roomStays={roomStays}
             products={products}
             today={today}
+            pricing={pricing}
           />
           <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground">
             <span>
@@ -395,6 +404,7 @@ function ReservationWorkspaceTabs({
   fiscalWarning,
   boardTypes,
   rateTypes,
+  ratePlans,
   agencies,
   markets,
   segments,
@@ -403,6 +413,7 @@ function ReservationWorkspaceTabs({
   roomStays,
   products = [],
   today,
+  pricing,
 }: {
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
@@ -427,6 +438,7 @@ function ReservationWorkspaceTabs({
   fiscalWarning: boolean;
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
+  ratePlans: RatePlanOption[];
   agencies: DefinitionOption[];
   markets: DefinitionOption[];
   segments: DefinitionOption[];
@@ -435,6 +447,7 @@ function ReservationWorkspaceTabs({
   roomStays: any[];
   products?: SaleProduct[];
   today?: string;
+  pricing?: any;
 }) {
   const tabLabels = t.workspace.detailTabs;
   return (
@@ -450,6 +463,7 @@ function ReservationWorkspaceTabs({
             t={t}
             boardTypes={boardTypes}
             rateTypes={rateTypes}
+            ratePlans={ratePlans}
             agencies={agencies}
             markets={markets}
             segments={segments}
@@ -459,7 +473,7 @@ function ReservationWorkspaceTabs({
         ),
         guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} />,
         folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} methods={methods} />,
-        pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} />,
+        pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} pricing={pricing} ratePlans={ratePlans} />,
         invoices: (
           <InvoicesTab
             reservation={reservation}
@@ -505,6 +519,7 @@ function ReservationInfoTab({
   t,
   boardTypes,
   rateTypes,
+  ratePlans,
   agencies,
   markets,
   segments,
@@ -517,6 +532,7 @@ function ReservationInfoTab({
   t: Dictionary;
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
+  ratePlans: RatePlanOption[];
   agencies: DefinitionOption[];
   markets: DefinitionOption[];
   segments: DefinitionOption[];
@@ -747,6 +763,7 @@ function ReservationInfoTab({
         t={t}
         boardTypes={boardTypes}
         rateTypes={rateTypes}
+        ratePlans={ratePlans}
         agencies={agencies}
         markets={markets}
         segments={segments}
@@ -965,81 +982,111 @@ function PricingTab({
   reservation,
   folio,
   ps,
+  pricing,
+  ratePlans,
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
+  pricing?: any;
+  ratePlans: RatePlanOption[];
 }) {
   const stayNights = Math.max(1, nights(reservation.check_in, reservation.check_out));
-  const days = Array.from({ length: stayNights }, (_, i) => addDaysLocal(reservation.check_in, i));
-  const chargeRows = folio.rows.filter((row) => row.debit_cents > 0 || row.type === "discount");
-  const byDay = new Map<string, typeof chargeRows>();
-  for (const row of chargeRows) {
-    byDay.set(row.date, [...(byDay.get(row.date) ?? []), row]);
-  }
-  const outsideStay = chargeRows.filter((row) => !days.includes(row.date));
-  const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
-  const totalCents = chargeRows.reduce((sum, row) => sum + row.debit_cents - (row.type === "discount" ? row.credit_cents : 0), 0);
-
-  const dayTotal = (rows: typeof chargeRows) =>
-    rows.reduce((sum, row) => sum + row.debit_cents - (row.type === "discount" ? row.credit_cents : 0), 0);
-
+  const priceNights = [...((pricing?.reservation_night_prices ?? []) as any[])].sort((a, b) => String(a.stay_date).localeCompare(String(b.stay_date)));
+  const fmt = (cents: number) => formatMoneyCents(cents, pricing?.currency ?? folio.currency);
+  const agreedTotal = priceNights.reduce((sum, night) => sum + Number(night.final_cents ?? 0), 0);
+  const discountTotal = priceNights.reduce((sum, night) => sum + Number(night.discount_cents ?? 0), 0);
+  const taxTotal = priceNights.reduce((sum, night) => sum + Number(night.tax_cents ?? 0), 0);
+  const returnTo = `/reservations?selected=${reservation.id}&tab=pricing`;
   return (
-    <section className="rounded-xl border p-3">
+    <section className="space-y-3 rounded-xl border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">{ps.charges}</h3>
-        <p className="text-sm text-muted-foreground">
-          {stayNights} {ps.nights} · {reservation.check_in} → {reservation.check_out}
-        </p>
+        <div>
+          <h3 className="font-semibold">{ps.charges}</h3>
+          <p className="text-sm text-muted-foreground">
+            {stayNights} {ps.nights} · {reservation.check_in} → {reservation.check_out}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            [postNextReservationNight, "Post next night"],
+            [postReservationBusinessDate, "Post business date"],
+            [postAllDueReservationNights, "Post due nights"],
+            [postReservationFullStay, "Post full stay"],
+          ].map(([action, label]) => (
+            <form key={String(label)} action={action as any}>
+              <input type="hidden" name="reservation_id" value={reservation.id} />
+              <input type="hidden" name="return_to" value={returnTo} />
+              <SubmitButton size="sm" variant="secondary" disabled={!priceNights.some((night) => night.posting_status === "unposted")}>{String(label)}</SubmitButton>
+            </form>
+          ))}
+        </div>
       </div>
-      <div className="mt-3 space-y-2">
-        {days.map((day) => {
-          const rows = byDay.get(day) ?? [];
-          return (
-            <div key={day} className="rounded-xl border p-3 text-sm">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold tabular-nums">{day}</span>
-                <span className="font-semibold tabular-nums">{rows.length ? fmt(dayTotal(rows)) : "—"}</span>
-              </div>
-              {rows.length ? (
-                <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-                  {rows.map((row) => (
-                    <li key={row.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate">{row.description || ps.rowTypes[row.type]}</span>
-                      <span className="shrink-0 tabular-nums">
-                        {row.type === "discount" ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-1 text-xs text-muted-foreground">{ps.noFolioRows}</p>
-              )}
-            </div>
-          );
-        })}
-        {outsideStay.length ? (
-          <div className="rounded-xl border p-3 text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold">{ps.movements}</span>
-              <span className="font-semibold tabular-nums">{fmt(dayTotal(outsideStay))}</span>
-            </div>
-            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-              {outsideStay.map((row) => (
-                <li key={row.id} className="flex items-center justify-between gap-2">
-                  <span className="truncate">{row.date} · {row.description || ps.rowTypes[row.type]}</span>
-                  <span className="shrink-0 tabular-nums">
-                    {row.type === "discount" ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+      <div className="grid gap-2 sm:grid-cols-4">
+        <FolioMetric label="Pricing status" value={pricing?.pricing_status ?? "draft"} />
+        <FolioMetric label="Agreed total" value={fmt(agreedTotal)} />
+        <FolioMetric label="Discount" value={fmt(discountTotal)} />
+        <FolioMetric label="Tax" value={fmt(taxTotal)} />
       </div>
-      <div className="mt-3 flex items-center justify-between rounded-xl bg-slate-50 p-3 text-sm font-semibold">
-        <span>{ps.charges}</span>
-        <span className="tabular-nums">{fmt(totalCents)}</span>
+      <form action={saveReservationPricing} className="grid gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-4">
+        <input type="hidden" name="reservation_id" value={reservation.id} />
+        <input type="hidden" name="return_to" value={returnTo} />
+        <div>
+          <Label htmlFor="price_mode">Pricing mode</Label>
+          <select id="price_mode" name="price_mode" defaultValue={pricing?.price_mode ?? "manual_nightly"} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm">
+            <option value="automatic">Automatic</option>
+            <option value="manual_nightly">Manual nightly</option>
+            <option value="manual_total">Manual total</option>
+          </select>
+        </div>
+        <div>
+          <Label htmlFor="pricing_rate_plan_id">Rate plan</Label>
+          <select id="pricing_rate_plan_id" name="rate_plan_id" defaultValue={pricing?.rate_plan_id ?? (reservation as any).rate_plan_id ?? ""} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm">
+            <option value="">—</option>
+            {ratePlans.map((plan) => <option key={plan.id} value={plan.id}>{[plan.code, plan.name].filter(Boolean).join(" · ")}</option>)}
+          </select>
+        </div>
+        <div><Label htmlFor="manual_nightly_price">Manual nightly price</Label><Input id="manual_nightly_price" name="manual_nightly_price" inputMode="decimal" placeholder="0.00" /></div>
+        <div><Label htmlFor="manual_total_price">Manual total price</Label><Input id="manual_total_price" name="manual_total_price" inputMode="decimal" placeholder="0.00" /></div>
+        <div className="md:col-span-3"><Label htmlFor="pricing_reason">Reason</Label><Input id="pricing_reason" name="reason" placeholder="Required for auditable price changes" /></div>
+        <div className="flex items-end gap-2">
+          <Button type="submit" size="sm" variant="secondary" name="pricing_status" value="draft">Save draft</Button>
+          <Button type="submit" size="sm" name="pricing_status" value="confirmed">Confirm</Button>
+        </div>
+      </form>
+      <div className="overflow-x-auto rounded-xl border">
+        <table className="min-w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs uppercase text-muted-foreground">
+            <tr>
+              <th className="p-2">Stay date</th><th className="p-2 text-right">Automatic</th><th className="p-2 text-right">Manual</th><th className="p-2 text-right">Discount</th><th className="p-2 text-right">Tax</th><th className="p-2 text-right">Final</th><th className="p-2">Source</th><th className="p-2">Posting</th><th className="p-2" />
+            </tr>
+          </thead>
+          <tbody>
+            {priceNights.length ? priceNights.map((night) => (
+              <tr key={night.id} className="border-t">
+                <td className="p-2 tabular-nums">{night.stay_date}</td>
+                <td className="p-2 text-right tabular-nums">{fmt(Number(night.original_base_cents ?? 0))}</td>
+                <td className="p-2 text-right tabular-nums">{night.manual_base_cents == null ? "—" : fmt(Number(night.manual_base_cents))}</td>
+                <td className="p-2 text-right tabular-nums">{fmt(Number(night.discount_cents ?? 0))}</td>
+                <td className="p-2 text-right tabular-nums">{fmt(Number(night.tax_cents ?? 0))}</td>
+                <td className="p-2 text-right font-semibold tabular-nums">{fmt(Number(night.final_cents ?? 0))}</td>
+                <td className="p-2"><Badge>{night.source}</Badge></td>
+                <td className="p-2"><Badge danger={night.posting_status === "adjusted"}>{night.posting_status}</Badge></td>
+                <td className="p-2 text-right">
+                  {night.posting_status === "unposted" ? (
+                    <form action={postReservationNight}>
+                      <input type="hidden" name="night_price_id" value={night.id} />
+                      <input type="hidden" name="return_to" value={returnTo} />
+                      <SubmitButton size="sm" variant="ghost">Post</SubmitButton>
+                    </form>
+                  ) : null}
+                </td>
+              </tr>
+            )) : (
+              <tr><td className="p-3 text-sm text-muted-foreground" colSpan={9}>{ps.noFolioRows}</td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
     </section>
   );
@@ -1246,12 +1293,6 @@ function definitionName(
   id: string | null | undefined,
 ) {
   return options.find((option) => option.id === id)?.name ?? "—";
-}
-
-function addDaysLocal(date: string, days: number) {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }
 
 function ReservationLines({
@@ -1652,6 +1693,7 @@ export function CreateDrawer({
   hotelId,
   boardTypes = [],
   rateTypes = [],
+  ratePlans = [],
   agencies = [],
   markets = [],
   segments = [],
@@ -1667,6 +1709,7 @@ export function CreateDrawer({
   hotelId: string;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
+  ratePlans?: RatePlanOption[];
   agencies?: DefinitionOption[];
   markets?: DefinitionOption[];
   segments?: DefinitionOption[];
@@ -1687,6 +1730,7 @@ export function CreateDrawer({
         t={t}
         boardTypes={boardTypes}
         rateTypes={rateTypes}
+        ratePlans={ratePlans}
         agencies={agencies}
         markets={markets}
         segments={segments}
