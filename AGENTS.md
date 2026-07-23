@@ -112,6 +112,28 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 ## Recent Changes
 
+## 2026-07-23 — Reservation pricing foundation phase
+
+chg:
+
+- f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
+  a: add
+  n: reservation-level pricing header/night/audit tables with tenant RLS, exact one pricing header per reservation, exact one row per stay date, and idempotent accommodation-night posting RPC foundation
+- f: lib/reservation-pricing/calculate.ts + tests/reservation-pricing.test.ts
+  a: add
+  n: integer-cents snapshot/distribution/discount helpers covering automatic, manual nightly, manual total, exact rounding, fixed/percentage/free-night discounts
+- f: server/actions/reservations.ts + lib/validations/reservations.ts + reservation form/page files
+  a: fix
+  n: normal PMS reservation create/update now accepts and passes rate_plan_id instead of forcing null; UI loads active rate plans
+- f: lib/auth/permissions.ts
+  a: edit
+  n: adds reservation.pricing_edit, reservation.pricing_override and reservation.discount_apply permission keys
+
+next:
+
+- Continue with server-side save/recalculate/confirm pricing actions and full Pricing tab editor; do not treat this foundation as full feature completion.
+
+
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.
 
 ## 2026-07-17 — Invoice/Folio reconciliation phase split

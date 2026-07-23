@@ -49,6 +49,7 @@ import type { Invoice, Payment, ReservationStatus } from "@/types/domain";
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
+type RatePlanOption = DefinitionOption & { currency?: string | null };
 type CancelReasonOption = { id: string; code?: string | null; name: string; reason_type?: string | null };
 export type SaleProduct = { id: string; code?: string | null; name: string; price_gross_cents?: number | null; unit_price_gross_cents?: number | null; tax_rate_percent?: number | null };
 type ReservationWorkspaceTab =
@@ -94,6 +95,7 @@ export function ReservationDetail({
   cashSettings,
   boardTypes = [],
   rateTypes = [],
+  ratePlans = [],
   agencies = [],
   markets = [],
   segments = [],
@@ -128,6 +130,7 @@ export function ReservationDetail({
   cashSettings: unknown;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
+  ratePlans?: RatePlanOption[];
   agencies?: DefinitionOption[];
   markets?: DefinitionOption[];
   segments?: DefinitionOption[];
@@ -343,6 +346,7 @@ export function ReservationDetail({
             fiscalWarning={fs.cash_handling_enabled}
             boardTypes={boardTypes}
             rateTypes={rateTypes}
+            ratePlans={ratePlans}
             agencies={agencies}
             markets={markets}
             segments={segments}
@@ -395,6 +399,7 @@ function ReservationWorkspaceTabs({
   fiscalWarning,
   boardTypes,
   rateTypes,
+  ratePlans,
   agencies,
   markets,
   segments,
@@ -427,6 +432,7 @@ function ReservationWorkspaceTabs({
   fiscalWarning: boolean;
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
+  ratePlans: RatePlanOption[];
   agencies: DefinitionOption[];
   markets: DefinitionOption[];
   segments: DefinitionOption[];
@@ -450,6 +456,7 @@ function ReservationWorkspaceTabs({
             t={t}
             boardTypes={boardTypes}
             rateTypes={rateTypes}
+            ratePlans={ratePlans}
             agencies={agencies}
             markets={markets}
             segments={segments}
@@ -505,6 +512,7 @@ function ReservationInfoTab({
   t,
   boardTypes,
   rateTypes,
+  ratePlans,
   agencies,
   markets,
   segments,
@@ -517,6 +525,7 @@ function ReservationInfoTab({
   t: Dictionary;
   boardTypes: DefinitionOption[];
   rateTypes: DefinitionOption[];
+  ratePlans: RatePlanOption[];
   agencies: DefinitionOption[];
   markets: DefinitionOption[];
   segments: DefinitionOption[];
@@ -747,6 +756,7 @@ function ReservationInfoTab({
         t={t}
         boardTypes={boardTypes}
         rateTypes={rateTypes}
+        ratePlans={ratePlans}
         agencies={agencies}
         markets={markets}
         segments={segments}
@@ -1652,6 +1662,7 @@ export function CreateDrawer({
   hotelId,
   boardTypes = [],
   rateTypes = [],
+  ratePlans = [],
   agencies = [],
   markets = [],
   segments = [],
@@ -1667,6 +1678,7 @@ export function CreateDrawer({
   hotelId: string;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
+  ratePlans?: RatePlanOption[];
   agencies?: DefinitionOption[];
   markets?: DefinitionOption[];
   segments?: DefinitionOption[];
@@ -1687,6 +1699,7 @@ export function CreateDrawer({
         t={t}
         boardTypes={boardTypes}
         rateTypes={rateTypes}
+        ratePlans={ratePlans}
         agencies={agencies}
         markets={markets}
         segments={segments}

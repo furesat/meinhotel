@@ -13,6 +13,7 @@ import { EMPTY_RESERVATION_DEFAULTS, EMPTY_RESERVATION_REQUIREMENTS, type Reserv
 
 type RoomOption = { id: string; number: string; housekeeping_status: string };
 type DefinitionOption = { id: string; code?: string | null; name: string };
+type RatePlanOption = DefinitionOption & { currency?: string | null };
 
 export function ReservationForm({
   rooms,
@@ -26,6 +27,7 @@ export function ReservationForm({
   t,
   boardTypes = [],
   rateTypes = [],
+  ratePlans = [],
   agencies = [],
   markets = [],
   segments = [],
@@ -45,6 +47,7 @@ export function ReservationForm({
   t: Dictionary;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
+  ratePlans?: RatePlanOption[];
   agencies?: DefinitionOption[];
   markets?: DefinitionOption[];
   segments?: DefinitionOption[];
@@ -78,6 +81,7 @@ export function ReservationForm({
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
     <Select name="board_type_id" label="Board / Pansiyon" defaultValue={(reservation as any)?.board_type_id ?? (reservation ? "" : resDefaults.boardTypeId ?? "")}><option value="">—</option>{boardTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
     <Select name="rate_type_id" label="Rate / Fiyat" defaultValue={(reservation as any)?.rate_type_id ?? (reservation ? "" : resDefaults.rateTypeId ?? "")}><option value="">—</option>{rateTypes.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
+    <Select name="rate_plan_id" label="Rate plan / Preisplan" defaultValue={(reservation as any)?.rate_plan_id ?? ""}><option value="">—</option>{ratePlans.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name, x.currency].filter(Boolean).join(" · ")}</option>)}</Select>
     <Select name="agency_id" label="Agency / Acente" defaultValue={(reservation as any)?.agency_id ?? (reservation ? "" : resDefaults.agencyId ?? "")}><option value="">—</option>{agencies.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
     {markets.length ? <Select name="market_id" label={`Market / Pazar${resRequirements.market ? " *" : ""}`} required={resRequirements.market && !reservation} defaultValue={(reservation as any)?.market_id ?? (reservation ? "" : resDefaults.marketId ?? "")}><option value="">—</option>{markets.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select> : null}
     {segments.length ? <Select name="segment_id" label={`Segment${resRequirements.segment ? " *" : ""}`} required={resRequirements.segment && !reservation} defaultValue={(reservation as any)?.segment_id ?? (reservation ? "" : resDefaults.segmentId ?? "")}><option value="">—</option>{segments.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select> : null}

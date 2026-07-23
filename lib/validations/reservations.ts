@@ -24,6 +24,7 @@ const reservationFields = z.object({
   notes: nullableTrimmed,
   board_type_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   rate_type_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
+  rate_plan_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   agency_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   market_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
   segment_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),

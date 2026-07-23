@@ -39,6 +39,9 @@ export type HotelPermission =
   | "reservation.cancel"
   | "reservation.no_show"
   | "reservation.hard_delete"
+  | "reservation.pricing_edit"
+  | "reservation.pricing_override"
+  | "reservation.discount_apply"
   | "room.assign"
   | "room.unassign"
   | "room.change"
@@ -88,6 +91,9 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "reservation.cancel": ["owner", "manager", "front_office"],
   "reservation.no_show": ["owner", "manager", "front_office"],
   "reservation.hard_delete": ["owner", "manager"],
+  "reservation.pricing_edit": ["owner", "manager", "front_office"],
+  "reservation.pricing_override": ["owner", "manager"],
+  "reservation.discount_apply": ["owner", "manager", "front_office"],
   // ── rooms ─────────────────────────────────────────────────────────────────
   "room.assign": ["owner", "manager", "front_office"],
   "room.unassign": ["owner", "manager", "front_office"],

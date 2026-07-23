@@ -1,37 +1,42 @@
 st: stable
-phase: done
-last: "Implemented additive 170008 invoice/folio reconciliation migration and aligned checkout RPC caller/test signatures."
+phase: split
+last: "Completed phase 1 reservation-pricing foundation: pricing snapshot tables, audit table, idempotent night-posting RPC, pure cents distribution helpers, rate-plan field plumbing, and regression tests."
 chg:
-- f: supabase/migrations/202607170008_invoice_folio_reconciliation.sql
+- f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
   a: add
-  n: "folio composite FKs with PT450 preflight, append-only checkout overrides, strict invoice/credit keys, snapshot diagnostic and narrow grants"
-- f: lib/invoices/transactions.ts
+  n: "adds reservation_pricing, reservation_night_prices, pricing audit, tenant-safe RLS/read policies, totals recalculation, and idempotent accommodation-night posting RPC"
+- f: lib/reservation-pricing/calculate.ts
+  a: add
+  n: "pure integer-cents nightly snapshot builders, manual-total proportional/equal distribution with exact rounding, percentage/fixed/free-night discount helpers"
+- f: lib/auth/permissions.ts
   a: edit
-  n: "passes the required checkout override reason RPC argument"
-- f: supabase/tests/invoice_folio.sql
+  n: "adds reservation pricing/override/discount permission keys aligned to existing owner/manager/front-office model"
+- f: lib/validations/reservations.ts
   a: edit
-  n: "uses four-argument checkout RPC"
-- f: tests/pms-reservation-integration.test.ts
+  n: "accepts rate_plan_id on reservation create/update validation"
+- f: server/actions/reservations.ts
+  a: fix
+  n: "passes submitted rate_plan_id into PMS reservation RPC instead of null"
+- f: components/front-office/reservation-form.tsx
   a: edit
-  n: "uses mandatory issuance keys and four-argument checkout RPC"
+  n: "adds rate-plan selection to reservation create/edit form"
+- f: components/front-office/reservation-detail.tsx
+  a: edit
+  n: "threads rate-plan options into embedded reservation editor"
+- f: app/(app)/reservations/page.tsx
+  a: edit
+  n: "loads active rate plans and includes rate_plan_id in reservation rows"
+- f: tests/reservation-pricing.test.ts
+  a: add
+  n: "covers automatic/manual snapshot modes, rounding, night override representation and core discount helpers plus migration guard"
 vfy:
-- c: "npm run typecheck"
+- c: "npx tsx --test tests/reservation-pricing.test.ts"
   r: pass
-- c: "npm run lint"
-  r: pass
-- c: "npm test"
-  r: pass
-  n: "300 tests: 288 passed, 12 skipped because psql/PMS_TEST_DATABASE_URL are unavailable"
-- c: "npm run build"
-  r: pass
-- c: "git diff --check"
-  r: pass
-- c: "PMS_TEST_DATABASE_URL='postgresql://...' npm test"
-  r: skip
-  n: "no psql client or disposable PostgreSQL URL in this environment"
-db:
-- "Migration count from clean install: 37. Apply only 202607170008_invoice_folio_reconciliation.sql after review; do not reapply 170005, 170006 or 170007."
 next:
-- "Run supabase/tests against a disposable PostgreSQL instance before production deployment; expand/fix SQL assertions if real schema execution exposes a compatibility issue."
+- "Phase 2: add server actions/RPCs for saving complete pricing snapshots from the reservation Pricing tab, including automatic quote loading and posted-night correction handling."
+- "Phase 3: replace the Pricing tab UI with the full editable nightly grid, discount controls, posting controls and DE/EN/TR copy."
+- "Phase 4: change invoice creation to prefer posted accommodation entries then reservation_pricing snapshots before rate-engine fallback."
+- "Phase 5: add date-change reconciliation and night-audit orchestration tests/RPCs."
 avoid:
-- "Do not edit/reapply 170005, 170006 or 170007; do not backfill frozen historical invoice snapshots."
+- "Do not claim the full requested end-to-end feature is complete; this pass intentionally stopped at a stable database/domain foundation because the scope is broad and financial-risky."
+- "Do not mutate posted folio entries; corrections must be append-only in later phases."
