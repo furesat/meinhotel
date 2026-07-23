@@ -55,13 +55,25 @@ function spawnPsql(sql: string): Promise<{ code: number | null; out: string; err
     p.on("error", (e) => resolve({ code: 1, out, err: err + String(e) }));
   });
 }
-function applyHarness() {
+const ALL_MIGRATIONS = () => readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort();
+const CORRECTION = "20260723120000_pos_atomic_basket_accounting_correction.sql";
+const ORIGINAL_BASKET = "20260722140000_pos_atomic_basket.sql";
+
+// Apply bootstrap + migrations UP TO (and including) `lastMigration`, grants, seed.
+function applyHarnessUpTo(lastMigration: string) {
   psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
-  for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) psqlFile(path.join(MIGRATIONS, f));
+  for (const f of ALL_MIGRATIONS()) {
+    psqlFile(path.join(MIGRATIONS, f));
+    if (f === lastMigration) break;
+  }
   psql("grant all on all tables in schema public to anon, authenticated, service_role;");
   psql("grant all on all sequences in schema public to anon, authenticated, service_role;");
   psqlFile(path.join(HARNESS, "seed.sql"));
+}
+// Path B: a FRESH database runs every migration in sequence (original then correction).
+function applyHarness() {
+  applyHarnessUpTo(ALL_MIGRATIONS()[ALL_MIGRATIONS().length - 1]);
 }
 
 const run = URL && havePsql() ? test : test.skip;
@@ -109,4 +121,57 @@ run("BASKET-CONC: two concurrent identical baskets create ONE item set", async (
   assert.equal(items, "1", "exactly one item inserted for two concurrent identical baskets");
   const reg = psql(`select count(*) from public.financial_txn_idempotency where operation_type='save_pos_basket' and idempotency_key='bsk-conc';`).trim();
   assert.equal(reg, "1", "exactly one registry row for the shared key");
+});
+
+// ── Upgrade path A: a DB that ALREADY has the buggy original 20260722140000,
+// then applies ONLY the forward correction, ends up with the corrected model.
+// Discriminator: the `catalog_override` kind is UNKNOWN to the original (rejected)
+// and accepted by the correction — proving the function was replaced in place.
+run("upgrade path A: original 20260722140000 → apply correction → corrected model", () => {
+  applyHarnessUpTo(ORIGINAL_BASKET);
+  const outlet = "0a000008-0000-0000-0000-000000000008";
+  const tax = "e1000008-0000-0000-0000-000000000008";
+  const dept = "d1000008-0000-0000-0000-000000000008";
+  const rc = "c1000008-0000-0000-0000-000000000008";
+  const product = "a2000008-0000-0000-0000-000000000008";
+  const check = "fc000088-0000-0000-0000-000000000088";
+  psql(
+    `insert into public.tax_rates (id,hotel_id,name,rate_percent,kind,is_active) values ('${tax}','${HA}','USt 20',20,'other',true);` +
+      `insert into public.departments (id,hotel_id,code,name,type,is_active) values ('${dept}','${HA}','BAR','Bar','revenue',true);` +
+      `insert into public.revenue_codes (id,hotel_id,code,name,kind,department_id,tax_rate_id,is_active,posts_to_folio) values ('${rc}','${HA}','BAR','Bar','beverage','${dept}','${tax}',true,true);` +
+      `insert into public.products (id,hotel_id,code,name,kind,unit_price_gross_cents,price_gross_cents,department_id,revenue_code_id,is_active) values ('${product}','${HA}','BEER','Efes','extra',600,600,'${dept}','${rc}',true);` +
+      `insert into public.pos_outlets (id,hotel_id,code,name,active) values ('${outlet}','${HA}','BAR','Bar',true);` +
+      `insert into public.pos_checks (id,hotel_id,outlet_id,status) values ('${check}','${HA}','${outlet}','open');`,
+  );
+  const overrideCall = (key: string) =>
+    spawnSync(
+      "psql",
+      ["-v", "ON_ERROR_STOP=1", "-qAt", URL as string, "-c",
+        `select set_config('request.jwt.claim.sub','${U1}',false);` +
+          `select public.save_pos_basket('${HA}','${check}','[{"kind":"catalog_override","product_id":"${product}","quantity":1,"unit_price_gross_cents":999}]'::jsonb,'${key}');`],
+      { encoding: "utf8" },
+    );
+
+  // BEFORE the correction: the original rejects the unknown catalog_override kind.
+  const before = overrideCall("upg-before");
+  assert.notEqual(before.status, 0, "the ORIGINAL save_pos_basket must reject catalog_override");
+  assert.match(`${before.stdout}${before.stderr}`, /pos_line_malformed/, "original rejects it as a malformed/unknown line");
+  assert.equal(psql(`select count(*) from public.pos_check_items where check_id='${check}';`).trim(), "0", "nothing inserted before the correction");
+  // Capability is at v1 before the correction.
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='pos_atomic_basket';`).trim(), "1", "capability v1 before correction");
+
+  // Apply ONLY the forward correction.
+  psqlFile(path.join(MIGRATIONS, CORRECTION));
+  psql("grant all on all tables in schema public to anon, authenticated, service_role;");
+
+  // AFTER the correction: catalog_override is accepted, retains product identity,
+  // and keeps the product's tax (never a client value).
+  const after = overrideCall("upg-after");
+  assert.equal(after.status, 0, `corrected save_pos_basket must accept catalog_override: ${after.stdout}${after.stderr}`);
+  assert.match(after.stdout, new RegExp(`"product_id"\\s*:\\s*"${product}"`), "override retains product identity");
+  assert.match(after.stdout, /"unit_price_gross_cents"\s*:\s*999/, "override applies the custom price");
+  assert.match(after.stdout, /"tax_rate_percent"\s*:\s*20/, "override keeps the product tax");
+  assert.equal(psql(`select count(*) from public.pos_check_items where check_id='${check}' and product_id='${product}';`).trim(), "1", "exactly one override line committed after the correction");
+  // Capability bumped to v2.
+  assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='pos_atomic_basket';`).trim(), "2", "capability v2 after correction");
 });
