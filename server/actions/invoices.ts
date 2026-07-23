@@ -137,6 +137,24 @@ async function loadStayAccommodation(
   });
 }
 
+async function loadConfirmedReservationPricing(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  hotelId: string,
+  reservationId: string,
+): Promise<{ currency: string; nights: { stay_date: string; final_cents: number; discount_cents: number; tax_cents: number; source: string }[] } | null> {
+  const { data, error } = await (supabase.from("reservation_pricing" as never) as any)
+    .select("currency, pricing_status, reservation_night_prices(stay_date, final_cents, discount_cents, tax_cents, source)")
+    .eq("hotel_id", hotelId)
+    .eq("reservation_id", reservationId)
+    .eq("pricing_status", "confirmed")
+    .maybeSingle();
+  if (error || !data) return null;
+  const nights = [...((data.reservation_night_prices ?? []) as any[])]
+    .map((night) => ({ stay_date: String(night.stay_date), final_cents: Number(night.final_cents ?? 0), discount_cents: Number(night.discount_cents ?? 0), tax_cents: Number(night.tax_cents ?? 0), source: String(night.source ?? "rate_engine") }))
+    .sort((a, b) => a.stay_date.localeCompare(b.stay_date));
+  return nights.length ? { currency: data.currency, nights } : null;
+}
+
 /** Recompute and persist the draft amount snapshots after any line change. */
 async function recomputeDraftTotals(invoiceId: string, hotelId: string) {
   const supabase = await createClient();
@@ -233,8 +251,9 @@ export async function createInvoiceFromReservation(formData: FormData) {
 
   const accommodationRate = rateFor("accommodation", rates);
   const useManual = manualUnitCents != null && manualUnitCents > 0;
-  // Price source priority: manual override > rate engine > static category base price.
-  const stayAccommodation = useManual ? null : await loadStayAccommodation(supabase, hotel.id, reservation as any);
+  // Price source priority: posted folio rows are preserved by the folio ledger; draft invoice pricing uses manual override (temporary), confirmed reservation snapshot, rate engine, then static category fallback.
+  const confirmedPricing = useManual ? null : await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
+  const stayAccommodation = useManual || confirmedPricing ? null : await loadStayAccommodation(supabase, hotel.id, reservation as any);
   const items: {
     invoice_id: string;
     hotel_id: string;
@@ -260,6 +279,20 @@ export async function createInvoiceFromReservation(formData: FormData) {
       tax_rate_percent: accommodationRate,
       line_gross_cents: lineGrossCents(nights, unitGross),
       sort_order: 0,
+    });
+  } else if (confirmedPricing) {
+    confirmedPricing.nights.forEach((night, index) => {
+      items.push({
+        invoice_id: invoice.id,
+        hotel_id: hotel.id,
+        description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, night.stay_date].filter(Boolean).join(" · "),
+        kind: "accommodation",
+        quantity: 1,
+        unit_price_gross_cents: night.final_cents,
+        tax_rate_percent: accommodationRate,
+        line_gross_cents: lineGrossCents(1, night.final_cents),
+        sort_order: index,
+      });
     });
   } else if (stayAccommodation) {
     // Rate engine priced the stay: one line per night so varying daily rates stay visible.
@@ -321,7 +354,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
   }
 
   // The rate engine already added its own taxes above; don't also add the flat city tax.
-  const engineTaxApplied = Boolean(stayAccommodation && stayAccommodation.taxCents > 0);
+  const engineTaxApplied = Boolean((stayAccommodation && stayAccommodation.taxCents > 0) || confirmedPricing);
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
   if (!engineTaxApplied && cityTaxUnit > 0 && persons > 0 && nights > 0) {
     const cityTaxRate = rateFor("city_tax", rates);

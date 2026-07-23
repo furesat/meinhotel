@@ -79,7 +79,7 @@ async function loadDefinitionOptions(
   hotelId: string,
 ) {
   const query = (supabase.from(table as never) as any)
-    .select(table === "rate_plans" ? "id, code, name, currency" : "id, code, name")
+    .select("id, code, name")
     .eq("hotel_id", hotelId)
     .order("code");
   const result = table === "rate_plans" ? await query.eq("active", true) : await query.eq("is_active", true);
@@ -238,6 +238,11 @@ export default async function ReservationsPage({
               "guest_id, guests(id, first_name, last_name, email, phone, date_of_birth, nationality, vip, blacklist, internal_warning, document_number, company_name, notes)",
             )
             .eq("reservation_id", selectedId),
+          (supabase.from("reservation_pricing" as never) as any)
+            .select("*, reservation_night_prices(*)")
+            .eq("hotel_id", hotel.id)
+            .eq("reservation_id", selectedId)
+            .maybeSingle(),
         ] as const)
       : Promise.resolve(null),
   ]);
@@ -357,11 +362,12 @@ export default async function ReservationsPage({
     | "created_at"
   >[] = [];
   let products: any[] = [];
+  let selectedPricing: any = null;
   if (selected && detailResults) {
     // Every workspace tab is rendered up front (tab switching is client-side
     // and instant), so the full detail context is always loaded — fetched in
     // the single parallel stage above, scoped to this one reservation.
-    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult, productsResult, occupantsResult] =
+    const [paymentsResult, invoicesResult, folioEntriesResult, roomStaysResult, productsResult, occupantsResult, pricingResult] =
       detailResults;
     selected = {
       ...selected,
@@ -372,6 +378,7 @@ export default async function ReservationsPage({
     selectedFolioEntries = (folioEntriesResult.data ??
       []) as typeof selectedFolioEntries;
     selectedRoomStays = roomStaysResult.data ?? [];
+    selectedPricing = (pricingResult as any).error ? null : ((pricingResult as any).data ?? null);
     products = ((productsResult as any).error ? [] : (((productsResult as any).data ?? []) as any[])).map((p: any) => ({
       id: p.id,
       code: p.code,
@@ -462,6 +469,7 @@ export default async function ReservationsPage({
             roomStays={selectedRoomStays}
             products={products}
             today={today}
+            pricing={selectedPricing}
           />
         </Modal>
       ) : moveDatesReservation ? (

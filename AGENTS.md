@@ -112,26 +112,26 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 ## Recent Changes
 
-## 2026-07-23 — Reservation pricing foundation phase
+## 2026-07-23 — Reservation pricing hardening and manual pricing path
 
 chg:
 
 - f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
-  a: add
-  n: reservation-level pricing header/night/audit tables with tenant RLS, exact one pricing header per reservation, exact one row per stay date, and idempotent accommodation-night posting RPC foundation
-- f: lib/reservation-pricing/calculate.ts + tests/reservation-pricing.test.ts
-  a: add
-  n: integer-cents snapshot/distribution/discount helpers covering automatic, manual nightly, manual total, exact rounding, fixed/percentage/free-night discounts
-- f: server/actions/reservations.ts + lib/validations/reservations.ts + reservation form/page files
   a: fix
-  n: normal PMS reservation create/update now accepts and passes rate_plan_id instead of forcing null; UI loads active rate plans
-- f: lib/auth/permissions.ts
+  n: pricing migration now has explicit prerequisites, composite tenant/reservation integrity, internal-only totals helper, authorized save/post RPCs, stable accommodation idempotency and free-night posting support
+- f: app/(app)/reservations/page.tsx + components/front-office/reservation-detail.tsx + server/actions/reservation-pricing.ts
   a: edit
-  n: adds reservation.pricing_edit, reservation.pricing_override and reservation.discount_apply permission keys
+  n: reservation workspace loads pricing snapshots; Pricing tab can save draft/confirmed manual pricing and post one/all unposted nights through server actions/RPCs
+- f: lib/reservation-pricing/calculate.ts + tests/reservation-pricing.test.ts
+  a: fix
+  n: rate-engine discounts become positive magnitudes, taxes/finals are preserved, manual-total weighting avoids adding discounts, and rate-plan currency regression/security guards are covered
+- f: server/actions/invoices.ts
+  a: edit
+  n: invoice draft creation prefers confirmed reservation pricing snapshots before rate-engine/static fallbacks
 
 next:
 
-- Continue with server-side save/recalculate/confirm pricing actions and full Pricing tab editor; do not treat this foundation as full feature completion.
+- Finish automatic quote preview/snapshot creation, posted-night adjustment corrections, date/rate-plan reconciliation, due/today/next-night posting, full translated pricing UX and disposable PostgreSQL integration tests.
 
 
 Log **only** meaningful changes: architecture · db · auth/security · deploy · SEO/sitemap · major feature · major refactor · AI protocol. Skip tiny fixes.

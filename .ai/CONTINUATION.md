@@ -1,42 +1,47 @@
 st: stable
-phase: split
-last: "Completed phase 1 reservation-pricing foundation: pricing snapshot tables, audit table, idempotent night-posting RPC, pure cents distribution helpers, rate-plan field plumbing, and regression tests."
+phase: active
+last: "Hardened reservation-pricing PR foundation after review and added a first functional manual pricing/posting path."
 chg:
 - f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
-  a: add
-  n: "adds reservation_pricing, reservation_night_prices, pricing audit, tenant-safe RLS/read policies, totals recalculation, and idempotent accommodation-night posting RPC"
-- f: lib/reservation-pricing/calculate.ts
-  a: add
-  n: "pure integer-cents nightly snapshot builders, manual-total proportional/equal distribution with exact rounding, percentage/fixed/free-night discount helpers"
-- f: lib/auth/permissions.ts
-  a: edit
-  n: "adds reservation pricing/override/discount permission keys aligned to existing owner/manager/front-office model"
-- f: lib/validations/reservations.ts
-  a: edit
-  n: "accepts rate_plan_id on reservation create/update validation"
-- f: server/actions/reservations.ts
   a: fix
-  n: "passes submitted rate_plan_id into PMS reservation RPC instead of null"
-- f: components/front-office/reservation-form.tsx
-  a: edit
-  n: "adds rate-plan selection to reservation create/edit form"
+  n: "removes authenticated execute from totals helper, adds prerequisites, composite pricing/night/folio integrity, validation trigger, authorized save RPC, and idempotent free-night-safe posting RPC"
+- f: app/(app)/reservations/page.tsx
+  a: fix
+  n: "rate_plans loader selects only id/code/name and loads reservation_pricing with nights for the workspace"
+- f: lib/reservation-pricing/calculate.ts
+  a: fix
+  n: "rate-engine discount conversion now stores non-negative discount magnitudes and exact final cents; manual-total weighting uses automatic final amount"
+- f: server/actions/reservation-pricing.ts
+  a: add
+  n: "server actions for saving draft/confirmed manual pricing snapshots and posting one/all unposted nights through pricing RPCs"
 - f: components/front-office/reservation-detail.tsx
   a: edit
-  n: "threads rate-plan options into embedded reservation editor"
-- f: app/(app)/reservations/page.tsx
+  n: "Pricing tab now displays reservation snapshot summaries/night rows and has save/confirm/post controls"
+- f: server/actions/invoices.ts
   a: edit
-  n: "loads active rate plans and includes rate_plan_id in reservation rows"
+  n: "draft invoice creation checks confirmed reservation pricing snapshot before rate-engine fallback"
+- f: components/front-office/reservation-form.tsx + lib/i18n.ts
+  a: fix
+  n: "rate-plan label uses DE/EN/TR dictionary text and no longer shows mixed hardcoded label"
 - f: tests/reservation-pricing.test.ts
-  a: add
-  n: "covers automatic/manual snapshot modes, rounding, night override representation and core discount helpers plus migration guard"
+  a: edit
+  n: "adds regression coverage for rate-plan column selection, positive discount semantics, tax preservation, secured helper grants and idempotent posting tokens"
 vfy:
-- c: "npx tsx --test tests/reservation-pricing.test.ts"
+- c: "npm run typecheck"
+  r: pass
+- c: "npm run lint"
+  r: pass
+- c: "npm test"
+  r: pass
+  n: "572 tests: 509 passed, 63 skipped because SQL integration database/psql are unavailable"
+- c: "npm run build"
+  r: pass
+  n: "Next.js build passes with existing Supabase Edge Runtime warning"
+- c: "git diff --check"
   r: pass
 next:
-- "Phase 2: add server actions/RPCs for saving complete pricing snapshots from the reservation Pricing tab, including automatic quote loading and posted-night correction handling."
-- "Phase 3: replace the Pricing tab UI with the full editable nightly grid, discount controls, posting controls and DE/EN/TR copy."
-- "Phase 4: change invoice creation to prefer posted accommodation entries then reservation_pricing snapshots before rate-engine fallback."
-- "Phase 5: add date-change reconciliation and night-audit orchestration tests/RPCs."
+- "Complete automatic quote preview/snapshot creation, individual posted-night adjustment corrections, due/today/next-night posting actions, date reconciliation, rate-plan recalculation preview, and database-backed PostgreSQL tests when a disposable DB is available."
 avoid:
-- "Do not claim the full requested end-to-end feature is complete; this pass intentionally stopped at a stable database/domain foundation because the scope is broad and financial-risky."
-- "Do not mutate posted folio entries; corrections must be append-only in later phases."
+- "Do not grant execute on recalculate_reservation_pricing_totals; it is internal-only."
+- "Do not query rate_plans.currency; use hotel currency or rate_calendar currency."
+- "Do not claim SQL integration passed unless PMS_TEST_DATABASE_URL and psql are available."

@@ -1,11 +1,12 @@
 import { listStayNights } from "@/lib/rate-engine/date-utils";
+import type { NightBreakdown } from "@/lib/rate-engine/types";
 
 export const reservationPriceModes = ["automatic", "manual_nightly", "manual_total"] as const;
 export type ReservationPriceMode = (typeof reservationPriceModes)[number];
 export const reservationNightSources = ["rate_engine", "manual_nightly", "manual_total", "manual_night_override"] as const;
 export type ReservationNightSource = (typeof reservationNightSources)[number];
 
-export type AutomaticNightInput = { date: string; baseCents: number; discountCents?: number; taxCents?: number };
+export type AutomaticNightInput = { date: string; baseCents: number; discountCents?: number; taxCents?: number; finalCents?: number };
 export type ReservationNightSnapshot = {
   stayDate: string;
   source: ReservationNightSource;
@@ -20,10 +21,24 @@ function assertCents(value: number, label: string) {
   if (!Number.isInteger(value) || value < 0) throw new Error(`${label} must be a non-negative integer cents value.`);
 }
 
+function automaticWeight(night: AutomaticNightInput | undefined) {
+  if (!night) return 0;
+  if (night.finalCents != null) return Math.max(0, night.finalCents);
+  return Math.max(0, night.baseCents + (night.taxCents ?? 0) - (night.discountCents ?? 0));
+}
+
+export function rateEngineNightToAutomaticInput(night: NightBreakdown): AutomaticNightInput {
+  const gross = night.baseCents + night.adultExtraCents + night.childCents + night.mealCents;
+  const tax = Math.max(0, night.taxCents);
+  const final = Math.max(0, night.totalCents);
+  const discount = Math.max(0, gross + tax - final);
+  return { date: night.date, baseCents: gross, discountCents: discount, taxCents: tax, finalCents: final };
+}
+
 export function distributeTotalCents(totalCents: number, nights: string[], automatic?: AutomaticNightInput[]) {
   assertCents(totalCents, "totalCents");
   if (!nights.length) return [];
-  const byDate = new Map((automatic ?? []).map((night) => [night.date, Math.max(0, night.baseCents + (night.taxCents ?? 0) - (night.discountCents ?? 0))]));
+  const byDate = new Map((automatic ?? []).map((night) => [night.date, automaticWeight(night)]));
   const weights = nights.map((date) => byDate.get(date) ?? 0);
   const weightTotal = weights.reduce((sum, value) => sum + value, 0);
   if (weightTotal <= 0) {
@@ -58,10 +73,11 @@ export function buildReservationNightSnapshots(input: {
   return nights.map((date, index) => {
     const automatic = automaticByDate.get(date);
     const original = automatic?.baseCents ?? 0;
-    const tax = automatic?.taxCents ?? 0;
+    const discount = Math.max(0, automatic?.discountCents ?? 0);
+    const tax = Math.max(0, automatic?.taxCents ?? 0);
     let manual: number | null = null;
     let source: ReservationNightSource = "rate_engine";
-    let final = Math.max(0, original + tax + (automatic?.discountCents ?? 0));
+    let final = automatic?.finalCents ?? Math.max(0, original + tax - discount);
     if (input.mode === "manual_nightly") {
       manual = input.manualNightlyCents ?? 0;
       source = "manual_nightly";
@@ -71,7 +87,7 @@ export function buildReservationNightSnapshots(input: {
       source = "manual_total";
       final = manual;
     }
-    return { stayDate: date, source, originalBaseCents: original, manualBaseCents: manual, discountCents: 0, taxCents: input.mode === "automatic" ? tax : 0, finalCents: final };
+    return { stayDate: date, source, originalBaseCents: original, manualBaseCents: manual, discountCents: input.mode === "automatic" ? discount : 0, taxCents: input.mode === "automatic" ? tax : 0, finalCents: final };
   });
 }
 
