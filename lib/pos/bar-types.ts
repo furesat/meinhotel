@@ -199,6 +199,16 @@ export type BarPosBootstrap = {
   daily: BarPosDailyStats;
   categoryCounts: Partial<Record<BarPosCategoryKey, number>>;
   posTheme: PosThemeConfig;
+  /** When true, the add_pos_product_items RPC (capability v1) is applied and the
+   *  terminal batches catalog lines atomically; otherwise it uses the legacy
+   *  per-line path. */
+  atomicProductItems: boolean;
+  /** When true, the save_pos_basket RPC (capability v1) is applied and the
+   *  terminal commits the WHOLE basket — catalog + authorized manual/custom-price
+   *  lines + item notes + order-level check note — in ONE transaction. When false
+   *  the terminal blocks baskets that need it (manual/custom/notes) and only a
+   *  pure plain-catalog basket may post via the catalog-only path. */
+  atomicBasket: boolean;
 };
 
 /**

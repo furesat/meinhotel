@@ -31,6 +31,8 @@ import {
 } from "@/lib/pos/bar-types";
 import { BarPosApp } from "@/components/pos/bar/bar-pos-app";
 import { parsePosThemeConfig } from "@/lib/pos/theme";
+import { getFrontOfficeCapabilities } from "@/server/actions/capabilities";
+import { isCapabilityReady } from "@/lib/front-office/capabilities";
 
 export const metadata: Metadata = {
   title: "Bar POS",
@@ -353,6 +355,14 @@ export default async function BarPosPage() {
   const memberRole = (memberRes.data as { role?: string } | null)?.role ?? "staff";
   const canManagePosTheme = ["owner", "admin", "general_manager", "manager"].includes(memberRole);
   const posTheme = parsePosThemeConfig(hotel.settings);
+  // Capability-gated atomic product posting: only ON when the RPC is applied.
+  // Fails closed to the legacy per-line path when the probe/RPC is unavailable.
+  const capabilities = await getFrontOfficeCapabilities();
+  const atomicProductItems = isCapabilityReady(capabilities, "posAtomicProductItems");
+  // Capability-gated atomic COMPLETE-BASKET save (catalog + manual + notes in one
+  // transaction). Fails closed: when unavailable the terminal blocks mixed baskets
+  // rather than partially posting them.
+  const atomicBasket = isCapabilityReady(capabilities, "posAtomicBasket");
 
   const bootstrap: BarPosBootstrap = {
     hotel: { id: hotel.id, name: hotel.name, currency: hotel.currency, timezone: hotel.timezone },
@@ -369,6 +379,8 @@ export default async function BarPosPage() {
     daily: { totalCents, settledCount: settled.length, byMethodCents, hourlyCents, topSellers, recent: recent.slice(0, 8) },
     categoryCounts,
     posTheme,
+    atomicProductItems,
+    atomicBasket,
   };
 
   return <BarPosApp data={bootstrap} />;

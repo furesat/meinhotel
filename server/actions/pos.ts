@@ -3,27 +3,45 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { toSafeErrorMessage } from "@/lib/app-errors";
+import { getAppLanguage } from "@/lib/i18n";
+import { appErrorMessage, toSafeErrorMessage } from "@/lib/app-errors";
+import {
+  asAtomicItemsErrorCode,
+  atomicItemsMessage,
+  mapAtomicItemsError,
+  type AtomicItemsErrorCode,
+} from "@/lib/pos/atomic-product-items";
+import {
+  asBasketErrorCode,
+  basketMessage,
+  mapBasketError,
+  type BasketErrorCode,
+} from "@/lib/pos/atomic-basket";
 import { normalizeHex, POS_THEME_PRESETS, POS_THEME_VERSION, type PosThemePresetId } from "@/lib/pos/theme";
 import type { BarPosFloorElementStyle, BarPosFloorLayout, BarPosTableArea, BarPosTableShape, BarPosZoneTone } from "@/lib/pos/bar-types";
 import {
   addPosItemFromProductSchema,
   addPosItemManualSchema,
+  addPosProductItemsSchema,
   openPosCheckSchema,
   posCheckIdSchema,
   posItemIdSchema,
   posOutletSchema,
+  savePosBasketSchema,
   settlePosCheckSchema,
   updatePosItemQuantitySchema,
   updatePosOutletSchema,
+  type SavePosBasketLine,
 } from "@/lib/validations/pos";
 import { actionError, describeDbError, formString } from "@/server/actions/helpers";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 
 const listPath = "/pos";
 const checkPath = (id: string) => `/pos/checks/${id}`;
+// Outlet administration now lives in Settings → POS Definitions.
+const outletSettingsPath = "/settings?section=pos-definitions";
 
 
 export async function quickUpdatePosTheme(input: { preset: PosThemePresetId; customAccent: string }) {
@@ -41,7 +59,7 @@ export async function quickUpdatePosTheme(input: { preset: PosThemePresetId; cus
   const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
   const posTheme = { preset: input.preset, customAccent, mode: "dark", version: POS_THEME_VERSION, updatedAt: new Date().toISOString() };
   const { error } = await supabase.from("hotels").update({ settings: { ...currentSettings, posTheme } }).eq("id", hotel.id);
-  if (error) return { ok: false as const, error: error.message };
+  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   revalidatePath("/bar-pos");
   return { ok: true as const, posTheme };
 }
@@ -94,7 +112,7 @@ export async function quickUpdatePosTableLayout(input: BarPosFloorLayout) {
   const posTableLayout: BarPosFloorLayout = { version: 2, tables, elements };
   const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
   const { error } = await supabase.from("hotels").update({ settings: { ...currentSettings, posTableLayout } }).eq("id", hotel.id);
-  if (error) return { ok: false as const, error: error.message };
+  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   revalidatePath("/bar-pos");
   return { ok: true as const, tableLayout: posTableLayout };
 }
@@ -134,7 +152,7 @@ async function quickContext(checkId: string): Promise<
     .eq("id", checkId)
     .eq("hotel_id", hotel.id)
     .maybeSingle();
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   if (!data) return { ok: false, error: "Check not found." };
   if (data.status !== "open") return { ok: false, error: "This check is already closed." };
   return { ok: true, hotelId: hotel.id, timezone: hotel.timezone, supabase, checkReservationId: data.reservation_id ?? null };
@@ -159,7 +177,7 @@ export async function quickAddPosItemFromProduct(input: { check_id: string; prod
     .eq("id", parsed.data.product_id)
     .eq("hotel_id", ctx.hotelId)
     .maybeSingle();
-  if (productError) return { ok: false, error: productError.message };
+  if (productError) return { ok: false, error: toSafeErrorMessage(new Error(productError.message ?? "")) };
   if (!product) return { ok: false, error: "Product not found." };
   const revenueCode = product.revenue_codes as { department_id?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;
   const unitGross = Number(product.price_gross_cents ?? product.unit_price_gross_cents ?? 0);
@@ -203,6 +221,218 @@ export async function quickAddPosItemManual(input: { check_id: string; descripti
   return { ok: true, items: await quickListItems(ctx.supabase, ctx.hotelId, parsed.data.check_id), addedItemId: inserted?.id };
 }
 
+// ---- Atomic catalog product-item posting (capability-gated) -----------------
+// One transactional RPC that adds ONE or MANY catalog product lines to an
+// existing OPEN check — all lines or none. The client sends only product ids +
+// quantities; the RPC re-derives price/tax/department/revenue-code/description
+// server-side, validates eligibility, and uses the registry idempotency
+// (operation_type = 'pos_add_product_items'). Manual/custom-price lines are NOT
+// routed here. When the capability is absent, callers fall back to the legacy
+// per-line quickAddPosItemFromProduct path — the fallback is TEMPORARY tech debt
+// kept only until every deployment has applied 20260722130000.
+
+export type PosAtomicItem = {
+  id: string;
+  product_id: string;
+  quantity: number;
+  unit_price_gross_cents: number;
+  tax_rate_percent: number;
+  line_gross_cents: number;
+  description: string;
+};
+
+export type AddPosProductItemsResult =
+  | {
+      ok: true;
+      checkId: string;
+      createdItemIds: string[];
+      items: PosAtomicItem[];
+      /** Totals for ONLY the lines added by this request. */
+      batchGrossTotalCents: number;
+      batchTaxTotalCents: number;
+      /** Authoritative totals for the WHOLE check after the insert. */
+      checkGrossTotalCents: number;
+      checkTaxTotalCents: number;
+      /** Transitional aliases — resolve to the FULL check totals, never the
+       *  batch. Prefer checkGrossTotalCents/checkTaxTotalCents in new code. */
+      grossTotalCents: number;
+      taxTotalCents: number;
+      idempotentReplay: boolean;
+    }
+  | { ok: false; error: string; code: AtomicItemsErrorCode };
+
+const OPERATIONAL_POS_ROLES = ["owner", "manager", "front_office", "accounting", "staff"];
+
+export async function addPosProductItems(input: {
+  check_id: string;
+  items: { product_id: string; quantity: number }[];
+  idempotency_key: string;
+}): Promise<AddPosProductItemsResult> {
+  const language = await getAppLanguage();
+  const failWith = (code: AtomicItemsErrorCode): AddPosProductItemsResult => ({
+    ok: false,
+    code,
+    error: atomicItemsMessage(language, code),
+  });
+
+  const parsed = addPosProductItemsSchema.safeParse(input);
+  if (!parsed.success) return failWith(asAtomicItemsErrorCode(parsed.error.issues[0]?.message));
+
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) return failWith("permission_denied");
+  if (!OPERATIONAL_POS_ROLES.includes(membership.role)) return failWith("permission_denied");
+
+  const supabase = await createClient();
+  // The client never supplies accounting values — forward only ids + quantities.
+  const { data, error } = await (supabase as any).rpc("add_pos_product_items", {
+    p_hotel_id: membership.hotel.id,
+    p_check_id: parsed.data.check_id,
+    p_items: parsed.data.items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+    p_idempotency_key: parsed.data.idempotency_key,
+  });
+  if (error) return failWith(mapAtomicItemsError(error.message ?? ""));
+  if (!data || typeof data !== "object") return failWith("failed");
+
+  const result = data as Record<string, any>;
+  revalidatePath("/bar-pos");
+  if (result.check_id) revalidatePath(checkPath(String(result.check_id)));
+  // The aliases resolve to the full CHECK totals (never the batch), matching the RPC.
+  const checkGross = Number(result.check_gross_total_cents ?? result.gross_total_cents ?? 0);
+  const checkTax = Number(result.check_tax_total_cents ?? result.tax_total_cents ?? 0);
+  return {
+    ok: true,
+    checkId: String(result.check_id ?? parsed.data.check_id),
+    createdItemIds: Array.isArray(result.created_item_ids) ? result.created_item_ids.map(String) : [],
+    items: Array.isArray(result.items) ? (result.items as PosAtomicItem[]) : [],
+    batchGrossTotalCents: Number(result.batch_gross_total_cents ?? 0),
+    batchTaxTotalCents: Number(result.batch_tax_total_cents ?? 0),
+    checkGrossTotalCents: checkGross,
+    checkTaxTotalCents: checkTax,
+    grossTotalCents: checkGross,
+    taxTotalCents: checkTax,
+    idempotentReplay: result.idempotent_replay === true,
+  };
+}
+
+// ---- Atomic COMPLETE-BASKET posting (capability-gated) ----------------------
+// One transactional RPC (save_pos_basket) that commits an ENTIRE basket to an
+// OPEN check — catalog product lines, authorized manual/custom-price lines, item
+// notes and a single order-level check note — all-or-nothing. Catalog accounting
+// is server-derived (client sends id + quantity); manual lines are OWNER/MANAGER
+// only and take tax ONLY from a same-hotel active tax_rate_id, never a client %.
+// Order-level notes attach to pos_checks.notes; item notes to a real
+// pos_check_items.notes column — never as zero-priced sale lines. Idempotency
+// (operation_type = 'save_pos_basket') is bound to the NORMALIZED basket intent.
+// There is NO automatic legacy fallback: when the capability is reported ready
+// but the RPC is missing/stale the error surfaces unchanged (atomic_unavailable).
+
+export type PosBasketItem = {
+  id: string;
+  product_id: string | null;
+  quantity: number;
+  unit_price_gross_cents: number;
+  tax_rate_percent: number;
+  line_gross_cents: number;
+  description: string;
+  notes: string | null;
+};
+
+export type SavePosBasketResult =
+  | {
+      ok: true;
+      checkId: string;
+      createdItemIds: string[];
+      items: PosBasketItem[];
+      /** The order-level check note after this save (pos_checks.notes), or null. */
+      checkNote: string | null;
+      /** Totals for ONLY the lines added by this request. */
+      batchGrossTotalCents: number;
+      batchTaxTotalCents: number;
+      /** Authoritative totals for the WHOLE check after the insert. */
+      checkGrossTotalCents: number;
+      checkTaxTotalCents: number;
+      /** Transitional aliases — resolve to the FULL check totals, never the batch. */
+      grossTotalCents: number;
+      taxTotalCents: number;
+      idempotentReplay: boolean;
+    }
+  | { ok: false; error: string; code: BasketErrorCode };
+
+export async function savePosBasket(input: {
+  check_id: string;
+  lines: SavePosBasketLine[];
+  idempotency_key: string;
+}): Promise<SavePosBasketResult> {
+  const language = await getAppLanguage();
+  const failWith = (code: BasketErrorCode): SavePosBasketResult => ({
+    ok: false,
+    code,
+    error: basketMessage(language, code),
+  });
+
+  const parsed = savePosBasketSchema.safeParse(input);
+  if (!parsed.success) return failWith(asBasketErrorCode(parsed.error.issues[0]?.message));
+
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) return failWith("permission_denied");
+  // Operational POS role is the floor for ANY line. The manual-line owner/manager
+  // restriction is enforced inside the RPC (it raises pos_manual_forbidden).
+  if (!OPERATIONAL_POS_ROLES.includes(membership.role)) return failWith("permission_denied");
+
+  // Forward the basket verbatim per kind — the RPC re-derives every accounting
+  // value it does not trust the client with.
+  const lines = parsed.data.lines.map((line) => {
+    if (line.kind === "catalog") {
+      return { kind: "catalog", product_id: line.product_id, quantity: line.quantity, note: line.note ?? null };
+    }
+    if (line.kind === "manual") {
+      return {
+        kind: "manual",
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_gross_cents: line.unit_price_gross_cents,
+        tax_rate_id: line.tax_rate_id ?? null,
+        department_id: line.department_id ?? null,
+        revenue_code_id: line.revenue_code_id ?? null,
+        note: line.note ?? null,
+      };
+    }
+    return { kind: "note", description: line.description };
+  });
+
+  const supabase = await createClient();
+  const { data, error } = await (supabase as any).rpc("save_pos_basket", {
+    p_hotel_id: membership.hotel.id,
+    p_check_id: parsed.data.check_id,
+    p_lines: lines,
+    p_idempotency_key: parsed.data.idempotency_key,
+  });
+  if (error) return failWith(mapBasketError(error.message ?? ""));
+  if (!data || typeof data !== "object") return failWith("failed");
+
+  const result = data as Record<string, any>;
+  revalidatePath("/bar-pos");
+  if (result.check_id) revalidatePath(checkPath(String(result.check_id)));
+  const checkGross = Number(result.check_gross_total_cents ?? result.gross_total_cents ?? 0);
+  const checkTax = Number(result.check_tax_total_cents ?? result.tax_total_cents ?? 0);
+  return {
+    ok: true,
+    checkId: String(result.check_id ?? parsed.data.check_id),
+    createdItemIds: Array.isArray(result.created_item_ids) ? result.created_item_ids.map(String) : [],
+    items: Array.isArray(result.items) ? (result.items as PosBasketItem[]) : [],
+    checkNote: result.check_note == null ? null : String(result.check_note),
+    batchGrossTotalCents: Number(result.batch_gross_total_cents ?? 0),
+    batchTaxTotalCents: Number(result.batch_tax_total_cents ?? 0),
+    checkGrossTotalCents: checkGross,
+    checkTaxTotalCents: checkTax,
+    grossTotalCents: checkGross,
+    taxTotalCents: checkTax,
+    idempotentReplay: result.idempotent_replay === true,
+  };
+}
+
 export async function quickUpdatePosItemQuantity(input: { check_id: string; item_id: string; quantity: number }): Promise<PosQuickResult> {
   const parsed = updatePosItemQuantitySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid quantity." };
@@ -214,7 +444,7 @@ export async function quickUpdatePosItemQuantity(input: { check_id: string; item
     .eq("check_id", parsed.data.check_id)
     .eq("hotel_id", ctx.hotelId)
     .maybeSingle();
-  if (itemError) return { ok: false, error: itemError.message };
+  if (itemError) return { ok: false, error: toSafeErrorMessage(new Error(itemError.message ?? "")) };
   if (!item) return { ok: false, error: "Item not found." };
   const { error } = await (ctx.supabase.from("pos_check_items" as never) as any)
     .update({
@@ -259,7 +489,7 @@ async function settlePosCheckCore(
     .select("product_id, revenue_code_id, department_id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents")
     .eq("check_id", check.id)
     .eq("hotel_id", hotel.id);
-  if (itemsError) return { ok: false, error: itemsError.message };
+  if (itemsError) return { ok: false, error: toSafeErrorMessage(new Error(itemsError.message ?? "")) };
   const lines = (items ?? []) as any[];
   if (lines.length === 0) return { ok: false, error: "Add at least one item before settling." };
 
@@ -288,7 +518,7 @@ async function settlePosCheckCore(
     .eq("hotel_id", hotel.id)
     .eq("status", "open")
     .select("id");
-  if (settleError) return { ok: false, error: settleError.message };
+  if (settleError) return { ok: false, error: toSafeErrorMessage(new Error(settleError.message ?? "")) };
   if (!claimed?.length) return { ok: false, error: "This check is already closed." };
 
   return { ok: true, reservationId: reservationId ?? null };
@@ -429,11 +659,28 @@ async function currentHotel(errorPath = listPath) {
   return hotel;
 }
 
+// POS outlet definitions are administrative master data — only owner/manager may
+// write them. Enforced server-side in every mutation, not merely by hiding the
+// Settings UI. RLS on pos_outlets is the hard backstop (owner/manager only).
+async function requireOutletManager() {
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) actionError(outletSettingsPath, "Create a hotel first.");
+  if (!["owner", "manager"].includes(membership.role)) actionError(outletSettingsPath, appErrorMessage("role_not_allowed"));
+  return membership.hotel;
+}
+
 function revalidatePos(checkId?: string) {
   revalidatePath(listPath);
   revalidatePath("/bar-pos");
   if (checkId) revalidatePath(checkPath(checkId));
   revalidatePath("/reservations");
+}
+
+// Outlet definitions render in Settings and are read by the bar terminal.
+function revalidatePosDefinitions() {
+  revalidatePath("/settings");
+  revalidatePath("/bar-pos");
 }
 
 function f(formData: FormData, key: string) {
@@ -443,7 +690,7 @@ function f(formData: FormData, key: string) {
 // ---- Outlets -------------------------------------------------------------
 
 export async function createPosOutletAction(formData: FormData) {
-  const hotel = await currentHotel();
+  const hotel = await requireOutletManager();
   const parsed = posOutletSchema.safeParse({
     hotel_id: hotel.id,
     code: f(formData, "code"),
@@ -452,16 +699,16 @@ export async function createPosOutletAction(formData: FormData) {
     default_revenue_code_id: f(formData, "default_revenue_code_id"),
     active: formData.get("active") ?? false,
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
+  if (!parsed.success) actionError(outletSettingsPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).insert(parsed.data);
-  if (error) actionError(listPath, describeDbError(error, "Could not add outlet."));
-  revalidatePos();
-  redirect(listPath);
+  if (error) actionError(outletSettingsPath, describeDbError(error, "Could not add outlet."));
+  revalidatePosDefinitions();
+  redirect(outletSettingsPath);
 }
 
 export async function updatePosOutletAction(formData: FormData) {
-  const hotel = await currentHotel();
+  const hotel = await requireOutletManager();
   const parsed = updatePosOutletSchema.safeParse({
     id: f(formData, "id"),
     hotel_id: hotel.id,
@@ -471,26 +718,26 @@ export async function updatePosOutletAction(formData: FormData) {
     default_revenue_code_id: f(formData, "default_revenue_code_id"),
     active: formData.get("active") ?? false,
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
+  if (!parsed.success) actionError(outletSettingsPath, parsed.error.issues[0]?.message ?? "Invalid outlet.");
   const { id, ...data } = parsed.data;
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
-  if (error) actionError(listPath, describeDbError(error, "Could not update outlet."));
-  revalidatePos();
-  redirect(listPath);
+  if (error) actionError(outletSettingsPath, describeDbError(error, "Could not update outlet."));
+  revalidatePosDefinitions();
+  redirect(outletSettingsPath);
 }
 
 export async function deletePosOutletAction(formData: FormData) {
-  const hotel = await currentHotel();
+  const hotel = await requireOutletManager();
   const id = f(formData, "id");
   const supabase = await createClient();
   const { error } = await (supabase.from("pos_outlets" as never) as any).delete().eq("id", id).eq("hotel_id", hotel.id);
   if (error) {
     const { error: deactivateError } = await (supabase.from("pos_outlets" as never) as any).update({ active: false }).eq("id", id).eq("hotel_id", hotel.id);
-    if (deactivateError) actionError(listPath, describeDbError(deactivateError, "Could not remove outlet."));
+    if (deactivateError) actionError(outletSettingsPath, describeDbError(deactivateError, "Could not remove outlet."));
   }
-  revalidatePos();
-  redirect(listPath);
+  revalidatePosDefinitions();
+  redirect(outletSettingsPath);
 }
 
 // ---- Checks --------------------------------------------------------------
