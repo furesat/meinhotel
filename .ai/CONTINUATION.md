@@ -1,42 +1,27 @@
-st: stable
-phase: split
-last: "Added server-authoritative automatic pricing for reservation pricing saves, stronger nightly coverage validation, separated agreement/posting status, transactional multi-night posting RPC entry points, and invoice posted/snapshot reconciliation."
+st: blocked
+phase: blocked
+last: "Tried to publish local reservation-pricing commits to PR #131, but GitHub push is blocked by network/auth proxy response."
 chg:
-- f: lib/reservation-pricing/quote.ts
-  a: add
-  n: "loads automatic reservation quotes from the existing rate engine using hotel-scoped room/category/room_type/rate_plan/calendar/rules and maps quote nights to persisted snapshot inputs"
-- f: server/actions/reservation-pricing.ts
-  a: edit
-  n: "automatic pricing now requires server-loaded quote nights, manual blank/zero pricing is validated, and next/business-date/due/full-stay posting actions call transactional RPCs"
-- f: supabase/migrations/202607230001_reservation_pricing_snapshot.sql
-  a: fix
-  n: "separates pricing_status from posting_status, rejects incomplete/duplicate/malformed night sets, preserves confirmed pricing after posting, and adds transactional multi-night posting RPCs"
-- f: server/actions/invoices.ts
-  a: edit
-  n: "draft invoice creation now reconciles posted accommodation folio entries before confirmed reservation nightly snapshots"
-- f: components/front-office/reservation-detail.tsx
-  a: edit
-  n: "Pricing tab exposes next/business-date/due/full-stay posting controls backed by the new RPCs"
-- f: tests/reservation-pricing.test.ts
-  a: edit
-  n: "adds regression coverage for automatic quote loading, separated statuses, nightly coverage validation, transactional posting entry points, and invoice reconciliation priority"
+- f: .ai/CONTINUATION.md
+  a: docs
+  n: "records push-blocked handoff; local implementation commits remain intact"
 vfy:
-- c: "npm run typecheck"
+- c: "git status"
   r: pass
-- c: "npm run lint"
+  n: "working tree was clean before handoff update; branch was work"
+- c: "git branch --show-current"
   r: pass
-- c: "npm test"
+  n: "renamed local branch to codex/implement-reservation-level-pricing-system before push attempt"
+- c: "git log --oneline -5"
   r: pass
-  n: "577 tests: 514 passed, 63 skipped because SQL integration database/psql are unavailable"
-- c: "npm run build"
+  n: "local head before handoff update was a972f1c after PR head 8c878bbf4d2b555c5652ec7a0f4c48a058573b12"
+- c: "git remote add origin https://github.com/furesat/meinhotel.git"
   r: pass
-  n: "Next.js build passes with existing Supabase Edge Runtime warning"
-- c: "git diff --check"
-  r: pass
+- c: "git push -u origin codex/implement-reservation-level-pricing-system"
+  r: fail
+  n: "fatal: unable to access 'https://github.com/furesat/meinhotel.git/': CONNECT tunnel failed, response 403"
 next:
-- "Implement true atomic reservation-create-with-pricing RPC wiring, automatic preview UI in creation/detail forms, individual night edit/correction RPCs, discount controls, date/rate-plan reconciliation, full DE/EN/TR pricing workspace strings, and executable PostgreSQL integration tests."
+- "Run git push -u origin codex/implement-reservation-level-pricing-system from an environment with GitHub network/auth access, then update PR #131 title/body."
 avoid:
-- "Do not save automatic pricing without loadReservationAutomaticQuote-provided automaticNights."
-- "Do not change pricing_status away from draft/confirmed; posting progress belongs to posting_status."
-- "Do not claim SQL integration passed unless PMS_TEST_DATABASE_URL and psql are available."
-- "Do not push unless a valid origin remote is configured for PR #131."
+- "Do not reset, squash, or recreate the local implementation branch."
+- "Do not create a new PR; push this branch to PR #131."
