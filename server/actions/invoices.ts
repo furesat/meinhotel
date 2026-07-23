@@ -7,7 +7,11 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { nightsBetween } from "@/lib/dates";
-import { computeInvoiceTotals, lineGrossCents, resolveTaxRatePercent } from "@/lib/invoices/money";
+import {
+  computeInvoiceTotals,
+  lineGrossCents,
+  resolveTaxRatePercent,
+} from "@/lib/invoices/money";
 import {
   createInvoiceFromReservationSchema,
   createStandaloneInvoiceSchema,
@@ -18,9 +22,20 @@ import {
   updateInvoiceItemSchema,
   updateRecipientSchema,
 } from "@/lib/validations/invoices";
-import { actionError, describeDbError, formString } from "@/server/actions/helpers";
-import { issueInvoiceTransaction, createCreditNoteTransaction, invoiceOutcomeMessage } from "@/lib/invoices/transactions";
-import { resolveStayAccommodation, type StayAccommodation } from "@/lib/rate-engine/resolveStayAccommodation";
+import {
+  actionError,
+  describeDbError,
+  formString,
+} from "@/server/actions/helpers";
+import {
+  issueInvoiceTransaction,
+  createCreditNoteTransaction,
+  invoiceOutcomeMessage,
+} from "@/lib/invoices/transactions";
+import {
+  resolveStayAccommodation,
+  type StayAccommodation,
+} from "@/lib/rate-engine/resolveStayAccommodation";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
@@ -38,7 +53,11 @@ async function currentHotel(errorPath = listPath) {
 }
 
 /** Role gate for invoice actions; converts a denial to a safe redirect. */
-async function authorizeInvoice(hotelId: string, permission: HotelPermission, errorPath = listPath) {
+async function authorizeInvoice(
+  hotelId: string,
+  permission: HotelPermission,
+  errorPath = listPath,
+) {
   try {
     return await requireHotelPermission(hotelId, permission);
   } catch (error) {
@@ -57,7 +76,10 @@ type TaxRateRow = { kind: string; rate_percent: number; is_active: boolean };
 
 async function loadTaxRates(hotelId: string): Promise<TaxRateRow[]> {
   const supabase = await createClient();
-  const { data } = await supabase.from("tax_rates").select("kind, rate_percent, is_active").eq("hotel_id", hotelId);
+  const { data } = await supabase
+    .from("tax_rates")
+    .select("kind, rate_percent, is_active")
+    .eq("hotel_id", hotelId);
   return (data ?? []) as TaxRateRow[];
 }
 
@@ -75,7 +97,18 @@ function rateFor(kind: InvoiceItemKind, rates: TaxRateRow[]): number {
 async function loadStayAccommodation(
   supabase: Awaited<ReturnType<typeof createClient>>,
   hotelId: string,
-  reservation: { check_in: string; check_out: string; adults?: number | null; rate_plan_id?: string | null; board_type_id?: string | null; rate_type_id?: string | null; agency_id?: string | null; rooms?: { room_categories?: { room_type_id?: string | null } | null } | null },
+  reservation: {
+    check_in: string;
+    check_out: string;
+    adults?: number | null;
+    rate_plan_id?: string | null;
+    board_type_id?: string | null;
+    rate_type_id?: string | null;
+    agency_id?: string | null;
+    rooms?: {
+      room_categories?: { room_type_id?: string | null } | null;
+    } | null;
+  },
 ): Promise<StayAccommodation | null> {
   const roomTypeId = reservation.rooms?.room_categories?.room_type_id ?? null;
   if (!roomTypeId) return null;
@@ -86,7 +119,12 @@ async function loadStayAccommodation(
   // matching prices flow automatically) → the hotel's first sellable plan.
   let ratePlan: any = null;
   if (reservation.rate_plan_id) {
-    ({ data: ratePlan } = await db.from("rate_plans").select("*").eq("hotel_id", hotelId).eq("id", reservation.rate_plan_id).maybeSingle());
+    ({ data: ratePlan } = await db
+      .from("rate_plans")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("id", reservation.rate_plan_id)
+      .maybeSingle());
   }
   if (!ratePlan) {
     const { data: candidates } = await db
@@ -102,27 +140,80 @@ async function loadStayAccommodation(
       // prices). Board/rate mismatches also disqualify; unset plan links are
       // wildcards. Agency match outweighs board, board outweighs rate type.
       if (plan.agency_id && plan.agency_id !== reservation.agency_id) return -1;
-      if (reservation.board_type_id && plan.board_type_id && plan.board_type_id !== reservation.board_type_id) return -1;
-      if (reservation.rate_type_id && plan.rate_type_id && plan.rate_type_id !== reservation.rate_type_id) return -1;
+      if (
+        reservation.board_type_id &&
+        plan.board_type_id &&
+        plan.board_type_id !== reservation.board_type_id
+      )
+        return -1;
+      if (
+        reservation.rate_type_id &&
+        plan.rate_type_id &&
+        plan.rate_type_id !== reservation.rate_type_id
+      )
+        return -1;
       let value = 0;
-      if (reservation.agency_id && plan.agency_id === reservation.agency_id) value += 4;
-      if (reservation.board_type_id && plan.board_type_id === reservation.board_type_id) value += 2;
-      if (reservation.rate_type_id && plan.rate_type_id === reservation.rate_type_id) value += 1;
+      if (reservation.agency_id && plan.agency_id === reservation.agency_id)
+        value += 4;
+      if (
+        reservation.board_type_id &&
+        plan.board_type_id === reservation.board_type_id
+      )
+        value += 2;
+      if (
+        reservation.rate_type_id &&
+        plan.rate_type_id === reservation.rate_type_id
+      )
+        value += 1;
       return value;
     };
-    ratePlan = list
-      .map((plan) => ({ plan, value: score(plan) }))
-      .filter((x) => x.value >= 0)
-      .sort((a, b) => b.value - a.value)[0]?.plan ?? null;
+    ratePlan =
+      list
+        .map((plan) => ({ plan, value: score(plan) }))
+        .filter((x) => x.value >= 0)
+        .sort((a, b) => b.value - a.value)[0]?.plan ?? null;
   }
   if (!ratePlan) return null;
   const ratePlanId = ratePlan.id as string;
-  const [{ data: roomType }, { data: rateCalendar }, { data: ageBands }, { data: childRules }, { data: promotionRules }, { data: taxRules }] = await Promise.all([
-    db.from("room_types").select("*").eq("hotel_id", hotelId).eq("id", roomTypeId).maybeSingle(),
-    db.from("rate_calendar").select("*").eq("hotel_id", hotelId).eq("room_type_id", roomTypeId).eq("rate_plan_id", ratePlanId).gte("date", reservation.check_in).lt("date", reservation.check_out).order("priority", { ascending: false }),
-    db.from("age_bands").select("*").eq("hotel_id", hotelId).order("sort_order"),
-    db.from("child_pricing_rules").select("*").eq("hotel_id", hotelId).eq("rate_plan_id", ratePlanId).eq("active", true),
-    db.from("promotion_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
+  const [
+    { data: roomType },
+    { data: rateCalendar },
+    { data: ageBands },
+    { data: childRules },
+    { data: promotionRules },
+    { data: taxRules },
+  ] = await Promise.all([
+    db
+      .from("room_types")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("id", roomTypeId)
+      .maybeSingle(),
+    db
+      .from("rate_calendar")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("room_type_id", roomTypeId)
+      .eq("rate_plan_id", ratePlanId)
+      .gte("date", reservation.check_in)
+      .lt("date", reservation.check_out)
+      .order("priority", { ascending: false }),
+    db
+      .from("age_bands")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .order("sort_order"),
+    db
+      .from("child_pricing_rules")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("rate_plan_id", ratePlanId)
+      .eq("active", true),
+    db
+      .from("promotion_rules")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("active", true),
     db.from("tax_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
   ]);
   return resolveStayAccommodation({
@@ -133,7 +224,12 @@ async function loadStayAccommodation(
     childPricingRules: childRules ?? [],
     promotionRules: promotionRules ?? [],
     taxRules: taxRules ?? [],
-    input: { checkIn: reservation.check_in, checkOut: reservation.check_out, adults: reservation.adults ?? 1, children: [] },
+    input: {
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+      adults: reservation.adults ?? 1,
+      children: [],
+    },
   });
 }
 
@@ -141,16 +237,35 @@ async function loadConfirmedReservationPricing(
   supabase: Awaited<ReturnType<typeof createClient>>,
   hotelId: string,
   reservationId: string,
-): Promise<{ currency: string; nights: { stay_date: string; final_cents: number; discount_cents: number; tax_cents: number; source: string }[] } | null> {
-  const { data, error } = await (supabase.from("reservation_pricing" as never) as any)
-    .select("currency, pricing_status, reservation_night_prices(stay_date, final_cents, discount_cents, tax_cents, source)")
+): Promise<{
+  currency: string;
+  nights: {
+    stay_date: string;
+    final_cents: number;
+    discount_cents: number;
+    tax_cents: number;
+    source: string;
+  }[];
+} | null> {
+  const { data, error } = await (
+    supabase.from("reservation_pricing" as never) as any
+  )
+    .select(
+      "currency, agreement_status, pricing_status, reservation_night_prices(stay_date, final_cents, discount_cents, tax_cents, source)",
+    )
     .eq("hotel_id", hotelId)
     .eq("reservation_id", reservationId)
-    .eq("pricing_status", "confirmed")
+    .eq("agreement_status", "confirmed")
     .maybeSingle();
   if (error || !data) return null;
   const nights = [...((data.reservation_night_prices ?? []) as any[])]
-    .map((night) => ({ stay_date: String(night.stay_date), final_cents: Number(night.final_cents ?? 0), discount_cents: Number(night.discount_cents ?? 0), tax_cents: Number(night.tax_cents ?? 0), source: String(night.source ?? "rate_engine") }))
+    .map((night) => ({
+      stay_date: String(night.stay_date),
+      final_cents: Number(night.final_cents ?? 0),
+      discount_cents: Number(night.discount_cents ?? 0),
+      tax_cents: Number(night.tax_cents ?? 0),
+      source: String(night.source ?? "rate_engine"),
+    }))
     .sort((a, b) => a.stay_date.localeCompare(b.stay_date));
   return nights.length ? { currency: data.currency, nights } : null;
 }
@@ -163,7 +278,13 @@ async function recomputeDraftTotals(invoiceId: string, hotelId: string) {
     .select("quantity, unit_price_gross_cents, tax_rate_percent")
     .eq("invoice_id", invoiceId)
     .eq("hotel_id", hotelId);
-  const totals = computeInvoiceTotals((items ?? []) as { quantity: number; unit_price_gross_cents: number; tax_rate_percent: number }[]);
+  const totals = computeInvoiceTotals(
+    (items ?? []) as {
+      quantity: number;
+      unit_price_gross_cents: number;
+      tax_rate_percent: number;
+    }[],
+  );
   await supabase
     .from("invoices")
     .update({
@@ -175,23 +296,46 @@ async function recomputeDraftTotals(invoiceId: string, hotelId: string) {
     .eq("hotel_id", hotelId);
 }
 
-async function ensureDraft(invoiceId: string, hotelId: string, errorPath: string) {
+async function ensureDraft(
+  invoiceId: string,
+  hotelId: string,
+  errorPath: string,
+) {
   const supabase = await createClient();
-  const { data } = await supabase.from("invoices").select("status").eq("id", invoiceId).eq("hotel_id", hotelId).maybeSingle();
+  const { data } = await supabase
+    .from("invoices")
+    .select("status")
+    .eq("id", invoiceId)
+    .eq("hotel_id", hotelId)
+    .maybeSingle();
   if (!data) actionError(errorPath, "Invoice not found.");
-  if (data.status !== "draft") actionError(errorPath, "Only draft invoices can be edited.");
+  if (data.status !== "draft")
+    actionError(errorPath, "Only draft invoices can be edited.");
 }
 
 function recipientFromGuest(guest: Record<string, unknown> | null | undefined) {
-  if (!guest) return { name: "", address: null as string | null, taxId: null as string | null };
+  if (!guest)
+    return {
+      name: "",
+      address: null as string | null,
+      taxId: null as string | null,
+    };
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const company = str(guest.company_name);
-  const personName = [str(guest.first_name), str(guest.last_name)].filter(Boolean).join(" ").trim();
+  const personName = [str(guest.first_name), str(guest.last_name)]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
   const name = company || personName;
   let address = str(guest.billing_address);
   if (!address) {
-    const cityLine = [str(guest.zip), str(guest.city)].filter(Boolean).join(" ").trim();
-    address = [str(guest.address_line), cityLine, str(guest.country)].filter(Boolean).join("\n");
+    const cityLine = [str(guest.zip), str(guest.city)]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+    address = [str(guest.address_line), cityLine, str(guest.country)]
+      .filter(Boolean)
+      .join("\n");
   }
   return { name, address: address || null, taxId: str(guest.tax_id) || null };
 }
@@ -199,14 +343,20 @@ function recipientFromGuest(guest: Record<string, unknown> | null | undefined) {
 export async function createInvoiceFromReservation(formData: FormData) {
   const hotel = await currentHotel();
   await authorizeInvoice(hotel.id, "invoice.create_draft", "/reservations");
-  const parsed = createInvoiceFromReservationSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), manual_unit_price: formString(formData, "manual_unit_price") });
+  const parsed = createInvoiceFromReservationSchema.safeParse({
+    reservation_id: formString(formData, "reservation_id"),
+    manual_unit_price: formString(formData, "manual_unit_price"),
+  });
   if (!parsed.success) actionError("/reservations", "Invalid reservation.");
   const manualUnitCents = parsed.data.manual_unit_price_cents;
   const supabase = await createClient();
-  const guestSelect = "guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)";
+  const guestSelect =
+    "guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)";
   const baseSelect = `id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), ${guestSelect}`;
   const linkedSelect = `id, hotel_id, check_in, check_out, adults, children, rate_plan_id, board_type_id, rate_type_id, agency_id, rooms(number, room_categories(name, base_price_cents, room_type_id)), ${guestSelect}`;
-  let { data: reservation, error } = await (supabase.from("reservations") as any)
+  let { data: reservation, error } = await (
+    supabase.from("reservations") as any
+  )
     .select(linkedSelect)
     .eq("id", parsed.data.reservation_id)
     .eq("hotel_id", hotel.id)
@@ -224,9 +374,17 @@ export async function createInvoiceFromReservation(formData: FormData) {
   if (!reservation) actionError("/reservations", "Reservation not found.");
 
   const r = reservation as Record<string, unknown>;
-  const room = (r.rooms ?? null) as { number?: string; room_categories?: { name?: string; base_price_cents?: number | null } | null } | null;
+  const room = (r.rooms ?? null) as {
+    number?: string;
+    room_categories?: {
+      name?: string;
+      base_price_cents?: number | null;
+    } | null;
+  } | null;
   const category = room?.room_categories ?? null;
-  const recipient = recipientFromGuest((r.guests ?? null) as Record<string, unknown> | null);
+  const recipient = recipientFromGuest(
+    (r.guests ?? null) as Record<string, unknown> | null,
+  );
   const nights = nightsBetween(reservation.check_in, reservation.check_out);
   const persons = (reservation.adults ?? 0) + (reservation.children ?? 0);
   const rates = await loadTaxRates(hotel.id);
@@ -247,13 +405,22 @@ export async function createInvoiceFromReservation(formData: FormData) {
     })
     .select("id")
     .single();
-  if (insertError || !invoice) actionError("/reservations", insertError?.message ?? "Could not create invoice.");
+  if (insertError || !invoice)
+    actionError(
+      "/reservations",
+      insertError?.message ?? "Could not create invoice.",
+    );
 
   const accommodationRate = rateFor("accommodation", rates);
   const useManual = manualUnitCents != null && manualUnitCents > 0;
   // Price source priority: posted folio rows are preserved by the folio ledger; draft invoice pricing uses manual override (temporary), confirmed reservation snapshot, rate engine, then static category fallback.
-  const confirmedPricing = useManual ? null : await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
-  const stayAccommodation = useManual || confirmedPricing ? null : await loadStayAccommodation(supabase, hotel.id, reservation as any);
+  const confirmedPricing = useManual
+    ? null
+    : await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
+  const stayAccommodation =
+    useManual || confirmedPricing
+      ? null
+      : await loadStayAccommodation(supabase, hotel.id, reservation as any);
   const items: {
     invoice_id: string;
     hotel_id: string;
@@ -272,7 +439,13 @@ export async function createInvoiceFromReservation(formData: FormData) {
     items.push({
       invoice_id: invoice.id,
       hotel_id: hotel.id,
-      description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, `${reservation.check_in} – ${reservation.check_out}`].filter(Boolean).join(" · "),
+      description: [
+        labels.kinds.accommodation,
+        room?.number ? `${room.number}` : null,
+        `${reservation.check_in} – ${reservation.check_out}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       kind: "accommodation",
       quantity: nights,
       unit_price_gross_cents: unitGross,
@@ -285,7 +458,13 @@ export async function createInvoiceFromReservation(formData: FormData) {
       items.push({
         invoice_id: invoice.id,
         hotel_id: hotel.id,
-        description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, night.stay_date].filter(Boolean).join(" · "),
+        description: [
+          labels.kinds.accommodation,
+          room?.number ? `${room.number}` : null,
+          night.stay_date,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         kind: "accommodation",
         quantity: 1,
         unit_price_gross_cents: night.final_cents,
@@ -300,7 +479,13 @@ export async function createInvoiceFromReservation(formData: FormData) {
       items.push({
         invoice_id: invoice.id,
         hotel_id: hotel.id,
-        description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, night.date].filter(Boolean).join(" · "),
+        description: [
+          labels.kinds.accommodation,
+          room?.number ? `${room.number}` : null,
+          night.date,
+        ]
+          .filter(Boolean)
+          .join(" · "),
         kind: "accommodation",
         quantity: 1,
         unit_price_gross_cents: night.grossCents,
@@ -343,7 +528,13 @@ export async function createInvoiceFromReservation(formData: FormData) {
     items.push({
       invoice_id: invoice.id,
       hotel_id: hotel.id,
-      description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, `${reservation.check_in} – ${reservation.check_out}`].filter(Boolean).join(" · "),
+      description: [
+        labels.kinds.accommodation,
+        room?.number ? `${room.number}` : null,
+        `${reservation.check_in} – ${reservation.check_out}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       kind: "accommodation",
       quantity: nights,
       unit_price_gross_cents: unitGross,
@@ -354,7 +545,9 @@ export async function createInvoiceFromReservation(formData: FormData) {
   }
 
   // The rate engine already added its own taxes above; don't also add the flat city tax.
-  const engineTaxApplied = Boolean((stayAccommodation && stayAccommodation.taxCents > 0) || confirmedPricing);
+  const engineTaxApplied = Boolean(
+    (stayAccommodation && stayAccommodation.taxCents > 0) || confirmedPricing,
+  );
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
   if (!engineTaxApplied && cityTaxUnit > 0 && persons > 0 && nights > 0) {
     const cityTaxRate = rateFor("city_tax", rates);
@@ -372,7 +565,9 @@ export async function createInvoiceFromReservation(formData: FormData) {
     });
   }
 
-  const { error: itemsError } = await supabase.from("invoice_items").insert(items);
+  const { error: itemsError } = await supabase
+    .from("invoice_items")
+    .insert(items);
   if (itemsError) actionError(detailPath(invoice.id), itemsError.message);
 
   await recomputeDraftTotals(invoice.id, hotel.id);
@@ -388,7 +583,11 @@ export async function createStandaloneInvoice(formData: FormData) {
     bill_to_address: formString(formData, "bill_to_address"),
     bill_to_tax_id: formString(formData, "bill_to_tax_id"),
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid recipient.");
+  if (!parsed.success)
+    actionError(
+      listPath,
+      parsed.error.issues[0]?.message ?? "Invalid recipient.",
+    );
   const supabase = await createClient();
   const { data: invoice, error } = await supabase
     .from("invoices")
@@ -403,7 +602,8 @@ export async function createStandaloneInvoice(formData: FormData) {
     })
     .select("id")
     .single();
-  if (error || !invoice) actionError(listPath, error?.message ?? "Could not create invoice.");
+  if (error || !invoice)
+    actionError(listPath, error?.message ?? "Could not create invoice.");
   revalidateInvoices(invoice.id);
   redirect(detailPath(invoice.id));
 }
@@ -418,7 +618,11 @@ export async function updateInvoiceRecipient(formData: FormData) {
     bill_to_tax_id: formString(formData, "bill_to_tax_id"),
     notes: formString(formData, "notes"),
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid recipient.");
+  if (!parsed.success)
+    actionError(
+      listPath,
+      parsed.error.issues[0]?.message ?? "Invalid recipient.",
+    );
   const path = detailPath(parsed.data.invoice_id);
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   const supabase = await createClient();
@@ -432,7 +636,8 @@ export async function updateInvoiceRecipient(formData: FormData) {
     })
     .eq("id", parsed.data.invoice_id)
     .eq("hotel_id", hotel.id);
-  if (error) actionError(path, describeDbError(error, "Could not save recipient."));
+  if (error)
+    actionError(path, describeDbError(error, "Could not save recipient."));
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);
 }
@@ -448,7 +653,8 @@ export async function addInvoiceItem(formData: FormData) {
     unit_price_gross_cents: formString(formData, "unit_price_gross_cents"),
     tax_rate_percent: formString(formData, "tax_rate_percent") || "0",
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid item.");
+  if (!parsed.success)
+    actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid item.");
   const path = detailPath(parsed.data.invoice_id);
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   // Re-snapshot the rate from the configured tax_rates by kind (never hardcoded).
@@ -463,7 +669,10 @@ export async function addInvoiceItem(formData: FormData) {
     quantity: parsed.data.quantity,
     unit_price_gross_cents: parsed.data.unit_price_gross_cents,
     tax_rate_percent: taxRate,
-    line_gross_cents: lineGrossCents(parsed.data.quantity, parsed.data.unit_price_gross_cents),
+    line_gross_cents: lineGrossCents(
+      parsed.data.quantity,
+      parsed.data.unit_price_gross_cents,
+    ),
     sort_order: 100,
   });
   if (error) actionError(path, describeDbError(error, "Could not add item."));
@@ -480,25 +689,43 @@ export async function addInvoiceItemFromProduct(formData: FormData) {
     product_id: formString(formData, "product_id"),
     quantity: formString(formData, "quantity") || "1",
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid product.");
+  if (!parsed.success)
+    actionError(
+      listPath,
+      parsed.error.issues[0]?.message ?? "Invalid product.",
+    );
   const path = detailPath(parsed.data.invoice_id);
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   const supabase = await createClient();
-  const { data: product, error: productError } = await (supabase
-    .from("products") as any)
-    .select("name, code, kind, unit_price_gross_cents, price_gross_cents, revenue_codes(kind, tax_rates(rate_percent))")
+  const { data: product, error: productError } = await (
+    supabase.from("products") as any
+  )
+    .select(
+      "name, code, kind, unit_price_gross_cents, price_gross_cents, revenue_codes(kind, tax_rates(rate_percent))",
+    )
     .eq("id", parsed.data.product_id)
     .eq("hotel_id", hotel.id)
     .maybeSingle();
   if (productError) actionError(path, productError.message);
   if (!product) actionError(path, "Product not found.");
   const rates = await loadTaxRates(hotel.id);
-  const revenueCode = (product as any).revenue_codes as { kind?: string | null; tax_rates?: { rate_percent?: number | null } | null } | null;
+  const revenueCode = (product as any).revenue_codes as {
+    kind?: string | null;
+    tax_rates?: { rate_percent?: number | null } | null;
+  } | null;
   const revenueKind = revenueCode?.kind ?? product.kind;
-  const itemKind = (["accommodation", "food", "city_tax"].includes(revenueKind) ? revenueKind : "extra") as InvoiceItemKind;
-  const taxRate = Number(revenueCode?.tax_rates?.rate_percent ?? rateFor(itemKind, rates));
+  const itemKind = (
+    ["accommodation", "food", "city_tax"].includes(revenueKind)
+      ? revenueKind
+      : "extra"
+  ) as InvoiceItemKind;
+  const taxRate = Number(
+    revenueCode?.tax_rates?.rate_percent ?? rateFor(itemKind, rates),
+  );
   const description = [product.code, product.name].filter(Boolean).join(" · ");
-  const unitGross = Number((product as any).price_gross_cents ?? product.unit_price_gross_cents ?? 0);
+  const unitGross = Number(
+    (product as any).price_gross_cents ?? product.unit_price_gross_cents ?? 0,
+  );
   const { error } = await supabase.from("invoice_items").insert({
     invoice_id: parsed.data.invoice_id,
     hotel_id: hotel.id,
@@ -510,7 +737,8 @@ export async function addInvoiceItemFromProduct(formData: FormData) {
     line_gross_cents: lineGrossCents(parsed.data.quantity, unitGross),
     sort_order: 50,
   });
-  if (error) actionError(path, describeDbError(error, "Could not add product."));
+  if (error)
+    actionError(path, describeDbError(error, "Could not add product."));
   await recomputeDraftTotals(parsed.data.invoice_id, hotel.id);
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);
@@ -528,7 +756,8 @@ export async function updateInvoiceItem(formData: FormData) {
     unit_price_gross_cents: formString(formData, "unit_price_gross_cents"),
     tax_rate_percent: formString(formData, "tax_rate_percent") || "0",
   });
-  if (!parsed.success) actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid item.");
+  if (!parsed.success)
+    actionError(listPath, parsed.error.issues[0]?.message ?? "Invalid item.");
   const path = detailPath(parsed.data.invoice_id);
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   const rates = await loadTaxRates(hotel.id);
@@ -542,12 +771,16 @@ export async function updateInvoiceItem(formData: FormData) {
       quantity: parsed.data.quantity,
       unit_price_gross_cents: parsed.data.unit_price_gross_cents,
       tax_rate_percent: taxRate,
-      line_gross_cents: lineGrossCents(parsed.data.quantity, parsed.data.unit_price_gross_cents),
+      line_gross_cents: lineGrossCents(
+        parsed.data.quantity,
+        parsed.data.unit_price_gross_cents,
+      ),
     })
     .eq("id", parsed.data.item_id)
     .eq("invoice_id", parsed.data.invoice_id)
     .eq("hotel_id", hotel.id);
-  if (error) actionError(path, describeDbError(error, "Could not update item."));
+  if (error)
+    actionError(path, describeDbError(error, "Could not update item."));
   await recomputeDraftTotals(parsed.data.invoice_id, hotel.id);
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);
@@ -570,7 +803,8 @@ export async function deleteInvoiceItem(formData: FormData) {
     .eq("id", parsed.data.item_id)
     .eq("invoice_id", parsed.data.invoice_id)
     .eq("hotel_id", hotel.id);
-  if (error) actionError(path, describeDbError(error, "Could not remove item."));
+  if (error)
+    actionError(path, describeDbError(error, "Could not remove item."));
   await recomputeDraftTotals(parsed.data.invoice_id, hotel.id);
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);
@@ -579,13 +813,20 @@ export async function deleteInvoiceItem(formData: FormData) {
 export async function deleteInvoiceDraft(formData: FormData) {
   const hotel = await currentHotel();
   await authorizeInvoice(hotel.id, "invoice.edit_draft");
-  const parsed = invoiceIdSchema.safeParse({ invoice_id: formString(formData, "invoice_id") });
+  const parsed = invoiceIdSchema.safeParse({
+    invoice_id: formString(formData, "invoice_id"),
+  });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   const supabase = await createClient();
-  const { error } = await supabase.from("invoices").delete().eq("id", parsed.data.invoice_id).eq("hotel_id", hotel.id);
-  if (error) actionError(path, describeDbError(error, "Could not delete draft."));
+  const { error } = await supabase
+    .from("invoices")
+    .delete()
+    .eq("id", parsed.data.invoice_id)
+    .eq("hotel_id", hotel.id);
+  if (error)
+    actionError(path, describeDbError(error, "Could not delete draft."));
   revalidateInvoices(parsed.data.invoice_id);
   redirect(listPath);
 }
@@ -593,14 +834,19 @@ export async function deleteInvoiceDraft(formData: FormData) {
 export async function issueInvoice(formData: FormData) {
   const hotel = await currentHotel();
   await authorizeInvoice(hotel.id, "invoice.issue");
-  const parsed = invoiceIdSchema.safeParse({ invoice_id: formString(formData, "invoice_id") });
+  const parsed = invoiceIdSchema.safeParse({
+    invoice_id: formString(formData, "invoice_id"),
+  });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
   const supabase = await createClient();
   // Stable per-render idempotency key: a double click / retry replays the same
   // issuance (same invoice number) instead of consuming a second number.
   const idempotencyKey = formString(formData, "idempotency_key");
-  const outcome = await issueInvoiceTransaction(supabase, { invoiceId: parsed.data.invoice_id, idempotencyKey });
+  const outcome = await issueInvoiceTransaction(supabase, {
+    invoiceId: parsed.data.invoice_id,
+    idempotencyKey,
+  });
   if (outcome.kind !== "ok") actionError(path, invoiceOutcomeMessage(outcome));
   revalidateInvoices(parsed.data.invoice_id);
   redirect(path);
@@ -609,12 +855,17 @@ export async function issueInvoice(formData: FormData) {
 export async function cancelInvoice(formData: FormData) {
   const hotel = await currentHotel();
   await authorizeInvoice(hotel.id, "invoice.credit");
-  const parsed = invoiceIdSchema.safeParse({ invoice_id: formString(formData, "invoice_id") });
+  const parsed = invoiceIdSchema.safeParse({
+    invoice_id: formString(formData, "invoice_id"),
+  });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
   const path = detailPath(parsed.data.invoice_id);
   const supabase = await createClient();
   const idempotencyKey = formString(formData, "idempotency_key");
-  const outcome = await createCreditNoteTransaction(supabase, { invoiceId: parsed.data.invoice_id, idempotencyKey });
+  const outcome = await createCreditNoteTransaction(supabase, {
+    invoiceId: parsed.data.invoice_id,
+    idempotencyKey,
+  });
   if (outcome.kind !== "ok") actionError(path, invoiceOutcomeMessage(outcome));
   revalidateInvoices(parsed.data.invoice_id);
   // Send the user to the resulting credit note.
@@ -622,54 +873,122 @@ export async function cancelInvoice(formData: FormData) {
 }
 
 export async function bulkCreateInvoices(formData: FormData) {
-  const hotel = await currentHotel('/invoices/bulk-create');
-  await authorizeInvoice(hotel.id, "invoice.create_draft", '/invoices/bulk-create');
-  const ids = formData.getAll('reservation_id').map(String).filter(Boolean);
-  if (!ids.length) actionError('/invoices/bulk-create', 'Select at least one reservation.');
+  const hotel = await currentHotel("/invoices/bulk-create");
+  await authorizeInvoice(
+    hotel.id,
+    "invoice.create_draft",
+    "/invoices/bulk-create",
+  );
+  const ids = formData.getAll("reservation_id").map(String).filter(Boolean);
+  if (!ids.length)
+    actionError("/invoices/bulk-create", "Select at least one reservation.");
   const supabase = await createClient();
   for (const reservationId of ids) {
     const { data: existing } = await supabase
-      .from('invoices')
-      .select('id')
-      .eq('hotel_id', hotel.id)
-      .eq('reservation_id', reservationId)
-      .neq('type', 'credit_note')
+      .from("invoices")
+      .select("id")
+      .eq("hotel_id", hotel.id)
+      .eq("reservation_id", reservationId)
+      .neq("type", "credit_note")
       .limit(1);
     if (existing?.length) continue;
-    await createDraftInvoiceForReservation(hotel, reservationId, '/invoices/bulk-create');
+    await createDraftInvoiceForReservation(
+      hotel,
+      reservationId,
+      "/invoices/bulk-create",
+    );
   }
   revalidateInvoices();
-  redirect('/invoices?filter=draft');
+  redirect("/invoices?filter=draft");
 }
 
 type CurrentHotel = Awaited<ReturnType<typeof currentHotel>>;
-async function createDraftInvoiceForReservation(hotel: CurrentHotel, reservationId: string, errorPath: string) {
+async function createDraftInvoiceForReservation(
+  hotel: CurrentHotel,
+  reservationId: string,
+  errorPath: string,
+) {
   const supabase = await createClient();
   const { data: reservation, error } = await supabase
     .from("reservations")
-    .select("id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)")
+    .select(
+      "id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)",
+    )
     .eq("id", reservationId)
     .eq("hotel_id", hotel.id)
     .maybeSingle();
   if (error) actionError(errorPath, error.message);
   if (!reservation) actionError(errorPath, "Reservation not found.");
   const r = reservation as Record<string, unknown>;
-  const room = (r.rooms ?? null) as { number?: string; room_categories?: { name?: string; base_price_cents?: number | null } | null } | null;
+  const room = (r.rooms ?? null) as {
+    number?: string;
+    room_categories?: {
+      name?: string;
+      base_price_cents?: number | null;
+    } | null;
+  } | null;
   const category = room?.room_categories ?? null;
-  const recipient = recipientFromGuest((r.guests ?? null) as Record<string, unknown> | null);
+  const recipient = recipientFromGuest(
+    (r.guests ?? null) as Record<string, unknown> | null,
+  );
   const stayNights = nightsBetween(reservation.check_in, reservation.check_out);
   const persons = (reservation.adults ?? 0) + (reservation.children ?? 0);
   const rates = await loadTaxRates(hotel.id);
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
-  const { data: invoice, error: insertError } = await supabase.from("invoices").insert({ hotel_id: hotel.id, reservation_id: reservation.id, type: "invoice", status: "draft", currency: hotel.currency, bill_to_name: recipient.name || null, bill_to_address: recipient.address, bill_to_tax_id: recipient.taxId }).select("id").single();
-  if (insertError || !invoice) actionError(errorPath, insertError?.message ?? "Could not create invoice.");
+  const { data: invoice, error: insertError } = await supabase
+    .from("invoices")
+    .insert({
+      hotel_id: hotel.id,
+      reservation_id: reservation.id,
+      type: "invoice",
+      status: "draft",
+      currency: hotel.currency,
+      bill_to_name: recipient.name || null,
+      bill_to_address: recipient.address,
+      bill_to_tax_id: recipient.taxId,
+    })
+    .select("id")
+    .single();
+  if (insertError || !invoice)
+    actionError(errorPath, insertError?.message ?? "Could not create invoice.");
   const accommodationRate = rateFor("accommodation", rates);
   const unitGross = category?.base_price_cents ?? 0;
-  const items: any[] = [{ invoice_id: invoice.id, hotel_id: hotel.id, description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, `${reservation.check_in} – ${reservation.check_out}`].filter(Boolean).join(" · "), kind: "accommodation", quantity: stayNights, unit_price_gross_cents: unitGross, tax_rate_percent: accommodationRate, line_gross_cents: lineGrossCents(stayNights, unitGross), sort_order: 0 }];
+  const items: any[] = [
+    {
+      invoice_id: invoice.id,
+      hotel_id: hotel.id,
+      description: [
+        labels.kinds.accommodation,
+        room?.number ? `${room.number}` : null,
+        `${reservation.check_in} – ${reservation.check_out}`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      kind: "accommodation",
+      quantity: stayNights,
+      unit_price_gross_cents: unitGross,
+      tax_rate_percent: accommodationRate,
+      line_gross_cents: lineGrossCents(stayNights, unitGross),
+      sort_order: 0,
+    },
+  ];
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
-  if (cityTaxUnit > 0 && persons > 0 && stayNights > 0) items.push({ invoice_id: invoice.id, hotel_id: hotel.id, description: labels.kinds.city_tax, kind: "city_tax", quantity: persons * stayNights, unit_price_gross_cents: cityTaxUnit, tax_rate_percent: rateFor("city_tax", rates), line_gross_cents: lineGrossCents(persons * stayNights, cityTaxUnit), sort_order: 1 });
-  const { error: itemsError } = await supabase.from("invoice_items").insert(items);
+  if (cityTaxUnit > 0 && persons > 0 && stayNights > 0)
+    items.push({
+      invoice_id: invoice.id,
+      hotel_id: hotel.id,
+      description: labels.kinds.city_tax,
+      kind: "city_tax",
+      quantity: persons * stayNights,
+      unit_price_gross_cents: cityTaxUnit,
+      tax_rate_percent: rateFor("city_tax", rates),
+      line_gross_cents: lineGrossCents(persons * stayNights, cityTaxUnit),
+      sort_order: 1,
+    });
+  const { error: itemsError } = await supabase
+    .from("invoice_items")
+    .insert(items);
   if (itemsError) actionError(errorPath, itemsError.message);
   await recomputeDraftTotals(invoice.id, hotel.id);
   return invoice.id;

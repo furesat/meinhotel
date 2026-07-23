@@ -6,8 +6,17 @@ import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { createClient } from "@/lib/supabase/server";
-import { actionError, formString, safeRedirectPath } from "@/server/actions/helpers";
-import { buildReservationNightSnapshots, type ReservationPriceMode } from "@/lib/reservation-pricing/calculate";
+import {
+  actionError,
+  formString,
+  safeRedirectPath,
+} from "@/server/actions/helpers";
+import {
+  buildReservationNightSnapshots,
+  rateEngineNightToAutomaticInput,
+  type ReservationPriceMode,
+} from "@/lib/reservation-pricing/calculate";
+import { calculateQuote } from "@/lib/rate-engine/calculateQuote";
 import { displayToCents } from "@/lib/validations/folio";
 
 const path = "/reservations";
@@ -20,11 +29,131 @@ async function currentHotel(errorPath = path) {
 }
 
 function modeFromForm(value: string): ReservationPriceMode {
-  if (value === "automatic" || value === "manual_nightly" || value === "manual_total") return value;
+  if (
+    value === "automatic" ||
+    value === "manual_nightly" ||
+    value === "manual_total"
+  )
+    return value;
   actionError(path, "Invalid pricing mode.");
 }
 
-function nightPayload(nights: ReturnType<typeof buildReservationNightSnapshots>) {
+function parseRequiredCents(formData: FormData, name: string, label: string) {
+  const raw = formString(formData, name);
+  if (!raw.trim()) actionError(path, `${label} is required.`);
+  const cents = displayToCents(raw);
+  if (cents == null)
+    actionError(path, `${label} must be a valid decimal amount.`);
+  return cents;
+}
+
+async function loadAutomaticReservationQuote(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  hotelId: string,
+  reservation: any,
+  ratePlanId: string | null,
+  errorPath: string,
+) {
+  if (!ratePlanId)
+    actionError(errorPath, "Rate plan is required for automatic pricing.");
+  const roomTypeId =
+    reservation.rooms?.room_categories?.room_type_id ??
+    reservation.room_type_id ??
+    null;
+  if (!roomTypeId)
+    actionError(errorPath, "Room type is required for automatic pricing.");
+  const db = supabase as any;
+  const [
+    { data: roomType, error: roomTypeError },
+    { data: ratePlan, error: ratePlanError },
+    { data: rateCalendar },
+    { data: ageBands },
+    { data: childRules },
+    { data: occupancyRules },
+    { data: promotionRules },
+    { data: taxRules },
+  ] = await Promise.all([
+    db
+      .from("room_types")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("id", roomTypeId)
+      .maybeSingle(),
+    db
+      .from("rate_plans")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("id", ratePlanId)
+      .maybeSingle(),
+    db
+      .from("rate_calendar")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("room_type_id", roomTypeId)
+      .eq("rate_plan_id", ratePlanId)
+      .gte("date", reservation.check_in)
+      .lt("date", reservation.check_out)
+      .order("priority", { ascending: false }),
+    db
+      .from("age_bands")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .order("sort_order"),
+    db
+      .from("child_pricing_rules")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("rate_plan_id", ratePlanId)
+      .eq("active", true),
+    db
+      .from("occupancy_pricing_rules")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("room_type_id", roomTypeId)
+      .eq("rate_plan_id", ratePlanId)
+      .eq("active", true),
+    db
+      .from("promotion_rules")
+      .select("*")
+      .eq("hotel_id", hotelId)
+      .eq("active", true),
+    db.from("tax_rules").select("*").eq("hotel_id", hotelId).eq("active", true),
+  ]);
+  if (roomTypeError || ratePlanError || !roomType || !ratePlan)
+    actionError(errorPath, "Rate setup not found for automatic pricing.");
+  const quote = calculateQuote({
+    input: {
+      hotelId,
+      roomTypeId,
+      ratePlanId,
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+      adults: reservation.adults ?? 1,
+      children: [],
+    },
+    roomType,
+    ratePlan,
+    rateCalendar: rateCalendar ?? [],
+    ageBands: ageBands ?? [],
+    childPricingRules: childRules ?? [],
+    occupancyPricingRules: occupancyRules ?? [],
+    promotionRules: promotionRules ?? [],
+    taxRules: taxRules ?? [],
+  });
+  if (!quote.available)
+    actionError(
+      errorPath,
+      `Automatic pricing is unavailable: ${quote.restrictions.map((r) => r.code).join(", ")}`,
+    );
+  return {
+    currency: quote.currency,
+    automaticNights: quote.nights.map(rateEngineNightToAutomaticInput),
+  };
+}
+
+function nightPayload(
+  nights: ReturnType<typeof buildReservationNightSnapshots>,
+) {
   return nights.map((night) => ({
     stay_date: night.stayDate,
     source: night.source,
@@ -41,39 +170,73 @@ export async function saveReservationPricing(formData: FormData) {
   const hotel = await currentHotel(returnTo);
   await requireHotelPermission(hotel.id, "reservation.pricing_edit");
   const reservationId = formString(formData, "reservation_id");
-  const mode = modeFromForm(formString(formData, "price_mode") || "manual_nightly");
-  const status = formString(formData, "pricing_status") === "confirmed" ? "confirmed" : "draft";
+  const mode = modeFromForm(
+    formString(formData, "price_mode") || "manual_nightly",
+  );
+  const status =
+    formString(formData, "pricing_status") === "confirmed"
+      ? "confirmed"
+      : "draft";
   const ratePlanId = formString(formData, "rate_plan_id") || null;
   const reason = formString(formData, "reason") || null;
-  if (mode !== "automatic") await requireHotelPermission(hotel.id, "reservation.pricing_override");
+  if (mode !== "automatic")
+    await requireHotelPermission(hotel.id, "reservation.pricing_override");
   const supabase = await createClient();
   const { data: reservation, error } = await supabase
     .from("reservations")
-    .select("id, check_in, check_out")
+    .select(
+      "id, check_in, check_out, adults, children, room_type_id, rooms(room_categories(room_type_id))",
+    )
     .eq("hotel_id", hotel.id)
     .eq("id", reservationId)
     .maybeSingle();
   if (error) actionError(returnTo, error.message);
   if (!reservation) actionError(returnTo, "Reservation not found.");
-  const manualNightly = displayToCents(formString(formData, "manual_nightly_price"));
-  const manualTotal = displayToCents(formString(formData, "manual_total_price"));
+  const automatic =
+    mode === "automatic"
+      ? await loadAutomaticReservationQuote(
+          supabase,
+          hotel.id,
+          reservation,
+          ratePlanId,
+          returnTo,
+        )
+      : null;
+  const manualNightly =
+    mode === "manual_nightly"
+      ? parseRequiredCents(
+          formData,
+          "manual_nightly_price",
+          "Manual nightly price",
+        )
+      : null;
+  const manualTotal =
+    mode === "manual_total"
+      ? parseRequiredCents(formData, "manual_total_price", "Manual total price")
+      : null;
+  if ((manualNightly === 0 || manualTotal === 0) && !reason)
+    actionError(returnTo, "A zero-price manual override requires a reason.");
   const nights = buildReservationNightSnapshots({
     checkIn: reservation.check_in,
     checkOut: reservation.check_out,
     mode,
-    manualNightlyCents: manualNightly ?? 0,
-    manualTotalCents: manualTotal ?? 0,
+    automaticNights: automatic?.automaticNights,
+    manualNightlyCents: manualNightly,
+    manualTotalCents: manualTotal,
   });
-  const { error: rpcError } = await (supabase as any).rpc("save_reservation_pricing_snapshot", {
-    p_hotel_id: hotel.id,
-    p_reservation_id: reservationId,
-    p_price_mode: mode,
-    p_rate_plan_id: ratePlanId,
-    p_currency: hotel.currency,
-    p_pricing_status: status,
-    p_nights: nightPayload(nights),
-    p_reason: reason,
-  });
+  const { error: rpcError } = await (supabase as any).rpc(
+    "save_reservation_pricing_snapshot",
+    {
+      p_hotel_id: hotel.id,
+      p_reservation_id: reservationId,
+      p_price_mode: mode,
+      p_rate_plan_id: ratePlanId,
+      p_currency: automatic?.currency ?? hotel.currency,
+      p_pricing_status: status,
+      p_nights: nightPayload(nights),
+      p_reason: reason,
+    },
+  );
   if (rpcError) actionError(returnTo, rpcError.message);
   revalidatePath(path);
   redirect(returnTo);
@@ -86,11 +249,14 @@ export async function postReservationNight(formData: FormData) {
   const nightId = formString(formData, "night_price_id");
   const reason = formString(formData, "reason") || "Post accommodation";
   const supabase = await createClient();
-  const { error } = await (supabase as any).rpc("post_reservation_accommodation_night", {
-    p_hotel_id: hotel.id,
-    p_reservation_night_price_id: nightId,
-    p_reason: reason,
-  });
+  const { error } = await (supabase as any).rpc(
+    "post_reservation_accommodation_night",
+    {
+      p_hotel_id: hotel.id,
+      p_reservation_night_price_id: nightId,
+      p_reason: reason,
+    },
+  );
   if (error) actionError(returnTo, error.message);
   revalidatePath(path);
   redirect(returnTo);
@@ -102,21 +268,12 @@ export async function postReservationFullStay(formData: FormData) {
   await requireHotelPermission(hotel.id, "reservation.pricing_edit");
   const reservationId = formString(formData, "reservation_id");
   const supabase = await createClient();
-  const { data: nights, error } = await (supabase.from("reservation_night_prices" as never) as any)
-    .select("id")
-    .eq("hotel_id", hotel.id)
-    .eq("reservation_id", reservationId)
-    .eq("posting_status", "unposted")
-    .order("stay_date");
+  const { error } = await (supabase as any).rpc("post_full_reservation_stay", {
+    p_hotel_id: hotel.id,
+    p_reservation_id: reservationId,
+    p_reason: "Post full stay",
+  });
   if (error) actionError(returnTo, error.message);
-  for (const night of nights ?? []) {
-    const { error: rpcError } = await (supabase as any).rpc("post_reservation_accommodation_night", {
-      p_hotel_id: hotel.id,
-      p_reservation_night_price_id: night.id,
-      p_reason: "Post full stay",
-    });
-    if (rpcError) actionError(returnTo, rpcError.message);
-  }
   revalidatePath(path);
   redirect(returnTo);
 }

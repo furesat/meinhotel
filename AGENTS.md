@@ -112,6 +112,27 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 ## Recent Changes
 
+## 2026-07-23 — Reservation pricing completion phase 1
+
+chg:
+
+- f: supabase/migrations/202607230002_reservation_pricing_completion_phase1.sql
+  a: add
+  n: additive separation of agreement_status/posting_status, exact nightly coverage validation in save RPC, and atomic full-stay posting RPC wrapper
+- f: server/actions/reservation-pricing.ts
+  a: fix
+  n: automatic pricing now loads server-side rate-engine quotes; manual blank amounts are rejected and full-stay posting calls the transaction RPC
+- f: server/actions/invoices.ts
+  a: fix
+  n: confirmed snapshot lookup keys off agreement_status so posting no longer makes agreed pricing invisible
+- f: tests/reservation-pricing.test.ts
+  a: edit
+  n: static coverage for status separation, exact-night validation, automatic rate-engine loading and blank manual rejection
+
+next:
+
+- Continue with reservation creation atomic pricing, quote preview UI, per-night editing/corrections, discount operations, posted-folio invoice priority, date/rate-plan reconciliation, full translations, audit timeline, and executable PostgreSQL integration tests.
+
 ## 2026-07-23 — Reservation pricing hardening and manual pricing path
 
 chg:
