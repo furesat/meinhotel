@@ -1079,5 +1079,8 @@ begin
   end loop;
   return v_invoice_id;
 end $$;
-revoke all on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) from public, anon;
-grant execute on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) to authenticated, service_role;
+-- Like the audit helper, this gates on has_hotel_role() → auth.uid(), so a bare
+-- service-role caller could never satisfy it. Only `authenticated` is granted;
+-- advertising service_role would promise a path that always fails.
+revoke all on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) from public, anon, service_role;
+grant execute on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) to authenticated;
