@@ -314,7 +314,49 @@ BEGIN
     ALTER TABLE public.agency_contracts ADD CONSTRAINT agency_contracts_market_same_hotel_fk
       FOREIGN KEY (hotel_id, market_id) REFERENCES public.markets (hotel_id, id);
   END IF;
+  -- Review item 3: an approved/active contract must carry a price code.
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agency_contracts_active_requires_rate_plan' AND conrelid = 'public.agency_contracts'::regclass) THEN
+    ALTER TABLE public.agency_contracts ADD CONSTRAINT agency_contracts_active_requires_rate_plan
+      CHECK (status = 'draft' OR contract_rate_plan_id IS NOT NULL);
+  END IF;
 END $$;
+
+-- 5-fk) Review item 2: the agency profile's default_contract_id now that
+-- agency_contracts exists — same-hotel composite FK PLUS a trigger enforcing the
+-- contract belongs to the profile's OWN agency (A must not select B's contract).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'acp_default_contract_same_hotel_fk' AND conrelid = 'public.agency_commercial_profiles'::regclass) THEN
+    ALTER TABLE public.agency_commercial_profiles ADD CONSTRAINT acp_default_contract_same_hotel_fk
+      FOREIGN KEY (hotel_id, default_contract_id) REFERENCES public.agency_contracts (hotel_id, id);
+  END IF;
+END $$;
+
+create or replace function public.validate_agency_profile_default_contract()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare v_contract_agency uuid;
+begin
+  if new.default_contract_id is null then return new; end if;
+  select agency_id into v_contract_agency
+    from public.agency_contracts
+    where id = new.default_contract_id and hotel_id = new.hotel_id;
+  if v_contract_agency is null then
+    raise exception 'default_contract_not_in_hotel' using errcode = '23514';
+  end if;
+  if v_contract_agency <> new.agency_id then
+    raise exception 'default_contract_wrong_agency' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+revoke all on function public.validate_agency_profile_default_contract() from public, anon;
+drop trigger if exists validate_agency_profile_default_contract_trg on public.agency_commercial_profiles;
+create trigger validate_agency_profile_default_contract_trg
+  before insert or update on public.agency_commercial_profiles
+  for each row execute function public.validate_agency_profile_default_contract();
 
 -- 5a) Normalized contract applicability scopes + strict validation trigger ─────
 create table if not exists public.agency_contract_scopes (
@@ -454,6 +496,50 @@ BEGIN
   END IF;
 END $$;
 
+-- 6-zero) Review item 5: an authorised zero price needs a reason + approver +
+-- approval time; an actual 0 occupancy amount is rejected unless allow_zero_price.
+alter table public.contract_rate_periods
+  add column if not exists zero_price_approved_by uuid,
+  add column if not exists zero_price_approved_at timestamptz;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'crp_zero_price_approval_check' AND conrelid = 'public.contract_rate_periods'::regclass) THEN
+    ALTER TABLE public.contract_rate_periods ADD CONSTRAINT crp_zero_price_approval_check CHECK (
+      allow_zero_price = false OR (
+        zero_price_reason IS NOT NULL AND length(btrim(zero_price_reason)) > 0
+        AND zero_price_approved_by IS NOT NULL AND zero_price_approved_at IS NOT NULL
+      )
+    );
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'crp_zero_amount_requires_approval' AND conrelid = 'public.contract_rate_periods'::regclass) THEN
+    ALTER TABLE public.contract_rate_periods ADD CONSTRAINT crp_zero_amount_requires_approval CHECK (
+      allow_zero_price = true OR (
+        coalesce(single_cents, 1) <> 0 AND coalesce(double_cents, 1) <> 0
+        AND coalesce(triple_cents, 1) <> 0 AND coalesce(quad_cents, 1) <> 0
+        AND coalesce(extra_bed_cents, 1) <> 0 AND coalesce(extra_adult_cents, 1) <> 0
+      )
+    );
+  END IF;
+END $$;
+
+-- When allow_zero_price is off, stale approval metadata is cleared deterministically.
+create or replace function public.clear_zero_price_metadata()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.allow_zero_price is not true then
+    new.zero_price_reason := null;
+    new.zero_price_approved_by := null;
+    new.zero_price_approved_at := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists clear_zero_price_metadata_trg on public.contract_rate_periods;
+create trigger clear_zero_price_metadata_trg
+  before insert or update on public.contract_rate_periods
+  for each row execute function public.clear_zero_price_metadata();
+
 -- 7) Contract child-price matrix (ordinal + age band) ──────────────────────────
 create table if not exists public.contract_child_price_rules (
   id uuid primary key default gen_random_uuid(),
@@ -521,9 +607,14 @@ create table if not exists public.commercial_pricing_audit (
   created_at timestamptz not null default now()
 );
 
--- Audit rows are written ONLY through this trusted function, which stamps
--- user_id = auth.uid() itself (a caller cannot forge another user's id) and
--- requires the caller to hold a commercial role in the target hotel.
+-- INTERNAL trusted writer. It is NOT executable by authenticated users — only
+-- by trusted commercial-mutation RPCs (which run as the function owner) or by
+-- the service role. It stamps user_id = auth.uid() (a caller cannot forge
+-- another user's id), whitelists entity_type, and validates that entity_id and
+-- reservation_id belong to p_hotel_id, so a wrapper cannot manufacture a
+-- cross-hotel or dangling audit row. It also requires the acting user to hold
+-- owner/manager in the hotel, so front_office/accounting cannot fabricate
+-- contract / price-code / financial-change audit events.
 create or replace function public.record_commercial_pricing_audit(
   p_hotel_id uuid,
   p_entity_type text,
@@ -541,10 +632,35 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare v_id uuid;
+declare v_id uuid; v_table text; v_ok boolean;
 begin
-  if not public.has_hotel_role(p_hotel_id, array['owner','manager','front_office','accounting']) then
+  if not public.has_hotel_role(p_hotel_id, array['owner','manager']) then
     raise exception 'commercial_audit_forbidden' using errcode = '42501';
+  end if;
+  v_table := case p_entity_type
+    when 'agency_contract' then 'agency_contracts'
+    when 'rate_plan' then 'rate_plans'
+    when 'contract_rate_period' then 'contract_rate_periods'
+    when 'contract_child_price_rule' then 'contract_child_price_rules'
+    when 'agency' then 'agencies'
+    when 'reservation_pricing' then 'reservation_pricing'
+    else null
+  end;
+  if v_table is null then
+    raise exception 'commercial_audit_invalid_entity_type: %', p_entity_type using errcode = '23514';
+  end if;
+  if p_entity_id is not null then
+    execute format('select exists (select 1 from public.%I where id = $1 and hotel_id = $2)', v_table)
+      into v_ok using p_entity_id, p_hotel_id;
+    if not v_ok then
+      raise exception 'commercial_audit_entity_not_in_hotel' using errcode = '23514';
+    end if;
+  end if;
+  if p_reservation_id is not null then
+    select exists (select 1 from public.reservations where id = p_reservation_id and hotel_id = p_hotel_id) into v_ok;
+    if not v_ok then
+      raise exception 'commercial_audit_reservation_not_in_hotel' using errcode = '23514';
+    end if;
   end if;
   insert into public.commercial_pricing_audit(
     hotel_id, entity_type, entity_id, reservation_id, action,
@@ -557,8 +673,48 @@ begin
   returning id into v_id;
   return v_id;
 end $$;
-revoke all on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) from public, anon;
-grant execute on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) to authenticated;
+-- Internal: no PUBLIC/anon/authenticated EXECUTE. Trusted server callers use the
+-- service role; wrapper RPCs (owned by postgres) can call it via ownership.
+revoke all on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) from public, anon, authenticated;
+grant execute on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) to service_role;
+
+-- Example trusted commercial mutation: approve a contract. Owner/manager only,
+-- hotel-scoped, requires a linked price code (review item 3), and writes a
+-- validated audit row through the internal helper. This is the pattern all
+-- future commercial mutations follow.
+create or replace function public.approve_agency_contract(
+  p_hotel_id uuid,
+  p_contract_id uuid,
+  p_reason text default null
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare v_old jsonb; v_rate_plan uuid; v_status text;
+begin
+  if not public.has_hotel_role(p_hotel_id, array['owner','manager']) then
+    raise exception 'contract_approve_forbidden' using errcode = '42501';
+  end if;
+  select to_jsonb(c.*), c.contract_rate_plan_id, c.status
+    into v_old, v_rate_plan, v_status
+    from public.agency_contracts c
+    where c.id = p_contract_id and c.hotel_id = p_hotel_id;
+  if v_old is null then
+    raise exception 'contract_not_found_in_hotel' using errcode = '23514';
+  end if;
+  if v_rate_plan is null then
+    raise exception 'contract_requires_rate_plan' using errcode = '23514';
+  end if;
+  update public.agency_contracts set status = 'approved', updated_by = auth.uid()
+    where id = p_contract_id and hotel_id = p_hotel_id;
+  perform public.record_commercial_pricing_audit(
+    p_hotel_id, 'agency_contract', p_contract_id, null, 'approve',
+    v_old, jsonb_build_object('status','approved'), null, null, p_reason, null);
+  return p_contract_id;
+end $$;
+revoke all on function public.approve_agency_contract(uuid,uuid,text) from public, anon;
+grant execute on function public.approve_agency_contract(uuid,uuid,text) to authenticated, service_role;
 
 -- 9) Backfills (idempotent) ───────────────────────────────────────────────────
 -- 9a) Legacy single-agency links become rate_plan_agencies rows. is_default is
@@ -668,7 +824,7 @@ drop policy if exists "commercial_pricing_audit_insert" on public.commercial_pri
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['rate_plans','rate_calendar','child_pricing_rules','occupancy_pricing_rules','promotion_rules','tax_rules'] LOOP
+  FOREACH t IN ARRAY ARRAY['rate_plans','rate_calendar','child_pricing_rules','occupancy_pricing_rules','promotion_rules','tax_rules','age_bands'] LOOP
     EXECUTE format('drop policy if exists "members can insert %1$s" on public.%1$I', t);
     EXECUTE format('drop policy if exists "members can update %1$s" on public.%1$I', t);
     EXECUTE format('drop policy if exists "members can delete %1$s" on public.%1$I', t);
@@ -680,3 +836,61 @@ BEGIN
     EXECUTE format('create policy "%1$s_delete_manager" on public.%1$I for delete to authenticated using (public.has_hotel_role(hotel_id, array[''owner'',''manager'']))', t);
   END LOOP;
 END $$;
+
+-- 13) Review item 4: lock down seed_rate_demo_data. It is SECURITY DEFINER and
+-- rewrites hotel currency/timezone, room types, age bands, rate plans, calendar
+-- rates, child prices and tax rules, bypassing RLS. Remove authenticated EXECUTE
+-- entirely so no member (staff/front_office/accounting/manager) can drive pricing
+-- mutations through it — reserve it for service/admin setup only.
+DO $$
+BEGIN
+  IF to_regprocedure('public.seed_rate_demo_data(uuid)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.seed_rate_demo_data(uuid) FROM public, anon, authenticated;
+    GRANT EXECUTE ON FUNCTION public.seed_rate_demo_data(uuid) TO service_role;
+  END IF;
+END $$;
+
+-- 14) Review item 7: atomic reservation-invoice creation. Header + items are
+-- inserted in ONE transaction (a function body). If any item insert fails the
+-- whole thing rolls back — no orphan header, no partial items. Permission
+-- (invoice.create_draft roles) + hotel isolation + item hotel scoping enforced.
+create or replace function public.create_reservation_invoice_atomic(
+  p_hotel_id uuid,
+  p_reservation_id uuid,
+  p_header jsonb,
+  p_items jsonb
+) returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare v_invoice_id uuid; v_item jsonb;
+begin
+  if not public.has_hotel_role(p_hotel_id, array['owner','manager','front_office','accounting']) then
+    raise exception 'invoice_draft_forbidden' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.reservations where id = p_reservation_id and hotel_id = p_hotel_id) then
+    raise exception 'invoice_reservation_invalid' using errcode = '23514';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
+    raise exception 'invoice_items_required' using errcode = '23514';
+  end if;
+  insert into public.invoices (hotel_id, reservation_id, type, status, currency, bill_to_name, bill_to_address, bill_to_tax_id)
+  values (
+    p_hotel_id, p_reservation_id, coalesce(p_header->>'type','invoice'), 'draft',
+    p_header->>'currency', nullif(p_header->>'bill_to_name',''), p_header->>'bill_to_address', p_header->>'bill_to_tax_id')
+  returning id into v_invoice_id;
+  for v_item in select value from jsonb_array_elements(p_items) loop
+    insert into public.invoice_items (
+      invoice_id, hotel_id, description, kind, quantity,
+      unit_price_gross_cents, tax_rate_percent, line_gross_cents, sort_order)
+    values (
+      v_invoice_id, p_hotel_id, v_item->>'description', v_item->>'kind',
+      (v_item->>'quantity')::numeric, (v_item->>'unit_price_gross_cents')::integer,
+      (v_item->>'tax_rate_percent')::numeric, (v_item->>'line_gross_cents')::integer,
+      coalesce((v_item->>'sort_order')::integer, 0));
+  end loop;
+  return v_invoice_id;
+end $$;
+revoke all on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) from public, anon;
+grant execute on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) to authenticated, service_role;

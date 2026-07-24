@@ -36,12 +36,28 @@ test("commercial pricing migration is additive, idempotent, tenant-safe and fail
     "has_hotel_role(hotel_id, array[",
     // existing rate tables hardened (broad member-write removed)
     'drop policy if exists "members can insert %1$s"',
-    // trusted append-only audit — no insert policy, definer writer stamps auth.uid()
+    // trusted append-only audit — INTERNAL writer (no authenticated EXECUTE),
+    // stamps auth.uid(), validated by a trusted mutation wrapper
     "record_commercial_pricing_audit",
-    "user_id, correlation_key)",
     "auth.uid(), p_correlation_key)",
+    "from public, anon, authenticated;",
+    "approve_agency_contract",
+    "commercial_audit_entity_not_in_hotel",
     // scope validation trigger
     "validate_agency_contract_scope",
+    // review item 2: default-contract FK + agency-match trigger
+    "acp_default_contract_same_hotel_fk",
+    "validate_agency_profile_default_contract",
+    // review item 3: approved/active contracts require a price code
+    "agency_contracts_active_requires_rate_plan",
+    // review item 4: age_bands hardened + seed lockdown
+    "'tax_rules','age_bands'",
+    "seed_rate_demo_data(uuid) FROM public, anon, authenticated",
+    // review item 5: authorised zero-price metadata + clearing
+    "crp_zero_amount_requires_approval",
+    "clear_zero_price_metadata",
+    // review item 7: atomic reservation-invoice RPC
+    "create_reservation_invoice_atomic",
     // nullable occupancy + draft approval (missing vs zero)
     "contract_rate_periods_approval_check",
   ]) {

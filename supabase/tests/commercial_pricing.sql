@@ -29,6 +29,11 @@ insert into public.agencies (id, hotel_id, code, name, type) values
   ('b6000001-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-00000000000b','BFOR','B Foreign Agency','agency')
 on conflict do nothing;
 
+-- A price code so approved/active contracts can satisfy the rate-plan requirement.
+insert into public.rate_plans (id, hotel_id, name, code) values
+  ('a7000000-0000-0000-0000-000000000000','aaaaaaaa-0000-0000-0000-00000000000a','Acme Plan','ACMEP')
+on conflict do nothing;
+
 -- ── CP1: clean install — tables/columns exist, duplicates absent ──────────────
 do $$
 begin
@@ -68,8 +73,8 @@ declare denied boolean := false;
 begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
-  insert into public.agency_contracts (id, hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
-  values ('c7000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','ACME26','Acme 2026','active','2026-01-01','2026-12-31');
+  insert into public.agency_contracts (id, hotel_id, agency_id, contract_code, contract_name, contract_rate_plan_id, status, stay_start, stay_end)
+  values ('c7000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','ACME26','Acme 2026','a7000000-0000-0000-0000-000000000000','active','2026-01-01','2026-12-31');
   reset role;
   assert (select count(*) from public.agency_contracts where id='c7000001-0000-0000-0000-000000000001') = 1, 'CP3 manager inserted a contract';
 
@@ -132,45 +137,72 @@ begin
   raise notice 'PASS CP6 contract check constraints';
 end $$;
 
--- ── CP7: trusted append-only audit — no direct write, no forged id, no mutate ─
+-- ── CP7: internal, non-forgeable, append-only audit ──────────────────────────
 do $$
-declare direct_denied boolean := false; v_id uuid; v_user uuid; affected boolean; cross_denied boolean := false;
+declare direct_insert_denied boolean := false; direct_exec_denied boolean := false;
+        v_user uuid; affected boolean; v_cnt int;
+        bad_entity boolean := false; cross_entity boolean := false; bad_res boolean := false;
 begin
-  -- Direct member INSERT is denied (no insert policy on the table).
+  -- (a) Direct member INSERT into the audit table is denied (no insert policy).
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
   begin
     insert into public.commercial_pricing_audit (hotel_id, entity_type, action) values
-      ('aaaaaaaa-0000-0000-0000-00000000000a','contract','forge');
-  exception when insufficient_privilege then direct_denied := true; end;
-  assert direct_denied, 'CP7 direct member audit insert denied';
-
-  -- The trusted function stamps user_id = auth.uid() (forgery impossible).
-  v_id := public.record_commercial_pricing_audit(
-    'aaaaaaaa-0000-0000-0000-00000000000a','contract','c7000001-0000-0000-0000-000000000001',null,
-    'create', null, null, null, null, 'made via function', null);
+      ('aaaaaaaa-0000-0000-0000-00000000000a','agency_contract','forge');
+  exception when insufficient_privilege then direct_insert_denied := true; end;
+  -- (b) Direct EXECUTE of the internal writer is denied for authenticated users.
+  begin
+    perform public.record_commercial_pricing_audit('aaaaaaaa-0000-0000-0000-00000000000a','agency_contract',
+      'c7000001-0000-0000-0000-000000000001',null,'x',null,null,null,null,'x',null);
+  exception when insufficient_privilege then direct_exec_denied := true; end;
   reset role;
-  select user_id into v_user from public.commercial_pricing_audit where id = v_id;
-  assert v_user = '44444444-0000-0000-0000-000000000004', 'CP7 audit user_id is the caller (server-stamped)';
+  assert direct_insert_denied, 'CP7a direct member audit insert denied';
+  assert direct_exec_denied, 'CP7b direct EXECUTE of internal writer denied';
 
-  -- Update/delete are denied (append-only): RLS filters them to zero rows.
+  -- (c) A trusted mutation (approve) writes ONE audit row stamped with the caller.
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
+  perform public.approve_agency_contract('aaaaaaaa-0000-0000-0000-00000000000a','c7000001-0000-0000-0000-000000000001','ok');
+  reset role;
+  select count(*) into v_cnt from public.commercial_pricing_audit
+    where entity_id='c7000001-0000-0000-0000-000000000001' and action='approve';
+  select user_id into v_user from public.commercial_pricing_audit
+    where entity_id='c7000001-0000-0000-0000-000000000001' and action='approve' limit 1;
+  assert v_cnt = 1, 'CP7c trusted mutation wrote an audit row';
+  assert v_user = '44444444-0000-0000-0000-000000000004', 'CP7c audit user_id is the caller (server-stamped)';
+  assert (select status from public.agency_contracts where id='c7000001-0000-0000-0000-000000000001') = 'approved', 'CP7c contract approved';
+
+  -- (d) Append-only: update/delete are filtered to zero rows.
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true);
-  update public.commercial_pricing_audit set reason='tamper' where id = v_id;
-  get diagnostics affected = row_count; assert not affected, 'CP7 audit cannot be updated';
-  delete from public.commercial_pricing_audit where id = v_id;
-  get diagnostics affected = row_count; assert not affected, 'CP7 audit cannot be deleted';
+  update public.commercial_pricing_audit set reason='tamper' where action='approve';
+  get diagnostics affected = row_count; assert not affected, 'CP7d audit cannot be updated';
+  delete from public.commercial_pricing_audit where action='approve';
+  get diagnostics affected = row_count; assert not affected, 'CP7d audit cannot be deleted';
   reset role;
 
-  -- A non-member of the hotel cannot write an audit row for it.
-  set local role authenticated;
-  perform set_config('request.jwt.claim.sub','22222222-0000-0000-0000-000000000002', true); -- Hotel B owner
-  begin
-    perform public.record_commercial_pricing_audit('aaaaaaaa-0000-0000-0000-00000000000a','contract',null,null,'x',null,null,null,null,'x',null);
-  exception when insufficient_privilege then cross_denied := true; end;
+  -- (e) The internal writer validates entity/reservation belong to the hotel.
+  --     Run as service_role (has EXECUTE) with a manager identity so the role
+  --     gate passes and the entity validation is what we exercise.
+  set local role service_role;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true);
+  begin -- forged entity id (not in hotel)
+    perform public.record_commercial_pricing_audit('aaaaaaaa-0000-0000-0000-00000000000a','agency_contract',
+      'dddddddd-0000-0000-0000-0000000000dd',null,'x',null,null,null,null,'x',null);
+  exception when check_violation then bad_entity := true; end;
+  begin -- foreign-hotel entity (Hotel B agency referenced from Hotel A)
+    perform public.record_commercial_pricing_audit('aaaaaaaa-0000-0000-0000-00000000000a','agency',
+      'b6000001-0000-0000-0000-000000000001',null,'x',null,null,null,null,'x',null);
+  exception when check_violation then cross_entity := true; end;
+  begin -- forged reservation id
+    perform public.record_commercial_pricing_audit('aaaaaaaa-0000-0000-0000-00000000000a','agency_contract',
+      'c7000001-0000-0000-0000-000000000001','dddddddd-0000-0000-0000-0000000000d2','x',null,null,null,null,'x',null);
+  exception when check_violation then bad_res := true; end;
   reset role;
-  assert cross_denied, 'CP7 cross-hotel audit write denied';
-  raise notice 'PASS CP7 trusted append-only audit (no direct write/forge/mutate/cross-hotel)';
+  assert bad_entity, 'CP7e forged entity id denied';
+  assert cross_entity, 'CP7e foreign-hotel entity denied';
+  assert bad_res, 'CP7e forged reservation id denied';
+  raise notice 'PASS CP7 internal non-forgeable append-only audit';
 end $$;
 
 -- ── CP8: contract rate period cents — nullable=missing, negative rejected ─────
@@ -277,6 +309,137 @@ begin
   reset role;
   assert write_denied, 'CP12 front_office cannot author a contract';
   raise notice 'PASS CP12 front_office reads but cannot write commercial config';
+end $$;
+
+-- ── CP13: approved/active contracts require a price code (review item 3) ──────
+do $$
+declare approved_no_plan boolean := false; active_no_plan boolean := false;
+begin
+  -- draft without a rate plan is allowed
+  insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
+  values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','DRAFTNP','Draft No Plan','draft','2026-01-01','2026-12-31');
+  begin
+    insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','APPRNP','Approved No Plan','approved','2026-01-01','2026-12-31');
+  exception when check_violation then approved_no_plan := true; end;
+  begin
+    insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','ACTNP','Active No Plan','active','2026-01-01','2026-12-31');
+  exception when check_violation then active_no_plan := true; end;
+  -- active WITH a same-hotel rate plan is allowed
+  insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, contract_rate_plan_id, status, stay_start, stay_end)
+  values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','ACTOK','Active OK','a7000000-0000-0000-0000-000000000000','active','2026-01-01','2026-12-31');
+  assert approved_no_plan and active_no_plan, 'CP13 approved/active without a rate plan rejected';
+  raise notice 'PASS CP13 approved/active contracts require a price code';
+end $$;
+
+-- ── CP14: agency profile default contract must belong to the profile agency ──
+do $$
+declare wrong_agency boolean := false;
+begin
+  insert into public.agencies (id, hotel_id, code, name, type) values
+    ('a6000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','ACME2','Acme Two Agency','agency') on conflict do nothing;
+  begin -- profile for agency #2 selecting agency #1's contract → rejected
+    insert into public.agency_commercial_profiles (agency_id, hotel_id, default_contract_id)
+    values ('a6000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','c7000001-0000-0000-0000-000000000001');
+  exception when check_violation then wrong_agency := true; end;
+  assert wrong_agency, 'CP14 default contract of a different agency is rejected';
+  -- profile for agency #1 selecting its OWN contract → allowed
+  insert into public.agency_commercial_profiles (agency_id, hotel_id, default_contract_id)
+  values ('a6000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','c7000001-0000-0000-0000-000000000001');
+  raise notice 'PASS CP14 agency profile default-contract agency match';
+end $$;
+
+-- ── CP15: authorized zero-price configuration (review item 5) ─────────────────
+do $$
+declare zero_no_approval boolean := false; allow_no_meta boolean := false; v_by uuid;
+begin
+  begin -- an actual 0 amount without allow_zero_price is rejected
+    insert into public.contract_rate_periods (hotel_id, contract_id, room_type_id, stay_start, stay_end, double_cents)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','c7000001-0000-0000-0000-000000000001','a1111111-0000-0000-0000-000000000001','2026-06-01','2026-06-30', 0);
+  exception when check_violation then zero_no_approval := true; end;
+  begin -- allow_zero_price without full approval metadata is rejected
+    insert into public.contract_rate_periods (hotel_id, contract_id, room_type_id, stay_start, stay_end, double_cents, allow_zero_price)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','c7000001-0000-0000-0000-000000000001','a1111111-0000-0000-0000-000000000001','2026-06-01','2026-06-30', 0, true);
+  exception when check_violation then allow_no_meta := true; end;
+  -- allow_zero_price with full approval metadata + a real 0 is allowed
+  insert into public.contract_rate_periods (id, hotel_id, contract_id, room_type_id, stay_start, stay_end, double_cents,
+    allow_zero_price, zero_price_reason, zero_price_approved_by, zero_price_approved_at)
+  values ('c2000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','c7000001-0000-0000-0000-000000000001','a1111111-0000-0000-0000-000000000001','2026-06-01','2026-06-30', 0,
+    true, 'complimentary night', '44444444-0000-0000-0000-000000000004', now());
+  -- turning allow_zero off clears stale approval metadata deterministically
+  update public.contract_rate_periods set allow_zero_price = false, double_cents = 10000 where id='c2000001-0000-0000-0000-000000000001';
+  select zero_price_approved_by into v_by from public.contract_rate_periods where id='c2000001-0000-0000-0000-000000000001';
+  assert zero_no_approval, 'CP15 zero amount without approval rejected';
+  assert allow_no_meta, 'CP15 allow_zero_price without metadata rejected';
+  assert v_by is null, 'CP15 stale approval metadata cleared when allow_zero_price is off';
+  raise notice 'PASS CP15 authorized zero-price configuration';
+end $$;
+
+-- ── CP16: age_bands hardened + seed_rate_demo_data not member-executable ──────
+do $$
+declare staff_ab boolean := false; seed_denied boolean := false;
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','88888888-0000-0000-0000-000000000008', true); -- staff
+  begin
+    insert into public.age_bands (hotel_id, name, min_age, max_age, guest_type) values
+      ('aaaaaaaa-0000-0000-0000-00000000000a','Staff Band',0,2,'infant');
+  exception when insufficient_privilege then staff_ab := true; end;
+  reset role;
+  assert staff_ab, 'CP16 staff cannot write age_bands';
+
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
+  begin
+    perform public.seed_rate_demo_data('aaaaaaaa-0000-0000-0000-00000000000a');
+  exception when insufficient_privilege then seed_denied := true; end;
+  reset role;
+  assert seed_denied, 'CP16 seed_rate_demo_data is not executable by authenticated members';
+  raise notice 'PASS CP16 age_bands hardened + seed RPC locked down';
+end $$;
+
+-- ── CP17: atomic reservation invoice — all-or-nothing (review item 7) ─────────
+do $$
+declare v_res uuid := 'a5000901-0000-0000-0000-000000000901'; rolled_back boolean := false; staff_denied boolean := false; v_id uuid; v_items int;
+begin
+  insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+  values (v_res,'aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2036-05-01','2036-05-03',2,0,'overnight')
+  on conflict do nothing;
+
+  -- staff cannot create an invoice via the RPC
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','88888888-0000-0000-0000-000000000008', true); -- staff
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+      '{"currency":"EUR"}'::jsonb, '[{"description":"x","kind":"accommodation","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000}]'::jsonb);
+  exception when insufficient_privilege then staff_denied := true; end;
+  reset role;
+  assert staff_denied, 'CP17 staff cannot create an invoice';
+
+  -- a bad item (invalid kind) rolls back the WHOLE transaction — no header, no items
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+      '{"currency":"EUR"}'::jsonb,
+      '[{"description":"good","kind":"accommodation","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000},
+        {"description":"bad","kind":"BOGUS","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000}]'::jsonb);
+  exception when check_violation then rolled_back := true; end;
+  reset role;
+  assert rolled_back, 'CP17 invalid item raised';
+  assert (select count(*) from public.invoices where reservation_id = v_res) = 0, 'CP17 no invoice header remains after rollback';
+  assert (select count(*) from public.invoice_items i join public.invoices inv on inv.id=i.invoice_id where inv.reservation_id = v_res) = 0, 'CP17 no items remain after rollback';
+
+  -- happy path: header + items committed atomically
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true);
+  v_id := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+    '{"currency":"EUR"}'::jsonb, '[{"description":"night","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10,"line_gross_cents":20000}]'::jsonb);
+  reset role;
+  select count(*) into v_items from public.invoice_items where invoice_id = v_id;
+  assert v_items = 1, 'CP17 happy path committed one item';
+  raise notice 'PASS CP17 atomic reservation invoice (rollback + permission + happy path)';
 end $$;
 
 do $$ begin raise notice 'ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED'; end $$;
