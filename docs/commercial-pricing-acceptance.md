@@ -30,9 +30,9 @@ remains), `todo` (scoped, not started). A skipped DB test is **not** a pass.
 | 2.3 | Many-to-many price-code ↔ agency + backfill + no public leak | ✅ | migration `rate_plan_agencies` + backfill; `tests/agency-plans.test.ts` (public/private) + migration test |
 | 2.4 | Agency commercial profile | ✅ | migration `agency_commercial_profiles`; migration test |
 | 3 | First-class `agency_contracts` (status, sales/stay validity, commission) | ✅ | migration; `tests/commercial-resolver.test.ts` (validity/status ranking) |
-| 3.1 | Contract applicability scopes | 🟡 | `agency_contract_scopes` + contract constraint columns; full scope UI = follow-up |
+| 3.1 | Contract applicability scopes | ✅ (resolver) / ⬜ (UI) | `agency_contract_scopes` validated by a fail-closed trigger AND consumed by the resolver (`contractScopeAllows`, include/exclude, fail-closed on a missing dimension). The management UI for editing scopes is still deferred. |
 | 3.2 | Contract rate periods (date-ranged occupancy) | ✅ | migration `contract_rate_periods`; resolver night-calc tests |
-| 3.3 | Contract rules (weekdays, min/max, release, prepayment) | 🟡 | columns present; enforcement in resolver = partial (validity + occupancy done; weekday/CTA/CTD = follow-up) |
+| 3.3 | Contract rules (weekdays, min/max, release, prepayment) | ✅ (enforced) | stop-sell, CTA/CTD, arrival/departure/stay weekday masks, min/max persons, min/max stay, min/max advance and release days are all enforced by `evaluateContractRestrictions` as typed explainable restrictions. Prepayment/cancellation *policies* remain Phase 5. |
 | 3.4 | Child price matrix (age + ordinal scenarios) | ✅ | migration `contract_child_price_rules`; `tests/commercial-resolver.test.ts` child cases |
 
 ## Phase 4/5 — adjustments & policies
@@ -60,7 +60,7 @@ remains), `todo` (scoped, not started). A skipped DB test is **not** a pass.
 | 8 | Repricing impact detection + date reconciliation | ⬜ |
 | 9 | Posted-folio-first invoice reconciliation (deepened) | 🟡 (existing snapshot-first fallback preserved) |
 | 10 | Modern pricing administration UX | ⬜ |
-| 11 | Role-aware RLS/permission hardening for commercial tables | 🟡 (member-scoped now; role-aware = follow-up) |
+| 11 | Role-aware RLS/permission hardening for commercial tables | ✅ for the shipped tables — owner/manager writes on all new commercial tables AND on the pre-existing rate tables (incl. `age_bands`), `seed_rate_demo_data` locked down, `rates.manage` enforced in `rates.ts`. Permissions for phases not yet built remain deferred. |
 | 12 | Audit timeline UI | 🟡 (`commercial_pricing_audit` table exists; UI = follow-up) |
 | 13 | Migration/compatibility capability gate | 🟡 (additive + backfill done; capability probe = follow-up) |
 | 14 | TR/DE/EN across all touched UI + errors | 🟡 (error dictionary TR/DE/EN done; UI phases not built) |
@@ -140,3 +140,29 @@ transition writes exactly one audit row; a rejected transition writes none.
 - No historical migration modified. One new additive migration.
 - No migration applied to production; no deploy. Backfills are idempotent and
   guarded. Booking engine + Google feed keep using generic (b2c-visible) plans.
+
+## Review hardening (PR #137, round 5 / Part A)
+
+| # | Item | State | Proof |
+|---|---|---|---|
+| A1 | Contract-status constraint matches the state machine (`draft`/`archived` may omit a price code) | ✅ | CP21 |
+| A2 | Invoice line overflow: numeric product range-checked BEFORE the `::integer` cast; quantity scale ≤ 3; literal-length guard | ✅ | CP22 (max ±1e9 accepted, both overflows, precision, huge literal, non-integer total, malformed JSON) |
+| A3 | Operation-level invoice idempotency on the canonical `pms_txn_idem_claim`/`_complete` registry | ✅ | CP23 + the concurrent-suite (6 parallel same-key calls → 1 invoice, 1 item, 1 completed claim) |
+| A4 | Strict header allow-list, bounded text, control-character rejection, hotel-currency policy | ✅ | CP24 |
+| A5 | Negative lines confined to `accommodation` (promotion/discount); `city_tax`/`food`/`extra` must be ≥ 0 | ✅ | CP24 |
+| A6 | `zero_price_approved_by` FK → `auth.users` (no dangling actor) | ✅ | CP25 |
+| A7 | Documentation drift corrected + machine-checked | ✅ | `tests/docs-consistency.test.ts` |
+
+**Currency policy (documented):** a reservation invoice is always issued in the
+hotel's own currency, so `create_reservation_invoice_atomic` requires
+`header.currency = hotels.currency` rather than any regex-valid ISO code. The
+dedicated credit-note flow is untouched (the RPC rejects `type != 'invoice'`).
+
+**Idempotency semantics:** the key is required. A repeat returns the original
+invoice id with `replay: true`; the same key with a different reservation or a
+materially different payload raises `folio_idempotency_conflict`; a distinct key
+legitimately creates a second invoice (no blanket per-reservation unique). A
+failed transaction rolls the pending claim back, so a later retry with the same
+key still succeeds. Bulk creation derives one batch id for the selection and a
+stable `batch:reservation` child key, so retrying a batch replays what already
+completed and continues with the rest.

@@ -70,9 +70,44 @@ run("Commercial pricing (clean install): FKs, RLS, tenant isolation, audit, scop
   const out = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   assert.equal(res.status, 0, `psql exited ${res.status}:\n${out}`);
   assert.match(out, /ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED/);
-  for (let i = 1; i <= 20; i += 1) {
+  for (let i = 1; i <= 25; i += 1) {
     assert.match(out, new RegExp(`PASS CP${i}\\b`), `missing CP${i}`);
   }
+});
+
+run("Commercial pricing: CONCURRENT same-key invoice creation yields exactly one invoice", () => {
+  resetSchema();
+  for (const f of migrationFiles()) psqlFile(path.join(MIGRATIONS, f));
+  psqlExec("grant all on all tables in schema public to anon, authenticated, service_role;");
+  psqlExec("grant all on all sequences in schema public to anon, authenticated, service_role;");
+  psqlFile(path.join(HARNESS, "seed.sql"));
+  psqlExec(`insert into auth.users (id, email) values ('44444444-0000-0000-0000-000000000004','m@a.example') on conflict do nothing;
+    insert into public.hotel_members (hotel_id, user_id, role) values ('aaaaaaaa-0000-0000-0000-00000000000a','44444444-0000-0000-0000-000000000004','manager') on conflict do nothing;
+    insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+      values ('a5000999-0000-0000-0000-000000000999','aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2037-01-01','2037-01-03',1,0,'overnight') on conflict do nothing;`);
+
+  // Fire N identical requests in PARALLEL psql sessions. pms_txn_idem_claim's
+  // advisory lock + unique identity must collapse them to a single invoice.
+  const call = `set role authenticated;
+    select set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', false);
+    select public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a','a5000999-0000-0000-0000-000000000999',
+      '{"currency":"EUR"}'::jsonb,
+      '[{"description":"n","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10}]'::jsonb,
+      'concurrent-invoice-key-1');`;
+  const runners = Array.from({ length: 6 }, () =>
+    spawnSync("psql", [URL as string, "-v", "ON_ERROR_STOP=1", "-c", call], { encoding: "utf8" }),
+  );
+  // Some may legitimately fail with a conflict; at least one must succeed.
+  assert.ok(runners.some((r) => r.status === 0), `no concurrent call succeeded:\n${runners.map((r) => r.stderr).join("\n")}`);
+
+  const invoices = psqlQuery(`select count(*) from public.invoices where reservation_id='a5000999-0000-0000-0000-000000000999';`);
+  assert.equal(invoices, "1", "exactly one invoice despite concurrent same-key calls");
+  const items = psqlQuery(`select count(*) from public.invoice_items i join public.invoices v on v.id=i.invoice_id
+    where v.reservation_id='a5000999-0000-0000-0000-000000000999';`);
+  assert.equal(items, "1", "no duplicate items");
+  const claims = psqlQuery(`select count(*) from public.financial_txn_idempotency
+    where operation_type='reservation_invoice' and idempotency_key='concurrent-invoice-key-1' and status='completed';`);
+  assert.equal(claims, "1", "exactly one completed idempotency record");
 });
 
 run("Commercial pricing (real upgrade): multi-plan legacy agency backfill is safe + idempotent", () => {

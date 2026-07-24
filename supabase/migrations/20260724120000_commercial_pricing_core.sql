@@ -314,10 +314,17 @@ BEGIN
     ALTER TABLE public.agency_contracts ADD CONSTRAINT agency_contracts_market_same_hotel_fk
       FOREIGN KEY (hotel_id, market_id) REFERENCES public.markets (hotel_id, id);
   END IF;
-  -- Review item 3: an approved/active contract must carry a price code.
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agency_contracts_active_requires_rate_plan' AND conrelid = 'public.agency_contracts'::regclass) THEN
-    ALTER TABLE public.agency_contracts ADD CONSTRAINT agency_contracts_active_requires_rate_plan
-      CHECK (status = 'draft' OR contract_rate_plan_id IS NOT NULL);
+  -- A contract that has been (or still is) commercially usable must carry a
+  -- price code: approved / active / inactive. `draft` may omit it because the
+  -- code has not been chosen yet, and `archived` may omit it because an
+  -- unfinished draft can legitimately be archived before a code was assigned —
+  -- exactly the same rule the transition trigger enforces.
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agency_contracts_active_requires_rate_plan' AND conrelid = 'public.agency_contracts'::regclass) THEN
+    ALTER TABLE public.agency_contracts DROP CONSTRAINT agency_contracts_active_requires_rate_plan;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'agency_contracts_usable_requires_rate_plan' AND conrelid = 'public.agency_contracts'::regclass) THEN
+    ALTER TABLE public.agency_contracts ADD CONSTRAINT agency_contracts_usable_requires_rate_plan
+      CHECK (status IN ('draft','archived') OR contract_rate_plan_id IS NOT NULL);
   END IF;
 END $$;
 
@@ -501,6 +508,18 @@ END $$;
 alter table public.contract_rate_periods
   add column if not exists zero_price_approved_by uuid,
   add column if not exists zero_price_approved_at timestamptz;
+-- The approver must be a real account: a successful approval can never carry a
+-- dangling actor id. `on delete restrict` (the default NO ACTION) keeps the
+-- financial approval trail intact if the user row is ever removed — matching the
+-- repository's existing `references auth.users(id)` convention for accountable
+-- actors (invoices.issued_by, payments.created_by).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'crp_zero_price_approved_by_fkey' AND conrelid = 'public.contract_rate_periods'::regclass) THEN
+    ALTER TABLE public.contract_rate_periods ADD CONSTRAINT crp_zero_price_approved_by_fkey
+      FOREIGN KEY (zero_price_approved_by) REFERENCES auth.users(id);
+  END IF;
+END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'crp_zero_price_approval_check' AND conrelid = 'public.contract_rate_periods'::regclass) THEN
@@ -749,7 +768,9 @@ begin
   if not v_allowed then
     raise exception 'contract_status_transition_invalid: % -> %', old.status, new.status using errcode = '23514';
   end if;
-  if new.status <> 'draft' and new.contract_rate_plan_id is null then
+  -- Same rule as the CHECK constraint: draft and archived may omit the price
+  -- code (an unfinished draft can be archived), every usable status requires it.
+  if new.status not in ('draft','archived') and new.contract_rate_plan_id is null then
     raise exception 'contract_requires_rate_plan' using errcode = '23514';
   end if;
   -- Audit the transition. The helper re-checks owner/manager + hotel scope, so a
@@ -945,48 +966,108 @@ BEGIN
   END IF;
 END $$;
 
--- 14) Review item 7: atomic reservation-invoice creation. Header + items are
--- inserted in ONE transaction (a function body). If any item insert fails the
--- whole thing rolls back — no orphan header, no partial items. Permission
--- (invoice.create_draft roles) + hotel isolation + item hotel scoping enforced.
--- Every financial value in p_items is validated server-side and the line total
--- is RECOMPUTED here (round(quantity * unit_price_gross_cents), the same
--- half-away-from-zero semantics as lib/invoices/money.ts) — a submitted
--- line_gross_cents is never trusted and a mismatch is rejected. Errors use
--- typed markers, never raw cast/constraint text.
+-- 14) Atomic + IDEMPOTENT reservation-invoice creation.
+--
+-- Header and items are persisted in ONE transaction: any failure rolls the
+-- whole thing back, so no orphan header and no partial items remain.
+--
+-- Every financial value is validated server-side BEFORE any narrowing cast, and
+-- `line_gross_cents` is RECOMPUTED as round(quantity * unit_price) in numeric —
+-- the same half-away-from-zero semantics as lib/invoices/money.ts. A submitted
+-- line total is never trusted; a mismatch is rejected.
+--
+-- Operation-level idempotency reuses the repository's canonical financial
+-- registry (pms_txn_idem_claim / pms_txn_idem_complete): the caller supplies a
+-- stable key, a repeat returns the ORIGINAL invoice id with replay=true, a
+-- concurrent duplicate is serialized by the advisory lock so exactly one invoice
+-- is created, and the same key with a materially different payload raises
+-- folio_idempotency_conflict. A failed transaction rolls the pending claim back,
+-- so a later retry with the same key still succeeds (the repository's existing
+-- recovery semantics — no stale "completed" record is left behind).
+--
+-- CURRENCY POLICY: a reservation invoice is always issued in the hotel's own
+-- currency. The RPC therefore requires header.currency to equal hotels.currency
+-- rather than accepting any regex-valid ISO code. Foreign-currency billing is
+-- not part of this workflow; the commercial resolver keeps the foreign amounts
+-- in the pricing snapshot instead.
+--
+-- NEGATIVE LINES: only `accommodation` may carry a negative unit price, because
+-- that is the existing canonical representation of a promotion/discount row
+-- (see server/actions/invoices.ts). city_tax, food and extra must be >= 0 so a
+-- negative amount can never masquerade as an ordinary charge.
+drop function if exists public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb);
+
 create or replace function public.create_reservation_invoice_atomic(
   p_hotel_id uuid,
   p_reservation_id uuid,
   p_header jsonb,
-  p_items jsonb
-) returns uuid
+  p_items jsonb,
+  p_idempotency_key text
+) returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_invoice_id uuid; v_item jsonb; v_key text; v_currency text; v_type text;
+  -- Canonical maximum absolute value for a single invoice line, in cents.
+  -- Well inside int4 (2147483647) so neither the line nor a plausible invoice
+  -- total can overflow the storage type.
+  c_max_line   constant numeric := 1000000000;
+  c_max_unit   constant numeric := 1000000000;
+  c_max_qty    constant numeric := 100000;
+  c_max_numlen constant integer := 40;   -- guards absurd JSON numeric literals
+
+  v_invoice_id uuid; v_item jsonb; v_key text; v_raw text;
+  v_currency text; v_hotel_currency text;
+  v_name text; v_addr text; v_taxid text;
   v_desc text; v_kind text; v_qty numeric; v_unit numeric; v_tax numeric;
-  v_sort numeric; v_line integer; v_submitted numeric; v_idx integer := 0;
+  v_sort numeric; v_line numeric; v_submitted numeric; v_idx integer := 0;
+  v_claim jsonb; v_fingerprint text;
 begin
   if not public.has_hotel_role(p_hotel_id, array['owner','manager','front_office','accounting']) then
     raise exception 'invoice_draft_forbidden' using errcode = '42501';
   end if;
+
+  -- ── header: strict allow-list, bounded text, no control characters ─────────
   if p_header is null or jsonb_typeof(p_header) <> 'object' then
     raise exception 'invoice_payload_invalid: header' using errcode = '23514';
   end if;
-  v_type := coalesce(p_header->>'type', 'invoice');
-  if v_type <> 'invoice' then
-    -- credit notes are only ever produced by the dedicated credit-note flow
-    raise exception 'invoice_payload_invalid: type' using errcode = '23514';
+  for v_key in select jsonb_object_keys(p_header) loop
+    if v_key not in ('type','currency','bill_to_name','bill_to_address','bill_to_tax_id') then
+      raise exception 'invoice_payload_invalid: header unknown_field' using errcode = '23514';
+    end if;
+  end loop;
+  if coalesce(p_header->>'type', 'invoice') <> 'invoice' then
+    -- credit notes are produced only by the dedicated credit-note flow
+    raise exception 'invoice_payload_invalid: header type' using errcode = '23514';
   end if;
+  select h.currency into v_hotel_currency from public.hotels h where h.id = p_hotel_id;
   v_currency := p_header->>'currency';
   if v_currency is null or v_currency !~ '^[A-Z]{3}$' then
-    raise exception 'invoice_payload_invalid: currency' using errcode = '23514';
+    raise exception 'invoice_payload_invalid: header currency' using errcode = '23514';
   end if;
+  if v_hotel_currency is not null and v_currency <> v_hotel_currency then
+    raise exception 'invoice_payload_invalid: header currency_not_hotel_currency' using errcode = '23514';
+  end if;
+  v_name  := p_header->>'bill_to_name';
+  v_addr  := p_header->>'bill_to_address';
+  v_taxid := p_header->>'bill_to_tax_id';
+  if v_name is not null and (length(v_name) > 200 or v_name ~ '[\x00-\x1F\x7F]') then
+    raise exception 'invoice_payload_invalid: header bill_to_name' using errcode = '23514';
+  end if;
+  -- an address may legitimately contain newlines/tabs; other control chars are not
+  if v_addr is not null and (length(v_addr) > 500 or v_addr ~ '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]') then
+    raise exception 'invoice_payload_invalid: header bill_to_address' using errcode = '23514';
+  end if;
+  if v_taxid is not null and (length(v_taxid) > 60 or v_taxid ~ '[\x00-\x1F\x7F]') then
+    raise exception 'invoice_payload_invalid: header bill_to_tax_id' using errcode = '23514';
+  end if;
+
   if not exists (select 1 from public.reservations where id = p_reservation_id and hotel_id = p_hotel_id) then
     raise exception 'invoice_reservation_invalid' using errcode = '23514';
   end if;
+
+  -- ── items: shape + bounds, all numeric checks BEFORE any narrowing cast ────
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
     raise exception 'invoice_payload_invalid: items_required' using errcode = '23514';
   end if;
@@ -994,18 +1075,11 @@ begin
     raise exception 'invoice_payload_invalid: too_many_items' using errcode = '23514';
   end if;
 
-  insert into public.invoices (hotel_id, reservation_id, type, status, currency, bill_to_name, bill_to_address, bill_to_tax_id)
-  values (
-    p_hotel_id, p_reservation_id, 'invoice', 'draft',
-    v_currency, nullif(p_header->>'bill_to_name',''), p_header->>'bill_to_address', p_header->>'bill_to_tax_id')
-  returning id into v_invoice_id;
-
   for v_item in select value from jsonb_array_elements(p_items) loop
     v_idx := v_idx + 1;
     if jsonb_typeof(v_item) <> 'object' then
       raise exception 'invoice_payload_invalid: item_% not_an_object', v_idx using errcode = '23514';
     end if;
-    -- reject unknown fields
     for v_key in select jsonb_object_keys(v_item) loop
       if v_key not in ('description','kind','quantity','unit_price_gross_cents','tax_rate_percent','line_gross_cents','sort_order') then
         raise exception 'invoice_payload_invalid: item_% unknown_field', v_idx using errcode = '23514';
@@ -1021,28 +1095,50 @@ begin
       raise exception 'invoice_payload_invalid: item_% kind', v_idx using errcode = '23514';
     end if;
 
+    -- quantity: must be a JSON number, of sane literal length, positive,
+    -- bounded and without excessive scale (max 3 decimal places).
     if jsonb_typeof(v_item->'quantity') <> 'number' then
       raise exception 'invoice_payload_invalid: item_% quantity', v_idx using errcode = '23514';
     end if;
-    v_qty := (v_item->>'quantity')::numeric;
-    if v_qty is null or v_qty <= 0 or v_qty > 100000 then
+    v_raw := v_item->>'quantity';
+    if length(v_raw) > c_max_numlen then
+      raise exception 'invoice_payload_invalid: item_% quantity_precision', v_idx using errcode = '23514';
+    end if;
+    v_qty := v_raw::numeric;
+    if v_qty <= 0 or v_qty > c_max_qty then
       raise exception 'invoice_payload_invalid: item_% quantity', v_idx using errcode = '23514';
     end if;
+    if scale(v_qty) > 3 then
+      raise exception 'invoice_payload_invalid: item_% quantity_precision', v_idx using errcode = '23514';
+    end if;
 
+    -- unit price: must be a JSON number, an exact integer, and bounded.
     if jsonb_typeof(v_item->'unit_price_gross_cents') <> 'number' then
       raise exception 'invoice_payload_invalid: item_% unit_price', v_idx using errcode = '23514';
     end if;
-    v_unit := (v_item->>'unit_price_gross_cents')::numeric;
-    -- negative units are legitimate (discount lines) but must stay bounded/integral
-    if v_unit <> trunc(v_unit) or abs(v_unit) > 1000000000 then
+    v_raw := v_item->>'unit_price_gross_cents';
+    if length(v_raw) > c_max_numlen then
       raise exception 'invoice_payload_invalid: item_% unit_price', v_idx using errcode = '23514';
+    end if;
+    v_unit := v_raw::numeric;
+    if v_unit <> trunc(v_unit) or abs(v_unit) > c_max_unit then
+      raise exception 'invoice_payload_invalid: item_% unit_price', v_idx using errcode = '23514';
+    end if;
+    -- negative amounts are the canonical promotion/discount representation and
+    -- are confined to accommodation rows.
+    if v_unit < 0 and v_kind <> 'accommodation' then
+      raise exception 'invoice_payload_invalid: item_% negative_not_allowed_for_kind', v_idx using errcode = '23514';
     end if;
 
     if jsonb_typeof(v_item->'tax_rate_percent') <> 'number' then
       raise exception 'invoice_payload_invalid: item_% tax_rate', v_idx using errcode = '23514';
     end if;
-    v_tax := (v_item->>'tax_rate_percent')::numeric;
-    if v_tax is null or v_tax < 0 or v_tax > 100 then
+    v_raw := v_item->>'tax_rate_percent';
+    if length(v_raw) > c_max_numlen then
+      raise exception 'invoice_payload_invalid: item_% tax_rate', v_idx using errcode = '23514';
+    end if;
+    v_tax := v_raw::numeric;
+    if v_tax < 0 or v_tax > 100 then
       raise exception 'invoice_payload_invalid: item_% tax_rate', v_idx using errcode = '23514';
     end if;
 
@@ -1050,7 +1146,11 @@ begin
       if jsonb_typeof(v_item->'sort_order') <> 'number' then
         raise exception 'invoice_payload_invalid: item_% sort_order', v_idx using errcode = '23514';
       end if;
-      v_sort := (v_item->>'sort_order')::numeric;
+      v_raw := v_item->>'sort_order';
+      if length(v_raw) > c_max_numlen then
+        raise exception 'invoice_payload_invalid: item_% sort_order', v_idx using errcode = '23514';
+      end if;
+      v_sort := v_raw::numeric;
       if v_sort <> trunc(v_sort) or v_sort < 0 or v_sort > 10000 then
         raise exception 'invoice_payload_invalid: item_% sort_order', v_idx using errcode = '23514';
       end if;
@@ -1058,29 +1158,65 @@ begin
       v_sort := 0;
     end if;
 
-    -- Canonical server-side line total (half away from zero, like the app).
-    v_line := round(v_qty * v_unit)::integer;
+    -- Canonical line total, computed and RANGE-CHECKED in numeric so the
+    -- ::integer narrowing below can never overflow or raise a raw cast error.
+    v_line := round(v_qty * v_unit);
+    if abs(v_line) > c_max_line then
+      raise exception 'invoice_payload_invalid: item_% line_total_out_of_range', v_idx using errcode = '23514';
+    end if;
     if v_item ? 'line_gross_cents' then
       if jsonb_typeof(v_item->'line_gross_cents') <> 'number' then
         raise exception 'invoice_payload_invalid: item_% line_total', v_idx using errcode = '23514';
       end if;
-      v_submitted := (v_item->>'line_gross_cents')::numeric;
+      v_raw := v_item->>'line_gross_cents';
+      if length(v_raw) > c_max_numlen then
+        raise exception 'invoice_payload_invalid: item_% line_total', v_idx using errcode = '23514';
+      end if;
+      v_submitted := v_raw::numeric;
+      if v_submitted <> trunc(v_submitted) then
+        raise exception 'invoice_payload_invalid: item_% line_total_not_integer', v_idx using errcode = '23514';
+      end if;
       if v_submitted <> v_line then
         raise exception 'invoice_payload_invalid: item_% line_total_mismatch', v_idx using errcode = '23514';
       end if;
     end if;
+  end loop;
 
+  -- ── operation-level idempotency (canonical financial registry) ─────────────
+  v_fingerprint := md5(p_hotel_id::text || '|' || p_reservation_id::text || '|'
+                       || coalesce(p_header::text,'') || '|' || coalesce(p_items::text,''));
+  v_claim := public.pms_txn_idem_claim(p_hotel_id, 'reservation_invoice', p_idempotency_key, v_fingerprint);
+  if (v_claim->>'replay')::boolean then
+    return jsonb_build_object('invoice_id', (v_claim->'result'->>'invoice_id')::uuid, 'replay', true);
+  end if;
+
+  insert into public.invoices (hotel_id, reservation_id, type, status, currency, bill_to_name, bill_to_address, bill_to_tax_id)
+  values (p_hotel_id, p_reservation_id, 'invoice', 'draft', v_currency, nullif(v_name,''), v_addr, v_taxid)
+  returning id into v_invoice_id;
+
+  v_idx := 0;
+  for v_item in select value from jsonb_array_elements(p_items) loop
+    v_idx := v_idx + 1;
+    v_qty  := (v_item->>'quantity')::numeric;
+    v_unit := (v_item->>'unit_price_gross_cents')::numeric;
+    v_tax  := (v_item->>'tax_rate_percent')::numeric;
+    v_sort := coalesce((v_item->>'sort_order')::numeric, 0);
+    v_line := round(v_qty * v_unit);
     insert into public.invoice_items (
       invoice_id, hotel_id, description, kind, quantity,
       unit_price_gross_cents, tax_rate_percent, line_gross_cents, sort_order)
     values (
-      v_invoice_id, p_hotel_id, v_desc, v_kind, v_qty,
-      v_unit::integer, v_tax, v_line, v_sort::integer);
+      v_invoice_id, p_hotel_id, v_item->>'description', v_item->>'kind', v_qty,
+      v_unit::integer, v_tax, v_line::integer, v_sort::integer);
   end loop;
-  return v_invoice_id;
+
+  perform public.pms_txn_idem_complete(
+    p_hotel_id, 'reservation_invoice', p_idempotency_key,
+    jsonb_build_object('invoice_id', v_invoice_id), v_invoice_id, null);
+  return jsonb_build_object('invoice_id', v_invoice_id, 'replay', false);
 end $$;
 -- Like the audit helper, this gates on has_hotel_role() → auth.uid(), so a bare
 -- service-role caller could never satisfy it. Only `authenticated` is granted;
 -- advertising service_role would promise a path that always fails.
-revoke all on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) from public, anon, service_role;
-grant execute on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb) to authenticated;
+revoke all on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb,text) from public, anon, service_role;
+grant execute on function public.create_reservation_invoice_atomic(uuid,uuid,jsonb,jsonb,text) to authenticated;

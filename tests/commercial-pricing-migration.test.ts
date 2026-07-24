@@ -63,8 +63,15 @@ test("commercial pricing migration is additive, idempotent, tenant-safe and fail
     "contract_status_transition_invalid",
     // review item 7 / round 4 item 2: validated atomic reservation-invoice RPC
     "create_reservation_invoice_atomic",
-    "v_line := round(v_qty * v_unit)::integer",
+    "v_line := round(v_qty * v_unit);",          // numeric, not a direct cast
+    "line_total_out_of_range",                    // range-checked BEFORE narrowing
     "line_total_mismatch",
+    "pms_txn_idem_claim",                         // operation idempotency
+    "pms_txn_idem_complete",
+    "header currency_not_hotel_currency",         // currency policy
+    "negative_not_allowed_for_kind",              // negative-line policy
+    "crp_zero_price_approved_by_fkey",            // accountable approver
+    "agency_contracts_usable_requires_rate_plan", // state-machine-aligned CHECK
     "invoice_payload_invalid",
     // nullable occupancy + draft approval (missing vs zero)
     "contract_rate_periods_approval_check",

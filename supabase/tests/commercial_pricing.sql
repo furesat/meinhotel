@@ -460,7 +460,7 @@ begin
   perform set_config('request.jwt.claim.sub','88888888-0000-0000-0000-000000000008', true); -- staff
   begin
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
-      '{"currency":"EUR"}'::jsonb, '[{"description":"x","kind":"accommodation","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000}]'::jsonb);
+      '{"currency":"EUR"}'::jsonb, '[{"description":"x","kind":"accommodation","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000}]'::jsonb, 'legacy-cp-key-001');
   exception when insufficient_privilege then staff_denied := true; end;
   reset role;
   assert staff_denied, 'CP17 staff cannot create an invoice';
@@ -472,7 +472,7 @@ begin
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
       '{"currency":"EUR"}'::jsonb,
       '[{"description":"good","kind":"accommodation","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000},
-        {"description":"bad","kind":"BOGUS","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000}]'::jsonb);
+        {"description":"bad","kind":"BOGUS","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":1000}]'::jsonb, 'legacy-cp-key-002');
   exception when check_violation then rolled_back := true; end;
   reset role;
   assert rolled_back, 'CP17 invalid item raised';
@@ -482,8 +482,8 @@ begin
   -- happy path: header + items committed atomically
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true);
-  v_id := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
-    '{"currency":"EUR"}'::jsonb, '[{"description":"night","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10,"line_gross_cents":20000}]'::jsonb);
+  v_id := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+    '{"currency":"EUR"}'::jsonb, '[{"description":"night","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10,"line_gross_cents":20000}]'::jsonb, 'legacy-cp-key-003')->>'invoice_id')::uuid;
   reset role;
   select count(*) into v_items from public.invoice_items where invoice_id = v_id;
   assert v_items = 1, 'CP17 happy path committed one item';
@@ -582,43 +582,43 @@ begin
   perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
   begin -- invalid kind
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
-      '[{"description":"x","kind":"BOGUS","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb);
+      '[{"description":"x","kind":"BOGUS","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-004');
   exception when check_violation then bad_kind := true; end;
   begin -- inconsistent submitted line total (2 x 1000 <> 999)
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
-      '[{"description":"x","kind":"extra","quantity":2,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":999}]'::jsonb);
+      '[{"description":"x","kind":"extra","quantity":2,"unit_price_gross_cents":1000,"tax_rate_percent":10,"line_gross_cents":999}]'::jsonb, 'legacy-cp-key-005');
   exception when check_violation then bad_line := true; end;
   begin -- unknown field
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
-      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"evil":1}]'::jsonb);
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10,"evil":1}]'::jsonb, 'legacy-cp-key-006');
   exception when check_violation then unknown_field := true; end;
   begin -- non-positive quantity
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
-      '[{"description":"x","kind":"extra","quantity":0,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb);
+      '[{"description":"x","kind":"extra","quantity":0,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-007');
   exception when check_violation then bad_qty := true; end;
   begin -- empty description
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
-      '[{"description":"  ","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb);
+      '[{"description":"  ","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-008');
   exception when check_violation then bad_desc := true; end;
   begin -- malformed currency
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"eur"}'::jsonb,
-      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb);
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-009');
   exception when check_violation then bad_currency := true; end;
   begin -- credit notes may not be created through this RPC
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR","type":"credit_note"}'::jsonb,
-      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb);
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-010');
   exception when check_violation then bad_type := true; end;
   begin -- empty item array
-    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb, '[]'::jsonb);
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb, '[]'::jsonb, 'legacy-cp-key-011');
   exception when check_violation then empty_items := true; end;
   begin -- reservation from another hotel
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a','b5000901-0000-0000-0000-000000000902', '{"currency":"EUR"}'::jsonb,
-      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb);
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":1000,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-012');
   exception when check_violation then foreign_res := true; end;
 
   -- the server RECOMPUTES the line total (a submitted value is never trusted)
-  v_id := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
-    '[{"description":"night","kind":"accommodation","quantity":2.5,"unit_price_gross_cents":1001,"tax_rate_percent":10}]'::jsonb);
+  v_id := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+    '[{"description":"night","kind":"accommodation","quantity":2.5,"unit_price_gross_cents":1001,"tax_rate_percent":10}]'::jsonb, 'legacy-cp-key-013')->>'invoice_id')::uuid;
   reset role;
   select line_gross_cents into v_line from public.invoice_items where invoice_id = v_id;
   assert v_line = 2503, 'CP19 line total recomputed half-away-from-zero (2.5 x 1001 = 2502.5 -> 2503)';
@@ -647,7 +647,7 @@ begin
   begin
     perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', r1, '{"currency":"EUR"}'::jsonb,
       '[{"description":"stay","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10,"line_gross_cents":20000},
-        {"description":"tax","kind":"BOGUS","quantity":4,"unit_price_gross_cents":200,"tax_rate_percent":0,"line_gross_cents":800}]'::jsonb);
+        {"description":"tax","kind":"BOGUS","quantity":4,"unit_price_gross_cents":200,"tax_rate_percent":0,"line_gross_cents":800}]'::jsonb, 'legacy-cp-key-014');
   exception when check_violation then failed := true; end;
   assert failed, 'CP20 bulk item failure raised';
   assert (select count(*) from public.invoices where reservation_id = r1) = 0, 'CP20 no orphan header after failure';
@@ -655,12 +655,12 @@ begin
     'CP20 no partial items after failure';
 
   -- retry after the failure succeeds (no stuck orphan blocks it)
-  v1 := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', r1, '{"currency":"EUR"}'::jsonb,
+  v1 := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', r1, '{"currency":"EUR"}'::jsonb,
     '[{"description":"stay","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10,"line_gross_cents":20000},
-      {"description":"tax","kind":"city_tax","quantity":4,"unit_price_gross_cents":200,"tax_rate_percent":0,"line_gross_cents":800}]'::jsonb);
+      {"description":"tax","kind":"city_tax","quantity":4,"unit_price_gross_cents":200,"tax_rate_percent":0,"line_gross_cents":800}]'::jsonb, 'legacy-cp-key-015')->>'invoice_id')::uuid;
   -- a second reservation in the same batch stays isolated
-  v2 := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', r2, '{"currency":"EUR"}'::jsonb,
-    '[{"description":"stay","kind":"accommodation","quantity":2,"unit_price_gross_cents":9000,"tax_rate_percent":10,"line_gross_cents":18000}]'::jsonb);
+  v2 := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', r2, '{"currency":"EUR"}'::jsonb,
+    '[{"description":"stay","kind":"accommodation","quantity":2,"unit_price_gross_cents":9000,"tax_rate_percent":10,"line_gross_cents":18000}]'::jsonb, 'legacy-cp-key-016')->>'invoice_id')::uuid;
   reset role;
 
   assert v1 is not null and v2 is not null and v1 <> v2, 'CP20 both bulk invoices created independently';
@@ -673,6 +673,264 @@ begin
   assert v_hotel = 'aaaaaaaa-0000-0000-0000-00000000000a', 'CP20 item hotel_id is set by the RPC';
   assert v_inv = v2, 'CP20 item invoice_id is set by the RPC';
   raise notice 'PASS CP20 bulk invoice path is atomic, isolated and retryable';
+end $$;
+
+-- ── CP21: archived may omit a price code; usable statuses may not (Part A1) ───
+do $$
+declare v_d uuid := 'c9000001-0000-0000-0000-000000000001';
+        approved_fail boolean := false; active_fail boolean := false; inactive_fail boolean := false;
+        terminal boolean := false; v_audit int; v_before int;
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
+
+  -- an unfinished DRAFT with no price code may be archived
+  insert into public.agency_contracts (id, hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
+  values (v_d,'aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','ARCHNP','Draft No Plan','draft','2026-01-01','2036-12-31');
+  select count(*) into v_before from public.commercial_pricing_audit where entity_id=v_d;
+  update public.agency_contracts set status='archived' where id=v_d;
+  assert (select status from public.agency_contracts where id=v_d) = 'archived', 'CP21 draft without price code archived';
+  select count(*) into v_audit from public.commercial_pricing_audit where entity_id=v_d and action='status_change';
+  assert v_audit = v_before + 1, 'CP21 archival audited exactly once';
+
+  -- archived is TERMINAL
+  begin
+    update public.agency_contracts set status='active' where id=v_d;
+  exception when check_violation then terminal := true; end;
+  assert terminal, 'CP21 archived is terminal';
+  select count(*) into v_audit from public.commercial_pricing_audit where entity_id=v_d and action='status_change';
+  assert v_audit = v_before + 1, 'CP21 rejected transition wrote no audit row';
+
+  -- draft WITHOUT a price code cannot become approved (CHECK + trigger agree)
+  begin
+    update public.agency_contracts set status='approved'
+      where id='c8000002-0000-0000-0000-000000000002'; -- the NOPLAN draft from CP18
+  exception when check_violation then approved_fail := true; end;
+  assert approved_fail, 'CP21 draft without a price code cannot be approved';
+
+  -- approved / active / inactive without a price code are rejected outright
+  begin
+    insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','NPAP','x','approved','2026-01-01','2036-12-31');
+  exception when check_violation then active_fail := true; end;
+  begin
+    insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, status, stay_start, stay_end)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','NPIN','x','inactive','2026-01-01','2036-12-31');
+  exception when check_violation then inactive_fail := true; end;
+  assert active_fail and inactive_fail, 'CP21 approved/inactive without a price code rejected';
+
+  -- draft WITH a price code → approved succeeds
+  insert into public.agency_contracts (id, hotel_id, agency_id, contract_code, contract_name, contract_rate_plan_id, status, stay_start, stay_end)
+  values ('c9000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','OKAP','ok','a7000000-0000-0000-0000-000000000000','draft','2026-01-01','2036-12-31');
+  perform public.approve_agency_contract('aaaaaaaa-0000-0000-0000-00000000000a','c9000002-0000-0000-0000-000000000002','ok');
+  reset role;
+  assert (select status from public.agency_contracts where id='c9000002-0000-0000-0000-000000000002') = 'approved',
+    'CP21 draft with a price code approved';
+  raise notice 'PASS CP21 archived may omit a price code; usable statuses may not';
+end $$;
+
+-- ── CP22: invoice line overflow + numeric-precision boundaries (Part A2) ──────
+do $$
+declare v_res uuid := 'a5000904-0000-0000-0000-000000000904';
+        pos_over boolean := false; neg_over boolean := false; qty_prec boolean := false;
+        huge boolean := false; not_int boolean := false; malformed boolean := false;
+        v_max uuid; v_min uuid; v_line integer;
+begin
+  insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+  values (v_res,'aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2036-07-01','2036-07-03',1,0,'overnight')
+  on conflict do nothing;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
+
+  -- maximum accepted POSITIVE line: 1 x 1_000_000_000
+  v_max := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+    '[{"description":"max","kind":"extra","quantity":1,"unit_price_gross_cents":1000000000,"tax_rate_percent":0}]'::jsonb,
+    'ovf-max-positive-key')->>'invoice_id')::uuid;
+  select line_gross_cents into v_line from public.invoice_items where invoice_id = v_max;
+  assert v_line = 1000000000, 'CP22 maximum positive line accepted';
+
+  -- maximum accepted NEGATIVE line (accommodation discount row)
+  v_min := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+    '[{"description":"min","kind":"accommodation","quantity":1,"unit_price_gross_cents":-1000000000,"tax_rate_percent":0}]'::jsonb,
+    'ovf-max-negative-key')->>'invoice_id')::uuid;
+  select line_gross_cents into v_line from public.invoice_items where invoice_id = v_min;
+  assert v_line = -1000000000, 'CP22 maximum negative line accepted';
+
+  -- positive overflow: 1000 x 1_000_000_000 would exceed int4 — rejected in numeric
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"over","kind":"extra","quantity":1000,"unit_price_gross_cents":1000000000,"tax_rate_percent":0}]'::jsonb, 'ovf-pos-over-key');
+  exception when check_violation then pos_over := true; end;
+  -- negative overflow at the lower boundary
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"under","kind":"accommodation","quantity":1000,"unit_price_gross_cents":-1000000000,"tax_rate_percent":0}]'::jsonb, 'ovf-neg-over-key');
+  exception when check_violation then neg_over := true; end;
+  -- excessive quantity precision (4 decimal places)
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"prec","kind":"extra","quantity":1.00005,"unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'ovf-precision-key');
+  exception when check_violation then qty_prec := true; end;
+  -- absurd numeric literal
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      ('[{"description":"huge","kind":"extra","quantity":' || repeat('9', 60) || ',"unit_price_gross_cents":100,"tax_rate_percent":0}]')::jsonb, 'ovf-huge-key');
+  exception when check_violation then huge := true; end;
+  -- non-integer submitted line total
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"frac","kind":"extra","quantity":1,"unit_price_gross_cents":100,"tax_rate_percent":0,"line_gross_cents":100.5}]'::jsonb, 'ovf-frac-key');
+  exception when check_violation then not_int := true; end;
+  -- malformed numeric JSON (string where a number is required)
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"str","kind":"extra","quantity":"2","unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'ovf-string-key');
+  exception when check_violation then malformed := true; end;
+  reset role;
+
+  assert pos_over and neg_over and qty_prec and huge and not_int and malformed, 'CP22 every out-of-range payload rejected';
+  -- exactly the two accepted invoices exist; every rejection rolled back fully
+  assert (select count(*) from public.invoices where reservation_id = v_res) = 2, 'CP22 rejections left no invoice rows';
+  assert (select count(*) from public.invoice_items i join public.invoices v on v.id=i.invoice_id where v.reservation_id = v_res) = 2,
+    'CP22 rejections left no invoice items';
+  raise notice 'PASS CP22 invoice overflow + precision boundaries';
+end $$;
+
+-- ── CP23: operation-level invoice idempotency (Part A3) ───────────────────────
+do $$
+declare v_r1 uuid := 'a5000905-0000-0000-0000-000000000905'; v_r2 uuid := 'a5000906-0000-0000-0000-000000000906';
+        v_first jsonb; v_replay jsonb; v_other jsonb;
+        payload_conflict boolean := false; res_conflict boolean := false; rolled boolean := false;
+        v_items jsonb := '[{"description":"n","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10}]'::jsonb;
+begin
+  insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type) values
+    (v_r1,'aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2036-08-01','2036-08-03',2,0,'overnight'),
+    (v_r2,'aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000002','confirmed','2036-08-05','2036-08-07',2,0,'overnight')
+  on conflict do nothing;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
+
+  -- first call creates
+  v_first := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r1, '{"currency":"EUR"}'::jsonb, v_items, 'idem-invoice-key-1');
+  assert (v_first->>'replay')::boolean = false, 'CP23 first call is not a replay';
+  -- sequential replay returns the ORIGINAL id and reports replay=true
+  v_replay := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r1, '{"currency":"EUR"}'::jsonb, v_items, 'idem-invoice-key-1');
+  assert (v_replay->>'replay')::boolean = true, 'CP23 repeat call reports a replay';
+  assert v_replay->>'invoice_id' = v_first->>'invoice_id', 'CP23 replay returns the original invoice id';
+  assert (select count(*) from public.invoices where reservation_id = v_r1) = 1, 'CP23 no duplicate invoice';
+  assert (select count(*) from public.invoice_items where invoice_id = (v_first->>'invoice_id')::uuid) = 1, 'CP23 no duplicate items';
+
+  -- same key + materially different payload → conflict
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r1, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"n","kind":"accommodation","quantity":3,"unit_price_gross_cents":10000,"tax_rate_percent":10}]'::jsonb, 'idem-invoice-key-1');
+  exception when others then payload_conflict := true; end;
+  assert payload_conflict, 'CP23 same key with a different payload is a conflict';
+  -- same key + different reservation → conflict
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r2, '{"currency":"EUR"}'::jsonb, v_items, 'idem-invoice-key-1');
+  exception when others then res_conflict := true; end;
+  assert res_conflict, 'CP23 same key with a different reservation is a conflict';
+
+  -- a DIFFERENT key legitimately creates a second invoice for the same reservation
+  v_other := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r1, '{"currency":"EUR"}'::jsonb, v_items, 'idem-invoice-key-2');
+  assert v_other->>'invoice_id' <> v_first->>'invoice_id', 'CP23 a distinct key creates a distinct invoice';
+  assert (select count(*) from public.invoices where reservation_id = v_r1) = 2, 'CP23 two legitimate invoices exist';
+
+  -- a FAILED transaction leaves no completed claim: the same key still works after
+  begin
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r2, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"bad","kind":"BOGUS","quantity":1,"unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'idem-rollback-key');
+  exception when check_violation then rolled := true; end;
+  assert rolled, 'CP23 invalid payload raised';
+  assert (select count(*) from public.financial_txn_idempotency
+           where operation_type='reservation_invoice' and idempotency_key='idem-rollback-key') = 0,
+    'CP23 a failed transaction left no idempotency record';
+  v_other := public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_r2, '{"currency":"EUR"}'::jsonb, v_items, 'idem-rollback-key');
+  assert (v_other->>'replay')::boolean = false, 'CP23 retry after rollback creates the invoice';
+  reset role;
+  raise notice 'PASS CP23 invoice operation idempotency (replay/conflict/rollback-retry/distinct keys)';
+end $$;
+
+-- ── CP24: strict header validation + negative-line policy (Part A4/A5) ────────
+do $$
+declare v_res uuid := 'a5000907-0000-0000-0000-000000000907';
+        unknown_hdr boolean := false; wrong_ccy boolean := false; long_name boolean := false;
+        ctrl boolean := false; neg_city boolean := false; neg_extra boolean := false; neg_food boolean := false;
+        v_ok uuid;
+begin
+  insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+  values (v_res,'aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2036-09-01','2036-09-03',1,0,'overnight')
+  on conflict do nothing;
+
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true);
+
+  begin -- unknown header field
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+      '{"currency":"EUR","evil":"x"}'::jsonb,
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'hdr-unknown-key');
+  exception when check_violation then unknown_hdr := true; end;
+  begin -- currency that is valid ISO but not the hotel currency
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+      '{"currency":"USD"}'::jsonb,
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'hdr-currency-key');
+  exception when check_violation then wrong_ccy := true; end;
+  begin -- over-long recipient name
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+      ('{"currency":"EUR","bill_to_name":"' || repeat('a', 250) || '"}')::jsonb,
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'hdr-longname-key');
+  exception when check_violation then long_name := true; end;
+  begin -- control character in the tax id
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res,
+      jsonb_build_object('currency','EUR','bill_to_tax_id','AT' || chr(7) || '123'),
+      '[{"description":"x","kind":"extra","quantity":1,"unit_price_gross_cents":100,"tax_rate_percent":0}]'::jsonb, 'hdr-control-key');
+  exception when check_violation then ctrl := true; end;
+
+  begin -- negative city tax is never allowed
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"t","kind":"city_tax","quantity":1,"unit_price_gross_cents":-100,"tax_rate_percent":0}]'::jsonb, 'neg-citytax-key');
+  exception when check_violation then neg_city := true; end;
+  begin -- negative extra is never allowed
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"e","kind":"extra","quantity":1,"unit_price_gross_cents":-100,"tax_rate_percent":0}]'::jsonb, 'neg-extra-key');
+  exception when check_violation then neg_extra := true; end;
+  begin -- negative food is never allowed
+    perform public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+      '[{"description":"f","kind":"food","quantity":1,"unit_price_gross_cents":-100,"tax_rate_percent":0}]'::jsonb, 'neg-food-key');
+  exception when check_violation then neg_food := true; end;
+
+  -- a negative ACCOMMODATION row is the canonical promotion/discount line
+  v_ok := (public.create_reservation_invoice_atomic('aaaaaaaa-0000-0000-0000-00000000000a', v_res, '{"currency":"EUR"}'::jsonb,
+    '[{"description":"stay","kind":"accommodation","quantity":2,"unit_price_gross_cents":10000,"tax_rate_percent":10},
+      {"description":"promo","kind":"accommodation","quantity":1,"unit_price_gross_cents":-2500,"tax_rate_percent":10,"sort_order":1}]'::jsonb,
+    'neg-accommodation-ok-key')->>'invoice_id')::uuid;
+  reset role;
+
+  assert unknown_hdr and wrong_ccy and long_name and ctrl, 'CP24 header validation rejects unknown/foreign-currency/over-long/control input';
+  assert neg_city and neg_extra and neg_food, 'CP24 negative city_tax/extra/food rejected';
+  assert (select count(*) from public.invoice_items where invoice_id = v_ok and line_gross_cents < 0) = 1,
+    'CP24 negative accommodation discount row accepted';
+  raise notice 'PASS CP24 strict header validation + negative-line policy';
+end $$;
+
+-- ── CP25: zero-price approver must be a real account (Part A6) ────────────────
+do $$
+declare dangling boolean := false;
+begin
+  -- the FK to auth.users means a stamped approver always resolves to an account
+  assert exists (
+    select 1 from pg_constraint
+    where conname = 'crp_zero_price_approved_by_fkey' and conrelid = 'public.contract_rate_periods'::regclass
+  ), 'CP25 zero_price_approved_by has a foreign key to the account table';
+  assert not exists (
+    select 1 from public.contract_rate_periods p
+    where p.zero_price_approved_by is not null
+      and not exists (select 1 from auth.users u where u.id = p.zero_price_approved_by)
+  ), 'CP25 no approved zero price carries a dangling actor id';
+  raise notice 'PASS CP25 zero-price approver relational integrity';
 end $$;
 
 do $$ begin raise notice 'ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED'; end $$;

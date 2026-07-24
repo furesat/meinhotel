@@ -93,9 +93,14 @@ test("reservation-invoice paths never surface a raw database message", () => {
 
 test("the atomic RPC contract is mirrored by the migration", () => {
   const sql = readFileSync("supabase/migrations/20260724120000_commercial_pricing_core.sql", "utf8");
-  // Server-side recomputation of the line total + rejection of a mismatch.
-  assert.match(sql, /v_line := round\(v_qty \* v_unit\)::integer/);
+  // The line total is recomputed in NUMERIC and range-checked before any
+  // narrowing cast, so neither overflow nor a raw cast error can escape.
+  assert.match(sql, /v_line := round\(v_qty \* v_unit\);/);
+  assert.match(sql, /line_total_out_of_range/);
   assert.match(sql, /line_total_mismatch/);
+  // Every reservation invoice is created under an operation key.
+  assert.match(sql, /p_idempotency_key text/);
+  assert.match(sql, /pms_txn_idem_claim/);
   // Canonical invoice item kinds are validated in the database, not just the app.
   assert.match(sql, /'accommodation','food','extra','city_tax'/);
 });

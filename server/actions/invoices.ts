@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -88,6 +89,23 @@ async function loadTaxRates(hotelId: string): Promise<TaxRateRow[]> {
     .select("kind, rate_percent, is_active")
     .eq("hotel_id", hotelId);
   return (data ?? []) as TaxRateRow[];
+}
+
+/** The registry's token rule (see `pms_valid_idem_token`): 8–200 chars from a
+ *  restricted alphabet. Returns the trimmed key or null when unusable. */
+function validIdempotencyKey(raw: string): string | null {
+  const key = raw.trim();
+  if (key.length < 8 || key.length > 200) return null;
+  return /^[A-Za-z0-9:_.\-]+$/.test(key) ? key : null;
+}
+
+/** Derive a STABLE operation key from the request's own identity, so a retry of
+ *  the same logical request (double-submit, network retry, re-run of the same
+ *  bulk selection) reuses the key and replays instead of duplicating. A caller
+ *  that legitimately wants a second invoice supplies its own distinct key. */
+function stableOperationKey(prefix: string, parts: string[]): string {
+  const digest = createHash("sha256").update(parts.join("|")).digest("hex");
+  return `${prefix}:${digest}`;
 }
 
 function rateFor(kind: InvoiceItemKind, rates: TaxRateRow[]): number {
@@ -586,24 +604,30 @@ export async function createInvoiceFromReservation(formData: FormData) {
     });
   }
 
-  // Header + items are created in ONE transaction: if any item fails, no header
-  // and no partial items remain (review item 7). The RPC re-checks permission +
-  // hotel isolation server-side.
-  const { data: invoiceId, error: rpcError } = await (supabase as any).rpc(
+  // Header + items are created in ONE transaction AND under one operation key:
+  // a retry of the same logical request replays the original invoice instead of
+  // creating a duplicate, and a concurrent duplicate is serialized server-side.
+  const header = {
+    type: "invoice",
+    currency: hotel.currency,
+    bill_to_name: recipient.name || null,
+    bill_to_address: recipient.address,
+    bill_to_tax_id: recipient.taxId,
+  };
+  const operationKey =
+    validIdempotencyKey(formString(formData, "idempotency_key")) ??
+    stableOperationKey("resinv", [reservation.id, JSON.stringify(items)]);
+  const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
     "create_reservation_invoice_atomic",
     {
       p_hotel_id: hotel.id,
       p_reservation_id: reservation.id,
-      p_header: {
-        type: "invoice",
-        currency: hotel.currency,
-        bill_to_name: recipient.name || null,
-        bill_to_address: recipient.address,
-        bill_to_tax_id: recipient.taxId,
-      },
+      p_header: header,
       p_items: items,
+      p_idempotency_key: operationKey,
     },
   );
+  const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
   if (rpcError || !invoiceId) actionError("/reservations", toSafeErrorMessage(rpcError));
 
   await recomputeDraftTotals(invoiceId as string, hotel.id);
@@ -919,6 +943,12 @@ export async function bulkCreateInvoices(formData: FormData) {
   if (!ids.length)
     actionError("/invoices/bulk-create", "Select at least one reservation.");
   const supabase = await createClient();
+  // ONE batch operation id for the whole selection, with a stable child key per
+  // reservation. Retrying the same selection replays the reservations that
+  // already completed and continues safely with the remaining ones.
+  const batchKey =
+    validIdempotencyKey(formString(formData, "batch_key")) ??
+    stableOperationKey("bulkinv", [[...ids].sort().join(",")]);
   for (const reservationId of ids) {
     const { data: existing } = await supabase
       .from("invoices")
@@ -932,6 +962,7 @@ export async function bulkCreateInvoices(formData: FormData) {
       hotel,
       reservationId,
       "/invoices/bulk-create",
+      `${batchKey}:${reservationId}`,
     );
   }
   revalidateInvoices();
@@ -943,6 +974,7 @@ async function createDraftInvoiceForReservation(
   hotel: CurrentHotel,
   reservationId: string,
   errorPath: string,
+  operationKey: string,
 ) {
   const supabase = await createClient();
   const { data: reservation, error } = await supabase
@@ -1002,10 +1034,10 @@ async function createDraftInvoiceForReservation(
       line_gross_cents: lineGrossCents(persons * stayNights, cityTaxUnit),
       sort_order: 1,
     });
-  // Header + items in ONE transaction (review round 4, item 1): a failure leaves
-  // zero header rows and zero item rows, so a bulk retry is never blocked by an
-  // orphan draft. The RPC assigns invoice_id/hotel_id and re-validates amounts.
-  const { data: invoiceId, error: rpcError } = await (supabase as any).rpc(
+  // Header + items in ONE transaction and under one operation key: a failure
+  // leaves zero header rows and zero item rows, and retrying the batch replays
+  // the reservations that already completed instead of duplicating them.
+  const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
     "create_reservation_invoice_atomic",
     {
       p_hotel_id: hotel.id,
@@ -1018,9 +1050,11 @@ async function createDraftInvoiceForReservation(
         bill_to_tax_id: recipient.taxId,
       },
       p_items: items,
+      p_idempotency_key: operationKey,
     },
   );
+  const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
   if (rpcError || !invoiceId) actionError(errorPath, toSafeErrorMessage(rpcError));
-  await recomputeDraftTotals(invoiceId as string, hotel.id);
-  return invoiceId as string;
+  await recomputeDraftTotals(invoiceId, hotel.id);
+  return invoiceId;
 }
