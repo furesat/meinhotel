@@ -15,11 +15,13 @@
 -- ── Setup: manager + staff members in Hotel A; an agency in A and one in B ────
 insert into auth.users (id, email) values
   ('44444444-0000-0000-0000-000000000004','manager@a.example'),
-  ('88888888-0000-0000-0000-000000000008','staff@a.example')
+  ('88888888-0000-0000-0000-000000000008','staff@a.example'),
+  ('99999999-0000-0000-0000-000000000009','front@a.example')
 on conflict do nothing;
 insert into public.hotel_members (hotel_id, user_id, role) values
   ('aaaaaaaa-0000-0000-0000-00000000000a','44444444-0000-0000-0000-000000000004','manager'),
-  ('aaaaaaaa-0000-0000-0000-00000000000a','88888888-0000-0000-0000-000000000008','staff')
+  ('aaaaaaaa-0000-0000-0000-00000000000a','88888888-0000-0000-0000-000000000008','staff'),
+  ('aaaaaaaa-0000-0000-0000-00000000000a','99999999-0000-0000-0000-000000000009','front_office')
 on conflict do nothing;
 
 insert into public.agencies (id, hotel_id, code, name, type) values
@@ -258,6 +260,23 @@ begin
   exception when foreign_key_violation then blocked := true; end;
   assert blocked, 'CP11 cross-tenant room_type on a period is blocked';
   raise notice 'PASS CP11 period composite FK cross-tenant rejection';
+end $$;
+
+-- ── CP12: front_office READS commercial config but cannot WRITE it ────────────
+do $$
+declare visible int; write_denied boolean := false;
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','99999999-0000-0000-0000-000000000009', true); -- front_office
+  select count(*) into visible from public.agency_contracts where id='c7000001-0000-0000-0000-000000000001';
+  assert visible = 1, 'CP12 front_office can read commercial config';
+  begin
+    insert into public.agency_contracts (hotel_id, agency_id, contract_code, contract_name, stay_start, stay_end)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a6000001-0000-0000-0000-000000000001','FOX','Front X','2026-01-01','2026-12-31');
+  exception when insufficient_privilege then write_denied := true; end;
+  reset role;
+  assert write_denied, 'CP12 front_office cannot author a contract';
+  raise notice 'PASS CP12 front_office reads but cannot write commercial config';
 end $$;
 
 do $$ begin raise notice 'ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED'; end $$;

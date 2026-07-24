@@ -77,6 +77,33 @@ remains), `todo` (scoped, not started). A skipped DB test is **not** a pass.
   pass).
 - **Browser/component acceptance:** ⬜ — deferred with the UI phases (7, 10).
 
+## Review hardening (PR #137, round 2)
+
+Merge-blocking issues from review, now fixed in this PR:
+
+| # | Item | State | Proof |
+|---|---|---|---|
+| 1 | Remove duplicate rate_plans columns (reuse is_refundable/board_type_id/rate_type_id) | ✅ | migration; `tests/commercial-canonical-columns.test.ts`; CP1 |
+| 2 | Safe multi-plan legacy backfill (≤1 default/agency, conflict recorded, index after backfill) | ✅ | real pre-migration upgrade harness in `commercial-pricing-db.test.ts` |
+| 3 | Same-hotel composite FKs on every commercial ref + scope validation trigger | ✅ | CP2/CP10/CP11 |
+| 4 | Owner/manager RLS on existing rate tables + `rates.manage` in rates.ts | ✅ | CP9/CP12; `rates.ts` |
+| 5 | Trusted append-only audit (definer writer, no forged user_id, no direct write) | ✅ | CP7 |
+| 6 | Child-rule contract isolation, hard scope, conflict, missing→typed, applies_per | ✅ | `tests/commercial-resolver.test.ts` |
+| 7 | Draft-period exclusion + nullable occupancy (missing≠zero) + occupancy_rate_missing | ✅ | resolver tests; CP8 |
+| 8 | Period hard scope + rate-plan/currency consistency | ✅ | resolver tests |
+| 9 | Invalid explicit selection STOPS (no fallthrough) | ✅ | resolver tests |
+| 10 | No fake zero quote — rate engine integrated or explicit delegation | ✅ | resolver tests |
+| 11 | Real exchange policy + exact BigInt conversion | ✅ | resolver tests |
+| 12 | Child-age count reconciliation + query-error handling | ✅ | `tests/child-ages.test.ts`, wiring test |
+| 13 | Invoice fallback blocks on unknown ages; no empty draft | ✅ | wiring test |
+| 14 | Contract restrictions enforced as typed restrictions | ✅ | resolver tests |
+| 15 | Real upgrade harness + expanded DB cases (CP1..CP12) | ✅ | `commercial-pricing-db.test.ts` |
+
+Still NOT in this PR (unchanged scope): Phase 4 adjustments, Phase 5 policies,
+Phase 6.4 trusted save RPC, Phase 7 reservation integration/UI, Phase 8
+repricing, Phase 9 folio deepening, Phase 10 admin UX, Phase 12 audit UI,
+Phase 14 full UI i18n.
+
 ## Production safety
 
 - No historical migration modified. One new additive migration.

@@ -1,6 +1,6 @@
 st: stable
 phase: split
-last: "Commercial pricing core foundation: docs+ADR, Phase 1.1 child-age correctness, Phase 1.6 payload validation, Phase 2/3/11 additive commercial data model with role-aware RLS (real PG16 verified), and the Phase 6 deterministic pure resolver with a full trace."
+last: "PR #137 review hardening: deduped rate_plans columns, multi-plan-safe backfill (upgrade harness), full same-hotel composite FKs + scope trigger, owner/manager RLS on existing+new rate tables, trusted append-only audit, and resolver correctness (child isolation/conflict/missing/applies_per, draft-period exclusion + nullable occupancy, hard period scope, explicit-selection stop, real rate-engine rate-plan pricing, real exchange policy + exact BigInt conversion, contract restrictions), child-count reconciliation, invoice fallback safety. Verified on real PG16."
 chg:
 - f: docs/adr-001-commercial-price-code.md
   a: add
