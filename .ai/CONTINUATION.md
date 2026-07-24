@@ -1,19 +1,48 @@
 st: stable
 phase: split
-last: "Completed reservation nightly pricing phase 1: automatic server quote snapshots, manual blank validation, agreement/posting status separation, exact coverage guards, and atomic full-stay posting RPC."
+last: "Commercial pricing core foundation: docs+ADR, Phase 1.1 child-age correctness, Phase 1.6 payload validation, Phase 2/3/11 additive commercial data model with role-aware RLS (real PG16 verified), and the Phase 6 deterministic pure resolver with a full trace."
 chg:
-- f: supabase/migrations/202607230002_reservation_pricing_completion_phase1.sql
+- f: docs/adr-001-commercial-price-code.md
   a: add
-  n: "additive migration adds agreement_status/posting_status, backfills legacy pricing_status values, rewrites totals/save RPCs with exact nightly coverage validation, and adds post_full_reservation_stay transaction wrapper"
+  n: "ADR: evolve rate_plans into the Price Code/Rate Code entity; no competing rate_codes table"
+- f: docs/commercial-pricing-architecture.md + docs/commercial-pricing-data-map.md + docs/commercial-pricing-acceptance.md
+  a: add
+  n: "architecture (commercial chain + trusted write boundary), data map (tables/backfills), acceptance matrix with honest per-criterion state"
+- f: lib/reservation-pricing/child-ages.ts
+  a: add
+  n: "deriveReservationChildAges: occupant age_at_checkin -> DOB vs check-in -> explicit -> configured fallback; reports unknownCount; never invents an age"
 - f: server/actions/reservation-pricing.ts
   a: fix
-  n: "automatic mode loads rate-engine data server-side and rejects unavailable/restricted quotes; manual_nightly/manual_total require explicit decimal inputs and zero manual pricing requires a reason"
+  n: "automatic pricing builds real child inputs from occupants and blocks confirmation on unknown ages (translated); validates nightly payload before the RPC"
 - f: server/actions/invoices.ts
   a: fix
-  n: "confirmed snapshot fallback now filters agreement_status='confirmed' instead of legacy pricing_status='confirmed'"
-- f: tests/reservation-pricing.test.ts
+  n: "invoice rate-engine fallback derives child ages; returns null (static base) when ages unknown instead of pricing zero children"
+- f: lib/commercial-pricing/errors.ts
+  a: add
+  n: "typed CommercialPricingError with TR/DE/EN messages; safeCommercialMessage never echoes raw SQL"
+- f: lib/commercial-pricing/validate-nights.ts
+  a: add
+  n: "hardened nightly-payload validator (array/object/keys/dates/cents/duplicate/missing/source/arithmetic)"
+- f: lib/commercial-pricing/{types,resolver,child-matrix,currency,night-calc}.ts
+  a: add
+  n: "deterministic resolver: candidate ladder + ranking + equal-priority conflict; ordinal child matrix; occupancy scenarios; exchange policy; end-to-end quote + explainable trace"
+- f: lib/auth/permissions.ts
   a: edit
-  n: "static regression coverage for phase-1 pricing migration/action behavior"
+  n: "canonical matrix gains rates.*/contract.*/agency.*/reservation.reprice/reservation.pricing_post/pricing.audit_read"
+- f: supabase/migrations/20260724120000_commercial_pricing_core.sql
+  a: add
+  n: "ADDITIVE: rate_plan_groups, rate_plans commercial columns, rate_plan_agencies m2m + backfill + one-default-per-agency, agency_commercial_profiles, agency_contracts (+scopes/rules), contract_rate_periods, contract_child_price_rules, commercial_pricing_audit; same-hotel composite FKs; role-aware fail-closed RLS; append-only audit"
+- f: supabase/tests/commercial_pricing.sql + tests/commercial-pricing-db.test.ts
+  a: add
+  n: "CP1..CP9 DB assertions (install/composite-FK/RLS/tenant/backfill/default-unique/checks/audit); Node runner skips without PMS_TEST_DATABASE_URL"
+- f: tests/{child-ages,commercial-pricing-validate,commercial-resolver,commercial-pricing-migration}.test.ts
+  a: add
+  n: "13 + 13 + 28 + 1 pure/source-text tests"
+- f: tests/pos-atomic-basket.test.ts
+  a: edit
+  n: "relax brittle 'correction is the newest migration file' to 'forward-only after its original' so later additive migrations are allowed"
+migrations:
+- "20260724120000_commercial_pricing_core.sql (additive; owner applies manually in Supabase SQL editor)"
 vfy:
 - c: "npm run typecheck"
   r: pass
@@ -21,16 +50,30 @@ vfy:
   r: pass
 - c: "npm test"
   r: pass
-  n: "SQL integration cases remain skipped because PMS_TEST_DATABASE_URL/psql are not available in this environment"
+  n: "568 pass / 0 fail / 65 skipped (DB-integration suites skip without PMS_TEST_DATABASE_URL)"
 - c: "npm run build"
   r: pass
 - c: "git diff --check"
   r: pass
+- c: "real PostgreSQL 16: bootstrap + all migrations + seed + supabase/tests/commercial_pricing.sql"
+  r: pass
+  n: "CP1..CP9 all PASS; migration re-applied 3x (idempotent), no data duplicated; run via Node harness with PMS_TEST_DATABASE_URL too (1 pass)"
 next:
-- "On devam, continue with atomic reservation creation pricing and visible automatic quote preview before adding edit/correction/discount/date/rate-plan phases."
+- "Phase 4 pricing_adjustment_rules (discounts/supplements/packages + scopes + compatibility)"
+- "Phase 5 pricing_policies (cancellation/option/payment) + stop_sale_rules"
+- "Phase 6.4 wire a trusted server RPC that reloads commercial data, runs calculateCommercialQuote, and persists a snapshot bound to source ids/versions/fingerprint/resolver version"
+- "Phase 7 reservation integration: agency-driven defaults, commercial fields, atomic create-with-pricing, rebuilt Pricing tab (nightly commercial grid)"
+- "Phase 8 repricing impact + date reconciliation; Phase 9 posted-folio-first invoice reconciliation deepening"
+- "Phase 10 commercial pricing admin UX (price codes/contracts/periods/child matrix/agencies)"
+- "Phase 12 audit timeline UI; Phase 13 capability/readiness gate; Phase 14 full TR/DE/EN across new UI"
+- "Phase 15 remaining browser/component acceptance tests + more DB cases (overlap/date-change/replay)"
 avoid:
-- "Do not modify already-merged 202607230001 in place."
-- "Do not let posting change agreement_status away from confirmed."
-- "Do not claim PostgreSQL integration verification passed without PMS_TEST_DATABASE_URL and psql."
-seo: "No public/indexable route changed; protected /reservations remains excluded from sitemap."
-pr: "Branch codex/complete-reservation-nightly-pricing contains a deliberately split phase-1 PR; remaining requested completion criteria are documented as next work."
+- "Do NOT modify already-merged migrations; only additive migrations."
+- "Do NOT let a reservation manual override mutate agency/price-code/contract config."
+- "Do NOT add a competing rate_codes table (see ADR-001) — reservations use rate_plan_id only."
+- "Do NOT claim the whole commercial system is complete — UI (7,10), policies (4,5), repricing (8) and the trusted save RPC (6.4) are not built yet."
+- "Do NOT let agency-private plans leak into public/B2C search (resolver planHasAnyAgencyLink + b2c_visible backfill)."
+risk:
+- "Blocking automatic pricing on unknown child ages is intentional and will require receptionists to enter child ages before auto-confirming (safe: never underprices)."
+- "New commercial tables are accessed untyped ((from('x' as never) as any)); do not regenerate types."
+pr: "Branch claude/agency-contract-commercial-pricing-miosfo; PR 'feat(pricing): agency contracts, rate codes and commercial pricing engine' — foundation slice, not the whole 15-phase system."
