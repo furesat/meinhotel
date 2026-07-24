@@ -215,12 +215,27 @@ test("the manual dialog is owner/manager-gated with a revenue-code selector", ()
   assert.ok(/canPostManual = \["owner", "manager"\]\.includes\(memberRole\)/.test(page), "canPostManual is owner/manager only");
 });
 
-// ── Migration: additive, all-or-nothing, server-authoritative ─────────
-test("the complete-basket migration is unique and self-contained", () => {
+// ── Forward correction: the corrected 4-kind model lives in a NEW migration ───
+const CORRECTION_SQL = "supabase/migrations/20260723120000_pos_atomic_basket_accounting_correction.sql";
+
+test("the corrective migration is the latest, forward-only, and self-contained", () => {
   const files = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
   const versions = files.map((f) => f.split("_")[0]);
   assert.equal(new Set(versions).size, versions.length, "no duplicate migration versions");
-  const sql = readFileSync("supabase/migrations/20260722140000_pos_atomic_basket.sql", "utf8");
+  assert.equal(files[files.length - 1], "20260723120000_pos_atomic_basket_accounting_correction.sql", "the correction is the latest migration");
+
+  // The historical 20260722140000 is UNTOUCHED by the correction — it is the
+  // immutable PR#129 original (the 3-kind model, no catalog_override), and the
+  // corrected 4-kind model is applied forward-only by the new migration.
+  const original = readFileSync("supabase/migrations/20260722140000_pos_atomic_basket.sql", "utf8");
+  assert.ok(!/catalog_override/.test(original), "the historical migration is not edited (no catalog_override)");
+  assert.ok(/left\(v_merged_note, 2000\)/.test(original), "the historical migration keeps its original (truncating) note handling");
+  assert.ok(/'pos_atomic_basket', 1,/.test(original), "the historical migration still registers capability v1");
+
+  const sql = readFileSync(CORRECTION_SQL, "utf8");
+  // The correction bumps the capability to v2 and requires the original first.
+  assert.ok(/'pos_atomic_basket', 2,/.test(sql), "the correction registers capability v2");
+  assert.ok(/save_pos_basket — apply 20260722140000 first/.test(sql), "prerequisite: the original basket migration must have run");
   assert.ok(
     /create or replace function public\.save_pos_basket\(\s*p_hotel_id uuid, p_check_id uuid, p_lines jsonb, p_idempotency_key text\)/.test(sql),
     "RPC signature",
@@ -252,17 +267,18 @@ test("the complete-basket migration is unique and self-contained", () => {
   assert.ok(sql.indexOf("pos_check_note_too_long") < sql.indexOf("Insert all sale lines"), "note overflow rejected before any insert");
   // Whole basket validated before ANY insert.
   assert.ok(sql.indexOf("Resolve EVERY line") < sql.indexOf("Insert all sale lines"), "resolve-all precedes insert-all");
-  // Capability registered + exposed.
-  assert.ok(/pos_atomic_basket/.test(sql) && /posAtomicBasket/.test(sql), "capability registered + exposed in the probe");
+  // Capability bumped to v2 (the probe/exposure stay in the original migration).
+  assert.ok(/pos_atomic_basket/.test(sql), "capability re-registered by the correction");
   assert.ok(/grant execute on function public\.save_pos_basket\(uuid, uuid, jsonb, text\) to authenticated/.test(sql), "public RPC granted to authenticated");
 });
 
 // ── Capability model + page wiring ────────────────────────────────────────────
-test("the capability model registers posAtomicBasket v1 and points at the migration", () => {
+test("the capability model requires posAtomicBasket v2 and lists both migrations", () => {
   const caps = readFileSync("lib/front-office/capabilities.ts", "utf8");
   assert.ok(/posAtomicBasket: CapabilityState/.test(caps), "typed capability");
-  assert.ok(/posAtomicBasket: 1/.test(caps), "required version 1");
-  assert.ok(/posAtomicBasket: \["20260722140000_pos_atomic_basket\.sql"\]/.test(caps), "migration pointer");
+  // v2 = the corrected accounting model; a buggy-v1 environment fails closed.
+  assert.ok(/posAtomicBasket: 2/.test(caps), "required version 2");
+  assert.ok(/"20260722140000_pos_atomic_basket\.sql"/.test(caps) && /"20260723120000_pos_atomic_basket_accounting_correction\.sql"/.test(caps), "both migrations listed (v1 install + v2 correction)");
   assert.ok(/posAtomicBasket: OFF/.test(caps), "fails closed in the fallback baseline");
 });
 

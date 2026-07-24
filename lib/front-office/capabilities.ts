@@ -42,7 +42,7 @@ export const REQUIRED_CAPABILITY_VERSION: Record<FrontOfficeCapabilityKey, numbe
   viewProfilesPersistence: 1,
   financialTransactions: 4, // v4: shared source-allocation pool across corrections + transfers, charge-only source eligibility, source-anchored transfers
   posAtomicProductItems: 1,
-  posAtomicBasket: 1,
+  posAtomicBasket: 2, // v2: corrected custom-price/manual accounting model (20260723120000)
 };
 
 const OFF: CapabilityState = { available: false, version: 0 };
@@ -128,7 +128,12 @@ export const CAPABILITY_MIGRATIONS: Record<FrontOfficeCapabilityKey, string[]> =
     "20260721200000_front_office_folio_source_allocation_integrity.sql",
   ],
   posAtomicProductItems: ["20260722130000_pos_atomic_product_items.sql"],
-  posAtomicBasket: ["20260722140000_pos_atomic_basket.sql"],
+  // v1 installs the RPC; v2 corrects its custom-price/manual accounting model.
+  // An environment that only applied v1 fails closed until v2 is applied.
+  posAtomicBasket: [
+    "20260722140000_pos_atomic_basket.sql",
+    "20260723120000_pos_atomic_basket_accounting_correction.sql",
+  ],
 };
 
 /** Migration files still required by any not-ready capability, DEDUPED while
