@@ -222,7 +222,12 @@ test("the corrective migration is the latest, forward-only, and self-contained",
   const files = readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort();
   const versions = files.map((f) => f.split("_")[0]);
   assert.equal(new Set(versions).size, versions.length, "no duplicate migration versions");
-  assert.equal(files[files.length - 1], "20260723120000_pos_atomic_basket_accounting_correction.sql", "the correction is the latest migration");
+  // The correction is forward-only: it must sort strictly AFTER the original
+  // basket migration it corrects. (It need not be the newest file in the repo —
+  // later, unrelated additive migrations may legitimately follow it.)
+  const idxOriginal = files.indexOf("20260722140000_pos_atomic_basket.sql");
+  const idxCorrection = files.indexOf("20260723120000_pos_atomic_basket_accounting_correction.sql");
+  assert.ok(idxOriginal >= 0 && idxCorrection > idxOriginal, "the correction applies forward-only after the original basket migration");
 
   // The historical 20260722140000 is UNTOUCHED by the correction — it is the
   // immutable PR#129 original (the 3-kind model, no catalog_override), and the
