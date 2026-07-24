@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -36,8 +37,15 @@ import {
   resolveStayAccommodation,
   type StayAccommodation,
 } from "@/lib/rate-engine/resolveStayAccommodation";
+import { deriveReservationChildAges } from "@/lib/reservation-pricing/child-ages";
+import {
+  CommercialPricingError,
+  isCommercialPricingError,
+  commercialPricingMessage,
+} from "@/lib/commercial-pricing/errors";
+import { getAppLanguage } from "@/lib/i18n";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
-import { appErrorMessage, isAppError } from "@/lib/app-errors";
+import { appErrorMessage, isAppError, toSafeErrorMessage } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
 import type { AppLanguage } from "@/lib/i18n";
 import type { InvoiceItemKind } from "@/types/domain";
@@ -83,6 +91,23 @@ async function loadTaxRates(hotelId: string): Promise<TaxRateRow[]> {
   return (data ?? []) as TaxRateRow[];
 }
 
+/** The registry's token rule (see `pms_valid_idem_token`): 8–200 chars from a
+ *  restricted alphabet. Returns the trimmed key or null when unusable. */
+function validIdempotencyKey(raw: string): string | null {
+  const key = raw.trim();
+  if (key.length < 8 || key.length > 200) return null;
+  return /^[A-Za-z0-9:_.\-]+$/.test(key) ? key : null;
+}
+
+/** Derive a STABLE operation key from the request's own identity, so a retry of
+ *  the same logical request (double-submit, network retry, re-run of the same
+ *  bulk selection) reuses the key and replays instead of duplicating. A caller
+ *  that legitimately wants a second invoice supplies its own distinct key. */
+function stableOperationKey(prefix: string, parts: string[]): string {
+  const digest = createHash("sha256").update(parts.join("|")).digest("hex");
+  return `${prefix}:${digest}`;
+}
+
 function rateFor(kind: InvoiceItemKind, rates: TaxRateRow[]): number {
   // Snapshot of the configured rate; falls back to 0 when nothing is configured
   // (the UI surfaces a "configure in Settings" note and rates stay editable).
@@ -98,9 +123,11 @@ async function loadStayAccommodation(
   supabase: Awaited<ReturnType<typeof createClient>>,
   hotelId: string,
   reservation: {
+    id?: string | null;
     check_in: string;
     check_out: string;
     adults?: number | null;
+    children?: number | null;
     rate_plan_id?: string | null;
     board_type_id?: string | null;
     rate_type_id?: string | null;
@@ -113,6 +140,38 @@ async function loadStayAccommodation(
   const roomTypeId = reservation.rooms?.room_categories?.room_type_id ?? null;
   if (!roomTypeId) return null;
   const db = supabase as any;
+
+  // Authoritative child inputs from occupant data (never `children: []`). When a
+  // child's age cannot be determined we THROW a typed child_ages_required so the
+  // caller BLOCKS rate-based invoice generation instead of silently falling back
+  // to a static amount that ignores the children (review item 13). A confirmed
+  // pricing snapshot — the already-agreed frozen amount — is consulted before
+  // this path, so blocking here only affects the unconfirmed rate-engine case.
+  let children: { age: number }[] = [];
+  const childCount = Number(reservation.children ?? 0);
+  if (childCount > 0) {
+    if (!reservation.id) throw new CommercialPricingError("child_ages_required", { missingChildAges: childCount });
+    const { data: occupants, error: occupantsError } = await db
+      .from("stay_guests")
+      .select("role, age_at_checkin, guests(date_of_birth)")
+      .eq("hotel_id", hotelId)
+      .eq("reservation_id", reservation.id)
+      .neq("occupant_status", "REMOVED");
+    if (occupantsError) throw new CommercialPricingError("data_source_error", { source: "stay_guests" });
+    const derived = deriveReservationChildAges({
+      childCount,
+      checkIn: reservation.check_in,
+      occupants: (occupants ?? []).map((o: any) => ({
+        role: o.role,
+        ageAtCheckin: o.age_at_checkin,
+        dateOfBirth: o.guests?.date_of_birth ?? null,
+      })),
+      fallbackChildAge: null,
+    });
+    if (derived.countMismatch) throw new CommercialPricingError("child_count_mismatch");
+    if (derived.unknownCount > 0) throw new CommercialPricingError("child_ages_required", { missingChildAges: derived.unknownCount });
+    children = derived.children;
+  }
   // Rate plan resolution order: the plan explicitly linked on the reservation →
   // the best plan for the reservation's agency + board + rate type definitions
   // (so the receptionist only ever picks agency/board/rate on the form and the
@@ -228,7 +287,7 @@ async function loadStayAccommodation(
       checkIn: reservation.check_in,
       checkOut: reservation.check_out,
       adults: reservation.adults ?? 1,
-      children: [],
+      children,
     },
   });
 }
@@ -391,39 +450,33 @@ export async function createInvoiceFromReservation(formData: FormData) {
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
 
-  const { data: invoice, error: insertError } = await supabase
-    .from("invoices")
-    .insert({
-      hotel_id: hotel.id,
-      reservation_id: reservation.id,
-      type: "invoice",
-      status: "draft",
-      currency: hotel.currency,
-      bill_to_name: recipient.name || null,
-      bill_to_address: recipient.address,
-      bill_to_tax_id: recipient.taxId,
-    })
-    .select("id")
-    .single();
-  if (insertError || !invoice)
-    actionError(
-      "/reservations",
-      insertError?.message ?? "Could not create invoice.",
-    );
-
   const accommodationRate = rateFor("accommodation", rates);
   const useManual = manualUnitCents != null && manualUnitCents > 0;
-  // Price source priority: posted folio rows are preserved by the folio ledger; draft invoice pricing uses manual override (temporary), confirmed reservation snapshot, rate engine, then static category fallback.
+  // Resolve the accommodation pricing source BEFORE creating the invoice row, so
+  // a block (e.g. unknown child ages) never leaves an empty draft behind.
+  // Priority: manual override → confirmed reservation snapshot (already-agreed
+  // frozen amount) → rate engine → static category fallback.
   const confirmedPricing = useManual
     ? null
     : await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
-  const stayAccommodation =
-    useManual || confirmedPricing
-      ? null
-      : await loadStayAccommodation(supabase, hotel.id, reservation as any);
+  let stayAccommodation: StayAccommodation | null = null;
+  if (!useManual && !confirmedPricing) {
+    try {
+      stayAccommodation = await loadStayAccommodation(supabase, hotel.id, reservation as any);
+    } catch (err) {
+      // Unknown child ages / occupancy mismatch must stop rate-based generation
+      // with a translated, actionable message — not underprice via static base.
+      if (isCommercialPricingError(err)) {
+        actionError("/reservations", commercialPricingMessage(err.code, await getAppLanguage(), err.detail));
+      }
+      throw err;
+    }
+  }
+
+  // Items are built here and persisted together with the header in ONE
+  // transaction via create_reservation_invoice_atomic (review item 7) — the RPC
+  // assigns invoice_id/hotel_id, so they are not part of the built rows.
   const items: {
-    invoice_id: string;
-    hotel_id: string;
     description: string;
     kind: InvoiceItemKind;
     quantity: number;
@@ -437,8 +490,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     // Manual nightly gross entered by the receptionist.
     const unitGross = manualUnitCents!;
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
@@ -456,8 +507,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
   } else if (confirmedPricing) {
     confirmedPricing.nights.forEach((night, index) => {
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: [
           labels.kinds.accommodation,
           room?.number ? `${room.number}` : null,
@@ -477,8 +526,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     // Rate engine priced the stay: one line per night so varying daily rates stay visible.
     stayAccommodation.nights.forEach((night, index) => {
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: [
           labels.kinds.accommodation,
           room?.number ? `${room.number}` : null,
@@ -497,8 +544,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     if (stayAccommodation.discountCents > 0) {
       // Promotion discount as a negative accommodation line (net/tax reduce proportionally).
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: labels.promotionDiscount,
         kind: "accommodation",
         quantity: 1,
@@ -511,8 +556,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     if (stayAccommodation.taxCents > 0) {
       // Added-on-top rate-engine taxes; these replace the flat city-tax line below.
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: labels.kinds.city_tax,
         kind: "city_tax",
         quantity: 1,
@@ -526,8 +569,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     // Fallback: static room-category base price across the whole stay.
     const unitGross = category?.base_price_cents ?? 0;
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
@@ -553,8 +594,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     const cityTaxRate = rateFor("city_tax", rates);
     const qty = persons * nights;
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: labels.kinds.city_tax,
       kind: "city_tax",
       quantity: qty,
@@ -565,14 +604,35 @@ export async function createInvoiceFromReservation(formData: FormData) {
     });
   }
 
-  const { error: itemsError } = await supabase
-    .from("invoice_items")
-    .insert(items);
-  if (itemsError) actionError(detailPath(invoice.id), itemsError.message);
+  // Header + items are created in ONE transaction AND under one operation key:
+  // a retry of the same logical request replays the original invoice instead of
+  // creating a duplicate, and a concurrent duplicate is serialized server-side.
+  const header = {
+    type: "invoice",
+    currency: hotel.currency,
+    bill_to_name: recipient.name || null,
+    bill_to_address: recipient.address,
+    bill_to_tax_id: recipient.taxId,
+  };
+  const operationKey =
+    validIdempotencyKey(formString(formData, "idempotency_key")) ??
+    stableOperationKey("resinv", [reservation.id, JSON.stringify(items)]);
+  const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
+    "create_reservation_invoice_atomic",
+    {
+      p_hotel_id: hotel.id,
+      p_reservation_id: reservation.id,
+      p_header: header,
+      p_items: items,
+      p_idempotency_key: operationKey,
+    },
+  );
+  const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
+  if (rpcError || !invoiceId) actionError("/reservations", toSafeErrorMessage(rpcError));
 
-  await recomputeDraftTotals(invoice.id, hotel.id);
-  revalidateInvoices(invoice.id);
-  redirect(detailPath(invoice.id));
+  await recomputeDraftTotals(invoiceId as string, hotel.id);
+  revalidateInvoices(invoiceId as string);
+  redirect(detailPath(invoiceId as string));
 }
 
 export async function createStandaloneInvoice(formData: FormData) {
@@ -883,6 +943,12 @@ export async function bulkCreateInvoices(formData: FormData) {
   if (!ids.length)
     actionError("/invoices/bulk-create", "Select at least one reservation.");
   const supabase = await createClient();
+  // ONE batch operation id for the whole selection, with a stable child key per
+  // reservation. Retrying the same selection replays the reservations that
+  // already completed and continues safely with the remaining ones.
+  const batchKey =
+    validIdempotencyKey(formString(formData, "batch_key")) ??
+    stableOperationKey("bulkinv", [[...ids].sort().join(",")]);
   for (const reservationId of ids) {
     const { data: existing } = await supabase
       .from("invoices")
@@ -896,6 +962,7 @@ export async function bulkCreateInvoices(formData: FormData) {
       hotel,
       reservationId,
       "/invoices/bulk-create",
+      `${batchKey}:${reservationId}`,
     );
   }
   revalidateInvoices();
@@ -907,6 +974,7 @@ async function createDraftInvoiceForReservation(
   hotel: CurrentHotel,
   reservationId: string,
   errorPath: string,
+  operationKey: string,
 ) {
   const supabase = await createClient();
   const { data: reservation, error } = await supabase
@@ -936,28 +1004,10 @@ async function createDraftInvoiceForReservation(
   const rates = await loadTaxRates(hotel.id);
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
-  const { data: invoice, error: insertError } = await supabase
-    .from("invoices")
-    .insert({
-      hotel_id: hotel.id,
-      reservation_id: reservation.id,
-      type: "invoice",
-      status: "draft",
-      currency: hotel.currency,
-      bill_to_name: recipient.name || null,
-      bill_to_address: recipient.address,
-      bill_to_tax_id: recipient.taxId,
-    })
-    .select("id")
-    .single();
-  if (insertError || !invoice)
-    actionError(errorPath, insertError?.message ?? "Could not create invoice.");
   const accommodationRate = rateFor("accommodation", rates);
   const unitGross = category?.base_price_cents ?? 0;
   const items: any[] = [
     {
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
@@ -976,8 +1026,6 @@ async function createDraftInvoiceForReservation(
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
   if (cityTaxUnit > 0 && persons > 0 && stayNights > 0)
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: labels.kinds.city_tax,
       kind: "city_tax",
       quantity: persons * stayNights,
@@ -986,10 +1034,27 @@ async function createDraftInvoiceForReservation(
       line_gross_cents: lineGrossCents(persons * stayNights, cityTaxUnit),
       sort_order: 1,
     });
-  const { error: itemsError } = await supabase
-    .from("invoice_items")
-    .insert(items);
-  if (itemsError) actionError(errorPath, itemsError.message);
-  await recomputeDraftTotals(invoice.id, hotel.id);
-  return invoice.id;
+  // Header + items in ONE transaction and under one operation key: a failure
+  // leaves zero header rows and zero item rows, and retrying the batch replays
+  // the reservations that already completed instead of duplicating them.
+  const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
+    "create_reservation_invoice_atomic",
+    {
+      p_hotel_id: hotel.id,
+      p_reservation_id: reservation.id,
+      p_header: {
+        type: "invoice",
+        currency: hotel.currency,
+        bill_to_name: recipient.name || null,
+        bill_to_address: recipient.address,
+        bill_to_tax_id: recipient.taxId,
+      },
+      p_items: items,
+      p_idempotency_key: operationKey,
+    },
+  );
+  const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
+  if (rpcError || !invoiceId) actionError(errorPath, toSafeErrorMessage(rpcError));
+  await recomputeDraftTotals(invoiceId, hotel.id);
+  return invoiceId;
 }

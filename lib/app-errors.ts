@@ -35,6 +35,8 @@ export type AppErrorCode =
   | "folio_direct_insert_forbidden"
   | "invoice_draft_forbidden"
   | "invoice_item_forbidden"
+  | "invoice_payload_invalid"
+  | "invoice_reservation_invalid"
   | "batch_housekeeping_failed"
   | "migration_prerequisite_missing"
   | "capability_version_regression"
@@ -121,6 +123,10 @@ export const APP_ERROR_MESSAGES: Record<AppErrorCode, string> = {
   folio_direct_insert_forbidden: "Folyo hareketleri doğrudan eklenemez.",
   invoice_draft_forbidden: "Bu fatura işlemi için yetkiniz yok.",
   invoice_item_forbidden: "Fatura kalemleri için değişiklik yetkiniz yok.",
+  invoice_payload_invalid:
+    "Fatura kalemleri geçersiz. Tutar, adet ve kalem türlerini kontrol edip tekrar deneyin.",
+  invoice_reservation_invalid:
+    "Fatura için seçilen rezervasyon bu otele ait değil veya bulunamadı.",
   batch_housekeeping_failed:
     "Toplu oda durumu güncellemesi tamamlanamadı; hiçbir oda değiştirilmedi.",
   migration_prerequisite_missing:
@@ -206,6 +212,10 @@ export function toSafeErrorMessage(error: unknown): string {
     [/folio_direct_insert_forbidden/i, "folio_direct_insert_forbidden"],
     [/invoice_draft_forbidden/i, "invoice_draft_forbidden"],
     [/invoice_item_forbidden/i, "invoice_item_forbidden"],
+    // Atomic reservation-invoice RPC markers (before the generic catches) so a
+    // raw PostgreSQL cast/constraint message is never shown to an operator.
+    [/invoice_payload_invalid/i, "invoice_payload_invalid"],
+    [/invoice_reservation_invalid/i, "invoice_reservation_invalid"],
     [/batch_housekeeping_failed/i, "batch_housekeeping_failed"],
     [/migration_prerequisite_missing/i, "migration_prerequisite_missing"],
     [/capability_version_downgrade/i, "capability_version_downgrade"],

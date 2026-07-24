@@ -18,6 +18,13 @@ import {
 } from "@/lib/reservation-pricing/calculate";
 import { calculateQuote } from "@/lib/rate-engine/calculateQuote";
 import { displayToCents } from "@/lib/validations/folio";
+import { deriveReservationChildAges } from "@/lib/reservation-pricing/child-ages";
+import {
+  commercialPricingMessage,
+  isCommercialPricingError,
+} from "@/lib/commercial-pricing/errors";
+import { validatePricingNightsPayload } from "@/lib/commercial-pricing/validate-nights";
+import { getAppLanguage } from "@/lib/i18n";
 
 const path = "/reservations";
 
@@ -121,6 +128,46 @@ async function loadAutomaticReservationQuote(
   ]);
   if (roomTypeError || ratePlanError || !roomType || !ratePlan)
     actionError(errorPath, "Rate setup not found for automatic pricing.");
+
+  // Build authoritative child inputs from occupant data — never `children: []`.
+  // If any child's age cannot be determined, block automatic pricing with a
+  // translated, actionable error instead of silently pricing zero children.
+  const childCount = Number(reservation.children ?? 0);
+  let children: { age: number }[] = [];
+  if (childCount > 0) {
+    const { data: occupants, error: occupantsError } = await db
+      .from("stay_guests")
+      .select("role, age_at_checkin, guests(date_of_birth)")
+      .eq("hotel_id", hotelId)
+      .eq("reservation_id", reservation.id)
+      .neq("occupant_status", "REMOVED");
+    if (occupantsError) {
+      actionError(errorPath, commercialPricingMessage("data_source_error", await getAppLanguage()));
+    }
+    const derived = deriveReservationChildAges({
+      childCount,
+      checkIn: reservation.check_in,
+      occupants: (occupants ?? []).map((o: any) => ({
+        role: o.role,
+        ageAtCheckin: o.age_at_checkin,
+        dateOfBirth: o.guests?.date_of_birth ?? null,
+      })),
+      fallbackChildAge: null,
+    });
+    if (derived.countMismatch) {
+      actionError(errorPath, commercialPricingMessage("child_count_mismatch", await getAppLanguage()));
+    }
+    if (derived.unknownCount > 0) {
+      actionError(
+        errorPath,
+        commercialPricingMessage("child_ages_required", await getAppLanguage(), {
+          missingChildAges: derived.unknownCount,
+        }),
+      );
+    }
+    children = derived.children;
+  }
+
   const quote = calculateQuote({
     input: {
       hotelId,
@@ -129,7 +176,7 @@ async function loadAutomaticReservationQuote(
       checkIn: reservation.check_in,
       checkOut: reservation.check_out,
       adults: reservation.adults ?? 1,
-      children: [],
+      children,
     },
     roomType,
     ratePlan,
@@ -224,6 +271,21 @@ export async function saveReservationPricing(formData: FormData) {
     manualNightlyCents: manualNightly,
     manualTotalCents: manualTotal,
   });
+  // Defense-in-depth: never hand the RPC a structurally invalid payload — reject
+  // malformed shapes with a translated message instead of leaking a raw cast
+  // error. The snapshot builder is server-authoritative, so this normally passes.
+  let payload;
+  try {
+    payload = validatePricingNightsPayload(nightPayload(nights), {
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+    });
+  } catch (err) {
+    if (isCommercialPricingError(err)) {
+      actionError(returnTo, commercialPricingMessage(err.code, await getAppLanguage(), err.detail));
+    }
+    throw err;
+  }
   const { error: rpcError } = await (supabase as any).rpc(
     "save_reservation_pricing_snapshot",
     {
@@ -233,7 +295,7 @@ export async function saveReservationPricing(formData: FormData) {
       p_rate_plan_id: ratePlanId,
       p_currency: automatic?.currency ?? hotel.currency,
       p_pricing_status: status,
-      p_nights: nightPayload(nights),
+      p_nights: payload,
       p_reason: reason,
     },
   );

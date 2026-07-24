@@ -42,6 +42,18 @@ export type HotelPermission =
   | "reservation.pricing_edit"
   | "reservation.pricing_override"
   | "reservation.discount_apply"
+  | "reservation.reprice"
+  | "reservation.pricing_post"
+  // ── commercial pricing administration (price codes / contracts / agencies) ──
+  | "rates.read"
+  | "rates.manage"
+  | "rates.approve"
+  | "contract.read"
+  | "contract.manage"
+  | "contract.approve"
+  | "agency.read"
+  | "agency.manage"
+  | "pricing.audit_read"
   | "room.assign"
   | "room.unassign"
   | "room.change"
@@ -94,6 +106,24 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "reservation.pricing_edit": ["owner", "manager", "front_office"],
   "reservation.pricing_override": ["owner", "manager"],
   "reservation.discount_apply": ["owner", "manager", "front_office"],
+  // Repricing confirmed reservations is a manager-grade commercial action.
+  "reservation.reprice": ["owner", "manager"],
+  // Posting nightly accommodation to the folio — desk + accounting.
+  "reservation.pricing_post": ["owner", "manager", "front_office", "accounting"],
+  // ── commercial pricing administration ──────────────────────────────────────
+  // Reading valid commercial configuration: desk + accounting may consult it.
+  "rates.read": ["owner", "manager", "front_office", "accounting"],
+  "contract.read": ["owner", "manager", "front_office", "accounting"],
+  "agency.read": ["owner", "manager", "front_office", "accounting"],
+  // Editing/approving price codes, contracts and agencies is management-only —
+  // front office selects, it does not author or approve commercial terms.
+  "rates.manage": ["owner", "manager"],
+  "rates.approve": ["owner", "manager"],
+  "contract.manage": ["owner", "manager"],
+  "contract.approve": ["owner", "manager"],
+  "agency.manage": ["owner", "manager"],
+  // Pricing audit history — management + accounting.
+  "pricing.audit_read": ["owner", "manager", "accounting"],
   // ── rooms ─────────────────────────────────────────────────────────────────
   "room.assign": ["owner", "manager", "front_office"],
   "room.unassign": ["owner", "manager", "front_office"],
