@@ -104,6 +104,21 @@ Phase 6.4 trusted save RPC, Phase 7 reservation integration/UI, Phase 8
 repricing, Phase 9 folio deepening, Phase 10 admin UX, Phase 12 audit UI,
 Phase 14 full UI i18n.
 
+## Review hardening (PR #137, round 3)
+
+| # | Item | State | Proof |
+|---|---|---|---|
+| 1 | Audit is internal + non-forgeable (no authenticated EXECUTE; entity/reservation validated; owner/manager; trusted `approve_agency_contract` wrapper) | ✅ | CP7 |
+| 2 | `agency_commercial_profiles.default_contract_id` FK + agency-match trigger | ✅ | CP14 |
+| 3 | Approved/active contracts require a price code (CHECK) | ✅ | CP13 |
+| 4 | `age_bands` owner/manager writes; `seed_rate_demo_data` EXECUTE revoked | ✅ | CP16 |
+| 5 | Authorized zero-price (reason+approver+approved_at), 0-amount requires approval, stale metadata cleared | ✅ | CP15 |
+| 6 | Decimal-exact `convertCents` (string/scaled-BigInt, no float pass-through) | ✅ | `tests/commercial-resolver.test.ts` (boundaries) |
+| 7 | Transactional invoice via `create_reservation_invoice_atomic` (all-or-nothing) | ✅ | CP17; `invoices.ts` |
+| 8 | Rate-plan candidate trace preserves real tier/reason | ✅ | resolver tests |
+| 9 | Typed child age-band error (no raw age leaked) | ✅ | resolver test |
+| 10 | Contract scopes consumed by resolver, fail-closed | ✅ | resolver tests |
+
 ## Production safety
 
 - No historical migration modified. One new additive migration.

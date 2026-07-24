@@ -1,6 +1,6 @@
 st: stable
 phase: split
-last: "PR #137 review hardening: deduped rate_plans columns, multi-plan-safe backfill (upgrade harness), full same-hotel composite FKs + scope trigger, owner/manager RLS on existing+new rate tables, trusted append-only audit, and resolver correctness (child isolation/conflict/missing/applies_per, draft-period exclusion + nullable occupancy, hard period scope, explicit-selection stop, real rate-engine rate-plan pricing, real exchange policy + exact BigInt conversion, contract restrictions), child-count reconciliation, invoice fallback safety. Verified on real PG16."
+last: "PR #137 review round 3: audit made internal/non-forgeable (entity+reservation validation, owner/manager, trusted approve_agency_contract wrapper), agency-profile default_contract FK + agency-match trigger, approved/active contracts require a price code, age_bands + seed_rate_demo_data locked down, authorized zero-price (reason/approver/approved_at + clearing trigger + 0-amount check), decimal-exact convertCents (no float pass-through), real rate-plan candidate trace, typed child-band error, agency_contract_scopes consumed fail-closed by the resolver, and transactional invoice creation via create_reservation_invoice_atomic. DB suite CP1..CP17 + upgrade harness green on real PG16."
 chg:
 - f: docs/adr-001-commercial-price-code.md
   a: add
