@@ -18,6 +18,9 @@ import {
 } from "@/lib/reservation-pricing/calculate";
 import { calculateQuote } from "@/lib/rate-engine/calculateQuote";
 import { displayToCents } from "@/lib/validations/folio";
+import { deriveReservationChildAges } from "@/lib/reservation-pricing/child-ages";
+import { commercialPricingMessage } from "@/lib/commercial-pricing/errors";
+import { getAppLanguage } from "@/lib/i18n";
 
 const path = "/reservations";
 
@@ -121,6 +124,41 @@ async function loadAutomaticReservationQuote(
   ]);
   if (roomTypeError || ratePlanError || !roomType || !ratePlan)
     actionError(errorPath, "Rate setup not found for automatic pricing.");
+
+  // Build authoritative child inputs from occupant data — never `children: []`.
+  // If any child's age cannot be determined, block automatic pricing with a
+  // translated, actionable error instead of silently pricing zero children.
+  const childCount = Number(reservation.children ?? 0);
+  let children: { age: number }[] = [];
+  if (childCount > 0) {
+    const { data: occupants } = await db
+      .from("stay_guests")
+      .select("role, age_at_checkin, guests(date_of_birth)")
+      .eq("hotel_id", hotelId)
+      .eq("reservation_id", reservation.id)
+      .neq("occupant_status", "REMOVED");
+    const derived = deriveReservationChildAges({
+      childCount,
+      checkIn: reservation.check_in,
+      occupants: (occupants ?? []).map((o: any) => ({
+        role: o.role,
+        ageAtCheckin: o.age_at_checkin,
+        dateOfBirth: o.guests?.date_of_birth ?? null,
+      })),
+      fallbackChildAge: null,
+    });
+    if (derived.unknownCount > 0) {
+      const lang = await getAppLanguage();
+      actionError(
+        errorPath,
+        commercialPricingMessage("child_ages_required", lang, {
+          missingChildAges: derived.unknownCount,
+        }),
+      );
+    }
+    children = derived.children;
+  }
+
   const quote = calculateQuote({
     input: {
       hotelId,
@@ -129,7 +167,7 @@ async function loadAutomaticReservationQuote(
       checkIn: reservation.check_in,
       checkOut: reservation.check_out,
       adults: reservation.adults ?? 1,
-      children: [],
+      children,
     },
     roomType,
     ratePlan,

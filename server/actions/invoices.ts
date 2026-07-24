@@ -36,6 +36,7 @@ import {
   resolveStayAccommodation,
   type StayAccommodation,
 } from "@/lib/rate-engine/resolveStayAccommodation";
+import { deriveReservationChildAges } from "@/lib/reservation-pricing/child-ages";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
@@ -98,9 +99,11 @@ async function loadStayAccommodation(
   supabase: Awaited<ReturnType<typeof createClient>>,
   hotelId: string,
   reservation: {
+    id?: string | null;
     check_in: string;
     check_out: string;
     adults?: number | null;
+    children?: number | null;
     rate_plan_id?: string | null;
     board_type_id?: string | null;
     rate_type_id?: string | null;
@@ -113,6 +116,34 @@ async function loadStayAccommodation(
   const roomTypeId = reservation.rooms?.room_categories?.room_type_id ?? null;
   if (!roomTypeId) return null;
   const db = supabase as any;
+
+  // Authoritative child inputs from occupant data (never `children: []`). When a
+  // child's age cannot be determined we return null so the caller falls back to
+  // the static category base price — the rate engine is never fed zero children
+  // for a stay that actually has children (which would silently underprice).
+  let children: { age: number }[] = [];
+  const childCount = Number(reservation.children ?? 0);
+  if (childCount > 0) {
+    if (!reservation.id) return null;
+    const { data: occupants } = await db
+      .from("stay_guests")
+      .select("role, age_at_checkin, guests(date_of_birth)")
+      .eq("hotel_id", hotelId)
+      .eq("reservation_id", reservation.id)
+      .neq("occupant_status", "REMOVED");
+    const derived = deriveReservationChildAges({
+      childCount,
+      checkIn: reservation.check_in,
+      occupants: (occupants ?? []).map((o: any) => ({
+        role: o.role,
+        ageAtCheckin: o.age_at_checkin,
+        dateOfBirth: o.guests?.date_of_birth ?? null,
+      })),
+      fallbackChildAge: null,
+    });
+    if (derived.unknownCount > 0) return null;
+    children = derived.children;
+  }
   // Rate plan resolution order: the plan explicitly linked on the reservation →
   // the best plan for the reservation's agency + board + rate type definitions
   // (so the receptionist only ever picks agency/board/rate on the form and the
@@ -228,7 +259,7 @@ async function loadStayAccommodation(
       checkIn: reservation.check_in,
       checkOut: reservation.check_out,
       adults: reservation.adults ?? 1,
-      children: [],
+      children,
     },
   });
 }
