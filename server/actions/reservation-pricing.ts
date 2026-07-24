@@ -19,7 +19,11 @@ import {
 import { calculateQuote } from "@/lib/rate-engine/calculateQuote";
 import { displayToCents } from "@/lib/validations/folio";
 import { deriveReservationChildAges } from "@/lib/reservation-pricing/child-ages";
-import { commercialPricingMessage } from "@/lib/commercial-pricing/errors";
+import {
+  commercialPricingMessage,
+  isCommercialPricingError,
+} from "@/lib/commercial-pricing/errors";
+import { validatePricingNightsPayload } from "@/lib/commercial-pricing/validate-nights";
 import { getAppLanguage } from "@/lib/i18n";
 
 const path = "/reservations";
@@ -262,6 +266,21 @@ export async function saveReservationPricing(formData: FormData) {
     manualNightlyCents: manualNightly,
     manualTotalCents: manualTotal,
   });
+  // Defense-in-depth: never hand the RPC a structurally invalid payload — reject
+  // malformed shapes with a translated message instead of leaking a raw cast
+  // error. The snapshot builder is server-authoritative, so this normally passes.
+  let payload;
+  try {
+    payload = validatePricingNightsPayload(nightPayload(nights), {
+      checkIn: reservation.check_in,
+      checkOut: reservation.check_out,
+    });
+  } catch (err) {
+    if (isCommercialPricingError(err)) {
+      actionError(returnTo, commercialPricingMessage(err.code, await getAppLanguage(), err.detail));
+    }
+    throw err;
+  }
   const { error: rpcError } = await (supabase as any).rpc(
     "save_reservation_pricing_snapshot",
     {
@@ -271,7 +290,7 @@ export async function saveReservationPricing(formData: FormData) {
       p_rate_plan_id: ratePlanId,
       p_currency: automatic?.currency ?? hotel.currency,
       p_pricing_status: status,
-      p_nights: nightPayload(nights),
+      p_nights: payload,
       p_reason: reason,
     },
   );
