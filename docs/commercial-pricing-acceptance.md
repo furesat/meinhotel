@@ -119,6 +119,22 @@ Phase 14 full UI i18n.
 | 9 | Typed child age-band error (no raw age leaked) | ✅ | resolver test |
 | 10 | Contract scopes consumed by resolver, fail-closed | ✅ | resolver tests |
 
+## Review hardening (PR #137, round 4)
+
+| # | Item | State | Proof |
+|---|---|---|---|
+| 1 | Bulk invoice path uses the atomic RPC (no orphan draft, retryable) | ✅ | CP20; `tests/invoice-atomic-paths.test.ts` |
+| 2 | Atomic invoice RPC validates every item server-side and **recomputes** `line_gross_cents` | ✅ | CP19 (kind, line mismatch, unknown field, quantity, description, currency, type, empty, foreign reservation) |
+| 3 | Zero-price approval is server-stamped (`auth.uid()` + `clock_timestamp()`), forged metadata overwritten, cleared on disable | ✅ | CP15 |
+| 4 | Canonical audited contract status transitions (trigger validates + audits every change, incl. direct manager updates) | ✅ | CP18 |
+| 5 | Audit helper is wrapper-only — the misleading `service_role` grant is removed | ✅ | migration test; CP7 |
+| 6 | Structural regression test: every reservation-invoice path uses the RPC | ✅ | `tests/invoice-atomic-paths.test.ts` (discovers paths, not hard-coded) |
+
+Canonical contract state machine: `draft → approved|archived`, `approved →
+active|archived`, `active → inactive`, `inactive → active` (only while the stay
+window is still valid) `|archived`, `archived` terminal. Every successful
+transition writes exactly one audit row; a rejected transition writes none.
+
 ## Production safety
 
 - No historical migration modified. One new additive migration.

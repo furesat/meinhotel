@@ -522,23 +522,53 @@ BEGIN
   END IF;
 END $$;
 
--- When allow_zero_price is off, stale approval metadata is cleared deterministically.
-create or replace function public.clear_zero_price_metadata()
+-- Zero-price approval is SERVER-STAMPED (review round 4, item 3). The caller may
+-- never supply zero_price_approved_by / _at: on the false→true transition the
+-- trigger requires owner/manager plus a non-empty reason, then stamps the
+-- approver from auth.uid() and the time from clock_timestamp(), overwriting any
+-- forged metadata. While it stays true the original approval is preserved
+-- verbatim. When it goes false, reason + approver + time are cleared.
+-- A context without an accountable actor (bare service role, auth.uid() null)
+-- cannot approve a zero price at all.
+create or replace function public.enforce_zero_price_approval()
 returns trigger
 language plpgsql
+security definer
+set search_path = public, pg_temp
 as $$
+declare v_newly_approved boolean;
 begin
-  if new.allow_zero_price is not true then
+  if new.allow_zero_price is true then
+    v_newly_approved := (tg_op = 'INSERT') or (old.allow_zero_price is not true);
+    if v_newly_approved then
+      if not public.has_hotel_role(new.hotel_id, array['owner','manager']) then
+        raise exception 'zero_price_approval_forbidden' using errcode = '42501';
+      end if;
+      if auth.uid() is null then
+        raise exception 'zero_price_actor_required' using errcode = '42501';
+      end if;
+      if new.zero_price_reason is null or length(btrim(new.zero_price_reason)) = 0 then
+        raise exception 'zero_price_reason_required' using errcode = '23514';
+      end if;
+      new.zero_price_approved_by := auth.uid();          -- ignore/overwrite forged value
+      new.zero_price_approved_at := clock_timestamp();
+    else
+      new.zero_price_approved_by := old.zero_price_approved_by; -- immutable while approved
+      new.zero_price_approved_at := old.zero_price_approved_at;
+    end if;
+  else
     new.zero_price_reason := null;
     new.zero_price_approved_by := null;
     new.zero_price_approved_at := null;
   end if;
   return new;
 end $$;
+revoke all on function public.enforce_zero_price_approval() from public, anon;
 drop trigger if exists clear_zero_price_metadata_trg on public.contract_rate_periods;
-create trigger clear_zero_price_metadata_trg
+drop trigger if exists enforce_zero_price_approval_trg on public.contract_rate_periods;
+create trigger enforce_zero_price_approval_trg
   before insert or update on public.contract_rate_periods
-  for each row execute function public.clear_zero_price_metadata();
+  for each row execute function public.enforce_zero_price_approval();
 
 -- 7) Contract child-price matrix (ordinal + age band) ──────────────────────────
 create table if not exists public.contract_child_price_rules (
@@ -673,15 +703,74 @@ begin
   returning id into v_id;
   return v_id;
 end $$;
--- Internal: no PUBLIC/anon/authenticated EXECUTE. Trusted server callers use the
--- service role; wrapper RPCs (owned by postgres) can call it via ownership.
-revoke all on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) from public, anon, authenticated;
-grant execute on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) to service_role;
+-- Internal: WRAPPER-ONLY. No EXECUTE is granted to any role — not PUBLIC, not
+-- anon, not authenticated, and deliberately NOT service_role either: the body
+-- gates on has_hotel_role(), which resolves auth.uid(), so a service-role caller
+-- with no user identity would always fail that check. Granting it would only
+-- advertise a path that cannot work. The only callers are trusted functions
+-- owned by the same role (wrappers and triggers below), which reach it via
+-- ownership rather than a grant. If an administrative import path is ever
+-- needed it must be designed separately with an explicit accountable actor.
+revoke all on function public.record_commercial_pricing_audit(uuid,text,uuid,uuid,text,jsonb,jsonb,jsonb,integer,text,text) from public, anon, authenticated, service_role;
 
--- Example trusted commercial mutation: approve a contract. Owner/manager only,
--- hotel-scoped, requires a linked price code (review item 3), and writes a
--- validated audit row through the internal helper. This is the pattern all
--- future commercial mutations follow.
+-- 8a) Review item 4: canonical, audited contract status transitions ───────────
+-- Every status change — whether it comes from a trusted RPC or a direct
+-- owner/manager UPDATE — passes this trigger. It validates the transition
+-- against the canonical state machine and writes EXACTLY ONE audit row per
+-- successful change through the internal helper. A rejected transition raises,
+-- so the UPDATE rolls back and no audit row is written.
+--
+-- Canonical transitions:
+--   draft     → approved | archived
+--   approved  → active   | archived
+--   active    → inactive
+--   inactive  → active (only while the stay window is still valid) | archived
+--   archived  → (terminal)
+create or replace function public.enforce_agency_contract_status_transition()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare v_allowed boolean;
+begin
+  if new.status is not distinct from old.status then
+    return new; -- no status change → nothing to validate or audit
+  end if;
+  v_allowed := case
+    when old.status = 'draft'    and new.status in ('approved','archived') then true
+    when old.status = 'approved' and new.status in ('active','archived')   then true
+    when old.status = 'active'   and new.status = 'inactive'               then true
+    when old.status = 'inactive' and new.status = 'archived'               then true
+    -- reactivation only while the contract's stay window has not fully expired
+    when old.status = 'inactive' and new.status = 'active' and new.stay_end >= current_date then true
+    else false
+  end;
+  if not v_allowed then
+    raise exception 'contract_status_transition_invalid: % -> %', old.status, new.status using errcode = '23514';
+  end if;
+  if new.status <> 'draft' and new.contract_rate_plan_id is null then
+    raise exception 'contract_requires_rate_plan' using errcode = '23514';
+  end if;
+  -- Audit the transition. The helper re-checks owner/manager + hotel scope, so a
+  -- caller without an accountable identity (e.g. a bare service-role connection)
+  -- cannot move a contract's status at all.
+  perform public.record_commercial_pricing_audit(
+    new.hotel_id, 'agency_contract', new.id, null, 'status_change',
+    jsonb_build_object('status', old.status),
+    jsonb_build_object('status', new.status),
+    null, null, nullif(current_setting('app.contract_status_reason', true), ''), null);
+  return new;
+end $$;
+revoke all on function public.enforce_agency_contract_status_transition() from public, anon;
+drop trigger if exists enforce_agency_contract_status_transition_trg on public.agency_contracts;
+create trigger enforce_agency_contract_status_transition_trg
+  before update on public.agency_contracts
+  for each row execute function public.enforce_agency_contract_status_transition();
+
+-- Trusted commercial mutation: approve a draft contract. Owner/manager only,
+-- hotel-scoped, requires a linked price code, idempotent when already approved.
+-- The audit row is written by the transition trigger (exactly once).
 create or replace function public.approve_agency_contract(
   p_hotel_id uuid,
   p_contract_id uuid,
@@ -691,30 +780,36 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare v_old jsonb; v_rate_plan uuid; v_status text;
+declare v_rate_plan uuid; v_status text;
 begin
   if not public.has_hotel_role(p_hotel_id, array['owner','manager']) then
     raise exception 'contract_approve_forbidden' using errcode = '42501';
   end if;
-  select to_jsonb(c.*), c.contract_rate_plan_id, c.status
-    into v_old, v_rate_plan, v_status
+  select c.contract_rate_plan_id, c.status
+    into v_rate_plan, v_status
     from public.agency_contracts c
     where c.id = p_contract_id and c.hotel_id = p_hotel_id;
-  if v_old is null then
+  if v_status is null then
     raise exception 'contract_not_found_in_hotel' using errcode = '23514';
+  end if;
+  if v_status = 'approved' then
+    return p_contract_id; -- idempotent: no second transition, no second audit row
+  end if;
+  if v_status <> 'draft' then
+    -- active / inactive / archived must never be silently downgraded to approved
+    raise exception 'contract_status_transition_invalid: % -> approved', v_status using errcode = '23514';
   end if;
   if v_rate_plan is null then
     raise exception 'contract_requires_rate_plan' using errcode = '23514';
   end if;
+  perform set_config('app.contract_status_reason', coalesce(p_reason, ''), true);
   update public.agency_contracts set status = 'approved', updated_by = auth.uid()
     where id = p_contract_id and hotel_id = p_hotel_id;
-  perform public.record_commercial_pricing_audit(
-    p_hotel_id, 'agency_contract', p_contract_id, null, 'approve',
-    v_old, jsonb_build_object('status','approved'), null, null, p_reason, null);
+  perform set_config('app.contract_status_reason', '', true);
   return p_contract_id;
 end $$;
 revoke all on function public.approve_agency_contract(uuid,uuid,text) from public, anon;
-grant execute on function public.approve_agency_contract(uuid,uuid,text) to authenticated, service_role;
+grant execute on function public.approve_agency_contract(uuid,uuid,text) to authenticated;
 
 -- 9) Backfills (idempotent) ───────────────────────────────────────────────────
 -- 9a) Legacy single-agency links become rate_plan_agencies rows. is_default is
@@ -854,6 +949,11 @@ END $$;
 -- inserted in ONE transaction (a function body). If any item insert fails the
 -- whole thing rolls back — no orphan header, no partial items. Permission
 -- (invoice.create_draft roles) + hotel isolation + item hotel scoping enforced.
+-- Every financial value in p_items is validated server-side and the line total
+-- is RECOMPUTED here (round(quantity * unit_price_gross_cents), the same
+-- half-away-from-zero semantics as lib/invoices/money.ts) — a submitted
+-- line_gross_cents is never trusted and a mismatch is rejected. Errors use
+-- typed markers, never raw cast/constraint text.
 create or replace function public.create_reservation_invoice_atomic(
   p_hotel_id uuid,
   p_reservation_id uuid,
@@ -864,31 +964,118 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare v_invoice_id uuid; v_item jsonb;
+declare
+  v_invoice_id uuid; v_item jsonb; v_key text; v_currency text; v_type text;
+  v_desc text; v_kind text; v_qty numeric; v_unit numeric; v_tax numeric;
+  v_sort numeric; v_line integer; v_submitted numeric; v_idx integer := 0;
 begin
   if not public.has_hotel_role(p_hotel_id, array['owner','manager','front_office','accounting']) then
     raise exception 'invoice_draft_forbidden' using errcode = '42501';
+  end if;
+  if p_header is null or jsonb_typeof(p_header) <> 'object' then
+    raise exception 'invoice_payload_invalid: header' using errcode = '23514';
+  end if;
+  v_type := coalesce(p_header->>'type', 'invoice');
+  if v_type <> 'invoice' then
+    -- credit notes are only ever produced by the dedicated credit-note flow
+    raise exception 'invoice_payload_invalid: type' using errcode = '23514';
+  end if;
+  v_currency := p_header->>'currency';
+  if v_currency is null or v_currency !~ '^[A-Z]{3}$' then
+    raise exception 'invoice_payload_invalid: currency' using errcode = '23514';
   end if;
   if not exists (select 1 from public.reservations where id = p_reservation_id and hotel_id = p_hotel_id) then
     raise exception 'invoice_reservation_invalid' using errcode = '23514';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
-    raise exception 'invoice_items_required' using errcode = '23514';
+    raise exception 'invoice_payload_invalid: items_required' using errcode = '23514';
   end if;
+  if jsonb_array_length(p_items) > 200 then
+    raise exception 'invoice_payload_invalid: too_many_items' using errcode = '23514';
+  end if;
+
   insert into public.invoices (hotel_id, reservation_id, type, status, currency, bill_to_name, bill_to_address, bill_to_tax_id)
   values (
-    p_hotel_id, p_reservation_id, coalesce(p_header->>'type','invoice'), 'draft',
-    p_header->>'currency', nullif(p_header->>'bill_to_name',''), p_header->>'bill_to_address', p_header->>'bill_to_tax_id')
+    p_hotel_id, p_reservation_id, 'invoice', 'draft',
+    v_currency, nullif(p_header->>'bill_to_name',''), p_header->>'bill_to_address', p_header->>'bill_to_tax_id')
   returning id into v_invoice_id;
+
   for v_item in select value from jsonb_array_elements(p_items) loop
+    v_idx := v_idx + 1;
+    if jsonb_typeof(v_item) <> 'object' then
+      raise exception 'invoice_payload_invalid: item_% not_an_object', v_idx using errcode = '23514';
+    end if;
+    -- reject unknown fields
+    for v_key in select jsonb_object_keys(v_item) loop
+      if v_key not in ('description','kind','quantity','unit_price_gross_cents','tax_rate_percent','line_gross_cents','sort_order') then
+        raise exception 'invoice_payload_invalid: item_% unknown_field', v_idx using errcode = '23514';
+      end if;
+    end loop;
+
+    v_desc := v_item->>'description';
+    if v_desc is null or length(btrim(v_desc)) = 0 or length(v_desc) > 500 then
+      raise exception 'invoice_payload_invalid: item_% description', v_idx using errcode = '23514';
+    end if;
+    v_kind := v_item->>'kind';
+    if v_kind is null or v_kind not in ('accommodation','food','extra','city_tax') then
+      raise exception 'invoice_payload_invalid: item_% kind', v_idx using errcode = '23514';
+    end if;
+
+    if jsonb_typeof(v_item->'quantity') <> 'number' then
+      raise exception 'invoice_payload_invalid: item_% quantity', v_idx using errcode = '23514';
+    end if;
+    v_qty := (v_item->>'quantity')::numeric;
+    if v_qty is null or v_qty <= 0 or v_qty > 100000 then
+      raise exception 'invoice_payload_invalid: item_% quantity', v_idx using errcode = '23514';
+    end if;
+
+    if jsonb_typeof(v_item->'unit_price_gross_cents') <> 'number' then
+      raise exception 'invoice_payload_invalid: item_% unit_price', v_idx using errcode = '23514';
+    end if;
+    v_unit := (v_item->>'unit_price_gross_cents')::numeric;
+    -- negative units are legitimate (discount lines) but must stay bounded/integral
+    if v_unit <> trunc(v_unit) or abs(v_unit) > 1000000000 then
+      raise exception 'invoice_payload_invalid: item_% unit_price', v_idx using errcode = '23514';
+    end if;
+
+    if jsonb_typeof(v_item->'tax_rate_percent') <> 'number' then
+      raise exception 'invoice_payload_invalid: item_% tax_rate', v_idx using errcode = '23514';
+    end if;
+    v_tax := (v_item->>'tax_rate_percent')::numeric;
+    if v_tax is null or v_tax < 0 or v_tax > 100 then
+      raise exception 'invoice_payload_invalid: item_% tax_rate', v_idx using errcode = '23514';
+    end if;
+
+    if v_item ? 'sort_order' then
+      if jsonb_typeof(v_item->'sort_order') <> 'number' then
+        raise exception 'invoice_payload_invalid: item_% sort_order', v_idx using errcode = '23514';
+      end if;
+      v_sort := (v_item->>'sort_order')::numeric;
+      if v_sort <> trunc(v_sort) or v_sort < 0 or v_sort > 10000 then
+        raise exception 'invoice_payload_invalid: item_% sort_order', v_idx using errcode = '23514';
+      end if;
+    else
+      v_sort := 0;
+    end if;
+
+    -- Canonical server-side line total (half away from zero, like the app).
+    v_line := round(v_qty * v_unit)::integer;
+    if v_item ? 'line_gross_cents' then
+      if jsonb_typeof(v_item->'line_gross_cents') <> 'number' then
+        raise exception 'invoice_payload_invalid: item_% line_total', v_idx using errcode = '23514';
+      end if;
+      v_submitted := (v_item->>'line_gross_cents')::numeric;
+      if v_submitted <> v_line then
+        raise exception 'invoice_payload_invalid: item_% line_total_mismatch', v_idx using errcode = '23514';
+      end if;
+    end if;
+
     insert into public.invoice_items (
       invoice_id, hotel_id, description, kind, quantity,
       unit_price_gross_cents, tax_rate_percent, line_gross_cents, sort_order)
     values (
-      v_invoice_id, p_hotel_id, v_item->>'description', v_item->>'kind',
-      (v_item->>'quantity')::numeric, (v_item->>'unit_price_gross_cents')::integer,
-      (v_item->>'tax_rate_percent')::numeric, (v_item->>'line_gross_cents')::integer,
-      coalesce((v_item->>'sort_order')::integer, 0));
+      v_invoice_id, p_hotel_id, v_desc, v_kind, v_qty,
+      v_unit::integer, v_tax, v_line, v_sort::integer);
   end loop;
   return v_invoice_id;
 end $$;

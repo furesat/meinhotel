@@ -70,8 +70,8 @@ run("Commercial pricing (clean install): FKs, RLS, tenant isolation, audit, scop
   const out = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   assert.equal(res.status, 0, `psql exited ${res.status}:\n${out}`);
   assert.match(out, /ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED/);
-  for (const cp of ["CP1", "CP2", "CP3", "CP4", "CP5", "CP6", "CP7", "CP8", "CP9", "CP10", "CP11", "CP12", "CP13", "CP14", "CP15", "CP16", "CP17"]) {
-    assert.match(out, new RegExp(`PASS ${cp}\\b`), `missing ${cp}`);
+  for (let i = 1; i <= 20; i += 1) {
+    assert.match(out, new RegExp(`PASS CP${i}\\b`), `missing CP${i}`);
   }
 });
 

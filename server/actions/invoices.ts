@@ -44,7 +44,7 @@ import {
 } from "@/lib/commercial-pricing/errors";
 import { getAppLanguage } from "@/lib/i18n";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
-import { appErrorMessage, isAppError } from "@/lib/app-errors";
+import { appErrorMessage, isAppError, toSafeErrorMessage } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
 import type { AppLanguage } from "@/lib/i18n";
 import type { InvoiceItemKind } from "@/types/domain";
@@ -604,7 +604,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
       p_items: items,
     },
   );
-  if (rpcError || !invoiceId) actionError("/reservations", rpcError?.message ?? "Could not create invoice.");
+  if (rpcError || !invoiceId) actionError("/reservations", toSafeErrorMessage(rpcError));
 
   await recomputeDraftTotals(invoiceId as string, hotel.id);
   revalidateInvoices(invoiceId as string);
@@ -972,22 +972,6 @@ async function createDraftInvoiceForReservation(
   const rates = await loadTaxRates(hotel.id);
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
-  const { data: invoice, error: insertError } = await supabase
-    .from("invoices")
-    .insert({
-      hotel_id: hotel.id,
-      reservation_id: reservation.id,
-      type: "invoice",
-      status: "draft",
-      currency: hotel.currency,
-      bill_to_name: recipient.name || null,
-      bill_to_address: recipient.address,
-      bill_to_tax_id: recipient.taxId,
-    })
-    .select("id")
-    .single();
-  if (insertError || !invoice)
-    actionError(errorPath, insertError?.message ?? "Could not create invoice.");
   const accommodationRate = rateFor("accommodation", rates);
   const unitGross = category?.base_price_cents ?? 0;
   const items: any[] = [
@@ -1018,10 +1002,25 @@ async function createDraftInvoiceForReservation(
       line_gross_cents: lineGrossCents(persons * stayNights, cityTaxUnit),
       sort_order: 1,
     });
-  const { error: itemsError } = await supabase
-    .from("invoice_items")
-    .insert(items);
-  if (itemsError) actionError(errorPath, itemsError.message);
-  await recomputeDraftTotals(invoice.id, hotel.id);
-  return invoice.id;
+  // Header + items in ONE transaction (review round 4, item 1): a failure leaves
+  // zero header rows and zero item rows, so a bulk retry is never blocked by an
+  // orphan draft. The RPC assigns invoice_id/hotel_id and re-validates amounts.
+  const { data: invoiceId, error: rpcError } = await (supabase as any).rpc(
+    "create_reservation_invoice_atomic",
+    {
+      p_hotel_id: hotel.id,
+      p_reservation_id: reservation.id,
+      p_header: {
+        type: "invoice",
+        currency: hotel.currency,
+        bill_to_name: recipient.name || null,
+        bill_to_address: recipient.address,
+        bill_to_tax_id: recipient.taxId,
+      },
+      p_items: items,
+    },
+  );
+  if (rpcError || !invoiceId) actionError(errorPath, toSafeErrorMessage(rpcError));
+  await recomputeDraftTotals(invoiceId as string, hotel.id);
+  return invoiceId as string;
 }

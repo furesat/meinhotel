@@ -40,7 +40,7 @@ test("commercial pricing migration is additive, idempotent, tenant-safe and fail
     // stamps auth.uid(), validated by a trusted mutation wrapper
     "record_commercial_pricing_audit",
     "auth.uid(), p_correlation_key)",
-    "from public, anon, authenticated;",
+    "from public, anon, authenticated, service_role;",
     "approve_agency_contract",
     "commercial_audit_entity_not_in_hotel",
     // scope validation trigger
@@ -53,11 +53,19 @@ test("commercial pricing migration is additive, idempotent, tenant-safe and fail
     // review item 4: age_bands hardened + seed lockdown
     "'tax_rules','age_bands'",
     "seed_rate_demo_data(uuid) FROM public, anon, authenticated",
-    // review item 5: authorised zero-price metadata + clearing
+    // review item 5 / round 4 item 3: server-stamped zero-price approval
     "crp_zero_amount_requires_approval",
-    "clear_zero_price_metadata",
-    // review item 7: atomic reservation-invoice RPC
+    "enforce_zero_price_approval",
+    "new.zero_price_approved_by := auth.uid()",
+    "zero_price_approval_forbidden",
+    // round 4 item 4: canonical audited status transitions
+    "enforce_agency_contract_status_transition",
+    "contract_status_transition_invalid",
+    // review item 7 / round 4 item 2: validated atomic reservation-invoice RPC
     "create_reservation_invoice_atomic",
+    "v_line := round(v_qty * v_unit)::integer",
+    "line_total_mismatch",
+    "invoice_payload_invalid",
     // nullable occupancy + draft approval (missing vs zero)
     "contract_rate_periods_approval_check",
   ]) {
@@ -69,6 +77,13 @@ test("commercial pricing migration is additive, idempotent, tenant-safe and fail
   assert.doesNotMatch(sql, /add column if not exists default_rate_type_id\b/);
   // No broad authenticated audit INSERT policy remains.
   assert.doesNotMatch(sql, /create policy "commercial_pricing_audit_insert"/);
+  // The internal audit writer is wrapper-only: NO role holds EXECUTE, and in
+  // particular it is not advertised to service_role (whose auth.uid() is null
+  // and would always fail the has_hotel_role gate).
+  assert.doesNotMatch(
+    sql,
+    /grant execute on function public\.record_commercial_pricing_audit[\s\S]{0,200}?to [^;]*service_role/i,
+  );
   // Must NOT use the PG15-only column-list nullify-on-delete syntax.
   assert.doesNotMatch(sql, /on delete set null\s*\(/i);
 });
