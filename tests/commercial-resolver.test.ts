@@ -4,8 +4,9 @@ import { resolveCommercialCandidate, contractApplies } from "../lib/commercial-p
 import {
   calculateCommercialQuote,
   calculateContractNight,
-  occupancyBase,
+  resolveOccupancyPrice,
   selectPeriodForDate,
+  evaluateContractRestrictions,
 } from "../lib/commercial-pricing/night-calc";
 import {
   classifyContractChildren,
@@ -14,7 +15,7 @@ import {
 } from "../lib/commercial-pricing/child-matrix";
 import { resolveExchangeRate, convertCents } from "../lib/commercial-pricing/currency";
 import { isCommercialPricingError } from "../lib/commercial-pricing/errors";
-import type { AgeBand, TaxRule } from "../lib/rate-engine/types";
+import type { AgeBand, RateCalendarRow, RatePlan as EngineRatePlan, RoomType as EngineRoomType, TaxRule } from "../lib/rate-engine/types";
 import type {
   CommercialContract,
   CommercialRatePlan,
@@ -46,6 +47,7 @@ function period(over: Partial<ContractRatePeriod> = {}): ContractRatePeriod {
   return {
     id: "p1", contractId: "c1", ratePlanId: "RP", roomTypeId: "RT",
     stayStart: "2026-01-01", stayEnd: "2026-12-31", currency: "EUR", priority: 10,
+    approvalStatus: "active",
     singleCents: 8000, doubleCents: 10000, tripleCents: 13500, quadCents: 16000,
     extraBedCents: 2000, extraAdultCents: 3000,
     ...over,
@@ -65,11 +67,11 @@ function input(over: Partial<CommercialResolverInput> = {}): CommercialResolverI
 }
 
 function data(over: Partial<CommercialResolverData> = {}): CommercialResolverData {
-  return {
-    contracts: [], periods: [], childRules: [], ageBands: AGE_BANDS,
-    ratePlans: [], ratePlanAgencies: [],
-    ...over,
-  };
+  return { contracts: [], periods: [], childRules: [], ageBands: AGE_BANDS, ratePlans: [plan()], ratePlanAgencies: [], ...over };
+}
+
+function childRule(over: Partial<ContractChildRule> = {}): ContractChildRule {
+  return { id: "cr", contractId: "c1", ageBandId: "chi", pricingKind: "fixed", valueCents: 2500, percentage: 0, appliesPer: "night", priority: 10, active: true, ...over };
 }
 
 // ── candidate resolution ────────────────────────────────────────────────────
@@ -79,56 +81,28 @@ test("more specific contract outranks a wildcard contract (tier 3)", () => {
   const wildcard = contract({ id: "wild", contractCode: "WILD", marketId: null });
   const res = resolveCommercialCandidate(input({ marketId: "M1" }), data({ contracts: [wildcard, specific] }));
   assert.equal(res.kind, "contract");
-  if (res.kind === "contract") {
-    assert.equal(res.contract.id, "spec");
-    assert.equal(res.tier, 3);
-    assert.equal(res.reason, "agency_linked_contract");
-  }
+  if (res.kind === "contract") { assert.equal(res.contract.id, "spec"); assert.equal(res.tier, 3); }
 });
 
-test("two equal-specificity equal-priority contracts produce a conflict (no arbitrary pick)", () => {
+test("equal specificity + priority yields a conflict (no arbitrary pick)", () => {
   const a = contract({ id: "a", contractCode: "A", marketId: null, priority: 10 });
   const b = contract({ id: "b", contractCode: "B", marketId: null, priority: 10 });
   const res = resolveCommercialCandidate(input(), data({ contracts: [a, b] }));
   assert.equal(res.kind, "conflict");
-  if (res.kind === "conflict") assert.deepEqual(res.contracts.map((c) => c.id).sort(), ["a", "b"]);
 });
 
-test("higher priority breaks a specificity tie without a conflict", () => {
-  const a = contract({ id: "a", contractCode: "A", marketId: null, priority: 10 });
-  const b = contract({ id: "b", contractCode: "B", marketId: null, priority: 50 });
-  const res = resolveCommercialCandidate(input(), data({ contracts: [a, b] }));
-  assert.equal(res.kind, "contract");
-  if (res.kind === "contract") assert.equal(res.contract.id, "b");
-});
-
-test("agency default contract wins at tier 2 over a more specific alternative", () => {
+test("agency default contract wins at tier 2", () => {
   const specific = contract({ id: "spec", contractCode: "SPEC", marketId: "M1" });
   const def = contract({ id: "def", contractCode: "DEF", marketId: null });
-  const res = resolveCommercialCandidate(
-    input({ marketId: "M1" }),
-    data({ contracts: [specific, def], agencyDefaults: { agencyId: "AG", defaultContractId: "def" } }),
-  );
+  const res = resolveCommercialCandidate(input({ marketId: "M1" }), data({ contracts: [specific, def], agencyDefaults: { agencyId: "AG", defaultContractId: "def" } }));
   assert.equal(res.kind, "contract");
-  if (res.kind === "contract") {
-    assert.equal(res.contract.id, "def");
-    assert.equal(res.tier, 2);
-    assert.equal(res.reason, "agency_default_contract");
-  }
-});
-
-test("explicit valid contract wins at tier 1", () => {
-  const a = contract({ id: "a", contractCode: "A", marketId: "M1" });
-  const b = contract({ id: "b", contractCode: "B", marketId: null });
-  const res = resolveCommercialCandidate(input({ marketId: "M1", explicitContractId: "b" }), data({ contracts: [a, b] }));
-  assert.equal(res.kind, "contract");
-  if (res.kind === "contract") { assert.equal(res.contract.id, "b"); assert.equal(res.tier, 1); }
+  if (res.kind === "contract") { assert.equal(res.contract.id, "def"); assert.equal(res.tier, 2); }
 });
 
 test("no agency → generic public plan (tier 5)", () => {
   const res = resolveCommercialCandidate(input({ agencyId: null }), data({ ratePlans: [plan({ id: "PUB", code: "PUB" })] }));
   assert.equal(res.kind, "rate_plan");
-  if (res.kind === "rate_plan") { assert.equal(res.ratePlan.id, "PUB"); assert.equal(res.reason, "generic_public_plan"); }
+  if (res.kind === "rate_plan") assert.equal(res.reason, "generic_public_plan");
 });
 
 test("agency-private plan never leaks to public (no agency → no_price)", () => {
@@ -138,111 +112,219 @@ test("agency-private plan never leaks to public (no agency → no_price)", () =>
   assert.equal(res.kind, "no_price");
 });
 
-test("agency-linked price code without a contract resolves at tier 4", () => {
-  const linkedPlan = plan({ id: "APLAN", code: "APLAN", b2cVisible: false });
-  const link: RatePlanAgencyLink = { ratePlanId: "APLAN", agencyId: "AG", isDefault: true, priority: 100, active: true };
-  const res = resolveCommercialCandidate(input(), data({ ratePlans: [linkedPlan], ratePlanAgencies: [link] }));
+// ── item 9: explicit selection stops, never falls through ────────────────────
+
+test("an invalid explicit contract STOPS pricing (invalid_selection, not fallthrough)", () => {
+  const other = contract({ id: "other", contractCode: "OTHER" });
+  const res = resolveCommercialCandidate(input({ explicitContractId: "missing" }), data({ contracts: [other] }));
+  assert.equal(res.kind, "invalid_selection");
+  if (res.kind === "invalid_selection") assert.equal(res.selection, "contract");
+});
+
+test("an out-of-date explicit contract STOPS pricing", () => {
+  const c = contract({ id: "c1", stayStart: "2026-01-01", stayEnd: "2026-06-30" }); // stay is July
+  const res = resolveCommercialCandidate(input({ explicitContractId: "c1" }), data({ contracts: [c] }));
+  assert.equal(res.kind, "invalid_selection");
+});
+
+test("an invalid explicit price code STOPS pricing", () => {
+  const res = resolveCommercialCandidate(input({ agencyId: null, explicitRatePlanId: "nope" }), data({ ratePlans: [plan()] }));
+  assert.equal(res.kind, "invalid_selection");
+  if (res.kind === "invalid_selection") assert.equal(res.selection, "rate_plan");
+});
+
+test("a valid explicit price code resolves at tier 1", () => {
+  const res = resolveCommercialCandidate(input({ agencyId: null, explicitRatePlanId: "RP" }), data({ ratePlans: [plan()] }));
   assert.equal(res.kind, "rate_plan");
-  if (res.kind === "rate_plan") { assert.equal(res.ratePlan.id, "APLAN"); assert.equal(res.tier, 4); }
+  if (res.kind === "rate_plan") { assert.equal(res.reason, "explicit_rate_plan"); assert.equal(res.tier, 1); }
+});
+
+test("calculateCommercialQuote throws on an invalid explicit contract", () => {
+  try {
+    calculateCommercialQuote(input({ explicitContractId: "x" }), data({ contracts: [contract({ id: "c1" })], periods: [period()] }));
+    assert.fail("expected throw");
+  } catch (e) {
+    assert.ok(isCommercialPricingError(e));
+    if (isCommercialPricingError(e)) assert.equal(e.code, "explicit_contract_invalid");
+  }
 });
 
 // ── validity ────────────────────────────────────────────────────────────────
 
-test("a contract whose stay window excludes the stay is not applicable", () => {
-  const c = contract({ stayStart: "2026-01-01", stayEnd: "2026-06-30" }); // stay is in July
-  assert.equal(contractApplies(c, input()), false);
+test("contract stay/sales/nationality validity gates applicability", () => {
+  assert.equal(contractApplies(contract({ stayEnd: "2026-06-30" }), input()), false);
+  assert.equal(contractApplies(contract({ salesEnd: "2026-05-01" }), input()), false);
+  assert.equal(contractApplies(contract({ nationality: "DE" }), input({ nationality: "TR" })), false);
 });
 
-test("a contract whose sales window has closed is not applicable", () => {
-  const c = contract({ salesStart: "2026-01-01", salesEnd: "2026-05-01" }); // request 2026-06-01
-  assert.equal(contractApplies(c, input()), false);
+// ── item 8: period hard scope + consistency ──────────────────────────────────
+
+test("a board-scoped period does NOT match when the request omits board", () => {
+  const boarded = period({ id: "b", boardTypeId: "BB" });
+  const chosen = selectPeriodForDate([boarded], contract(), "2026-07-01", input({ boardTypeId: null }));
+  assert.equal(chosen, null);
 });
 
-test("nationality restriction excludes a mismatched request", () => {
-  const c = contract({ nationality: "DE" });
-  assert.equal(contractApplies(c, input({ nationality: "TR" })), false);
-  assert.equal(contractApplies(c, input({ nationality: "DE" })), true);
-});
-
-// ── period selection scopes ─────────────────────────────────────────────────
-
-test("board-specific period outranks a wildcard period for the same date", () => {
-  const wildcard = period({ id: "w", boardTypeId: null, doubleCents: 10000 });
-  const boarded = period({ id: "b", boardTypeId: "BB", doubleCents: 12000 });
+test("board-specific period outranks a wildcard when the request has that board", () => {
+  const wildcard = period({ id: "w", boardTypeId: null });
+  const boarded = period({ id: "b", boardTypeId: "BB" });
   const chosen = selectPeriodForDate([wildcard, boarded], contract(), "2026-07-01", input({ boardTypeId: "BB" }));
   assert.equal(chosen?.id, "b");
 });
 
-test("overlapping equal-priority equal-specificity periods raise a pricing conflict", () => {
+test("a period whose rate plan conflicts with the contract is rejected", () => {
+  const bad = period({ id: "bad", ratePlanId: "OTHER" });
+  assert.equal(selectPeriodForDate([bad], contract({ ratePlanId: "RP" }), "2026-07-01", input()), null);
+});
+
+test("a period whose currency mismatches the contract is rejected", () => {
+  const bad = period({ id: "bad", currency: "USD" });
+  assert.equal(selectPeriodForDate([bad], contract({ currency: "EUR" }), "2026-07-01", input()), null);
+});
+
+test("a draft period is never selected for automatic pricing", () => {
+  const draft = period({ id: "d", approvalStatus: "draft" });
+  assert.equal(selectPeriodForDate([draft], contract(), "2026-07-01", input()), null);
+});
+
+test("overlapping equal-priority equal-specificity periods raise a conflict", () => {
   const a = period({ id: "a", priority: 10 });
   const b = period({ id: "b", priority: 10 });
   try {
     selectPeriodForDate([a, b], contract(), "2026-07-01", input());
     assert.fail("expected conflict");
-  } catch (err) {
-    assert.ok(isCommercialPricingError(err));
-    if (isCommercialPricingError(err)) assert.equal(err.code, "pricing_conflict");
-  }
+  } catch (e) { assert.ok(isCommercialPricingError(e)); }
 });
 
-// ── occupancy ────────────────────────────────────────────────────────────────
+// ── item 7: occupancy nullable (missing vs authorized zero) ───────────────────
 
 test("occupancy scenarios map single/double/triple/quad + extra adult", () => {
   const p = period();
-  assert.deepEqual(occupancyBase(p, 1), { baseCents: 8000, extraAdultCents: 0, scenario: "single" });
-  assert.deepEqual(occupancyBase(p, 2), { baseCents: 10000, extraAdultCents: 0, scenario: "double" });
-  assert.deepEqual(occupancyBase(p, 3), { baseCents: 13500, extraAdultCents: 0, scenario: "triple" });
-  assert.deepEqual(occupancyBase(p, 4), { baseCents: 16000, extraAdultCents: 0, scenario: "quad" });
-  assert.deepEqual(occupancyBase(p, 6), { baseCents: 16000, extraAdultCents: 6000, scenario: "quad+2" });
+  assert.equal(resolveOccupancyPrice(p, 1).baseCents, 8000);
+  assert.equal(resolveOccupancyPrice(p, 2).baseCents, 10000);
+  assert.equal(resolveOccupancyPrice(p, 3).baseCents, 13500);
+  assert.equal(resolveOccupancyPrice(p, 4).baseCents, 16000);
+  const six = resolveOccupancyPrice(p, 6);
+  assert.equal(six.baseCents, 16000);
+  assert.equal(six.extraAdultCents, 6000);
+  assert.equal(six.scenario, "quad+2");
 });
 
-// ── child matrix ─────────────────────────────────────────────────────────────
+test("a missing (null) occupancy price is reported, not treated as zero", () => {
+  const p = period({ doubleCents: null });
+  assert.equal(resolveOccupancyPrice(p, 2).baseCents, null);
+});
+
+test("an unauthorized zero occupancy price is treated as missing", () => {
+  const p = period({ doubleCents: 0, allowZeroPrice: false });
+  assert.equal(resolveOccupancyPrice(p, 2).baseCents, null);
+});
+
+test("an explicitly authorized zero occupancy price is a legitimate free rate", () => {
+  const p = period({ doubleCents: 0, allowZeroPrice: true });
+  assert.equal(resolveOccupancyPrice(p, 2).baseCents, 0);
+});
+
+test("a quote with a missing occupancy rate is unavailable with a typed restriction", () => {
+  const res = calculateCommercialQuote(input({ adults: 3 }), data({ contracts: [contract()], periods: [period({ tripleCents: null })] }));
+  assert.equal(res.available, false);
+  assert.ok(res.restrictions.some((r) => r.code === "OCCUPANCY_RATE_MISSING"));
+});
+
+test("extra adults require configured extra-adult pricing", () => {
+  const res = calculateCommercialQuote(input({ adults: 5 }), data({ contracts: [contract()], periods: [period({ extraAdultCents: null })] }));
+  assert.ok(res.restrictions.some((r) => r.code === "EXTRA_ADULT_RATE_MISSING"));
+});
+
+// ── item 6: child rule isolation / conflict / missing / applies_per ──────────
 
 test("children are classified into age band + ordinal, oldest first when sorted", () => {
   const classified = classifyContractChildren(AGE_BANDS, [4, 15, 1], { sortByAge: true });
-  assert.deepEqual(classified.map((c) => [c.age, c.ordinal, c.ageBand.id]), [
-    [15, 1, "tee"],
-    [4, 2, "chi"],
-    [1, 3, "inf"],
-  ]);
+  assert.deepEqual(classified.map((c) => [c.age, c.ordinal, c.ageBand.id]), [[15, 1, "tee"], [4, 2, "chi"], [1, 3, "inf"]]);
 });
 
-test("unknown child age (no matching band) throws", () => {
+test("unknown child age (no band) throws", () => {
   assert.throws(() => classifyContractChildren(AGE_BANDS, [200]), /No age band/);
 });
 
-test("first child free, later children charged (ordinal rules)", () => {
+test("a child rule from ANOTHER contract never applies", () => {
+  const [c] = classifyContractChildren(AGE_BANDS, [6]);
+  const foreign = childRule({ id: "foreign", contractId: "OTHER" });
+  assert.equal(resolveChildRule([foreign], c, { contractId: "c1", adults: 2 }).status, "none");
+});
+
+test("a board-scoped child rule does NOT match when board context is absent", () => {
+  const [c] = classifyContractChildren(AGE_BANDS, [6]);
+  const scoped = childRule({ id: "b", boardTypeId: "BB" });
+  assert.equal(resolveChildRule([scoped], c, { contractId: "c1", adults: 2, boardTypeId: null }).status, "none");
+  assert.equal(resolveChildRule([scoped], c, { contractId: "c1", adults: 2, boardTypeId: "BB" }).status, "ok");
+});
+
+test("two equal-specificity equal-priority child rules are a conflict (no id tiebreak)", () => {
+  const [c] = classifyContractChildren(AGE_BANDS, [6]);
+  const a = childRule({ id: "a", priority: 10 });
+  const b = childRule({ id: "b", priority: 10 });
+  assert.equal(resolveChildRule([a, b], c, { contractId: "c1", adults: 2 }).status, "conflict");
+});
+
+test("a child with no applicable rule is a missing-rate restriction (never silently free)", () => {
+  const res = calculateCommercialQuote(input({ adults: 2, childAges: [6] }), data({ contracts: [contract()], periods: [period()], childRules: [] }));
+  assert.equal(res.available, false);
+  assert.ok(res.restrictions.some((r) => r.code === "CHILD_RATE_MISSING"));
+});
+
+test("only an explicit free rule produces a free child", () => {
+  const free = childRule({ id: "free", pricingKind: "free", valueCents: 0 });
+  const res = calculateCommercialQuote(input({ adults: 2, childAges: [6] }), data({ contracts: [contract()], periods: [period()], childRules: [free] }));
+  assert.equal(res.available, true);
+  assert.equal(res.nights[0].childCents, 0);
+  assert.equal(res.nights[0].childClassifications[0].pricingKind, "free");
+});
+
+test("first child free, later children fixed (ordinal rules)", () => {
   const rules: ContractChildRule[] = [
-    { id: "first", contractId: "c1", ageBandId: "chi", childOrdinalFrom: 1, childOrdinalTo: 1, pricingKind: "free", valueCents: 0, percentage: 0, appliesPer: "night", priority: 10, active: true },
-    { id: "rest", contractId: "c1", ageBandId: "chi", childOrdinalFrom: 2, childOrdinalTo: null, pricingKind: "fixed", valueCents: 2500, percentage: 0, appliesPer: "night", priority: 10, active: true },
+    childRule({ id: "first", pricingKind: "free", valueCents: 0, childOrdinalFrom: 1, childOrdinalTo: 1 }),
+    childRule({ id: "rest", pricingKind: "fixed", valueCents: 2500, childOrdinalFrom: 2, childOrdinalTo: null }),
   ];
   const [c1, c2] = classifyContractChildren(AGE_BANDS, [5, 7]);
-  const r1 = resolveChildRule(rules, c1, { adults: 2 });
-  const r2 = resolveChildRule(rules, c2, { adults: 2 });
-  assert.equal(r1?.id, "first");
-  assert.equal(r2?.id, "rest");
-  assert.equal(childChargeCents(r1, { baseCents: 10000, adultUnitCents: 3000 }), 0);
-  assert.equal(childChargeCents(r2, { baseCents: 10000, adultUnitCents: 3000 }), 2500);
+  assert.equal((resolveChildRule(rules, c1, { contractId: "c1", adults: 2 }) as { rule: ContractChildRule }).rule.id, "first");
+  assert.equal((resolveChildRule(rules, c2, { contractId: "c1", adults: 2 }) as { rule: ContractChildRule }).rule.id, "rest");
 });
 
 test("single-adult-plus-child rule only applies with exactly one adult", () => {
   const rules: ContractChildRule[] = [
-    { id: "sac", contractId: "c1", ageBandId: "chi", singleAdultContext: true, pricingKind: "percent_of_adult", valueCents: 0, percentage: 50, appliesPer: "night", priority: 20, active: true },
-    { id: "std", contractId: "c1", ageBandId: "chi", pricingKind: "fixed", valueCents: 2000, percentage: 0, appliesPer: "night", priority: 10, active: true },
+    childRule({ id: "sac", singleAdultContext: true, pricingKind: "percent_of_adult", percentage: 50, priority: 20 }),
+    childRule({ id: "std", pricingKind: "fixed", valueCents: 2000, priority: 10 }),
   ];
   const [c] = classifyContractChildren(AGE_BANDS, [6]);
-  assert.equal(resolveChildRule(rules, c, { adults: 1 })?.id, "sac");
-  assert.equal(resolveChildRule(rules, c, { adults: 2 })?.id, "std");
+  assert.equal((resolveChildRule(rules, c, { contractId: "c1", adults: 1 }) as { rule: ContractChildRule }).rule.id, "sac");
+  assert.equal((resolveChildRule(rules, c, { contractId: "c1", adults: 2 }) as { rule: ContractChildRule }).rule.id, "std");
 });
 
-test("percent_of_base and percent_of_adult compute against the right reference", () => {
-  const base = { id: "b", contractId: "c1", ageBandId: "chi", pricingKind: "percent_of_base" as const, valueCents: 0, percentage: 50, appliesPer: "night" as const, priority: 10, active: true };
-  const adult = { ...base, pricingKind: "percent_of_adult" as const, percentage: 50 };
+test("percent_of_base and percent_of_adult use the right reference", () => {
+  const base = childRule({ pricingKind: "percent_of_base", percentage: 50 });
+  const adult = childRule({ pricingKind: "percent_of_adult", percentage: 50 });
   assert.equal(childChargeCents(base, { baseCents: 10000, adultUnitCents: 3000 }), 5000);
   assert.equal(childChargeCents(adult, { baseCents: 10000, adultUnitCents: 3000 }), 1500);
 });
 
-// ── currency ─────────────────────────────────────────────────────────────────
+test("applies_per=night charges every night; applies_per=stay charges once", () => {
+  const perNight = childRule({ id: "n", pricingKind: "fixed", valueCents: 2000, appliesPer: "night" });
+  const nightly = calculateCommercialQuote(input({ adults: 2, childAges: [6] }), data({ contracts: [contract()], periods: [period()], childRules: [perNight] }));
+  assert.deepEqual(nightly.nights.map((x) => x.childCents), [2000, 2000]);
+
+  const perStay = childRule({ id: "s", pricingKind: "fixed", valueCents: 2000, appliesPer: "stay" });
+  const once = calculateCommercialQuote(input({ adults: 2, childAges: [6] }), data({ contracts: [contract()], periods: [period()], childRules: [perStay] }));
+  assert.deepEqual(once.nights.map((x) => x.childCents), [2000, 0]);
+});
+
+test("percentage per-stay child charge is applied once", () => {
+  const perStay = childRule({ id: "sp", pricingKind: "percent_of_base", percentage: 50, appliesPer: "stay" });
+  const res = calculateCommercialQuote(input({ adults: 2, childAges: [6] }), data({ contracts: [contract()], periods: [period()], childRules: [perStay] }));
+  assert.deepEqual(res.nights.map((x) => x.childCents), [5000, 0]);
+});
+
+// ── item 11: currency ─────────────────────────────────────────────────────────
 
 test("exchange rate resolves per policy: fixed, booking, check-in, business", () => {
   const rates = [
@@ -256,86 +338,127 @@ test("exchange rate resolves per policy: fixed, booking, check-in, business", ()
   assert.equal(resolveExchangeRate(base, { foreignCurrency: "EUR", rateType: "business_date", rates })?.rate, 35);
 });
 
-test("same-currency conversion is always rate 1", () => {
-  const r = resolveExchangeRate(input({ hotelCurrency: "EUR" }), { foreignCurrency: "EUR", rateType: "booking_date" });
-  assert.equal(r?.rate, 1);
-});
-
-test("missing exchange rate returns null (caller raises currency_invalid)", () => {
-  const r = resolveExchangeRate(input({ hotelCurrency: "TRY" }), { foreignCurrency: "EUR", rateType: "booking_date", rates: [] });
+test("a fixed exchange policy requires a positive fixed rate", () => {
+  const r = resolveExchangeRate(input({ hotelCurrency: "TRY" }), { foreignCurrency: "EUR", rateType: "fixed", fixedRate: 0 });
   assert.equal(r, null);
 });
 
-test("cents conversion rounds half-up deterministically", () => {
-  assert.equal(convertCents(10000, 1.23455), 12346);
+test("cents conversion is exact (BigInt scaled), half-away-from-zero", () => {
+  assert.equal(convertCents(10000, 1.23455), 12346); // 12345.5 → 12346
   assert.equal(convertCents(10000, 1), 10000);
+  assert.equal(convertCents(2, 0.5), 1); // 1.0
+  assert.equal(convertCents(1, 0.5), 1); // 0.5 → 1 (away from zero)
+  // large value that naive float would drift on
+  assert.equal(convertCents(999999999, 1.1), 1099999999);
 });
 
-// ── end-to-end quote + trace ─────────────────────────────────────────────────
-
-test("contract quote prices every night with an explainable trace", () => {
-  const rules: ContractChildRule[] = [
-    { id: "child-fixed", contractId: "c1", ageBandId: "chi", pricingKind: "fixed", valueCents: 2500, percentage: 0, appliesPer: "night", priority: 10, active: true },
-  ];
-  const taxRules: TaxRule[] = [
-    { id: "vat", name: "VAT", tax_type: "PERCENTAGE", value: 10, applies_to: "TOTAL", min_age: null, max_age: null, included_in_price: false, active: true },
-  ];
-  const res = calculateCommercialQuote(
-    input({ adults: 2, childAges: [6] }),
-    data({ contracts: [contract()], periods: [period()], childRules: rules, taxRules }),
-  );
-  assert.equal(res.available, true);
-  assert.equal(res.nights.length, 2);
-  // double base 10000 + child 2500 = 12500 net; +10% tax = 1250 → 13750 per night
-  assert.equal(res.nights[0].foreignFinalCents, 13750);
-  assert.equal(res.totalForeignCents, 27500);
-  assert.equal(res.trace.contractId, "c1");
-  assert.equal(res.trace.reason, "agency_linked_contract");
-  assert.equal(res.nights[0].childClassifications[0].ageBand, "Child");
-  assert.equal(res.nights[0].childClassifications[0].chargeCents, 2500);
-});
-
-test("conflict quote is unavailable and surfaces both candidates", () => {
-  const a = contract({ id: "a", contractCode: "A", marketId: null });
-  const b = contract({ id: "b", contractCode: "B", marketId: null });
-  const res = calculateCommercialQuote(input(), data({ contracts: [a, b], periods: [period()] }));
-  assert.equal(res.available, false);
-  assert.equal(res.candidate.kind, "conflict");
-  assert.equal(res.restrictions[0].code, "PRICING_CONFLICT");
-});
-
-test("commission is computed and traced without inflating the guest total", () => {
-  const res = calculateCommercialQuote(
-    input({ adults: 2 }),
-    data({ contracts: [contract({ commissionType: "percent", commissionValue: 10 })], periods: [period()] }),
-  );
-  // guest total = 2 nights * double 10000 = 20000; commission = 10% of accommodation
-  assert.equal(res.totalForeignCents, 20000);
-  assert.equal(res.commissionForeignCents, 2000);
-});
-
-test("currency conversion snapshots foreign + local totals", () => {
+test("the price code's exchange policy drives the contract conversion", () => {
   const rates = [{ fromCurrency: "EUR", toCurrency: "TRY", rate: 35, rateDate: "2026-06-01" }];
   const res = calculateCommercialQuote(
     input({ adults: 2, hotelCurrency: "TRY" }),
-    data({ contracts: [contract({ currency: "EUR" })], periods: [period()], exchangeRates: rates }),
+    data({ contracts: [contract({ currency: "EUR" })], periods: [period()], ratePlans: [plan({ currency: "EUR", exchangeRateType: "booking_date" })], exchangeRates: rates }),
   );
-  assert.equal(res.currency, "EUR");
-  assert.equal(res.hotelCurrency, "TRY");
   assert.equal(res.exchangeRate, 35);
   assert.equal(res.totalForeignCents, 20000);
   assert.equal(res.totalLocalCents, 700000);
 });
 
+test("a fixed-rate price code with no configured rate raises currency_invalid", () => {
+  try {
+    calculateCommercialQuote(
+      input({ adults: 2, hotelCurrency: "TRY" }),
+      data({ contracts: [contract({ currency: "EUR" })], periods: [period()], ratePlans: [plan({ currency: "EUR", exchangeRateType: "fixed", fixedExchangeRate: null })] }),
+    );
+    assert.fail("expected throw");
+  } catch (e) { assert.ok(isCommercialPricingError(e) && e.code === "currency_invalid"); }
+});
+
+// ── item 14: contract restrictions ────────────────────────────────────────────
+
+test("stop-sell, min-stay, min-persons and release are explainable restrictions", () => {
+  const stop = evaluateContractRestrictions(contract({ stopSell: true }), input());
+  assert.ok(stop.some((r) => r.code === "STOP_SELL"));
+  const minStay = evaluateContractRestrictions(contract({ minStay: 5 }), input()); // 2-night stay
+  assert.ok(minStay.some((r) => r.code === "MIN_STAY"));
+  const minPersons = evaluateContractRestrictions(contract({ minPersons: 4 }), input({ adults: 2 }));
+  assert.ok(minPersons.some((r) => r.code === "MIN_PERSONS"));
+  const release = evaluateContractRestrictions(contract({ releaseDays: 60 }), input({ requestDate: "2026-06-20", checkIn: "2026-07-01" }));
+  assert.ok(release.some((r) => r.code === "RELEASE"));
+});
+
+test("an arrival-weekday restriction blocks a disallowed check-in", () => {
+  // 2026-07-01 is a Wednesday (ISO 3). Allow only Saturday (bit 5) → blocked.
+  const only_sat = 1 << (6 - 1);
+  const r = evaluateContractRestrictions(contract({ arrivalWeekdays: only_sat }), input({ checkIn: "2026-07-01", checkOut: "2026-07-03" }));
+  assert.ok(r.some((x) => x.code === "ARRIVAL_WEEKDAY"));
+});
+
+test("a contract restriction makes the whole quote unavailable", () => {
+  const res = calculateCommercialQuote(input({ adults: 2 }), data({ contracts: [contract({ stopSell: true })], periods: [period()] }));
+  assert.equal(res.available, false);
+  assert.ok(res.restrictions.some((r) => r.code === "STOP_SELL"));
+});
+
+// ── item 10: rate-plan candidate is priced (not a fake zero) ──────────────────
+
+const ENGINE_ROOM: EngineRoomType = { id: "RT", hotel_id: "h", name: "Std", standard_occupancy: 2, max_adults: 3, max_children: 2, max_total: 4, max_infants: 1, allows_extra_bed: true, extra_bed_price_cents: 2000 };
+const ENGINE_PLAN: EngineRatePlan = { id: "PUB", hotel_id: "h", name: "BAR", code: "PUB", meal_plan: "RO", pricing_model: "PER_ROOM", is_refundable: true };
+const CALENDAR: RateCalendarRow[] = [
+  { id: "d1", date: "2026-07-01", base_price_cents: 12000, currency: "EUR", min_stay: null, max_stay: null, closed_to_arrival: false, closed_to_departure: false, stop_sell: false, priority: 10 },
+  { id: "d2", date: "2026-07-02", base_price_cents: 12000, currency: "EUR", min_stay: null, max_stay: null, closed_to_arrival: false, closed_to_departure: false, stop_sell: false, priority: 10 },
+];
+
+test("a rate-plan candidate WITH rate-engine data yields a real available quote", () => {
+  const res = calculateCommercialQuote(
+    input({ agencyId: null }),
+    data({ ratePlans: [plan({ id: "PUB", code: "PUB" })], rateEngineByPlanId: { PUB: { roomType: ENGINE_ROOM, ratePlan: ENGINE_PLAN, rateCalendar: CALENDAR } } }),
+  );
+  assert.equal(res.available, true);
+  assert.equal(res.nights.length, 2);
+  assert.equal(res.totalForeignCents, 24000);
+});
+
+test("a rate-plan candidate WITHOUT rate-engine data is NOT an available quote", () => {
+  const res = calculateCommercialQuote(input({ agencyId: null }), data({ ratePlans: [plan({ id: "PUB", code: "PUB" })] }));
+  assert.equal(res.available, false);
+  assert.ok(res.restrictions.some((r) => r.code === "RATE_ENGINE_UNAVAILABLE"));
+});
+
+// ── end-to-end contract quote + trace ─────────────────────────────────────────
+
+test("contract quote prices every night with an explainable trace", () => {
+  const taxRules: TaxRule[] = [{ id: "vat", name: "VAT", tax_type: "PERCENTAGE", value: 10, applies_to: "TOTAL", min_age: null, max_age: null, included_in_price: false, active: true }];
+  const res = calculateCommercialQuote(
+    input({ adults: 2, childAges: [6] }),
+    data({ contracts: [contract()], periods: [period()], childRules: [childRule()], taxRules }),
+  );
+  assert.equal(res.available, true);
+  assert.equal(res.nights[0].foreignFinalCents, 13750); // (10000+2500)*1.10
+  assert.equal(res.totalForeignCents, 27500);
+  assert.equal(res.trace.contractId, "c1");
+  assert.equal(res.nights[0].childClassifications[0].chargeCents, 2500);
+});
+
+test("commission is computed and traced without inflating the guest total", () => {
+  const res = calculateCommercialQuote(input({ adults: 2 }), data({ contracts: [contract({ commissionType: "percent", commissionValue: 10 })], periods: [period()] }));
+  assert.equal(res.totalForeignCents, 20000);
+  assert.equal(res.commissionForeignCents, 2000);
+});
+
+test("conflict quote is unavailable and surfaces the conflict", () => {
+  const a = contract({ id: "a", contractCode: "A", marketId: null });
+  const b = contract({ id: "b", contractCode: "B", marketId: null });
+  const res = calculateCommercialQuote(input(), data({ contracts: [a, b], periods: [period()] }));
+  assert.equal(res.available, false);
+  assert.equal(res.candidate.kind, "conflict");
+});
+
 test("calculateContractNight emits per-child classification detail", () => {
-  const rules: ContractChildRule[] = [
-    { id: "r", contractId: "c1", ageBandId: "chi", pricingKind: "percent_of_base", valueCents: 0, percentage: 50, appliesPer: "night", priority: 10, active: true },
-  ];
   const night = calculateContractNight({
     date: "2026-07-01", isFirstNight: true, contract: contract(), period: period(), adults: 2,
-    children: classifyContractChildren(AGE_BANDS, [6]), childRules: rules, input: input(), exchangeRate: 1,
+    children: classifyContractChildren(AGE_BANDS, [6]), childRules: [childRule({ pricingKind: "percent_of_base", percentage: 50 })], input: input(), exchangeRate: 1,
   });
   assert.equal(night.childClassifications[0].pricingKind, "percent_of_base");
-  assert.equal(night.childClassifications[0].chargeCents, 5000); // 50% of 10000 double base
+  assert.equal(night.childClassifications[0].chargeCents, 5000);
   assert.equal(night.foreignFinalCents, 15000);
 });

@@ -137,17 +137,39 @@ function resolvePublicPlan(input: CommercialResolverInput, data: CommercialResol
   return [...publicPlans].sort((a, b) => a.code.localeCompare(b.code))[0] ?? null;
 }
 
+/** Validate an explicitly chosen price code: it must exist, be active, and be
+ *  usable in this context (an agency-private plan needs an active link to the
+ *  request's agency; a public plan is usable as an explicit choice). */
+function resolveExplicitRatePlan(input: CommercialResolverInput, data: CommercialResolverData): CommercialRatePlan | null {
+  const plan = data.ratePlans.find((p) => p.id === input.explicitRatePlanId);
+  if (!plan || !plan.active) return null;
+  if (planHasAnyAgencyLink(data, plan.id)) {
+    if (!input.agencyId) return null;
+    return agencyLinkActive(data, plan.id, input.agencyId, input.requestDate) ? plan : null;
+  }
+  return plan; // public plan — an explicit choice is allowed
+}
+
 export function resolveCommercialCandidate(
   input: CommercialResolverInput,
   data: CommercialResolverData,
 ): ResolvedCandidate {
   const applicable = data.contracts.filter((c) => contractApplies(c, input));
 
-  // Tier 1 — explicit valid contract.
+  // Tier 1 — explicit contract. An explicit selection is authoritative: if it is
+  // invalid/inactive/out-of-date/incompatible we STOP, never silently fall
+  // through to a different contract or a public plan (review item 9).
   if (input.explicitContractId) {
     const hit = applicable.find((c) => c.id === input.explicitContractId);
     if (hit) return { kind: "contract", tier: 1, reason: "explicit_contract", contract: hit };
-    // An explicit-but-invalid contract falls through so the stay still prices.
+    return { kind: "invalid_selection", selection: "contract", reason: "explicit_contract_not_applicable" };
+  }
+
+  // Explicit price code (without an explicit contract) is likewise authoritative.
+  if (input.explicitRatePlanId) {
+    const plan = resolveExplicitRatePlan(input, data);
+    if (plan) return { kind: "rate_plan", tier: 1, reason: "explicit_rate_plan", ratePlan: plan };
+    return { kind: "invalid_selection", selection: "rate_plan", reason: "explicit_rate_plan_not_applicable" };
   }
 
   // Tier 2 — agency default valid contract.

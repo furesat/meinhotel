@@ -47,6 +47,10 @@ export type DeriveChildAgesResult = {
   knownCount: number;
   /** How many children still have no determinable age. */
   unknownCount: number;
+  /** True when occupant records yield MORE child ages than the reservation's
+   *  child count — a data mismatch the caller must surface (never silently
+   *  price extra children or discard them). */
+  countMismatch: boolean;
   /** The source used per resolved age, in the same order as `children`. */
   sources: ChildAgeSource[];
 };
@@ -111,11 +115,14 @@ export function deriveReservationChildAges(input: DeriveChildAgesInput): DeriveC
 
   // Ages actually determined from occupant/reservation data (never fallback).
   const knownCount = children.length;
+  // More determinable child ages than the reservation's child count is a data
+  // inconsistency — flag it so the caller can require a correction.
+  const countMismatch = knownCount > childCount;
 
   // Occupant data is authoritative: if it already yields at least `childCount`
   // ages, use them and report zero unknown.
   if (knownCount >= childCount) {
-    return { children, knownCount, unknownCount: 0, sources };
+    return { children, knownCount, unknownCount: 0, countMismatch, sources };
   }
 
   // Priority 4: fill the remainder with the configured fallback age, if any.
@@ -124,8 +131,8 @@ export function deriveReservationChildAges(input: DeriveChildAgesInput): DeriveC
       children.push({ age: input.fallbackChildAge as number });
       sources.push("fallback");
     }
-    return { children, knownCount, unknownCount: 0, sources };
+    return { children, knownCount, unknownCount: 0, countMismatch, sources };
   }
 
-  return { children, knownCount, unknownCount: childCount - knownCount, sources };
+  return { children, knownCount, unknownCount: childCount - knownCount, countMismatch, sources };
 }

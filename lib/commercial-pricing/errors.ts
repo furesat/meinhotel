@@ -12,12 +12,17 @@ import type { AppLanguage } from "@/lib/i18n";
 export type CommercialPricingErrorCode =
   | "child_ages_required"
   | "child_age_invalid"
+  | "child_count_mismatch"
   | "rate_plan_required"
   | "room_type_required"
   | "rate_setup_missing"
   | "quote_unavailable"
   | "data_source_error"
   | "pricing_conflict"
+  | "explicit_contract_invalid"
+  | "explicit_rate_plan_invalid"
+  | "occupancy_rate_missing"
+  | "child_rate_missing"
   | "no_price"
   | "invalid_night_payload"
   | "currency_invalid";
@@ -65,6 +70,11 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     de: () => "Ungültiges Kinderalter. Bitte eine ganze Zahl ab 0 eingeben.",
     en: () => "Invalid child age. Enter a whole number of 0 or more.",
   },
+  child_count_mismatch: {
+    tr: () => "Odaya girilen çocuk sayısı ile misafir kayıtlarındaki çocuk sayısı uyuşmuyor. Lütfen düzeltin.",
+    de: () => "Die erfasste Kinderanzahl stimmt nicht mit den Gästedatensätzen überein. Bitte korrigieren.",
+    en: () => "The child count does not match the occupant records. Please correct the occupancy data.",
+  },
   rate_plan_required: {
     tr: () => "Otomatik fiyat için bir fiyat kodu seçilmelidir.",
     de: () => "Für die automatische Preisberechnung muss ein Preiscode gewählt werden.",
@@ -91,9 +101,29 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     en: () => "Pricing data could not be loaded. Please try again or contact your administrator.",
   },
   pricing_conflict: {
-    tr: () => "Aynı önceliğe sahip birden fazla sözleşme/fiyat kodu bulundu. Lütfen birini açıkça seçin.",
-    de: () => "Mehrere Verträge/Preiscodes mit gleicher Priorität gefunden. Bitte einen ausdrücklich wählen.",
-    en: () => "More than one contract/price code matched at equal priority. Please pick one explicitly.",
+    tr: () => "Aynı önceliğe sahip birden fazla sözleşme/fiyat/kural bulundu. Lütfen birini açıkça seçin.",
+    de: () => "Mehrere Verträge/Preise/Regeln mit gleicher Priorität gefunden. Bitte eine ausdrücklich wählen.",
+    en: () => "More than one contract/price/rule matched at equal priority. Please pick one explicitly.",
+  },
+  explicit_contract_invalid: {
+    tr: () => "Seçilen sözleşme geçersiz, pasif veya bu rezervasyon için uygun değil. Fiyatlandırma durduruldu.",
+    de: () => "Der gewählte Vertrag ist ungültig, inaktiv oder für diese Reservierung nicht anwendbar. Preisberechnung gestoppt.",
+    en: () => "The selected contract is invalid, inactive or not applicable to this reservation. Pricing stopped.",
+  },
+  explicit_rate_plan_invalid: {
+    tr: () => "Seçilen fiyat kodu geçersiz veya bu rezervasyon için uygun değil. Fiyatlandırma durduruldu.",
+    de: () => "Der gewählte Preiscode ist ungültig oder für diese Reservierung nicht anwendbar. Preisberechnung gestoppt.",
+    en: () => "The selected price code is invalid or not applicable to this reservation. Pricing stopped.",
+  },
+  occupancy_rate_missing: {
+    tr: () => "Bu doluluk senaryosu için sözleşme fiyatı tanımlı değil. Lütfen fiyatı yapılandırın.",
+    de: () => "Für diese Belegung ist kein Vertragspreis konfiguriert. Bitte den Preis hinterlegen.",
+    en: () => "No contract price is configured for this occupancy. Please configure the rate.",
+  },
+  child_rate_missing: {
+    tr: () => "Bu çocuk için geçerli bir fiyat kuralı yok. Çocuk otomatik olarak ücretsiz sayılmaz.",
+    de: () => "Für dieses Kind gibt es keine gültige Preisregel. Ein Kind wird nicht automatisch kostenlos.",
+    en: () => "No applicable price rule for this child. A child is never silently free.",
   },
   no_price: {
     tr: () => "Bu rezervasyon için geçerli bir ticari fiyat bulunamadı.",

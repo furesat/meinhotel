@@ -103,6 +103,33 @@ test("no occupant data with children leaves every age unknown", () => {
   const r = deriveReservationChildAges({ childCount: 2, checkIn: CHECK_IN, occupants: [] });
   assert.deepEqual(r.children, []);
   assert.equal(r.unknownCount, 2);
+  assert.equal(r.countMismatch, false);
+});
+
+test("more occupant child ages than the reservation count is a data mismatch", () => {
+  const r = deriveReservationChildAges({
+    childCount: 1,
+    checkIn: CHECK_IN,
+    occupants: [
+      { role: "CHILD", ageAtCheckin: 5 },
+      { role: "CHILD", ageAtCheckin: 8 },
+    ],
+  });
+  assert.equal(r.knownCount, 2);
+  assert.equal(r.countMismatch, true);
+});
+
+test("matching occupant child ages report no mismatch", () => {
+  const r = deriveReservationChildAges({
+    childCount: 2,
+    checkIn: CHECK_IN,
+    occupants: [
+      { role: "CHILD", ageAtCheckin: 5 },
+      { role: "CHILD", ageAtCheckin: 8 },
+    ],
+  });
+  assert.equal(r.countMismatch, false);
+  assert.equal(r.unknownCount, 0);
 });
 
 test("a configured fallback age fills unknowns and is flagged as fallback", () => {

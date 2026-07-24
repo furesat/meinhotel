@@ -37,6 +37,12 @@ import {
   type StayAccommodation,
 } from "@/lib/rate-engine/resolveStayAccommodation";
 import { deriveReservationChildAges } from "@/lib/reservation-pricing/child-ages";
+import {
+  CommercialPricingError,
+  isCommercialPricingError,
+  commercialPricingMessage,
+} from "@/lib/commercial-pricing/errors";
+import { getAppLanguage } from "@/lib/i18n";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
@@ -118,19 +124,22 @@ async function loadStayAccommodation(
   const db = supabase as any;
 
   // Authoritative child inputs from occupant data (never `children: []`). When a
-  // child's age cannot be determined we return null so the caller falls back to
-  // the static category base price — the rate engine is never fed zero children
-  // for a stay that actually has children (which would silently underprice).
+  // child's age cannot be determined we THROW a typed child_ages_required so the
+  // caller BLOCKS rate-based invoice generation instead of silently falling back
+  // to a static amount that ignores the children (review item 13). A confirmed
+  // pricing snapshot — the already-agreed frozen amount — is consulted before
+  // this path, so blocking here only affects the unconfirmed rate-engine case.
   let children: { age: number }[] = [];
   const childCount = Number(reservation.children ?? 0);
   if (childCount > 0) {
-    if (!reservation.id) return null;
-    const { data: occupants } = await db
+    if (!reservation.id) throw new CommercialPricingError("child_ages_required", { missingChildAges: childCount });
+    const { data: occupants, error: occupantsError } = await db
       .from("stay_guests")
       .select("role, age_at_checkin, guests(date_of_birth)")
       .eq("hotel_id", hotelId)
       .eq("reservation_id", reservation.id)
       .neq("occupant_status", "REMOVED");
+    if (occupantsError) throw new CommercialPricingError("data_source_error", { source: "stay_guests" });
     const derived = deriveReservationChildAges({
       childCount,
       checkIn: reservation.check_in,
@@ -141,7 +150,8 @@ async function loadStayAccommodation(
       })),
       fallbackChildAge: null,
     });
-    if (derived.unknownCount > 0) return null;
+    if (derived.countMismatch) throw new CommercialPricingError("child_count_mismatch");
+    if (derived.unknownCount > 0) throw new CommercialPricingError("child_ages_required", { missingChildAges: derived.unknownCount });
     children = derived.children;
   }
   // Rate plan resolution order: the plan explicitly linked on the reservation →
@@ -422,6 +432,29 @@ export async function createInvoiceFromReservation(formData: FormData) {
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
 
+  const accommodationRate = rateFor("accommodation", rates);
+  const useManual = manualUnitCents != null && manualUnitCents > 0;
+  // Resolve the accommodation pricing source BEFORE creating the invoice row, so
+  // a block (e.g. unknown child ages) never leaves an empty draft behind.
+  // Priority: manual override → confirmed reservation snapshot (already-agreed
+  // frozen amount) → rate engine → static category fallback.
+  const confirmedPricing = useManual
+    ? null
+    : await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
+  let stayAccommodation: StayAccommodation | null = null;
+  if (!useManual && !confirmedPricing) {
+    try {
+      stayAccommodation = await loadStayAccommodation(supabase, hotel.id, reservation as any);
+    } catch (err) {
+      // Unknown child ages / occupancy mismatch must stop rate-based generation
+      // with a translated, actionable message — not underprice via static base.
+      if (isCommercialPricingError(err)) {
+        actionError("/reservations", commercialPricingMessage(err.code, await getAppLanguage(), err.detail));
+      }
+      throw err;
+    }
+  }
+
   const { data: invoice, error: insertError } = await supabase
     .from("invoices")
     .insert({
@@ -442,16 +475,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
       insertError?.message ?? "Could not create invoice.",
     );
 
-  const accommodationRate = rateFor("accommodation", rates);
-  const useManual = manualUnitCents != null && manualUnitCents > 0;
-  // Price source priority: posted folio rows are preserved by the folio ledger; draft invoice pricing uses manual override (temporary), confirmed reservation snapshot, rate engine, then static category fallback.
-  const confirmedPricing = useManual
-    ? null
-    : await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
-  const stayAccommodation =
-    useManual || confirmedPricing
-      ? null
-      : await loadStayAccommodation(supabase, hotel.id, reservation as any);
   const items: {
     invoice_id: string;
     hotel_id: string;
@@ -599,7 +622,11 @@ export async function createInvoiceFromReservation(formData: FormData) {
   const { error: itemsError } = await supabase
     .from("invoice_items")
     .insert(items);
-  if (itemsError) actionError(detailPath(invoice.id), itemsError.message);
+  if (itemsError) {
+    // Never leave an empty draft behind after item generation fails.
+    await supabase.from("invoices").delete().eq("id", invoice.id).eq("hotel_id", hotel.id);
+    actionError("/reservations", itemsError.message);
+  }
 
   await recomputeDraftTotals(invoice.id, hotel.id);
   revalidateInvoices(invoice.id);

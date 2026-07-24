@@ -4,7 +4,16 @@
 // Stay semantics are check-in inclusive / check-out exclusive; contract and
 // period date ranges are inclusive [start, end] over stay NIGHT dates.
 
-import type { AgeBand, TaxRule } from "@/lib/rate-engine/types";
+import type {
+  AgeBand,
+  ChildPricingRule,
+  OccupancyPricingRule,
+  PromotionRule,
+  RateCalendarRow,
+  RatePlan,
+  RoomType,
+  TaxRule,
+} from "@/lib/rate-engine/types";
 
 export type ContractStatus = "draft" | "approved" | "active" | "inactive" | "archived";
 export type CommissionType = "percent" | "fixed" | "none";
@@ -16,7 +25,9 @@ export type ChildPricingKind =
   | "percent_of_adult"
   | "meal_only";
 
-/** Price Code / Rate Code (the evolved rate_plans row — see ADR-001). */
+/** Price Code / Rate Code (the evolved rate_plans row — see ADR-001).
+ *  Reuses the canonical rate_plans columns (is_refundable etc.); no duplicate
+ *  commercial copies exist. */
 export type CommercialRatePlan = {
   id: string;
   hotelId: string;
@@ -26,6 +37,11 @@ export type CommercialRatePlan = {
   active: boolean;
   b2cVisible: boolean;
   b2bVisible: boolean;
+  /** Canonical refundable flag (rate_plans.is_refundable) — not a commercial copy. */
+  isRefundable?: boolean | null;
+  /** Exchange-rate policy for stays priced on this code. */
+  exchangeRateType?: ExchangeRateType | null;
+  fixedExchangeRate?: number | null;
   /** Legacy single-agency link (deprecated resolver input — kept for shadow). */
   agencyId?: string | null;
 };
@@ -81,6 +97,22 @@ export type CommercialContract = {
   maxCommissionCents?: number | null;
   taxIncluded?: boolean | null;
   fixedPrice?: boolean | null;
+  // Contract restrictions (review item 14) — enforced by the resolver, never
+  // stored-but-ignored. Weekday masks: bit (ISO dow 1=Mon..7=Sun) minus 1 set =
+  // allowed; null/0 = unrestricted.
+  stopSell?: boolean | null;
+  closedToArrival?: boolean | null;
+  closedToDeparture?: boolean | null;
+  arrivalWeekdays?: number | null;
+  departureWeekdays?: number | null;
+  stayWeekdays?: number | null;
+  minPersons?: number | null;
+  maxPersons?: number | null;
+  minStay?: number | null;
+  maxStay?: number | null;
+  minAdvanceDays?: number | null;
+  maxAdvanceDays?: number | null;
+  releaseDays?: number | null;
 };
 
 export type ContractRatePeriod = {
@@ -98,13 +130,17 @@ export type ContractRatePeriod = {
   currency: string;
   priority: number;
   baseOccupancy?: number | null;
-  singleCents: number;
-  doubleCents: number;
-  tripleCents: number;
-  quadCents: number;
-  extraBedCents: number;
-  extraAdultCents: number;
+  /** Occupancy amounts are NULLABLE: null = not configured (missing). A real 0
+   *  is only a legitimate free price when `allowZeroPrice` is true. */
+  singleCents: number | null;
+  doubleCents: number | null;
+  tripleCents: number | null;
+  quadCents: number | null;
+  extraBedCents: number | null;
+  extraAdultCents: number | null;
+  allowZeroPrice?: boolean | null;
   isFixed?: boolean | null;
+  /** Only 'approved' / 'active' periods may be selected for automatic pricing. */
   approvalStatus?: string | null;
 };
 
@@ -168,6 +204,19 @@ export type CommercialResolverInput = {
   allowPublicFallback?: boolean;
 };
 
+/** Rate-engine inputs used to price a hotel-daily rate-plan candidate through
+ *  the existing `calculateQuote` (review item 10 — no fake zero quote). */
+export type RateEngineData = {
+  roomType: RoomType;
+  ratePlan: RatePlan;
+  rateCalendar: RateCalendarRow[];
+  ageBands?: AgeBand[];
+  childPricingRules?: ChildPricingRule[];
+  occupancyPricingRules?: OccupancyPricingRule[];
+  promotionRules?: PromotionRule[];
+  taxRules?: TaxRule[];
+};
+
 export type CommercialResolverData = {
   contracts: CommercialContract[];
   periods: ContractRatePeriod[];
@@ -180,10 +229,13 @@ export type CommercialResolverData = {
   taxRules?: TaxRule[];
   exchangeRates?: ExchangeRateSnapshot[];
   childrenSortedByAge?: boolean;
+  /** Optional rate-engine bag keyed by rate_plan id, for hotel-daily pricing. */
+  rateEngineByPlanId?: Record<string, RateEngineData>;
 };
 
 export type CandidateReasonCode =
   | "explicit_contract"
+  | "explicit_rate_plan"
   | "agency_default_contract"
   | "agency_linked_contract"
   | "agency_linked_rate_plan"
@@ -193,6 +245,7 @@ export type ResolvedCandidate =
   | { kind: "contract"; tier: number; reason: CandidateReasonCode; contract: CommercialContract }
   | { kind: "rate_plan"; tier: number; reason: CandidateReasonCode; ratePlan: CommercialRatePlan }
   | { kind: "conflict"; contracts: CommercialContract[] }
+  | { kind: "invalid_selection"; selection: "contract" | "rate_plan"; reason: string }
   | { kind: "no_price" };
 
 export type RejectedRule = { id: string; kind: string; reason: string };
@@ -228,6 +281,8 @@ export type NightTrace = {
   }[];
   appliedRules: { id: string; kind: string; amountCents: number }[];
   rejectedRules: RejectedRule[];
+  /** Per-night blocking reasons (missing occupancy/child rate, etc.). */
+  restrictions: { code: string; message: string }[];
 };
 
 export type CommercialQuoteResult = {
@@ -250,6 +305,6 @@ export type CommercialQuoteResult = {
     agencyId: string | null;
     contractId: string | null;
     ratePlanId: string | null;
-    reason: CandidateReasonCode | "no_price" | "conflict";
+    reason: CandidateReasonCode | "no_price" | "conflict" | "invalid_selection";
   };
 };

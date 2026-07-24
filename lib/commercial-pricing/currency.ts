@@ -68,7 +68,27 @@ export function resolveExchangeRate(
   return { fromCurrency: from, toCurrency: to, rate, rateType: opts.rateType, rateDate };
 }
 
-/** Convert foreign cents → local cents with banker-free half-up rounding. */
+/**
+ * Convert foreign cents → local cents deterministically. The rate is treated as
+ * a numeric(18,8) value: it is scaled to an 8-decimal integer and the whole
+ * multiply/divide is done in BigInt so no JavaScript floating-point error can
+ * enter a persisted financial amount. Rounding is half-away-from-zero.
+ */
 export function convertCents(foreignCents: number, rate: number): number {
-  return Math.round(foreignCents * rate);
+  if (!Number.isFinite(foreignCents) || !Number.isFinite(rate)) {
+    throw new Error("convertCents requires finite inputs.");
+  }
+  const SCALE = BigInt(100000000); // 1e8 — numeric(18,8)
+  const ZERO = BigInt(0);
+  const TWO = BigInt(2);
+  // Round the rate to 8 decimals first (exact for any numeric(18,8) value).
+  const rateScaled = BigInt(Math.round(rate * 1e8));
+  const cents = BigInt(Math.trunc(foreignCents));
+  const product = cents * rateScaled; // scaled by 1e8
+  const negative = product < ZERO;
+  const magnitude = negative ? -product : product;
+  // half-away-from-zero: add half the divisor before integer division.
+  const rounded = (magnitude + SCALE / TWO) / SCALE;
+  const result = negative ? -rounded : rounded;
+  return Number(result);
 }

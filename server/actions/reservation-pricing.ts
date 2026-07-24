@@ -135,12 +135,15 @@ async function loadAutomaticReservationQuote(
   const childCount = Number(reservation.children ?? 0);
   let children: { age: number }[] = [];
   if (childCount > 0) {
-    const { data: occupants } = await db
+    const { data: occupants, error: occupantsError } = await db
       .from("stay_guests")
       .select("role, age_at_checkin, guests(date_of_birth)")
       .eq("hotel_id", hotelId)
       .eq("reservation_id", reservation.id)
       .neq("occupant_status", "REMOVED");
+    if (occupantsError) {
+      actionError(errorPath, commercialPricingMessage("data_source_error", await getAppLanguage()));
+    }
     const derived = deriveReservationChildAges({
       childCount,
       checkIn: reservation.check_in,
@@ -151,11 +154,13 @@ async function loadAutomaticReservationQuote(
       })),
       fallbackChildAge: null,
     });
+    if (derived.countMismatch) {
+      actionError(errorPath, commercialPricingMessage("child_count_mismatch", await getAppLanguage()));
+    }
     if (derived.unknownCount > 0) {
-      const lang = await getAppLanguage();
       actionError(
         errorPath,
-        commercialPricingMessage("child_ages_required", lang, {
+        commercialPricingMessage("child_ages_required", await getAppLanguage(), {
           missingChildAges: derived.unknownCount,
         }),
       );

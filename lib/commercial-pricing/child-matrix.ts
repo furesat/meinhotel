@@ -29,18 +29,34 @@ export function classifyContractChildren(
   });
 }
 
-type ChildRuleContext = {
+export type ChildRuleContext = {
+  /** The selected contract's id — a rule from another contract never applies. */
+  contractId: string;
   adults: number;
   ratePlanId?: string | null;
   roomTypeId?: string | null;
   boardTypeId?: string | null;
 };
 
-function ruleScopeMatches(rule: ContractChildRule, ctx: ChildRuleContext): boolean {
-  if (rule.ratePlanId && ctx.ratePlanId && rule.ratePlanId !== ctx.ratePlanId) return false;
-  if (rule.roomTypeId && ctx.roomTypeId && rule.roomTypeId !== ctx.roomTypeId) return false;
-  if (rule.boardTypeId && ctx.boardTypeId && rule.boardTypeId !== ctx.boardTypeId) return false;
-  return true;
+/** Deterministic resolution result. `none` means the caller must NOT silently
+ *  charge zero — only an explicit `free` rule produces a free child. `conflict`
+ *  means two equally-specific, equal-priority rules matched (never an id tiebreak). */
+export type ChildRuleResolution =
+  | { status: "ok"; rule: ContractChildRule }
+  | { status: "conflict"; rules: ContractChildRule[] }
+  | { status: "none" };
+
+// Hard scope: a rule that names a dimension only matches when the context has
+// exactly that value. Configured scope must NEVER behave as a wildcard just
+// because the request omitted the dimension.
+function ratePlanScopeOk(rule: ContractChildRule, ctx: ChildRuleContext): boolean {
+  return rule.ratePlanId == null || rule.ratePlanId === (ctx.ratePlanId ?? null);
+}
+function roomScopeOk(rule: ContractChildRule, ctx: ChildRuleContext): boolean {
+  return rule.roomTypeId == null || rule.roomTypeId === (ctx.roomTypeId ?? null);
+}
+function boardScopeOk(rule: ContractChildRule, ctx: ChildRuleContext): boolean {
+  return rule.boardTypeId == null || rule.boardTypeId === (ctx.boardTypeId ?? null);
 }
 
 function ordinalMatches(rule: ContractChildRule, ordinal: number): boolean {
@@ -50,34 +66,37 @@ function ordinalMatches(rule: ContractChildRule, ordinal: number): boolean {
 }
 
 /**
- * Pick the single winning child rule for a classified child. Selection is
- * deterministic: age band must match; then scope + ordinal + single-adult
- * context must be satisfied; then most-specific (ordinal-bounded, then
- * scope-specific) wins, then highest priority, then a stable id tiebreak.
+ * Resolve the winning child rule for a classified child. Age band must match;
+ * the rule must belong to the SAME contract; single-adult context, ordinal and
+ * hard scope must be satisfied. The most specific rule wins, then priority; two
+ * survivors that tie on both are a `conflict` (never resolved by id).
  */
 export function resolveChildRule(
   rules: ContractChildRule[],
   child: ClassifiedCommercialChild,
   ctx: ChildRuleContext,
-): ContractChildRule | null {
+): ChildRuleResolution {
   const eligible = rules.filter((rule) => {
     if (!rule.active) return false;
+    if (rule.contractId !== ctx.contractId) return false;
     if (rule.ageBandId !== child.ageBand.id) return false;
     if (rule.singleAdultContext && ctx.adults !== 1) return false;
     if (!ordinalMatches(rule, child.ordinal)) return false;
-    if (!ruleScopeMatches(rule, ctx)) return false;
+    if (!ratePlanScopeOk(rule, ctx) || !roomScopeOk(rule, ctx) || !boardScopeOk(rule, ctx)) return false;
     return true;
   });
-  if (eligible.length === 0) return null;
+  if (eligible.length === 0) return { status: "none" };
   const specificity = (rule: ContractChildRule) =>
     (rule.childOrdinalFrom != null || rule.childOrdinalTo != null ? 4 : 0) +
     (rule.singleAdultContext ? 2 : 0) +
     (rule.ratePlanId ? 1 : 0) +
     (rule.roomTypeId ? 1 : 0) +
     (rule.boardTypeId ? 1 : 0);
-  return [...eligible].sort(
-    (a, b) => specificity(b) - specificity(a) || b.priority - a.priority || a.id.localeCompare(b.id),
-  )[0];
+  const ranked = [...eligible].sort((a, b) => specificity(b) - specificity(a) || b.priority - a.priority);
+  const top = ranked[0];
+  const tied = ranked.filter((r) => specificity(r) === specificity(top) && r.priority === top.priority);
+  if (tied.length > 1) return { status: "conflict", rules: tied };
+  return { status: "ok", rule: top };
 }
 
 const pct = (cents: number, percent: number) => Math.round((cents * percent) / 100);
