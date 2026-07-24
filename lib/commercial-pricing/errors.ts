@@ -12,6 +12,7 @@ import type { AppLanguage } from "@/lib/i18n";
 export type CommercialPricingErrorCode =
   | "child_ages_required"
   | "child_age_invalid"
+  | "child_band_missing"
   | "child_count_mismatch"
   | "rate_plan_required"
   | "room_type_required"
@@ -74,6 +75,11 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     tr: () => "Odaya girilen çocuk sayısı ile misafir kayıtlarındaki çocuk sayısı uyuşmuyor. Lütfen düzeltin.",
     de: () => "Die erfasste Kinderanzahl stimmt nicht mit den Gästedatensätzen überein. Bitte korrigieren.",
     en: () => "The child count does not match the occupant records. Please correct the occupancy data.",
+  },
+  child_band_missing: {
+    tr: () => "Bir çocuğun yaşı tanımlı yaş gruplarından hiçbirine uymuyor. Lütfen yaş gruplarını yapılandırın.",
+    de: () => "Das Alter eines Kindes passt in keine konfigurierte Altersgruppe. Bitte Altersgruppen einrichten.",
+    en: () => "A child's age is not covered by any configured age band. Please configure the age bands.",
   },
   rate_plan_required: {
     tr: () => "Otomatik fiyat için bir fiyat kodu seçilmelidir.",

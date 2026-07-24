@@ -455,29 +455,10 @@ export async function createInvoiceFromReservation(formData: FormData) {
     }
   }
 
-  const { data: invoice, error: insertError } = await supabase
-    .from("invoices")
-    .insert({
-      hotel_id: hotel.id,
-      reservation_id: reservation.id,
-      type: "invoice",
-      status: "draft",
-      currency: hotel.currency,
-      bill_to_name: recipient.name || null,
-      bill_to_address: recipient.address,
-      bill_to_tax_id: recipient.taxId,
-    })
-    .select("id")
-    .single();
-  if (insertError || !invoice)
-    actionError(
-      "/reservations",
-      insertError?.message ?? "Could not create invoice.",
-    );
-
+  // Items are built here and persisted together with the header in ONE
+  // transaction via create_reservation_invoice_atomic (review item 7) — the RPC
+  // assigns invoice_id/hotel_id, so they are not part of the built rows.
   const items: {
-    invoice_id: string;
-    hotel_id: string;
     description: string;
     kind: InvoiceItemKind;
     quantity: number;
@@ -491,8 +472,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     // Manual nightly gross entered by the receptionist.
     const unitGross = manualUnitCents!;
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
@@ -510,8 +489,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
   } else if (confirmedPricing) {
     confirmedPricing.nights.forEach((night, index) => {
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: [
           labels.kinds.accommodation,
           room?.number ? `${room.number}` : null,
@@ -531,8 +508,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     // Rate engine priced the stay: one line per night so varying daily rates stay visible.
     stayAccommodation.nights.forEach((night, index) => {
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: [
           labels.kinds.accommodation,
           room?.number ? `${room.number}` : null,
@@ -551,8 +526,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     if (stayAccommodation.discountCents > 0) {
       // Promotion discount as a negative accommodation line (net/tax reduce proportionally).
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: labels.promotionDiscount,
         kind: "accommodation",
         quantity: 1,
@@ -565,8 +538,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     if (stayAccommodation.taxCents > 0) {
       // Added-on-top rate-engine taxes; these replace the flat city-tax line below.
       items.push({
-        invoice_id: invoice.id,
-        hotel_id: hotel.id,
         description: labels.kinds.city_tax,
         kind: "city_tax",
         quantity: 1,
@@ -580,8 +551,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     // Fallback: static room-category base price across the whole stay.
     const unitGross = category?.base_price_cents ?? 0;
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
@@ -607,8 +576,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     const cityTaxRate = rateFor("city_tax", rates);
     const qty = persons * nights;
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: labels.kinds.city_tax,
       kind: "city_tax",
       quantity: qty,
@@ -619,18 +586,29 @@ export async function createInvoiceFromReservation(formData: FormData) {
     });
   }
 
-  const { error: itemsError } = await supabase
-    .from("invoice_items")
-    .insert(items);
-  if (itemsError) {
-    // Never leave an empty draft behind after item generation fails.
-    await supabase.from("invoices").delete().eq("id", invoice.id).eq("hotel_id", hotel.id);
-    actionError("/reservations", itemsError.message);
-  }
+  // Header + items are created in ONE transaction: if any item fails, no header
+  // and no partial items remain (review item 7). The RPC re-checks permission +
+  // hotel isolation server-side.
+  const { data: invoiceId, error: rpcError } = await (supabase as any).rpc(
+    "create_reservation_invoice_atomic",
+    {
+      p_hotel_id: hotel.id,
+      p_reservation_id: reservation.id,
+      p_header: {
+        type: "invoice",
+        currency: hotel.currency,
+        bill_to_name: recipient.name || null,
+        bill_to_address: recipient.address,
+        bill_to_tax_id: recipient.taxId,
+      },
+      p_items: items,
+    },
+  );
+  if (rpcError || !invoiceId) actionError("/reservations", rpcError?.message ?? "Could not create invoice.");
 
-  await recomputeDraftTotals(invoice.id, hotel.id);
-  revalidateInvoices(invoice.id);
-  redirect(detailPath(invoice.id));
+  await recomputeDraftTotals(invoiceId as string, hotel.id);
+  revalidateInvoices(invoiceId as string);
+  redirect(detailPath(invoiceId as string));
 }
 
 export async function createStandaloneInvoice(formData: FormData) {
@@ -1014,8 +992,6 @@ async function createDraftInvoiceForReservation(
   const unitGross = category?.base_price_cents ?? 0;
   const items: any[] = [
     {
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
@@ -1034,8 +1010,6 @@ async function createDraftInvoiceForReservation(
   const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
   if (cityTaxUnit > 0 && persons > 0 && stayNights > 0)
     items.push({
-      invoice_id: invoice.id,
-      hotel_id: hotel.id,
       description: labels.kinds.city_tax,
       kind: "city_tax",
       quantity: persons * stayNights,

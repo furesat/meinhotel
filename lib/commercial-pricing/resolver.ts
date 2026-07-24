@@ -12,6 +12,7 @@
 
 import { listStayNights } from "@/lib/rate-engine/date-utils";
 import type {
+  AgencyContractScope,
   CommercialContract,
   CommercialRatePlan,
   CommercialResolverData,
@@ -52,6 +53,52 @@ export function contractApplies(contract: CommercialContract, input: CommercialR
   if (contract.nationality && !input.nationality) return false;
   if (contract.rateTypeId && input.rateTypeId && contract.rateTypeId !== input.rateTypeId) return false;
   if (contract.rateTypeId && !input.rateTypeId) return false;
+  return true;
+}
+
+function scopeRequestValue(scopeType: AgencyContractScope["scopeType"], input: CommercialResolverInput): string | null {
+  switch (scopeType) {
+    case "agency": return input.agencyId ?? null;
+    case "market": return input.marketId ?? null;
+    case "nationality": return input.nationality ?? null;
+    case "room_type": return input.roomTypeId ?? null;
+    case "board": return input.boardTypeId ?? null;
+    case "rate_type": return input.rateTypeId ?? null;
+    case "source": return input.source ?? null;
+    default: return null;
+  }
+}
+
+function scopeMatches(scope: AgencyContractScope, value: string): boolean {
+  const ref = scope.scopeType === "nationality" ? scope.refText : scope.refId;
+  return ref != null && ref === value;
+}
+
+/**
+ * Evaluate a contract's normalized include/exclude scopes (review item 10).
+ * FAIL-CLOSED: if a scope dimension has include rows but the request omits that
+ * dimension, the contract does not apply. Includes require a match; excludes
+ * reject a match. Contracts with no scope rows are unaffected.
+ */
+export function contractScopeAllows(
+  scopes: AgencyContractScope[],
+  contract: CommercialContract,
+  input: CommercialResolverInput,
+): boolean {
+  const own = scopes.filter((s) => s.contractId === contract.id);
+  if (own.length === 0) return true;
+  const byType = new Map<string, AgencyContractScope[]>();
+  for (const s of own) byType.set(s.scopeType, [...(byType.get(s.scopeType) ?? []), s]);
+  for (const [scopeType, group] of byType) {
+    const value = scopeRequestValue(scopeType as AgencyContractScope["scopeType"], input);
+    const includes = group.filter((s) => s.include);
+    const excludes = group.filter((s) => !s.include);
+    if (includes.length > 0) {
+      if (value == null) return false; // required dimension missing → fail closed
+      if (!includes.some((s) => scopeMatches(s, value))) return false;
+    }
+    if (excludes.length > 0 && value != null && excludes.some((s) => scopeMatches(s, value))) return false;
+  }
   return true;
 }
 
@@ -154,7 +201,8 @@ export function resolveCommercialCandidate(
   input: CommercialResolverInput,
   data: CommercialResolverData,
 ): ResolvedCandidate {
-  const applicable = data.contracts.filter((c) => contractApplies(c, input));
+  const scopes = data.contractScopes ?? [];
+  const applicable = data.contracts.filter((c) => contractApplies(c, input) && contractScopeAllows(scopes, c, input));
 
   // Tier 1 — explicit contract. An explicit selection is authoritative: if it is
   // invalid/inactive/out-of-date/incompatible we STOP, never silently fall

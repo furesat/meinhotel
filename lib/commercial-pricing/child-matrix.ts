@@ -4,6 +4,7 @@
 // charged — never a single generic "child amount".
 
 import type { AgeBand } from "@/lib/rate-engine/types";
+import { CommercialPricingError } from "@/lib/commercial-pricing/errors";
 import type {
   ClassifiedCommercialChild,
   ContractChildRule,
@@ -24,7 +25,8 @@ export function classifyContractChildren(
   const ordered = opts.sortByAge ? [...ages].sort((a, b) => b - a) : [...ages];
   return ordered.map((age, index) => {
     const ageBand = bands.find((b) => age >= b.min_age && age <= b.max_age);
-    if (!ageBand) throw new Error(`No age band matches child age ${age}.`);
+    // Typed, translatable error — never leaks the raw age or an internal message.
+    if (!ageBand) throw new CommercialPricingError("child_band_missing");
     return { age, ordinal: index + 1, ageBand };
   });
 }

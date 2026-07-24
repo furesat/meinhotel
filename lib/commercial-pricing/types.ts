@@ -41,7 +41,7 @@ export type CommercialRatePlan = {
   isRefundable?: boolean | null;
   /** Exchange-rate policy for stays priced on this code. */
   exchangeRateType?: ExchangeRateType | null;
-  fixedExchangeRate?: number | null;
+  fixedExchangeRate?: number | string | null;
   /** Legacy single-agency link (deprecated resolver input — kept for shadow). */
   agencyId?: string | null;
 };
@@ -165,12 +165,22 @@ export type ContractChildRule = {
   active: boolean;
 };
 
-/** One exchange-rate observation (contract/foreign currency → hotel currency). */
+/** One exchange-rate observation (contract/foreign currency → hotel currency).
+ *  `rate` may be a decimal string (numeric(18,8) from the DB) to stay lossless. */
 export type ExchangeRateSnapshot = {
   fromCurrency: string;
   toCurrency: string;
-  rate: number;
+  rate: number | string;
   rateDate: string;
+};
+
+/** Normalized contract applicability scope row (review item 10). */
+export type AgencyContractScope = {
+  contractId: string;
+  scopeType: "agency" | "market" | "nationality" | "room_type" | "board" | "rate_type" | "source";
+  refId?: string | null;
+  refText?: string | null;
+  include: boolean;
 };
 
 export type BoardSupplement = {
@@ -221,6 +231,8 @@ export type CommercialResolverData = {
   contracts: CommercialContract[];
   periods: ContractRatePeriod[];
   childRules: ContractChildRule[];
+  /** Normalized include/exclude applicability scopes per contract (item 10). */
+  contractScopes?: AgencyContractScope[];
   ageBands: AgeBand[];
   ratePlans: CommercialRatePlan[];
   ratePlanAgencies: RatePlanAgencyLink[];

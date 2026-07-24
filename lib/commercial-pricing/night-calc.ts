@@ -17,6 +17,7 @@ import { convertCents, resolveExchangeRate } from "@/lib/commercial-pricing/curr
 import { CommercialPricingError } from "@/lib/commercial-pricing/errors";
 import { resolveCommercialCandidate } from "@/lib/commercial-pricing/resolver";
 import type {
+  CandidateReasonCode,
   ClassifiedCommercialChild,
   CommercialContract,
   CommercialQuoteResult,
@@ -157,7 +158,7 @@ export function calculateContractNight(config: {
   input: CommercialResolverInput;
   boardSupplements?: CommercialResolverData["boardSupplements"];
   taxRules?: TaxRule[];
-  exchangeRate: number;
+  exchangeRate: number | string;
   stayChargedKeys?: Set<string>;
 }): NightTrace {
   const { period, adults, contract } = config;
@@ -322,10 +323,11 @@ function emptyResult(
  *  (review item 10 — a rate-plan candidate is never a fake zero quote). Returns
  *  null when no rate-engine data is supplied, so the caller can delegate. */
 function priceRatePlanCandidate(
-  plan: CommercialRatePlan,
+  candidate: { kind: "rate_plan"; tier: number; reason: CandidateReasonCode; ratePlan: CommercialRatePlan },
   input: CommercialResolverInput,
   data: CommercialResolverData,
 ): CommercialQuoteResult | null {
+  const plan = candidate.ratePlan;
   const re = data.rateEngineByPlanId?.[plan.id];
   if (!re) return null;
   const fx = resolveExchangeRate(input, {
@@ -379,10 +381,12 @@ function priceRatePlanCandidate(
   const covered = nights.length === listStayNights(input.checkIn, input.checkOut).length;
   return {
     available: quote.available && covered,
-    candidate: { kind: "rate_plan", tier: 5, reason: "generic_public_plan", ratePlan: plan },
+    // Preserve the ACTUAL resolved tier/reason (explicit / agency-linked /
+    // generic public) so the candidate and trace agree (review item 8).
+    candidate: { kind: "rate_plan", tier: candidate.tier, reason: candidate.reason, ratePlan: plan },
     currency: plan.currency,
     hotelCurrency: input.hotelCurrency,
-    exchangeRate: fx.rate,
+    exchangeRate: Number(fx.rate),
     exchangeRateType: fx.rateType,
     exchangeRateDate: fx.rateDate,
     subtotalForeignCents: nights.reduce((s, x) => s + x.baseCents + x.extraAdultCents + x.childCents + x.boardCents, 0),
@@ -393,7 +397,7 @@ function priceRatePlanCandidate(
     totalLocalCents: convertCents(totalForeign, fx.rate),
     nights,
     restrictions: quote.restrictions.map((r) => ({ code: r.code, message: r.message, date: r.date })),
-    trace: { agencyId: input.agencyId ?? null, contractId: null, ratePlanId: plan.id, reason: "generic_public_plan" },
+    trace: { agencyId: input.agencyId ?? null, contractId: null, ratePlanId: plan.id, reason: candidate.reason },
   };
 }
 
@@ -423,8 +427,8 @@ export function calculateCommercialQuote(
     return emptyResult(input, candidate, "no_price", [{ code: "NO_PRICE", message: "No valid commercial price." }]);
   }
   if (candidate.kind === "rate_plan") {
-    const priced = priceRatePlanCandidate(candidate.ratePlan, input, data);
-    if (priced) return { ...priced, candidate };
+    const priced = priceRatePlanCandidate(candidate, input, data);
+    if (priced) return priced;
     // No rate-engine data → delegation result that cannot be treated as a quote.
     return emptyResult(
       input,
@@ -488,7 +492,7 @@ export function calculateCommercialQuote(
     candidate,
     currency: contract.currency,
     hotelCurrency: input.hotelCurrency,
-    exchangeRate: fx.rate,
+    exchangeRate: Number(fx.rate),
     exchangeRateType: fx.rateType,
     exchangeRateDate: fx.rateDate,
     subtotalForeignCents: sum((t) => t.baseCents + t.extraAdultCents + t.childCents + t.boardCents),

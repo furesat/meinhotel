@@ -243,8 +243,17 @@ test("children are classified into age band + ordinal, oldest first when sorted"
   assert.deepEqual(classified.map((c) => [c.age, c.ordinal, c.ageBand.id]), [[15, 1, "tee"], [4, 2, "chi"], [1, 3, "inf"]]);
 });
 
-test("unknown child age (no band) throws", () => {
-  assert.throws(() => classifyContractChildren(AGE_BANDS, [200]), /No age band/);
+test("unknown child age (no band) throws a typed error without leaking the age", () => {
+  try {
+    classifyContractChildren(AGE_BANDS, [200]);
+    assert.fail("expected throw");
+  } catch (e) {
+    assert.ok(isCommercialPricingError(e), "typed CommercialPricingError");
+    if (isCommercialPricingError(e)) {
+      assert.equal(e.code, "child_band_missing");
+      assert.doesNotMatch(e.message, /200/); // never exposes the raw age
+    }
+  }
 });
 
 test("a child rule from ANOTHER contract never applies", () => {
@@ -343,13 +352,21 @@ test("a fixed exchange policy requires a positive fixed rate", () => {
   assert.equal(r, null);
 });
 
-test("cents conversion is exact (BigInt scaled), half-away-from-zero", () => {
+test("cents conversion is decimal-exact (string or number), half-away-from-zero", () => {
+  // Decimal-string rates parse digit-exactly (no rate*1e8 float pass-through).
+  assert.equal(convertCents(1000, "0.1"), 100);
+  assert.equal(convertCents(200, "1.005"), 201); // 201.0
+  assert.equal(convertCents(10000, "55.8069"), 558069);
+  assert.equal(convertCents(100000000, "1.00000001"), 100000001); // eight decimals
+  // half-cent boundaries round away from zero
+  assert.equal(convertCents(1, "0.5"), 1); // 0.5 → 1
+  assert.equal(convertCents(3, "0.5"), 2); // 1.5 → 2
+  // large but valid amount a naive float would drift on
+  assert.equal(convertCents(999999999, "1.1"), 1099999999);
+  // number rates use the shortest round-trip decimal (also exact for 1.005)
+  assert.equal(convertCents(200, 1.005), 201);
   assert.equal(convertCents(10000, 1.23455), 12346); // 12345.5 → 12346
   assert.equal(convertCents(10000, 1), 10000);
-  assert.equal(convertCents(2, 0.5), 1); // 1.0
-  assert.equal(convertCents(1, 0.5), 1); // 0.5 → 1 (away from zero)
-  // large value that naive float would drift on
-  assert.equal(convertCents(999999999, 1.1), 1099999999);
 });
 
 test("the price code's exchange policy drives the contract conversion", () => {
@@ -422,6 +439,56 @@ test("a rate-plan candidate WITHOUT rate-engine data is NOT an available quote",
   const res = calculateCommercialQuote(input({ agencyId: null }), data({ ratePlans: [plan({ id: "PUB", code: "PUB" })] }));
   assert.equal(res.available, false);
   assert.ok(res.restrictions.some((r) => r.code === "RATE_ENGINE_UNAVAILABLE"));
+});
+
+// item 8: the priced rate-plan candidate/trace preserves the REAL tier + reason.
+const engineBag = (id: string) => ({ [id]: { roomType: { ...ENGINE_ROOM }, ratePlan: { ...ENGINE_PLAN, id }, rateCalendar: CALENDAR } });
+
+test("rate-plan trace reason = generic_public_plan for a public plan", () => {
+  const res = calculateCommercialQuote(input({ agencyId: null }), data({ ratePlans: [plan({ id: "PUB", code: "PUB" })], rateEngineByPlanId: engineBag("PUB") }));
+  assert.equal(res.candidate.kind, "rate_plan");
+  if (res.candidate.kind === "rate_plan") { assert.equal(res.candidate.reason, "generic_public_plan"); assert.equal(res.candidate.tier, 5); }
+  assert.equal(res.trace.reason, "generic_public_plan");
+});
+
+test("rate-plan trace reason = agency_linked_rate_plan for an agency-linked plan", () => {
+  const linked = plan({ id: "APLAN", code: "APLAN", b2cVisible: false });
+  const link: RatePlanAgencyLink = { ratePlanId: "APLAN", agencyId: "AG", isDefault: true, priority: 100, active: true };
+  const res = calculateCommercialQuote(input(), data({ ratePlans: [linked], ratePlanAgencies: [link], rateEngineByPlanId: engineBag("APLAN") }));
+  assert.equal(res.candidate.kind, "rate_plan");
+  if (res.candidate.kind === "rate_plan") { assert.equal(res.candidate.reason, "agency_linked_rate_plan"); assert.equal(res.candidate.tier, 4); }
+  assert.equal(res.trace.reason, "agency_linked_rate_plan");
+});
+
+test("rate-plan trace reason = explicit_rate_plan for an explicit choice", () => {
+  const res = calculateCommercialQuote(input({ agencyId: null, explicitRatePlanId: "PUB" }), data({ ratePlans: [plan({ id: "PUB", code: "PUB" })], rateEngineByPlanId: engineBag("PUB") }));
+  assert.equal(res.candidate.kind, "rate_plan");
+  if (res.candidate.kind === "rate_plan") { assert.equal(res.candidate.reason, "explicit_rate_plan"); assert.equal(res.candidate.tier, 1); }
+  assert.equal(res.trace.reason, "explicit_rate_plan");
+});
+
+// ── item 10: contract applicability scopes (fail-closed) ──────────────────────
+
+test("a market-include scope applies only to a matching market", () => {
+  const scopes = [{ contractId: "c1", scopeType: "market" as const, refId: "M1", include: true }];
+  const match = resolveCommercialCandidate(input({ marketId: "M1" }), data({ contracts: [contract()], contractScopes: scopes }));
+  assert.equal(match.kind, "contract");
+  const other = resolveCommercialCandidate(input({ marketId: "M2" }), data({ contracts: [contract()], contractScopes: scopes }));
+  assert.equal(other.kind, "no_price");
+});
+
+test("a scoped contract FAILS CLOSED when the required dimension is missing", () => {
+  const scopes = [{ contractId: "c1", scopeType: "market" as const, refId: "M1", include: true }];
+  const res = resolveCommercialCandidate(input({ marketId: null }), data({ contracts: [contract()], contractScopes: scopes }));
+  assert.equal(res.kind, "no_price");
+});
+
+test("a nationality-exclude scope rejects a matching nationality", () => {
+  const scopes = [{ contractId: "c1", scopeType: "nationality" as const, refText: "RU", include: false }];
+  const blocked = resolveCommercialCandidate(input({ nationality: "RU" }), data({ contracts: [contract()], contractScopes: scopes }));
+  assert.equal(blocked.kind, "no_price");
+  const allowed = resolveCommercialCandidate(input({ nationality: "DE" }), data({ contracts: [contract()], contractScopes: scopes }));
+  assert.equal(allowed.kind, "contract");
 });
 
 // ── end-to-end contract quote + trace ─────────────────────────────────────────

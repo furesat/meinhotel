@@ -21,9 +21,12 @@ test("invoice rate-engine fallback blocks on unknown child ages instead of under
   // loadStayAccommodation throws a typed error rather than returning null→static.
   assert.match(inv, /throw new CommercialPricingError\("child_ages_required"/);
   assert.match(inv, /throw new CommercialPricingError\("child_count_mismatch"\)/);
-  // The invoice action resolves pricing BEFORE inserting the invoice row and
+  // The invoice action resolves pricing BEFORE creating the invoice and
   // translates the block, so no empty draft is created.
   assert.match(inv, /catch \(err\)[\s\S]{0,200}isCommercialPricingError\(err\)/);
-  // Item-generation failure deletes the just-created draft (no empty draft).
-  assert.match(inv, /from\("invoices"\)\s*\.delete\(\)/);
+  // Header + items are created atomically via the RPC — a failure rolls back the
+  // whole transaction, so there is no empty draft (no best-effort cleanup delete).
+  assert.match(inv, /create_reservation_invoice_atomic/);
+  const createFn = inv.slice(inv.indexOf("export async function createInvoiceFromReservation"), inv.indexOf("export async function createStandaloneInvoice"));
+  assert.doesNotMatch(createFn, /from\("invoices"\)\s*\.delete\(\)/);
 });
