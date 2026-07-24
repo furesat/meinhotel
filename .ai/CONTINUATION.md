@@ -76,4 +76,13 @@ avoid:
 risk:
 - "Blocking automatic pricing on unknown child ages is intentional and will require receptionists to enter child ages before auto-confirming (safe: never underprices)."
 - "New commercial tables are accessed untyped ((from('x' as never) as any)); do not regenerate types."
+db_target:
+- "project ref kfyollhoxqgdbseptnjg (name: meinhotel, eu-west-1, PG 17.6, ACTIVE_HEALTHY) — the ONLY project on the account; holds real data (1 hotel, 2 reservations, 3 guests, 5 rate plans, 0 invoices) and backs the deployed app, so treat it as the live/production project."
+- "connection: Supabase MCP (apply_migration / execute_sql) as role postgres (non-superuser). No direct psql, no CLI, no DB URL available in this environment."
+db_migration_status:
+- "local files 54 | recorded applied 49 | missing 5 | remote-only 0 | divergent 0 | duplicate version prefixes 0"
+- "APPLIED in this task: 20260722120000_pos_definitions_admin_rls, 20260722130000_pos_atomic_product_items (both verified; recorded under their TRUE repo versions because apply_migration auto-timestamps)."
+- "STILL UNAPPLIED (apply in EXACTLY this order): 20260722140000_pos_atomic_basket.sql, 202607230001_reservation_pricing_snapshot.sql, 202607230002_reservation_pricing_completion_phase1.sql, 20260723120000_pos_atomic_basket_accounting_correction.sql, 20260724120000_commercial_pricing_core.sql"
+- "The full 47->54 upgrade path was dry-run end-to-end on disposable PostgreSQL with seeded data: all 7 apply cleanly and idempotently. Remote had NO partial/divergent objects from any of them."
+- "Resume note: the only transport is pasting each file verbatim into Supabase apply_migration (no psql/CLI/URL here), so the remaining 5 need either another session or the owner running them in the Supabase SQL editor in the order above. After each, set schema_migrations.version to the file's own prefix."
 pr: "Branch claude/agency-contract-commercial-pricing-miosfo; PR #137 'feat(pricing): add agency-contract commercial pricing foundation' — foundation slice, not the whole 15-phase system."
