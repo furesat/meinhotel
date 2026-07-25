@@ -201,3 +201,92 @@ export async function createReceptionGuest(
     return { ok: false, code: "error", error: "Misafir kaydedilemedi. Tekrar deneyin." };
   }
 }
+
+export type UpdateReceptionGuestInput = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  companyName?: string;
+  email?: string;
+  phone?: string;
+  city?: string;
+  nationality?: string;
+};
+
+export type UpdateReceptionGuestResult =
+  | { ok: true; guest: ReceptionGuestRow }
+  | { ok: false; code: "validation" | "not_found" | "cross_hotel" | "duplicate" | "error"; error: string };
+
+/**
+ * Edit the currently-selected reservation guest WITHOUT changing which guest is
+ * selected. Enforces hotel-scoped ownership, keeps the hard duplicate blocks
+ * (excluding the guest itself), returns the refreshed row so the reservation
+ * form can update the visible name/e-mail/phone immediately. No redirect — the
+ * reservation dialog must stay open with its unsaved values intact.
+ */
+export async function updateReceptionGuest(
+  input: UpdateReceptionGuestInput,
+): Promise<UpdateReceptionGuestResult> {
+  try {
+    const user = await requireUser();
+    const hotel = await getCurrentHotel(user.id);
+    if (!hotel) return { ok: false, code: "validation", error: "Önce bir otel oluşturun." };
+    const id = clean(input.id);
+    if (!id) return { ok: false, code: "validation", error: "Kayıt bulunamadı." };
+
+    const firstName = clean(input.firstName);
+    const lastName = clean(input.lastName);
+    const companyName = clean(input.companyName);
+    if (!firstName && !lastName && !companyName) {
+      return { ok: false, code: "validation", error: "Ad, soyad veya firma adı gerekli." };
+    }
+
+    const supabase = await createClient();
+    // Ownership revalidation before any write (RLS is the hard backstop).
+    const { data: existing } = await supabase
+      .from("guests")
+      .select("id, hotel_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (!existing) return { ok: false, code: "not_found", error: "Misafir kaydı bulunamadı." };
+    if ((existing as { hotel_id: string }).hotel_id !== hotel.id) {
+      return { ok: false, code: "cross_hotel", error: "Bu misafir başka bir otele ait." };
+    }
+
+    const email = clean(input.email);
+    const phone = clean(input.phone);
+    // Keep the configured hard duplicate blocks, excluding the guest itself.
+    const dupError = await findGuestDuplicateError(
+      supabase,
+      hotel.id,
+      readGuestDuplicateChecks((hotel as { settings?: unknown }).settings),
+      { email, phone, documentNumber: null },
+      id,
+    );
+    if (dupError) return { ok: false, code: "duplicate", error: dupError };
+
+    const { data, error } = await supabase
+      .from("guests")
+      .update({
+        first_name: firstName ?? "",
+        last_name: lastName ?? "",
+        company_name: companyName,
+        email,
+        phone,
+        city: clean(input.city),
+        nationality: clean(input.nationality),
+      })
+      .eq("id", id)
+      .eq("hotel_id", hotel.id)
+      .select(GUEST_COLUMNS)
+      .single();
+    if (error || !data) {
+      console.error("pms:guest-update-failed", { hotelId: hotel.id, code: error?.code });
+      return { ok: false, code: "error", error: "Misafir güncellenemedi. Tekrar deneyin." };
+    }
+    return { ok: true, guest: data as ReceptionGuestRow };
+  } catch (error) {
+    console.error("pms:guest-update-crashed", error);
+    return { ok: false, code: "error", error: "Misafir güncellenemedi. Tekrar deneyin." };
+  }
+}

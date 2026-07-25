@@ -1,88 +1,84 @@
 st: stable
-phase: split
-last: "PR #137 (feat(pricing): add agency-contract commercial pricing foundation) review round 5 / Part A: contract-status CHECK now matches the state machine (draft/archived may omit a price code), invoice line totals are range-checked in numeric before any narrowing cast, reservation-invoice creation is operation-idempotent on the canonical pms_txn_idem_claim/_complete registry (replay + conflict + concurrent collapse + bulk batch child keys), strict header allow-list with a hotel-currency policy, negative lines confined to accommodation, zero_price_approved_by FK to auth.users, and documentation drift corrected + machine-checked. Prior round 4: bulk invoice path moved onto the atomic RPC (no orphan draft, retryable), the RPC now validates every submitted item and recomputes line_gross_cents server-side, zero-price approval is server-stamped from auth.uid()/clock_timestamp(), contract status changes go through a canonical audited transition trigger (exactly one audit row per change), the audit helper's misleading service_role grant is removed (wrapper-only), and a structural regression test discovers every reservation-invoice path. DB suite CP1..CP20 + upgrade harness green on real PG16. Prior round 3: audit made internal/non-forgeable (entity+reservation validation, owner/manager, trusted approve_agency_contract wrapper), agency-profile default_contract FK + agency-match trigger, approved/active contracts require a price code, age_bands + seed_rate_demo_data locked down, authorized zero-price (reason/approver/approved_at + clearing trigger + 0-amount check), decimal-exact convertCents (no float pass-through), real rate-plan candidate trace, typed child-band error, agency_contract_scopes consumed fail-closed by the resolver, and transactional invoice creation via create_reservation_invoice_atomic. DB suite CP1..CP17 + upgrade harness green on real PG16."
+phase: contextual-reference-actions
+prior_merged: "This branch is a fresh cut off main after the merged PR #137 'feat(pricing): add agency-contract commercial pricing foundation' (whose last additive migration was 20260724120000_commercial_pricing_core.sql). The present task adds NO migration and does not revisit that commercial-pricing work."
+last: "feat(ux): contextual create/edit actions for reference fields. Built a reusable, closed-registry master-data pattern: any hotel-managed entity referenced by a field can be created/edited in place without leaving the workflow, the parent form stays mounted with every unsaved value, new records are appended to a local option cache and auto-selected, edited labels refresh in place. Applied comprehensively to the reservation form (agency, board type, rate type, market, segment, source) + guest create/edit on the GuestCombobox selected card (edit keeps the same guest bound, refreshes label, + full-card link). No migration (existing entities/actions sufficed). typecheck/lint/test(660)/build all green."
 chg:
-- f: docs/adr-001-commercial-price-code.md
+- f: lib/reference-management/types.ts
   a: add
-  n: "ADR: evolve rate_plans into the Price Code/Rate Code entity; no competing rate_codes table"
-- f: docs/commercial-pricing-architecture.md + docs/commercial-pricing-data-map.md + docs/commercial-pricing-acceptance.md
+  n: "ReferenceEntityKey (closed union), ReferenceOption, ReferenceMutationResult, EditorFieldDescriptor, ReferenceEntityDescriptor — pure/server-safe shared surface"
+- f: lib/reference-management/options.ts
   a: add
-  n: "architecture (commercial chain + trusted write boundary), data map (tables/backfills), acceptance matrix with honest per-criterion state"
-- f: lib/reservation-pricing/child-ages.ts
+  n: "pure option helpers: upsert (append/replace by id), dedupeById, sortForDisplay (active-first), selectableOptions (hide inactive except selected), findOption, isSelectedInactive, filterOptions, composeLabel, createStaleGuard"
+- f: lib/reference-management/result.ts
   a: add
-  n: "deriveReservationChildAges: occupant age_at_checkin -> DOB vs check-in -> explicit -> configured fallback; reports unknownCount; never invents an age"
-- f: server/actions/reservation-pricing.ts
-  a: fix
-  n: "automatic pricing builds real child inputs from occupants and blocks confirmation on unknown ages (translated); validates nightly payload before the RPC"
-- f: server/actions/invoices.ts
-  a: fix
-  n: "invoice rate-engine fallback derives child ages; returns null (static base) when ages unknown instead of pricing zero children"
-- f: lib/commercial-pricing/errors.ts
+  n: "okResult/failResult builders + classifyDriverError (23505->duplicate, 23503->conflict, 42501->permission) — never leaks raw SQL"
+- f: lib/reference-management/entity-registry.ts
   a: add
-  n: "typed CommercialPricingError with TR/DE/EN messages; safeCommercialMessage never echoes raw SQL"
-- f: lib/commercial-pricing/validate-nights.ts
+  n: "the closed typed registry: 15 entities -> {table, editor fields, list mode, editor type, full-card route, ManagePolicy}. canManage(policy, role) fail-closed. agency=agency.manage; definitions=owner/manager"
+- f: lib/reference-management/i18n.ts
   a: add
-  n: "hardened nightly-payload validator (array/object/keys/dates/cents/duplicate/missing/source/arithmetic)"
-- f: lib/commercial-pricing/{types,resolver,child-matrix,currency,night-calc}.ts
+  n: "self-contained TR/DE/EN plain-string dictionary (serializable across client boundary), typed against de source of truth"
+- f: server/actions/reference-actions.ts
   a: add
-  n: "deterministic resolver: candidate ladder + ranking + equal-priority conflict; ordinal child matrix; occupancy scenarios; exchange policy; end-to-end quote + explainable trace"
-- f: lib/auth/permissions.ts
+  n: "createReferenceEntity/updateReferenceEntity/getReferenceEntity — closed dispatch through registry, reuse the SAME zod schemas as Settings, enforce user+membership+policy+hotel-scoped ownership+cross_hotel detection, structured results"
+- f: server/actions/guest-lookup.ts
   a: edit
-  n: "canonical matrix gains rates.*/contract.*/agency.*/reservation.reprice/reservation.pricing_post/pricing.audit_read"
-- f: supabase/migrations/20260724120000_commercial_pricing_core.sql
+  n: "add updateReceptionGuest: edit the selected guest without changing selection, hotel-scoped ownership revalidation, keeps hard duplicate blocks (excluding self), returns refreshed row"
+- f: components/reference/managed-reference-field.tsx
   a: add
-  n: "ADDITIVE: rate_plan_groups, rate_plans commercial columns, rate_plan_agencies m2m + backfill + one-default-per-agency, agency_commercial_profiles, agency_contracts (+scopes/rules), contract_rate_periods, contract_child_price_rules, commercial_pricing_audit; same-hotel composite FKs; role-aware fail-closed RLS; append-only audit"
-- f: supabase/tests/commercial_pricing.sql + tests/commercial-pricing-db.test.ts
+  n: "ManagedReferenceField client shell: small-list + searchable picker modes, hidden <input name> for native form submit, permission-gated +/pencil/overflow, portal editor, local cache update + auto-select + aria-live toast"
+- f: components/reference/simple-definition-editor.tsx
   a: add
-  n: "CP1..CP9 DB assertions (install/composite-FK/RLS/tenant/backfill/default-unique/checks/audit); Node runner skips without PMS_TEST_DATABASE_URL"
-- f: tests/{child-ages,commercial-pricing-validate,commercial-resolver,commercial-pricing-migration}.test.ts
+  n: "reusable editor: renders entity-specific fields from registry, edit-prefill via getReferenceEntity, single-flight, structured error mapping, never closes on validation failure"
+- f: components/reference/entity-editor-host.tsx
   a: add
-  n: "13 + 13 + 28 + 1 pure/source-text tests"
-- f: tests/pos-atomic-basket.test.ts
+  n: "portal dialog: focus-in/restore, Tab trap, Escape closes child first (stopPropagation), theme-token styled"
+- f: components/i18n/language-context.tsx
+  a: add
+  n: "LanguageProvider + useAppLanguage (mirrors CurrentRoleProvider) — wired in app/(app)/layout.tsx"
+- f: components/ui/icons.tsx
   a: edit
-  n: "relax brittle 'correction is the newest migration file' to 'forward-only after its original' so later additive migrations are allowed"
-migrations:
-- "20260724120000_commercial_pricing_core.sql (additive; owner applies manually in Supabase SQL editor)"
-vfy:
+  n: "add Plus, Pencil, MoreHorizontal, ExternalLink, RefreshCw, Check"
+- f: components/front-office/reservation-form.tsx
+  a: edit
+  n: "board/rate/agency/market/segment/source selects -> ManagedReferenceField (same field names, hidden inputs); rate_plan/room/status unchanged"
+- f: components/front-office/guest-combobox.tsx
+  a: edit
+  n: "selected card: add edit-this-guest (pencil) + open-full-card (external link) distinct from Değiştir; inline prefilled edit panel, keeps selection, refreshes label"
+- f: docs/contextual-reference-actions-inventory.md
+  a: add
+  n: "full A/B/C inventory of every selectable field with tables/permissions/editor/status + Company schema-gap decision"
+- f: tests/reference-{registry,options,result,i18n}.test.ts
+  a: add
+  n: "22 unit tests: classification, fail-closed policy, option append/select/inactive/dedupe/stale-guard, safe error mapping, TR/DE/EN completeness"
+verify:
+- c: "npm install (fresh container had incomplete node_modules; @types/react/next were missing)"
+  r: required-first
 - c: "npm run typecheck"
   r: pass
+  n: "0 errors after npm install"
 - c: "npm run lint"
   r: pass
 - c: "npm test"
   r: pass
-  n: "568 pass / 0 fail / 65 skipped (DB-integration suites skip without PMS_TEST_DATABASE_URL)"
+  n: "638 pass / 0 fail / 67 skipped (DB suites skip without PMS_TEST_DATABASE_URL); +22 new reference tests"
 - c: "npm run build"
   r: pass
+  n: "Compiled successfully; reservations 33.7kB, reception 20.6kB"
 - c: "git diff --check"
   r: pass
-- c: "real PostgreSQL 16: bootstrap + all migrations + seed + supabase/tests/commercial_pricing.sql"
-  r: pass
-  n: "CP1..CP9 all PASS; migration re-applied 3x (idempotent), no data duplicated; run via Node harness with PMS_TEST_DATABASE_URL too (1 pass)"
 next:
-- "Phase 4 pricing_adjustment_rules (discounts/supplements/packages + scopes + compatibility)"
-- "Phase 5 pricing_policies (cancellation/option/payment) + stop_sale_rules"
-- "Phase 6.4 wire a trusted server RPC that reloads commercial data, runs calculateCommercialQuote, and persists a snapshot bound to source ids/versions/fingerprint/resolver version"
-- "Phase 7 reservation integration: agency-driven defaults, commercial fields, atomic create-with-pricing, rebuilt Pricing tab (nightly commercial grid)"
-- "Phase 8 repricing impact + date reconciliation; Phase 9 posted-folio-first invoice reconciliation deepening"
-- "Phase 10 commercial pricing admin UX (price codes/contracts/periods/child matrix/agencies)"
-- "Phase 12 audit timeline UI; Phase 13 capability/readiness gate; Phase 14 full TR/DE/EN across new UI"
-- "Phase 15 remaining browser/component acceptance tests + more DB cases (overlap/date-change/replay)"
+- "follow-up (registry-ready, mount ManagedReferenceField): payment method + revenue code + department + tax rate on payment/invoice/POS draft-entry fields; hotel-defaults selects"
+- "commercial follow-up (needs bespoke actions, NOT generic): price code / rate plan + agency contract — public/private visibility + mark-quote-stale-not-silent-reprice"
+- "medium editors: currency, product, POS outlet/table, room/room-category/room-type"
+- "group reservation references; reservation Pricing tab contextual actions"
 avoid:
-- "Do NOT modify already-merged migrations; only additive migrations."
-- "Do NOT let a reservation manual override mutate agency/price-code/contract config."
-- "Do NOT add a competing rate_codes table (see ADR-001) — reservations use rate_plan_id only."
-- "Do NOT claim the whole commercial system is complete — UI (7,10), policies (4,5), repricing (8) and the trusted save RPC (6.4) are not built yet."
-- "Do NOT let agency-private plans leak into public/B2C search (resolver planHasAnyAgencyLink + b2c_visible backfill)."
-risk:
-- "Blocking automatic pricing on unknown child ages is intentional and will require receptionists to enter child ages before auto-confirming (safe: never underprices)."
-- "New commercial tables are accessed untyped ((from('x' as never) as any)); do not regenerate types."
+- "Do NOT put +/edit on fixed enums (reservation/invoice/payment/folio/housekeeping status, gender, language, ISO country/nationality). They stay plain selects."
+- "Do NOT send a table name or action name from the browser — only a ReferenceEntityKey through the closed registry."
+- "Do NOT introduce a first-class company/business-account table in this UX PR (schema gap documented; needs a separate ADR + additive migration)."
+- "Do NOT router.refresh() while the parent form is dirty — update the local option cache instead."
+- "Do NOT expose master-data mutation inside fiscalized/issued payment or invoice records."
+migrations: "NONE added (Phase 20: existing entities + Settings actions already supported the behavior)."
 db_target:
-- "project ref kfyollhoxqgdbseptnjg (name: meinhotel, eu-west-1, PG 17.6, ACTIVE_HEALTHY) — the ONLY project on the account; holds real data (1 hotel, 2 reservations, 3 guests, 5 rate plans, 0 invoices) and backs the deployed app, so treat it as the live/production project."
-- "connection: Supabase MCP (apply_migration / execute_sql) as role postgres (non-superuser). No direct psql, no CLI, no DB URL available in this environment."
-db_migration_status:
-- "local files 54 | recorded applied 49 | missing 5 | remote-only 0 | divergent 0 | duplicate version prefixes 0"
-- "APPLIED in this task: 20260722120000_pos_definitions_admin_rls, 20260722130000_pos_atomic_product_items (both verified; recorded under their TRUE repo versions because apply_migration auto-timestamps)."
-- "STILL UNAPPLIED (apply in EXACTLY this order): 20260722140000_pos_atomic_basket.sql, 202607230001_reservation_pricing_snapshot.sql, 202607230002_reservation_pricing_completion_phase1.sql, 20260723120000_pos_atomic_basket_accounting_correction.sql, 20260724120000_commercial_pricing_core.sql"
-- "The full 47->54 upgrade path was dry-run end-to-end on disposable PostgreSQL with seeded data: all 7 apply cleanly and idempotently. Remote had NO partial/divergent objects from any of them."
-- "Resume note: the only transport is pasting each file verbatim into Supabase apply_migration (no psql/CLI/URL here), so the remaining 5 need either another session or the owner running them in the Supabase SQL editor in the order above. After each, set schema_migrations.version to the file's own prefix."
-pr: "Branch claude/agency-contract-commercial-pricing-miosfo; PR #137 'feat(pricing): add agency-contract commercial pricing foundation' — foundation slice, not the whole 15-phase system."
+- "project ref kfyollhoxqgdbseptnjg (name: meinhotel, eu-west-1, ACTIVE_HEALTHY) — the ONLY project; backs the deployed app. This task did NOT touch the DB."
+pr: "Branch claude/contextual-reference-actions-s3wbb9; PR pending owner request ('PR aç'). Not merged, not deployed, no migrations applied."
