@@ -19,7 +19,8 @@ import { updateRoomHousekeepingStatusAction } from "@/server/actions/rooms";
 import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import type { HousekeepingStatus, ReservationStatus } from "@/types/domain";
 import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
-import { GuestCombobox, type GuestComboboxHandle } from "@/components/front-office/guest-combobox";
+import { PrimaryGuestPicker } from "@/components/front-office/primary-guest-picker";
+import type { GuestPickerHandle } from "@/components/front-office/guest-picker";
 import {
   ReservationCommandList,
   useReservationCommandRuntime,
@@ -2424,7 +2425,7 @@ function NewReservationWorkspace({
   const [fieldErrors, setFieldErrors] = useState<DraftError[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const comboRef = useRef<GuestComboboxHandle>(null);
+  const comboRef = useRef<GuestPickerHandle>(null);
   const checkInRef = useRef<HTMLInputElement>(null);
   const checkOutRef = useRef<HTMLInputElement>(null);
   const roomRef = useRef<HTMLSelectElement>(null);
@@ -2678,22 +2679,22 @@ function NewReservationWorkspace({
           </button>
         </header>
         <form ref={formRef} action={action} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          {/* Canonical identity: the ONLY guest field the server reads is this id. */}
-          <input type="hidden" name="primary_guest_id" value={guest?.id ?? ""} />
+          {/* primary_guest_id is rendered by PrimaryGuestPicker (Adult 1). */}
           <input type="hidden" name="status" value={form.status} />
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <div className="grid gap-3">
               <div>
-                <span className="mb-1 block text-sm font-medium">Misafir *</span>
-                <GuestCombobox
+                <span className="mb-1 block text-sm font-medium">Misafir · Yetişkin 1 *</span>
+                <PrimaryGuestPicker
                   ref={comboRef}
                   hotelId={hotelId}
-                  initialGuests={guests}
+                  initialGuests={guests as never}
                   value={guest}
                   onChange={(next) => {
                     setGuest(next);
                     if (next) setFieldErrors((errors) => errors.filter((e) => e.field !== "guest"));
                   }}
+                  adapters={defaultGuestPickerAdapters}
                   guestReq={guestReq}
                   error={errorFor("guest")}
                   onCommitted={() => checkInRef.current?.focus()}
@@ -2833,6 +2834,11 @@ function NewReservationWorkspace({
                 childrenCount={childrenCount}
                 adapters={defaultGuestPickerAdapters}
                 initialGuests={guests as never}
+                onOccupancyChange={(a, c) => {
+                  // A gated occupancy reduction reverts/commits the counts here so
+                  // the number inputs and the occupant slots never disagree.
+                  setForm((current) => ({ ...current, adults: String(a), children: String(c) }));
+                }}
               />
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>

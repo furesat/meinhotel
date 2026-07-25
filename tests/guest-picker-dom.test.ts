@@ -22,6 +22,7 @@ function row(over: Partial<ReceptionGuestRow> = {}): ReceptionGuestRow {
     phone: "+44 20 7946 0000",
     city: "London",
     nationality: "GB",
+    date_of_birth: null,
     vip: false,
     blacklist: false,
     ...over,
@@ -139,5 +140,44 @@ test("create error keeps the editor open and shows a message", async () => {
   assert.ok(byTestId(ctx.container, "p1-editor"), "editor stays open on error");
   assert.match(text(ctx.container), /boom/, "error message shown");
   assert.equal(ctx.spy.last, null, "no selection on failed create");
+  ctx.unmount();
+});
+
+// ── Context-aware editor (accompanying adult / child) ────────────────────────
+
+function mountWithContext(context: { kind: "primary" | "adult" | "child"; showNationality?: boolean; showDateOfBirth?: boolean; showContact?: boolean }) {
+  function Wrapper(): ReactElement {
+    const [selected, setSelected] = useState<SelectedGuest | null>(null);
+    return h(GuestPicker, {
+      hotelId: "hotel-a",
+      value: selected,
+      adapters: makeAdapters(),
+      testId: "ctx",
+      context,
+      onChange: setSelected,
+    });
+  }
+  return render(h(Wrapper));
+}
+
+test("child create editor shows nationality + DOB and NEVER phone/email", () => {
+  const ctx = mountWithContext({ kind: "child", showNationality: true, showDateOfBirth: true });
+  typeInto(byTestId(ctx.container, "ctx-search")!, "Kid");
+  click(byTestId(ctx.container, "ctx-create")!);
+  assert.ok(byTestId(ctx.container, "ctx-nat"), "nationality field shown");
+  assert.ok(byTestId(ctx.container, "ctx-dob"), "date of birth shown");
+  assert.equal(byTestId(ctx.container, "ctx-email"), null, "no e-mail for a child");
+  assert.equal(byTestId(ctx.container, "ctx-phone"), null, "no phone for a child");
+  ctx.unmount();
+});
+
+test("accompanying adult create editor shows nationality, NEVER phone/email", () => {
+  const ctx = mountWithContext({ kind: "adult", showNationality: true });
+  typeInto(byTestId(ctx.container, "ctx-search")!, "Bob");
+  click(byTestId(ctx.container, "ctx-create")!);
+  assert.ok(byTestId(ctx.container, "ctx-nat"), "nationality field shown");
+  assert.equal(byTestId(ctx.container, "ctx-dob"), null, "no DOB for an adult");
+  assert.equal(byTestId(ctx.container, "ctx-email"), null, "no e-mail for an accompanying adult");
+  assert.equal(byTestId(ctx.container, "ctx-phone"), null, "no phone for an accompanying adult");
   ctx.unmount();
 });

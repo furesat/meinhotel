@@ -20,6 +20,9 @@ export type SelectedGuest = {
   city: string | null;
   /** ISO nationality of the guest profile (prefills an occupant slot's field). */
   nationality: string | null;
+  /** ISO date of birth of the guest profile (prefills a child slot's DOB and
+   *  lets the age-at-check-in be derived without a fresh profile fetch). */
+  dateOfBirth: string | null;
   displayName: string;
 };
 
@@ -33,6 +36,7 @@ export type GuestSearchRow = {
   phone: string | null;
   city?: string | null;
   nationality?: string | null;
+  date_of_birth?: string | null;
 };
 
 export function guestDisplayName(guest: {
@@ -68,6 +72,7 @@ export function toSelectedGuest(row: GuestSearchRow, hotelId: string): SelectedG
     phone: row.phone?.trim() || null,
     city: row.city?.trim() || null,
     nationality: row.nationality?.trim() || null,
+    dateOfBirth: row.date_of_birth?.trim() || null,
     displayName: guestDisplayName(row),
   };
 }

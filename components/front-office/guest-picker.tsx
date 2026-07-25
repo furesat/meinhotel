@@ -11,10 +11,12 @@
 // erased), so it can be mounted in a jsdom/browser harness with mock adapters.
 // The real adapters live in guest-picker-adapters.ts.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Pencil, ExternalLink } from "@/components/ui/icons";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
+import { getCountryOptions } from "@/lib/countries";
+import type { GuestRequirements } from "@/lib/front-office/guest-requirements";
 import {
   createStaleGuard,
   filterGuests,
@@ -43,11 +45,28 @@ export type GuestPickerAdapters = {
   load: (id: string) => Promise<GuestRecordResult>;
 };
 
+/**
+ * What the create/edit editor renders for this slot. The primary shows contact;
+ * an accompanying adult shows name + nationality; a child adds a date of birth.
+ * The pencil PATCHes exactly the presented fields (see buildReceptionGuestPatch).
+ */
+export type GuestPickerContext = {
+  kind: "primary" | "adult" | "child";
+  showNationality?: boolean;
+  showDateOfBirth?: boolean;
+  showContact?: boolean;
+};
+
+const DEFAULT_CONTEXT: GuestPickerContext = { kind: "primary", showContact: true };
+
+/** Imperative handle for callers that drive focus / open-create by keyboard. */
+export type GuestPickerHandle = { focus: () => void; openCreate: () => void };
+
 const FIELD =
   "h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm text-[var(--pms-text)] outline-none focus:border-[var(--pms-accent)]";
 
-type Draft = { firstName: string; lastName: string; email: string; phone: string; nationality: string; dateOfBirth: string };
-const EMPTY_DRAFT: Draft = { firstName: "", lastName: "", email: "", phone: "", nationality: "", dateOfBirth: "" };
+type Draft = { firstName: string; lastName: string; email: string; phone: string; nationality: string; dateOfBirth: string; documentNumber: string; gender: string };
+const EMPTY_DRAFT: Draft = { firstName: "", lastName: "", email: "", phone: "", nationality: "", dateOfBirth: "", documentNumber: "", gender: "" };
 
 export function GuestPicker({
   hotelId,
@@ -59,6 +78,10 @@ export function GuestPicker({
   canEditProfile = true,
   fullCardHref,
   prefillNationality,
+  context = DEFAULT_CONTEXT,
+  requiredFields,
+  onCommitted,
+  handleRef,
   testId,
 }: {
   hotelId: string;
@@ -71,9 +94,22 @@ export function GuestPicker({
   fullCardHref?: (id: string) => string;
   /** Nationality to seed a NEW guest (e.g. a child inheriting the primary's). */
   prefillNationality?: string | null;
+  /** What the create/edit editor renders (primary contact / adult / child). */
+  context?: GuestPickerContext;
+  /** Hotel-required guest fields enforced when CREATING a new guest (primary). */
+  requiredFields?: GuestRequirements;
+  /** Called after a guest is selected/created (move focus on). */
+  onCommitted?: () => void;
+  /** Imperative focus / open-create handle (keyboard shortcuts). */
+  handleRef?: Ref<GuestPickerHandle>;
   testId?: string;
 }) {
-  const strings = referenceStrings(useAppLanguage());
+  const lang = useAppLanguage();
+  const strings = referenceStrings(lang);
+  const countryOptions = useMemo(() => getCountryOptions(lang), [lang]);
+  const showContact = context.showContact ?? false;
+  const showNationality = context.showNationality ?? false;
+  const showDateOfBirth = context.showDateOfBirth ?? false;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState<ReceptionGuestRow[]>([]);
@@ -86,8 +122,17 @@ export function GuestPicker({
   const [loading, setLoading] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const guard = useRef(createStaleGuard());
   const flight = useRef(false);
+
+  // Imperative handle: focus the search box / jump straight to "new guest".
+  useImperativeHandle(handleRef, () => ({
+    focus: () => searchRef.current?.focus(),
+    openCreate: () => {
+      if (!value) openCreate();
+    },
+  }));
 
   const localMatches = useMemo(() => filterGuests(initialGuests, query, 8), [initialGuests, query]);
   const results = useMemo(
@@ -120,6 +165,7 @@ export function GuestPicker({
     setOpen(false);
     setMode("idle");
     setSimilar(null);
+    onCommitted?.();
   }
 
   function openCreate() {
@@ -148,6 +194,7 @@ export function GuestPicker({
           email: g.email ?? "",
           phone: g.phone ?? "",
           nationality: g.nationality ?? "",
+          dateOfBirth: g.date_of_birth ?? "",
         }));
       } else {
         setError(strings.errors[outcome.code === "cross_hotel" ? "cross_hotel" : "not_found"]);
@@ -155,11 +202,37 @@ export function GuestPicker({
     });
   }
 
+  // Hotel-required guest fields (Settings → Reservation → Guest), enforced when
+  // CREATING a new guest so the primary convergence keeps the same guarantees the
+  // old primary combobox had. Turkish copy: the reception dialog is Turkish-first.
+  function requiredCreateError(): string | null {
+    if (!requiredFields) return null;
+    const email = draft.email.trim();
+    const phone = draft.phone.trim();
+    const doc = draft.documentNumber.trim();
+    if (requiredFields.email && !email) return "Misafir e-postası zorunlu (otel ayarı).";
+    if (requiredFields.phone && !phone) return "Misafir telefonu zorunlu (otel ayarı).";
+    if (requiredFields.idDocument && !doc) return "TCKN / pasaport no zorunlu (otel ayarı).";
+    if (requiredFields.phoneOrEmailOrId && !email && !phone && !doc)
+      return "Telefon, e-posta veya kimlikten en az biri zorunlu (otel ayarı).";
+    if (requiredFields.birthDate && !draft.dateOfBirth.trim()) return "Doğum tarihi zorunlu (otel ayarı).";
+    if (requiredFields.nationality && !draft.nationality.trim()) return "Uyruk zorunlu (otel ayarı).";
+    if (requiredFields.gender && !draft.gender.trim()) return "Cinsiyet zorunlu (otel ayarı).";
+    return null;
+  }
+
   async function submit(confirmDespiteSimilar: boolean) {
     if (flight.current) return; // single-flight
     if (!draft.firstName.trim() && !draft.lastName.trim()) {
       setError(strings.guestEditor.nameRequired);
       return;
+    }
+    if (mode === "create") {
+      const requiredError = requiredCreateError();
+      if (requiredError) {
+        setError(requiredError);
+        return;
+      }
     }
     flight.current = true;
     setPending(true);
@@ -173,6 +246,8 @@ export function GuestPicker({
           phone: draft.phone,
           nationality: draft.nationality,
           dateOfBirth: draft.dateOfBirth,
+          documentNumber: draft.documentNumber,
+          gender: draft.gender,
           confirmDespiteSimilar,
         });
         if (outcome.ok) return commit(outcome.guest);
@@ -182,13 +257,19 @@ export function GuestPicker({
         }
         setError(outcome.error);
       } else if (mode === "edit" && value) {
-        const outcome = await adapters.update({
+        // Explicit profile edit: PATCH ONLY the fields THIS editor presented.
+        const updateInput: UpdateReceptionGuestInput = {
           id: value.id,
           firstName: draft.firstName,
           lastName: draft.lastName,
-          email: draft.email,
-          phone: draft.phone,
-        });
+        };
+        if (showContact) {
+          updateInput.email = draft.email;
+          updateInput.phone = draft.phone;
+        }
+        if (showNationality) updateInput.nationality = draft.nationality;
+        if (showDateOfBirth) updateInput.dateOfBirth = draft.dateOfBirth;
+        const outcome = await adapters.update(updateInput);
         if (outcome.ok) return commit(outcome.guest);
         setError(outcome.error);
       }
@@ -223,12 +304,69 @@ export function GuestPicker({
           </button>
         </div>
         {loading ? <p className="text-xs text-[var(--pms-text-dim)]">{strings.actions.loading}</p> : null}
-        <div className="grid gap-2 sm:grid-cols-2">
-          <input value={draft.firstName} onChange={(e) => setDraft((d) => ({ ...d, firstName: e.target.value }))} placeholder={`${strings.guestEditor.firstName} *`} className={FIELD} data-testid={testId ? `${testId}-first` : undefined} />
-          <input value={draft.lastName} onChange={(e) => setDraft((d) => ({ ...d, lastName: e.target.value }))} placeholder={strings.guestEditor.lastName} className={FIELD} />
-          <input value={draft.email} onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))} type="email" placeholder={strings.guestEditor.email} className={FIELD} />
-          <input value={draft.phone} onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))} placeholder={strings.guestEditor.phone} className={FIELD} />
-        </div>
+        {(() => {
+          // Create shows required-or-context fields; edit shows context fields only
+          // (the pencil PATCHes exactly what it presents — see buildReceptionGuestPatch).
+          const isCreate = mode === "create";
+          const req = requiredFields;
+          const emailVisible = isCreate ? showContact || !!req?.email || !!req?.phoneOrEmailOrId : showContact;
+          const phoneVisible = isCreate ? showContact || !!req?.phone || !!req?.phoneOrEmailOrId : showContact;
+          const natVisible = isCreate ? showNationality || !!req?.nationality : showNationality;
+          const dobVisible = isCreate ? showDateOfBirth || !!req?.birthDate : showDateOfBirth;
+          const docVisible = isCreate && (!!req?.idDocument || !!req?.phoneOrEmailOrId);
+          const genderVisible = isCreate && !!req?.gender;
+          const star = (on?: boolean) => (on ? " *" : "");
+          return (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input value={draft.firstName} onChange={(e) => setDraft((d) => ({ ...d, firstName: e.target.value }))} placeholder={`${strings.guestEditor.firstName} *`} className={FIELD} data-testid={testId ? `${testId}-first` : undefined} />
+              <input value={draft.lastName} onChange={(e) => setDraft((d) => ({ ...d, lastName: e.target.value }))} placeholder={strings.guestEditor.lastName} className={FIELD} />
+              {/* Contact is the PRIMARY guest's business — an accompanying adult or a
+                  child never shows phone/email. */}
+              {emailVisible ? (
+                <input value={draft.email} onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))} type="email" placeholder={`${strings.guestEditor.email}${star(req?.email)}`} className={FIELD} data-testid={testId ? `${testId}-email` : undefined} />
+              ) : null}
+              {phoneVisible ? (
+                <input value={draft.phone} onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))} placeholder={`${strings.guestEditor.phone}${star(req?.phone)}`} className={FIELD} data-testid={testId ? `${testId}-phone` : undefined} />
+              ) : null}
+              {natVisible ? (
+                <select
+                  value={draft.nationality}
+                  onChange={(e) => setDraft((d) => ({ ...d, nationality: e.target.value }))}
+                  className={FIELD}
+                  aria-label={strings.occupants.nationality}
+                  data-testid={testId ? `${testId}-nat` : undefined}
+                >
+                  <option value="">{`${strings.occupants.nationality}${star(req?.nationality)}`}</option>
+                  {countryOptions.map(([code, name]) => (
+                    <option key={code} value={code}>{name}</option>
+                  ))}
+                </select>
+              ) : null}
+              {dobVisible ? (
+                <input
+                  type="date"
+                  value={draft.dateOfBirth}
+                  onChange={(e) => setDraft((d) => ({ ...d, dateOfBirth: e.target.value }))}
+                  aria-label={strings.occupants.dateOfBirth}
+                  className={FIELD}
+                  data-testid={testId ? `${testId}-dob` : undefined}
+                />
+              ) : null}
+              {docVisible ? (
+                <input value={draft.documentNumber} onChange={(e) => setDraft((d) => ({ ...d, documentNumber: e.target.value }))} placeholder={`TCKN / Pasaport${star(req?.idDocument)}`} className={FIELD} data-testid={testId ? `${testId}-doc` : undefined} />
+              ) : null}
+              {genderVisible ? (
+                <select value={draft.gender} onChange={(e) => setDraft((d) => ({ ...d, gender: e.target.value }))} className={FIELD} aria-label="Cinsiyet" data-testid={testId ? `${testId}-gender` : undefined}>
+                  <option value="">Cinsiyet *</option>
+                  <option value="female">Kadın</option>
+                  <option value="male">Erkek</option>
+                  <option value="diverse">Diğer</option>
+                  <option value="not_specified">Belirtilmemiş</option>
+                </select>
+              ) : null}
+            </div>
+          );
+        })()}
         {similar?.length ? (
           <div className="grid gap-1.5 rounded-lg border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] p-2">
             <p className="text-xs font-semibold text-[var(--pms-amber)]">{strings.errors.duplicate}</p>
@@ -282,6 +420,7 @@ export function GuestPicker({
   return (
     <div ref={containerRef} className="relative" onBlur={(e) => { if (!containerRef.current?.contains(e.relatedTarget as Node)) setOpen(false); }}>
       <input
+        ref={searchRef}
         role="combobox"
         aria-expanded={open}
         aria-controls={`guest-picker-list-${testId ?? "x"}`}

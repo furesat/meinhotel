@@ -31,12 +31,15 @@ export type ReceptionGuestRow = {
   phone: string | null;
   city: string | null;
   nationality: string | null;
+  /** Profile date of birth — prefills a child slot's DOB and lets the age at
+   *  check-in be derived without a second profile fetch. */
+  date_of_birth: string | null;
   vip: boolean | null;
   blacklist: boolean | null;
 };
 
 const GUEST_COLUMNS =
-  "id, hotel_id, first_name, last_name, company_name, email, phone, city, nationality, vip, blacklist";
+  "id, hotel_id, first_name, last_name, company_name, email, phone, city, nationality, date_of_birth, vip, blacklist";
 
 export type GuestSearchResult =
   | { ok: true; guests: ReceptionGuestRow[] }
@@ -241,9 +244,11 @@ export async function getReceptionGuest(id: string): Promise<GuestRecordResult> 
   }
 }
 
-// Only the fields the compact reservation-context editor exposes. Anything not
-// listed here (nationality, country, date_of_birth, gender, document_*, address,
-// zip, notes, consent…) is NEVER written by this action, so it is preserved.
+// The fields the CONTEXT-AWARE reservation editor may expose. Each optional key
+// is written ONLY when the client presented it (the primary editor sends contact,
+// a child editor sends nationality + date_of_birth); anything the editor did not
+// present — and country, gender, document_*, address, zip, notes, consent, which
+// it never renders — is preserved.
 export type UpdateReceptionGuestInput = {
   id: string;
   firstName: string;
@@ -252,6 +257,8 @@ export type UpdateReceptionGuestInput = {
   email?: string;
   phone?: string;
   city?: string;
+  nationality?: string;
+  dateOfBirth?: string;
 };
 
 export type UpdateReceptionGuestResult =
@@ -299,8 +306,14 @@ export async function updateReceptionGuest(
 
     const email = clean(input.email);
     const phone = clean(input.phone);
+    const dateOfBirth = clean(input.dateOfBirth);
+    if (dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+      return { ok: false, code: "validation", error: "Doğum tarihi geçersiz." };
+    }
     const hotel = await getCurrentHotel();
-    // Keep the configured hard duplicate blocks, excluding the guest itself.
+    // Keep the configured hard duplicate blocks, excluding the guest itself. Only
+    // fields the editor actually presented take part (a child edit sends no
+    // contact, so it can never trip an e-mail/phone duplicate).
     const dupError = await findGuestDuplicateError(
       supabase,
       hotelId,
@@ -310,17 +323,21 @@ export async function updateReceptionGuest(
     );
     if (dupError) return { ok: false, code: "duplicate", error: dupError };
 
-    // PATCH: ONLY the compact editor's columns (built by the pure guest-edit
-    // module). Omitted profile fields — nationality, birth date, document data,
-    // address, notes — are never in this payload, so they are preserved.
-    const guestPatch = buildReceptionGuestPatch({
+    // PATCH: ONLY the fields the editor PRESENTED (built by the pure guest-edit
+    // module). A key that is absent from `input` is never in the payload, so that
+    // profile column is preserved. nationality/date_of_birth are written only by
+    // the accompanying/child editors (an explicit profile edit).
+    const editInput: Parameters<typeof buildReceptionGuestPatch>[0] = {
       firstName: firstName ?? "",
       lastName: lastName ?? "",
-      companyName,
-      email,
-      phone,
-      city: input.city,
-    });
+    };
+    if ("companyName" in input) editInput.companyName = companyName;
+    if ("email" in input) editInput.email = email;
+    if ("phone" in input) editInput.phone = phone;
+    if ("city" in input) editInput.city = clean(input.city);
+    if ("nationality" in input) editInput.nationality = clean(input.nationality);
+    if ("dateOfBirth" in input) editInput.dateOfBirth = dateOfBirth;
+    const guestPatch = buildReceptionGuestPatch(editInput);
     const { data, error } = await supabase
       .from("guests")
       .update(guestPatch as never)

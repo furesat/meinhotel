@@ -6,9 +6,9 @@ import { ReservationOccupants } from "../components/front-office/reservation-occ
 import type { GuestPickerAdapters } from "../components/front-office/guest-picker";
 import type { ReceptionGuestRow } from "../server/actions/guest-lookup";
 
-// Occupancy-first accompanying section (#Part 10/15). Injected adapters → no
-// server. Covers slot count, child DOB, hidden payload, reduction confirmation
-// and parent-state preservation.
+// Occupancy-first accompanying section. Injected adapters → no server. Covers slot
+// count, child DOB, the strict all-slots payload, and the REAL pre-reduction
+// confirmation state machine (slot stays visible, count reverts, no data loss).
 
 function row(over: Partial<ReceptionGuestRow> = {}): ReceptionGuestRow {
   return {
@@ -21,6 +21,7 @@ function row(over: Partial<ReceptionGuestRow> = {}): ReceptionGuestRow {
     phone: null,
     city: null,
     nationality: "AT",
+    date_of_birth: null,
     vip: false,
     blacklist: false,
     ...over,
@@ -34,7 +35,8 @@ const adapters: GuestPickerAdapters = {
   load: async () => ({ ok: true, guest: row() }),
 };
 
-/** Wrapper owning adults/children so the test can change occupancy. */
+/** Wrapper owning adults/children so the test can change occupancy. Syncs the
+ *  counts via onOccupancyChange, exactly like the reception dialog. */
 function mount(initialAdults: number, initialChildren: number) {
   const api: { setAdults?: (n: number) => void; setChildren?: (n: number) => void } = {};
   function Wrapper(): ReactElement {
@@ -53,6 +55,7 @@ function mount(initialAdults: number, initialChildren: number) {
         adults,
         childrenCount: children,
         adapters,
+        onOccupancyChange: (a: number, c: number) => { setAdults(a); setChildren(c); },
       }),
     );
   }
@@ -61,7 +64,15 @@ function mount(initialAdults: number, initialChildren: number) {
 
 function payload(container: HTMLElement) {
   const input = container.querySelector('input[name="occupants"]') as HTMLInputElement | null;
-  return input ? JSON.parse(input.value) as unknown[] : null;
+  return input ? (JSON.parse(input.value) as { slotKey: string; guestId: string | null }[]) : null;
+}
+
+async function selectBobIn(container: HTMLElement, slot: string) {
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.change(byTestId(container, `occ-${slot}-search`)!, { target: { value: "Bob" } });
+  click(byTestId(container, `occ-${slot}-create`)!);
+  click(byTestId(container, `occ-${slot}-save`)!);
+  await flush();
 }
 
 test("adults=3 + children=2 renders 4 accompanying slots (Adult2, Adult3, Child1, Child2)", () => {
@@ -80,64 +91,67 @@ test("child slots have a date-of-birth field and an age-required warning", () =>
   ctx.unmount();
 });
 
-test("no accompanying occupants → empty payload", () => {
+test("primary-only reservation submits an empty occupants payload", () => {
   const ctx = mount(1, 0);
-  assert.deepEqual(payload(ctx.container), [], "primary-only reservation has an empty occupants payload");
+  assert.deepEqual(payload(ctx.container), [], "no accompanying slots → empty payload");
   ctx.unmount();
 });
 
-test("selecting a guest in a slot adds it to the occupants payload with its id", async () => {
-  const ctx = mount(2, 0); // one accompanying adult
-  // create → auto-selects the guest in occ-adult-1
-  const search = byTestId(ctx.container, "occ-adult-1-search")!;
-  (search as HTMLInputElement).focus();
-  const { fireEvent } = await import("@testing-library/react");
-  fireEvent.change(search, { target: { value: "Bob" } });
-  click(byTestId(ctx.container, "occ-adult-1-create")!);
-  click(byTestId(ctx.container, "occ-adult-1-save")!);
-  await flush();
+test("the payload lists EVERY active slot exactly once (an empty slot carries a null guest)", () => {
+  const ctx = mount(3, 1); // adult-1, adult-2, child-0
   const entries = payload(ctx.container)!;
-  assert.equal(entries.length, 1, "one occupant in payload");
-  assert.equal((entries[0] as { slotKey: string }).slotKey, "adult-1");
-  assert.ok((entries[0] as { guestId: string }).guestId, "linked by guest id");
+  assert.deepEqual(entries.map((e) => e.slotKey).sort(), ["adult-1", "adult-2", "child-0"]);
+  assert.ok(entries.every((e) => e.guestId === null), "unfilled slots carry a null guest id");
   ctx.unmount();
 });
 
-test("reducing occupancy shows a naming confirmation and does not silently drop the guest", async () => {
+test("selecting a guest in a slot links it by id in the payload", async () => {
+  const ctx = mount(2, 0); // one accompanying adult (adult-1)
+  await selectBobIn(ctx.container, "adult-1");
+  const entries = payload(ctx.container)!;
+  assert.equal(entries.length, 1, "one occupant slot");
+  assert.equal(entries[0].slotKey, "adult-1");
+  assert.ok(entries[0].guestId, "linked by guest id");
+  ctx.unmount();
+});
+
+test("reducing occupancy with data opens a real confirmation, keeps the slot visible, reverts the count", async () => {
   const ctx = mount(2, 0);
-  const { fireEvent } = await import("@testing-library/react");
-  fireEvent.change(byTestId(ctx.container, "occ-adult-1-search")!, { target: { value: "Bob" } });
-  click(byTestId(ctx.container, "occ-adult-1-create")!);
-  click(byTestId(ctx.container, "occ-adult-1-save")!);
+  await selectBobIn(ctx.container, "adult-1");
+  ctx.api.setAdults!(1); // attempt to reduce
   await flush();
-  // Reduce adults to 1 → the accompanying slot is gone, but its guest is retained.
-  await flush(0);
+  // Pre-reduction confirmation — NOT a post-hoc "already removed" warning.
+  assert.ok(byTestId(ctx.container, "occ-reduce-confirm"), "confirmation dialog shown");
+  assert.ok(byTestId(ctx.container, "occ-adult-1"), "the slot STAYS visible until confirmed");
+  assert.equal(payload(ctx.container)!.length, 1, "the guest is NOT dropped while pending");
+  // Confirm → the smaller occupancy is committed and the slot removed.
+  click(byTestId(ctx.container, "occ-reduce-accept")!);
+  await flush();
+  assert.equal(byTestId(ctx.container, "occ-reduce-confirm"), null, "dialog dismissed");
+  assert.equal(byTestId(ctx.container, "occ-adult-1"), null, "slot removed after confirm");
+  assert.equal(payload(ctx.container)!.length, 0, "removed occupant gone from payload");
+  ctx.unmount();
+});
+
+test("cancelling the reduction keeps the guest and the occupancy", async () => {
+  const ctx = mount(2, 0);
+  await selectBobIn(ctx.container, "adult-1");
   ctx.api.setAdults!(1);
   await flush();
-  assert.ok(byTestId(ctx.container, "occ-remove-confirm"), "custom removal confirmation shown");
-  assert.equal(byTestId(ctx.container, "occ-adult-1"), null, "the reduced slot is not rendered");
-  // Payload no longer includes the removed occupant (not submitted while hidden).
-  assert.equal(payload(ctx.container)!.length, 0, "removed occupant not in payload");
-  // Confirm permanent removal clears the retained data.
-  click(byTestId(ctx.container, "occ-remove-confirm-accept")!);
+  click(byTestId(ctx.container, "occ-reduce-cancel")!);
   await flush();
-  assert.equal(byTestId(ctx.container, "occ-remove-confirm"), null, "confirmation dismissed after removal");
+  assert.equal(byTestId(ctx.container, "occ-reduce-confirm"), null, "dialog dismissed");
+  assert.ok(byTestId(ctx.container, "occ-adult-1-selected"), "the guest is still selected in its slot");
+  assert.equal(payload(ctx.container)!.length, 1, "occupant retained");
   ctx.unmount();
 });
 
-test("restoring the count brings the retained guest back (no data loss)", async () => {
-  const ctx = mount(2, 0);
-  const { fireEvent } = await import("@testing-library/react");
-  fireEvent.change(byTestId(ctx.container, "occ-adult-1-search")!, { target: { value: "Bob" } });
-  click(byTestId(ctx.container, "occ-adult-1-create")!);
-  click(byTestId(ctx.container, "occ-adult-1-save")!);
+test("reducing an EMPTY slot adopts the smaller occupancy immediately (no dialog)", async () => {
+  const ctx = mount(2, 0); // adult-1 empty
+  ctx.api.setAdults!(1);
   await flush();
-  ctx.api.setAdults!(1); // reduce
-  await flush();
-  ctx.api.setAdults!(2); // restore before confirming removal
-  await flush();
-  assert.ok(byTestId(ctx.container, "occ-adult-1-selected"), "the guest is restored in its slot");
-  assert.equal(payload(ctx.container)!.length, 1, "restored occupant back in payload");
+  assert.equal(byTestId(ctx.container, "occ-reduce-confirm"), null, "no confirmation needed");
+  assert.equal(byTestId(ctx.container, "occ-adult-1"), null, "empty slot removed silently");
   ctx.unmount();
 });
 
@@ -145,10 +159,7 @@ test("parent state (sibling field) survives occupant interactions", async () => 
   const ctx = mount(2, 0);
   const { fireEvent } = await import("@testing-library/react");
   fireEvent.change(byTestId(ctx.container, "sibling")!, { target: { value: "typed" } });
-  fireEvent.change(byTestId(ctx.container, "occ-adult-1-search")!, { target: { value: "Bob" } });
-  click(byTestId(ctx.container, "occ-adult-1-create")!);
-  click(byTestId(ctx.container, "occ-adult-1-save")!);
-  await flush();
+  await selectBobIn(ctx.container, "adult-1");
   assert.equal((byTestId(ctx.container, "sibling") as HTMLInputElement).value, "typed", "sibling not reset");
   ctx.unmount();
 });

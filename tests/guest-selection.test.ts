@@ -70,6 +70,19 @@ test("toSelectedGuest binds id, hotel and label atomically", () => {
   assert.equal(selected.displayName, "Ada Lovelace");
 });
 
+test("toSelectedGuest carries profile nationality and date of birth for slot prefill", () => {
+  const selected = toSelectedGuest(
+    guest({ id: "g2", hotel_id: HOTEL, first_name: "Mini", last_name: "Child", nationality: "TR", date_of_birth: "2018-04-12" }),
+    HOTEL,
+  );
+  assert.equal(selected.nationality, "TR");
+  assert.equal(selected.dateOfBirth, "2018-04-12");
+  // Absent profile fields normalize to null (not undefined) so slot prefill is clean.
+  const bare = toSelectedGuest(guest({ id: "g3", hotel_id: HOTEL, first_name: "Ada" }), HOTEL);
+  assert.equal(bare.nationality, null);
+  assert.equal(bare.dateOfBirth, null);
+});
+
 test("guestSelectionProblem enforces id-present and same-hotel invariants", () => {
   assert.equal(guestSelectionProblem(null, HOTEL), "missing");
   const g = toSelectedGuest(guest({ id: "g1", hotel_id: HOTEL, first_name: "Ada" }), HOTEL);
