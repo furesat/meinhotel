@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { collectNewGuestFields, readGuestRequirements } from "@/lib/front-office/guest-requirements";
+import { parseOccupantsPayload, validateOccupantCounts } from "@/lib/front-office/occupant-payload";
 import {
   createPmsReservation,
   pmsErrorMessage,
@@ -40,10 +41,35 @@ function settingsOf(hotel: { settings?: unknown }): Record<string, unknown> {
     : {};
 }
 
-// Collect up to four additional guests from the quick form. Each is either an
-// explicitly chosen guest id or a typed name — resolved (find-or-create) INSIDE
-// the reservation transaction, never before it.
-function collectAdditionalGuests(formData: FormData): PmsAdditionalGuest[] {
+// Collect accompanying occupants. Preferred: the structured `occupants` JSON
+// payload (any length, strictly parsed + validated) — an existing guest is
+// LINKED by id, a new one is find-or-created INSIDE the reservation transaction.
+// Falls back to the legacy additional_1..4 fields during the transition. Returns
+// a typed error the caller maps to a message (never a raw parse throw).
+function collectAdditionalGuests(
+  formData: FormData,
+  adults: number,
+  children: number,
+): { ok: true; guests: PmsAdditionalGuest[] } | { ok: false; error: string } {
+  const payload = str(formData, "occupants");
+  if (payload) {
+    const parsed = parseOccupantsPayload(payload);
+    if (!parsed.ok) return { ok: false, error: "Misafir bilgileri geçersiz. Lütfen kontrol edin." };
+    const countError = validateOccupantCounts(parsed.occupants, adults, children);
+    if (countError) return { ok: false, error: "Misafir sayısı doluluk ile uyuşmuyor." };
+    const guests: PmsAdditionalGuest[] = parsed.occupants.map((occupant) =>
+      occupant.guestId
+        ? { guest_id: occupant.guestId }
+        : {
+            first_name: occupant.firstName ?? "",
+            last_name: occupant.lastName ?? "",
+            ...(occupant.dateOfBirth ? { date_of_birth: occupant.dateOfBirth } : {}),
+            ...(occupant.nationality ? { nationality: occupant.nationality } : {}),
+          },
+    );
+    return { ok: true, guests };
+  }
+  // Legacy fallback.
   const guests: PmsAdditionalGuest[] = [];
   for (let i = 1; i <= 4; i += 1) {
     const explicit = str(formData, `additional_${i}_guest_id`);
@@ -51,13 +77,20 @@ function collectAdditionalGuests(formData: FormData): PmsAdditionalGuest[] {
       guests.push({ guest_id: explicit });
       continue;
     }
-    const parsed = parseGuestName(str(formData, `additional_${i}_full_name`));
-    const first = str(formData, `additional_${i}_first_name`) || parsed.firstName;
-    const last = str(formData, `additional_${i}_last_name`) || parsed.lastName;
+    const parsedName = parseGuestName(str(formData, `additional_${i}_full_name`));
+    const first = str(formData, `additional_${i}_first_name`) || parsedName.firstName;
+    const last = str(formData, `additional_${i}_last_name`) || parsedName.lastName;
     if (!first && !last) continue;
-    guests.push({ first_name: first, last_name: last });
+    const dob = str(formData, `additional_${i}_dob`);
+    const nationality = str(formData, `additional_${i}_nationality`);
+    guests.push({
+      first_name: first,
+      last_name: last,
+      ...(dob ? { date_of_birth: dob } : {}),
+      ...(nationality ? { nationality } : {}),
+    });
   }
-  return guests;
+  return { ok: true, guests };
 }
 
 export async function createReceptionReservation(
@@ -114,6 +147,8 @@ export async function createReceptionReservation(
     const p = parsed.data;
 
     const supabase = await createClient();
+    const additional = collectAdditionalGuests(formData, p.adults, p.children);
+    if (!additional.ok) return { ok: false, error: additional.error };
     const outcome = await createPmsReservation(supabase, {
       hotelId: hotel.id,
       roomId: p.room_id,
@@ -135,7 +170,7 @@ export async function createReceptionReservation(
       ratePlanId: null,
       primaryGuestId,
       guest: primaryGuest,
-      additionalGuests: collectAdditionalGuests(formData),
+      additionalGuests: additional.guests,
     });
     if (!outcome.ok) {
       const message =

@@ -4,6 +4,7 @@ import { WindowHost } from "@/components/windows/window-host";
 import { WindowProvider } from "@/components/windows/window-context";
 import { StatusTransitionDialogProvider } from "@/components/front-office/status-transition-dialog";
 import { CurrentRoleProvider } from "@/components/auth/current-role";
+import { LanguageProvider } from "@/components/i18n/language-context";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { getAppLanguage, getDictionary } from "@/lib/i18n";
 
@@ -29,7 +30,9 @@ export default async function ProtectedLayout({
           shell={dictionary.shell}
         >
           <CurrentRoleProvider role={membership?.role ?? ""}>
-            <StatusTransitionDialogProvider>{children}</StatusTransitionDialogProvider>
+            <LanguageProvider language={language}>
+              <StatusTransitionDialogProvider>{children}</StatusTransitionDialogProvider>
+            </LanguageProvider>
           </CurrentRoleProvider>
         </AppShell>
       </GlobalErrorBoundary>

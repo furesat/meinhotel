@@ -5,11 +5,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, taxRateSchema, updateProductSchema, updateTaxRateSchema, boardTypeSchema, updateBoardTypeSchema, rateTypeSchema, updateRateTypeSchema, departmentSchema, updateDepartmentSchema, departmentGroupSchema, updateDepartmentGroupSchema, revenueCodeSchema, updateRevenueCodeSchema, definitionProductSchema, updateDefinitionProductSchema, agencySchema, updateAgencySchema, channelSchema, updateChannelSchema, marketSchema, updateMarketSchema, segmentGroupSchema, updateSegmentGroupSchema, segmentSchema, updateSegmentSchema, sourceCodeSchema, updateSourceCodeSchema, reasonSchema, updateReasonSchema, cancellationRuleSchema, updateCancellationRuleSchema } from "@/lib/validations/settings";
+import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, updateProductSchema, definitionProductSchema, updateDefinitionProductSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
 import { toSafeErrorMessage } from "@/lib/app-errors";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 import type { Json } from "@/types/database";
+import { editableColumns, runDefinitionMutation, type ReferenceValues } from "@/server/reference-management/service";
+import type { ReferenceEntityKey, ReferenceMutationResult } from "@/lib/reference-management/types";
 
 const path = "/settings";
 const ok = (section: string) => `${path}?section=${section}&message=${encodeURIComponent("Saved.")}`;
@@ -58,25 +60,8 @@ export async function updateBillingSettingsAction(formData: FormData) {
   revalidateSettings(); redirect(ok("billing"));
 }
 
-export async function createTaxRateAction(formData: FormData) {
-  await requireUser();
-  const parsed = taxRateSchema.safeParse({ hotel_id: f(formData,"hotel_id"), name: f(formData,"name"), rate_percent: f(formData,"rate_percent"), kind: f(formData,"kind"), is_active: formData.get("is_active") ?? false });
-  if (!parsed.success) fail("billing", parsed.error.issues[0]?.message ?? "Invalid tax rate.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("tax_rates").insert(parsed.data!);
-  if (error) fail("billing", error.message);
-  revalidateSettings(); redirect(ok("billing"));
-}
-export async function updateTaxRateAction(formData: FormData) {
-  await requireUser();
-  const parsed = updateTaxRateSchema.safeParse({ id: f(formData,"id"), hotel_id: f(formData,"hotel_id"), name: f(formData,"name"), rate_percent: f(formData,"rate_percent"), kind: f(formData,"kind"), is_active: formData.get("is_active") ?? false });
-  if (!parsed.success) fail("billing", parsed.error.issues[0]?.message ?? "Invalid tax rate.");
-  const { id, ...data } = parsed.data!;
-  const supabase = await createClient();
-  const { error } = await supabase.from("tax_rates").update(data).eq("id", id).eq("hotel_id", data.hotel_id);
-  if (error) fail("billing", error.message);
-  revalidateSettings(); redirect(ok("billing"));
-}
+export async function createTaxRateAction(formData: FormData) { return runSettingsDefinition("tax_rate", "billing", "create", formData); }
+export async function updateTaxRateAction(formData: FormData) { return runSettingsDefinition("tax_rate", "billing", "update", formData); }
 export async function deleteTaxRateAction(formData: FormData) {
   await requireUser(); const id = f(formData,"id"); const hotel_id = f(formData,"hotel_id");
   const supabase = await createClient();
@@ -191,60 +176,91 @@ async function insertDefinition(table: string, section: DefinitionSection, data:
 async function updateDefinition(table: string, section: DefinitionSection, id: string, hotel_id: string, data: Record<string, unknown>) { const supabase = await createClient(); const { error } = await (supabase.from(table as never) as any).update(data).eq("id", id).eq("hotel_id", hotel_id); if (error) fail(section, describeDbError(error, "Could not update definition.")); revalidateDefinitions(); redirect(ok(section)); }
 async function deleteOrDeactivateDefinition(table: string, section: DefinitionSection, id: string, hotel_id: string) { const supabase = await createClient(); const q = (supabase.from(table as never) as any); const { error } = await q.delete().eq("id", id).eq("hotel_id", hotel_id); if (error) { const { error: updateError } = await q.update({ is_active: false }).eq("id", id).eq("hotel_id", hotel_id); if (updateError) fail(section, describeDbError(error, "Could not delete or deactivate definition.")); } revalidateDefinitions(); redirect(ok(section)); }
 
-export async function createBoardTypeAction(formData: FormData) { await requireUser(); const parsed = boardTypeSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","description","adult_extra_price_cents","child_extra_price_cents","unit_extra_price_cents","is_active"])); if (!parsed.success) fail("board-types", parsed.error.issues[0]?.message ?? "Invalid board type."); await insertDefinition("board_types", "board-types", parsed.data!); }
-export async function updateBoardTypeAction(formData: FormData) { await requireUser(); const parsed = updateBoardTypeSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","description","adult_extra_price_cents","child_extra_price_cents","unit_extra_price_cents","is_active"])); if (!parsed.success) fail("board-types", parsed.error.issues[0]?.message ?? "Invalid board type."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("board_types", "board-types", id, hotel_id, data); }
+// ── Settings → shared mutation service adapter ──
+// Registry-entity definition writes go through the SAME authoritative service
+// (server/reference-management/service.ts) the contextual editors use. Settings
+// keeps its redirect UI; only the mutation is shared. The service derives the
+// hotel from the session (client hotel_id is ignored) and enforces the
+// owner/manager management policy, so front_office/accounting/etc. can no longer
+// author master definitions from Settings either.
+function readServiceValues(formData: FormData, entityKey: ReferenceEntityKey): ReferenceValues {
+  return Object.fromEntries(
+    editableColumns(entityKey).map((key) => [key, BOOLEAN_DEFINITION_KEYS.has(key) ? Boolean(formData.get(key)) : f(formData, key)]),
+  );
+}
+function mapServiceMessage(result: Extract<ReferenceMutationResult, { ok: false }>): string {
+  switch (result.code) {
+    case "duplicate": return "A record with these values already exists.";
+    case "permission": return "Only owners and managers can manage these definitions.";
+    case "cross_hotel": return "This record belongs to another hotel.";
+    case "not_found": return "This record no longer exists.";
+    case "conflict": return "This record is still referenced by other data.";
+    case "validation": return result.message || "Please check the fields.";
+    default: return "Could not save the definition.";
+  }
+}
+async function runSettingsDefinition(entityKey: ReferenceEntityKey, section: DefinitionSection | "billing" | "payment-methods", mode: "create" | "update", formData: FormData): Promise<never> {
+  await requireUser();
+  const values = readServiceValues(formData, entityKey);
+  const id = mode === "update" ? f(formData, "id") : undefined;
+  const result = await runDefinitionMutation(entityKey, mode, values, id);
+  if (!result.ok) fail(section as DefinitionSection, mapServiceMessage(result));
+  revalidateDefinitions();
+  redirect(ok(section as DefinitionSection));
+}
+
+export async function createBoardTypeAction(formData: FormData) { return runSettingsDefinition("board_type", "board-types", "create", formData); }
+export async function updateBoardTypeAction(formData: FormData) { return runSettingsDefinition("board_type", "board-types", "update", formData); }
 export async function deleteBoardTypeAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("board_types", "board-types", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createRateTypeAction(formData: FormData) { await requireUser(); const parsed = rateTypeSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","description","currency","is_active","is_default"])); if (!parsed.success) fail("rate-types", parsed.error.issues[0]?.message ?? "Invalid rate type."); await insertDefinition("rate_types", "rate-types", parsed.data!); }
-export async function updateRateTypeAction(formData: FormData) { await requireUser(); const parsed = updateRateTypeSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","description","currency","is_active","is_default"])); if (!parsed.success) fail("rate-types", parsed.error.issues[0]?.message ?? "Invalid rate type."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("rate_types", "rate-types", id, hotel_id, data); }
+export async function createRateTypeAction(formData: FormData) { return runSettingsDefinition("rate_type", "rate-types", "create", formData); }
+export async function updateRateTypeAction(formData: FormData) { return runSettingsDefinition("rate_type", "rate-types", "update", formData); }
 export async function deleteRateTypeAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("rate_types", "rate-types", f(formData,"id"), f(formData,"hotel_id")); }
 
-const departmentKeys = ["code","name","type","default_revenue_code_id","department_group_id","invoice_name","account_code","extra_code","department_group2","food_warehouse","beverage_warehouse","pos_display_order","bkm_id","mobile_pos_active","digital_pos_active","printer_service","cloud_printer","document_number_required","spa_active","golf_active","is_active"];
-export async function createDepartmentAction(formData: FormData) { await requireUser(); const parsed = departmentSchema.safeParse(valuesFor(formData, ["hotel_id",...departmentKeys])); if (!parsed.success) fail("departments", parsed.error.issues[0]?.message ?? "Invalid department."); await insertDefinition("departments", "departments", parsed.data!); }
-export async function updateDepartmentAction(formData: FormData) { await requireUser(); const parsed = updateDepartmentSchema.safeParse(valuesFor(formData, ["id","hotel_id",...departmentKeys])); if (!parsed.success) fail("departments", parsed.error.issues[0]?.message ?? "Invalid department."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("departments", "departments", id, hotel_id, data); }
+export async function createDepartmentAction(formData: FormData) { return runSettingsDefinition("department", "departments", "create", formData); }
+export async function updateDepartmentAction(formData: FormData) { return runSettingsDefinition("department", "departments", "update", formData); }
 export async function deleteDepartmentAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("departments", "departments", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createDepartmentGroupAction(formData: FormData) { await requireUser(); const parsed = departmentGroupSchema.safeParse(valuesFor(formData, ["hotel_id","name","is_active"])); if (!parsed.success) fail("department-groups", parsed.error.issues[0]?.message ?? "Invalid department group."); await insertDefinition("department_groups", "department-groups", parsed.data!); }
-export async function updateDepartmentGroupAction(formData: FormData) { await requireUser(); const parsed = updateDepartmentGroupSchema.safeParse(valuesFor(formData, ["id","hotel_id","name","is_active"])); if (!parsed.success) fail("department-groups", parsed.error.issues[0]?.message ?? "Invalid department group."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("department_groups", "department-groups", id, hotel_id, data); }
+export async function createDepartmentGroupAction(formData: FormData) { return runSettingsDefinition("department_group", "department-groups", "create", formData); }
+export async function updateDepartmentGroupAction(formData: FormData) { return runSettingsDefinition("department_group", "department-groups", "update", formData); }
 export async function deleteDepartmentGroupAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("department_groups", "department-groups", f(formData,"id"), f(formData,"hotel_id")); }
 
-const revenueCodeKeys = ["code","name","department_id","kind","tax_rate_id","default_price_cents","extra_code","tax2_percent","tax3_percent","accommodation_tax","discount_allowed","cash_register_type","revenue_main_group","invoice_revenue_group","tax_exemption_code","is_active","posts_to_folio"];
-export async function createRevenueCodeAction(formData: FormData) { await requireUser(); const parsed = revenueCodeSchema.safeParse(valuesFor(formData, ["hotel_id",...revenueCodeKeys])); if (!parsed.success) fail("revenue-codes", parsed.error.issues[0]?.message ?? "Invalid revenue code."); await insertDefinition("revenue_codes", "revenue-codes", parsed.data!); }
-export async function updateRevenueCodeAction(formData: FormData) { await requireUser(); const parsed = updateRevenueCodeSchema.safeParse(valuesFor(formData, ["id","hotel_id",...revenueCodeKeys])); if (!parsed.success) fail("revenue-codes", parsed.error.issues[0]?.message ?? "Invalid revenue code."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("revenue_codes", "revenue-codes", id, hotel_id, data); }
+export async function createRevenueCodeAction(formData: FormData) { return runSettingsDefinition("revenue_code", "revenue-codes", "create", formData); }
+export async function updateRevenueCodeAction(formData: FormData) { return runSettingsDefinition("revenue_code", "revenue-codes", "update", formData); }
 export async function deleteRevenueCodeAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("revenue_codes", "revenue-codes", f(formData,"id"), f(formData,"hotel_id")); }
 
 export async function createDefinitionProductAction(formData: FormData) { await requireUser(); const parsed = definitionProductSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","department_id","revenue_code_id","tax_rate_id","price_gross_cents","unit","is_active","description"])); if (!parsed.success) fail("products", parsed.error.issues[0]?.message ?? "Invalid product."); await insertDefinition("products", "products", { ...parsed.data!, unit_price_gross_cents: parsed.data!.price_gross_cents, kind: "extra" }); }
 export async function updateDefinitionProductAction(formData: FormData) { await requireUser(); const parsed = updateDefinitionProductSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","department_id","revenue_code_id","tax_rate_id","price_gross_cents","unit","is_active","description"])); if (!parsed.success) fail("products", parsed.error.issues[0]?.message ?? "Invalid product."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("products", "products", id, hotel_id, { ...data, unit_price_gross_cents: data.price_gross_cents }); }
 
-export async function createAgencyAction(formData: FormData) { await requireUser(); const parsed = agencySchema.safeParse(valuesFor(formData, ["hotel_id","code","name","type","contact_person","email","phone","address","tax_id","commission_percent","default_rate_type_id","default_payment_terms","is_active","notes"])); if (!parsed.success) fail("agencies", parsed.error.issues[0]?.message ?? "Invalid agency."); await insertDefinition("agencies", "agencies", parsed.data!); }
-export async function updateAgencyAction(formData: FormData) { await requireUser(); const parsed = updateAgencySchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","type","contact_person","email","phone","address","tax_id","commission_percent","default_rate_type_id","default_payment_terms","is_active","notes"])); if (!parsed.success) fail("agencies", parsed.error.issues[0]?.message ?? "Invalid agency."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("agencies", "agencies", id, hotel_id, data); }
+export async function createAgencyAction(formData: FormData) { return runSettingsDefinition("agency", "agencies", "create", formData); }
+export async function updateAgencyAction(formData: FormData) { return runSettingsDefinition("agency", "agencies", "update", formData); }
 export async function deleteAgencyAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("agencies", "agencies", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createChannelAction(formData: FormData) { await requireUser(); const parsed = channelSchema.safeParse(valuesFor(formData, ["hotel_id","name","channel_type","agency_id","is_active"])); if (!parsed.success) fail("channels", parsed.error.issues[0]?.message ?? "Invalid channel."); await insertDefinition("channels", "channels", parsed.data!); }
-export async function updateChannelAction(formData: FormData) { await requireUser(); const parsed = updateChannelSchema.safeParse(valuesFor(formData, ["id","hotel_id","name","channel_type","agency_id","is_active"])); if (!parsed.success) fail("channels", parsed.error.issues[0]?.message ?? "Invalid channel."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("channels", "channels", id, hotel_id, data); }
+export async function createChannelAction(formData: FormData) { return runSettingsDefinition("channel", "channels", "create", formData); }
+export async function updateChannelAction(formData: FormData) { return runSettingsDefinition("channel", "channels", "update", formData); }
 export async function deleteChannelAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("channels", "channels", f(formData,"id"), f(formData,"hotel_id")); }
 
 // ── Reservation classification & rules ──
-export async function createMarketAction(formData: FormData) { await requireUser(); const parsed = marketSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","description","is_active"])); if (!parsed.success) fail("markets", parsed.error.issues[0]?.message ?? "Invalid market."); await insertDefinition("markets", "markets", parsed.data!); }
-export async function updateMarketAction(formData: FormData) { await requireUser(); const parsed = updateMarketSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","description","is_active"])); if (!parsed.success) fail("markets", parsed.error.issues[0]?.message ?? "Invalid market."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("markets", "markets", id, hotel_id, data); }
+export async function createMarketAction(formData: FormData) { return runSettingsDefinition("market", "markets", "create", formData); }
+export async function updateMarketAction(formData: FormData) { return runSettingsDefinition("market", "markets", "update", formData); }
 export async function deleteMarketAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("markets", "markets", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createSegmentGroupAction(formData: FormData) { await requireUser(); const parsed = segmentGroupSchema.safeParse(valuesFor(formData, ["hotel_id","name","is_active"])); if (!parsed.success) fail("segment-groups", parsed.error.issues[0]?.message ?? "Invalid segment group."); await insertDefinition("segment_groups", "segment-groups", parsed.data!); }
-export async function updateSegmentGroupAction(formData: FormData) { await requireUser(); const parsed = updateSegmentGroupSchema.safeParse(valuesFor(formData, ["id","hotel_id","name","is_active"])); if (!parsed.success) fail("segment-groups", parsed.error.issues[0]?.message ?? "Invalid segment group."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("segment_groups", "segment-groups", id, hotel_id, data); }
+export async function createSegmentGroupAction(formData: FormData) { return runSettingsDefinition("segment_group", "segment-groups", "create", formData); }
+export async function updateSegmentGroupAction(formData: FormData) { return runSettingsDefinition("segment_group", "segment-groups", "update", formData); }
 export async function deleteSegmentGroupAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("segment_groups", "segment-groups", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createSegmentAction(formData: FormData) { await requireUser(); const parsed = segmentSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","segment_group_id","is_active"])); if (!parsed.success) fail("segments", parsed.error.issues[0]?.message ?? "Invalid segment."); await insertDefinition("segments", "segments", parsed.data!); }
-export async function updateSegmentAction(formData: FormData) { await requireUser(); const parsed = updateSegmentSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","segment_group_id","is_active"])); if (!parsed.success) fail("segments", parsed.error.issues[0]?.message ?? "Invalid segment."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("segments", "segments", id, hotel_id, data); }
+export async function createSegmentAction(formData: FormData) { return runSettingsDefinition("segment", "segments", "create", formData); }
+export async function updateSegmentAction(formData: FormData) { return runSettingsDefinition("segment", "segments", "update", formData); }
 export async function deleteSegmentAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("segments", "segments", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createSourceCodeAction(formData: FormData) { await requireUser(); const parsed = sourceCodeSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","category","is_active"])); if (!parsed.success) fail("source-codes", parsed.error.issues[0]?.message ?? "Invalid source code."); await insertDefinition("source_codes", "source-codes", parsed.data!); }
-export async function updateSourceCodeAction(formData: FormData) { await requireUser(); const parsed = updateSourceCodeSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","category","is_active"])); if (!parsed.success) fail("source-codes", parsed.error.issues[0]?.message ?? "Invalid source code."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("source_codes", "source-codes", id, hotel_id, data); }
+export async function createSourceCodeAction(formData: FormData) { return runSettingsDefinition("source_code", "source-codes", "create", formData); }
+export async function updateSourceCodeAction(formData: FormData) { return runSettingsDefinition("source_code", "source-codes", "update", formData); }
 export async function deleteSourceCodeAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("source_codes", "source-codes", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createReasonAction(formData: FormData) { await requireUser(); const parsed = reasonSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","reason_type","is_active"])); if (!parsed.success) fail("reasons", parsed.error.issues[0]?.message ?? "Invalid reason."); await insertDefinition("reasons", "reasons", parsed.data!); }
-export async function updateReasonAction(formData: FormData) { await requireUser(); const parsed = updateReasonSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","reason_type","is_active"])); if (!parsed.success) fail("reasons", parsed.error.issues[0]?.message ?? "Invalid reason."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("reasons", "reasons", id, hotel_id, data); }
+export async function createReasonAction(formData: FormData) { return runSettingsDefinition("reason", "reasons", "create", formData); }
+export async function updateReasonAction(formData: FormData) { return runSettingsDefinition("reason", "reasons", "update", formData); }
 export async function deleteReasonAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("reasons", "reasons", f(formData,"id"), f(formData,"hotel_id")); }
 
-export async function createCancellationRuleAction(formData: FormData) { await requireUser(); const parsed = cancellationRuleSchema.safeParse(valuesFor(formData, ["hotel_id","code","name","days_before_arrival","penalty_type","penalty_value","option_days","description","is_active"])); if (!parsed.success) fail("cancellation-rules", parsed.error.issues[0]?.message ?? "Invalid cancellation rule."); await insertDefinition("cancellation_rules", "cancellation-rules", parsed.data!); }
-export async function updateCancellationRuleAction(formData: FormData) { await requireUser(); const parsed = updateCancellationRuleSchema.safeParse(valuesFor(formData, ["id","hotel_id","code","name","days_before_arrival","penalty_type","penalty_value","option_days","description","is_active"])); if (!parsed.success) fail("cancellation-rules", parsed.error.issues[0]?.message ?? "Invalid cancellation rule."); const { id, hotel_id, ...data } = parsed.data!; await updateDefinition("cancellation_rules", "cancellation-rules", id, hotel_id, data); }
+export async function createCancellationRuleAction(formData: FormData) { return runSettingsDefinition("cancellation_rule", "cancellation-rules", "create", formData); }
+export async function updateCancellationRuleAction(formData: FormData) { return runSettingsDefinition("cancellation_rule", "cancellation-rules", "update", formData); }
 export async function deleteCancellationRuleAction(formData: FormData) { await requireUser(); await deleteOrDeactivateDefinition("cancellation_rules", "cancellation-rules", f(formData,"id"), f(formData,"hotel_id")); }

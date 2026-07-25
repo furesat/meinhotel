@@ -31,11 +31,22 @@ import {
   findRoomConflicts,
   mergeReservations,
   nightsBetween,
-  occupiedRoomIds as occupiedRoomIdsForRange,
   reconciledLocalIds,
   validateReservationDraft,
   type DraftError,
 } from "@/lib/front-office/reservation-draft";
+import {
+  buildAvailableRoomOptions,
+  selectableRoomOptions,
+  type AvailableRoomOption,
+  type RoomAvailabilityState,
+  type StayBlock,
+} from "@/lib/front-office/room-availability";
+import { loadAvailableRooms } from "@/server/actions/room-availability";
+import { ReservationOccupants } from "@/components/front-office/reservation-occupants";
+import { defaultGuestPickerAdapters } from "@/components/front-office/guest-picker-adapters";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { referenceStrings } from "@/lib/reference-management/i18n";
 
 type ReceptionScreenProps = {
   today: string;
@@ -2430,10 +2441,88 @@ function NewReservationWorkspace({
   const nights = nightsBetween(form.checkIn, form.checkOut);
   const selectedRoom = rooms.find((room) => room.id === form.roomId) ?? null;
   const roomCapacity = selectedRoom?.room_categories?.max_occupancy ?? null;
-  const occupied = useMemo(
-    () => occupiedRoomIdsForRange(reservations, form.checkIn, form.checkOut),
-    [reservations, form.checkIn, form.checkOut],
+  // Canonical availability (#16): the ONLY rooms offered are selectable ones for
+  // the CURRENT dates. Recomputes whenever the dates change (via the memo deps),
+  // so a stale room list can never survive a date edit. The DB exclusion
+  // constraint remains the final concurrency guard at insert time.
+  const roomStrings = referenceStrings(useAppLanguage()).rooms;
+  const roomBlocks = useMemo<StayBlock[]>(
+    () =>
+      reservations.map((reservation) => ({
+        reservation_id: reservation.id,
+        room_id: reservation.room_id,
+        status: reservation.status,
+        source: "reservation" as const,
+        check_in: reservation.check_in,
+        check_out: reservation.check_out,
+      })),
+    [reservations],
   );
+  // Server-reloaded availability after a save-time race (null = use the local
+  // client preview computed from the preloaded reservations).
+  const [serverAvailability, setServerAvailability] = useState<AvailableRoomOption[] | null>(null);
+  const localRoomOptions = useMemo(
+    () =>
+      buildAvailableRoomOptions(rooms, roomBlocks, {
+        from: form.checkIn,
+        to: form.checkOut,
+        adults: Number.isFinite(adultsCount) ? adultsCount : null,
+        children: Number.isFinite(childrenCount) ? childrenCount : null,
+      }),
+    [rooms, roomBlocks, form.checkIn, form.checkOut, adultsCount, childrenCount],
+  );
+  const roomOptions = serverAvailability ?? localRoomOptions;
+  const selectableRooms = useMemo(() => selectableRoomOptions(roomOptions), [roomOptions]);
+  // The chosen room's real state (not always "occupied") — drives the label.
+  const chosenState: RoomAvailabilityState | null = form.roomId
+    ? roomOptions.find((room) => room.id === form.roomId)?.state ?? null
+    : null;
+  const chosenRoomUnavailable = Boolean(chosenState && chosenState !== "available");
+  const chosenRoom = rooms.find((room) => room.id === form.roomId) ?? null;
+
+  function roomStateLabel(state: RoomAvailabilityState): string {
+    switch (state) {
+      case "occupied": return roomStrings.occupied;
+      case "out_of_order": return roomStrings.outOfOrder;
+      case "maintenance_block": return roomStrings.maintenanceBlock;
+      case "not_inspected": return roomStrings.notInspected;
+      case "inactive": return roomStrings.inactive;
+      case "wrong_type": return roomStrings.wrongType;
+      case "adult_capacity": return roomStrings.adultCapacity;
+      case "child_capacity": return roomStrings.childCapacity;
+      case "total_capacity": return roomStrings.totalCapacity;
+      case "below_min": return roomStrings.belowMin;
+      case "dates_required": return roomStrings.datesRequired;
+      case "invalid_date_range": return roomStrings.invalidDates;
+      default: return roomStrings.unavailable;
+    }
+  }
+
+  // Fresh inputs → drop any server-reloaded list and recompute locally; a new
+  // race will refetch. (Preserves every other unsaved form field.)
+  useEffect(() => {
+    setServerAvailability(null);
+  }, [form.checkIn, form.checkOut, adultsCount, childrenCount]);
+
+  // Real race recovery (#16 Part 5): on a save-time room_unavailable conflict,
+  // reload the AUTHORITATIVE availability from the server and replace the list —
+  // the newly-occupied room drops out of alternatives for real.
+  useEffect(() => {
+    if (state.ok || state.code !== "room_unavailable") return;
+    let alive = true;
+    void loadAvailableRooms({
+      from: form.checkIn,
+      to: form.checkOut,
+      adults: Number.isFinite(adultsCount) ? adultsCount : null,
+      children: Number.isFinite(childrenCount) ? childrenCount : null,
+    }).then((result) => {
+      if (alive && result.ok) setServerAvailability(result.options);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   // Preview only — the visible reservation window may be partial; the database
   // exclusion constraint stays authoritative at insert time.
   const conflicts = useMemo(
@@ -2443,15 +2532,12 @@ function NewReservationWorkspace({
         : [],
     [reservations, form.roomId, form.checkIn, form.checkOut],
   );
-  const freeAlternatives = useMemo(
-    () =>
-      rooms
-        .filter(
-          (room) => !occupied.has(room.id) && room.housekeeping_status !== "out_of_order",
-        )
-        .slice(0, 8),
-    [rooms, occupied],
-  );
+  // Alternatives come from the SAME canonical selectable set as the dropdown, so
+  // a suggested "free" room can never be one that was already occupied.
+  const freeAlternatives = useMemo(() => {
+    const selectableIds = new Set(selectableRooms.map((room) => room.id));
+    return rooms.filter((room) => selectableIds.has(room.id)).slice(0, 8);
+  }, [rooms, selectableRooms]);
 
   function setField<K extends keyof typeof form>(key: K, value: string) {
     setForm((current) => {
@@ -2688,15 +2774,27 @@ function NewReservationWorkspace({
                     onChange={(event) => setField("roomId", event.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   >
-                    <option value="">Odasız oluştur</option>
-                    {rooms.map((room) => (
+                    <option value="">{roomStrings.noRoom}</option>
+                    {/* Only selectable rooms for the chosen dates are offered. */}
+                    {selectableRooms.map((room) => (
                       <option key={room.id} value={room.id}>
-                        {room.number} · {room.room_categories?.code ?? "—"}
-                        {occupied.has(room.id) ? " · DOLU" : ""}
-                        {room.housekeeping_status === "out_of_order" ? " · KULLANIM DIŞI" : ""}
+                        {room.number} · {room.roomTypeCode ?? "—"}
                       </option>
                     ))}
+                    {/* A previously-chosen room that is now unavailable stays
+                        visible (flagged) so the value never silently disappears. */}
+                    {chosenRoomUnavailable && chosenRoom ? (
+                      <option value={chosenRoom.id}>
+                        {chosenRoom.number} · {chosenRoom.room_categories?.code ?? "—"} · {chosenState ? roomStateLabel(chosenState) : roomStrings.unavailable}
+                      </option>
+                    ) : null}
                   </select>
+                  {selectableRooms.length === 0 && !chosenRoomUnavailable ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-amber)]">{roomStrings.emptyState}</span>
+                  ) : null}
+                  {chosenRoomUnavailable ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-red)]">{roomStrings.selectedUnavailable}</span>
+                  ) : null}
                   {roomCapacity ? (
                     <span className="mt-1 block text-xs text-[var(--pms-text-dim)]">
                       Kapasite: {roomCapacity} kişi
@@ -2723,6 +2821,19 @@ function NewReservationWorkspace({
                   <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
                 </div>
               ) : null}
+              {/* Occupancy-first accompanying guests — ALWAYS visible after the
+                  occupancy is chosen (never hidden under "more"). Every slot is a
+                  real searchable GuestPicker (search/select/create/edit/full-card)
+                  with ISO nationality + child DOB; the committed value is the
+                  strict `occupants` JSON payload the server parses. */}
+              <ReservationOccupants
+                hotelId={hotelId}
+                checkIn={form.checkIn}
+                adults={adultsCount}
+                childrenCount={childrenCount}
+                adapters={defaultGuestPickerAdapters}
+                initialGuests={guests as never}
+              />
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
                 <input
@@ -2738,25 +2849,11 @@ function NewReservationWorkspace({
                 className="justify-self-start text-xs font-semibold text-[var(--pms-accent)]"
                 aria-expanded={moreOpen}
               >
-                {moreOpen ? "▾" : "▸"} Ek misafirler ve not
+                {moreOpen ? "▾" : "▸"} Not
               </button>
               {/* CSS-hidden (NOT unmounted): collapsed fields keep their values
                   and still submit — unmounting was the original data-loss bug. */}
               <div className={moreOpen ? "grid gap-2" : "hidden"}>
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      name={`additional_${i}_first_name`}
-                      placeholder={`${i + 1}. misafir adı`}
-                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                    />
-                    <input
-                      name={`additional_${i}_last_name`}
-                      placeholder={`${i + 1}. misafir soyadı`}
-                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                    />
-                  </div>
-                ))}
                 <textarea
                   name="notes"
                   placeholder="Not"
@@ -2770,7 +2867,9 @@ function NewReservationWorkspace({
               ) : null}
               {roomWasTaken ? (
                 <div className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm">
-                  <p className="font-semibold text-[var(--pms-red)]">{state.error}</p>
+                  {/* Race condition (#16.9): a safe, translated message + a list
+                      refreshed from the canonical selectable set. */}
+                  <p className="font-semibold text-[var(--pms-red)]">{roomStrings.roomTaken}</p>
                   <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
                 </div>
               ) : state.error && !state.ok ? (
