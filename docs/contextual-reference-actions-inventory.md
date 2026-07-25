@@ -4,6 +4,45 @@ Companion to the reusable contextual master-data pattern
 (`components/reference/*`, `lib/reference-management/*`,
 `server/reference-management/service.ts`, `server/actions/reference-actions.ts`).
 
+## Round 4 — authoritative availability + occupancy-first backbone
+
+Elevates the room-availability work to an authoritative server service and fixes
+every correctness gap the follow-up flagged, plus lands the tested backbone of
+the occupancy-first flow. Honest per-part status:
+
+| Part | Item | Status |
+|---|---|---|
+| 1 | **Authoritative server availability** (`server/room-availability/service.ts` + `server/actions/room-availability.ts`) — loads room_stays (authoritative) + reservations (compat), room_categories capacity, hotel inspection setting; browser no longer computes hotel inventory | ✅ implemented |
+| 1 | **Source-aware status normalization** (`reservation-status.ts`: reservations→confirmed/checked_in, room_stays→reserved/in_house; dedupe across sources) | ✅ implemented, unit-tested |
+| 2 | **Dates fail closed** (`dates_required` / `invalid_date_range`; no room offered until valid) + TR/DE/EN | ✅ implemented, tested |
+| 3 | **Real capacity model** (max_adults / max_children / max_occupancy / min_occupancy; adults+children inputs; missing-metadata fail-safe) | ✅ implemented, tested |
+| 4 | **Real sellability** (is_active, out_of_order, maintenance_block, inspection===`inspected` matching `pms_assert_room_sellable`, wrong_type) — inspection policy actually passed by the server service | ✅ implemented, tested |
+| 5 | **Real race recovery** — reception calls `loadAvailableRooms` on `room_unavailable`, replaces the list from the server, preserves all other fields | ✅ implemented |
+| 6 | **Correct unavailable reason** per state (not always "occupied"), TR/DE/EN for every reason | ✅ implemented |
+| 7 | **Room-selector inventory + regression test** (`tests/room-selector-wiring.test.ts`) | ✅ implemented |
+| 8 | **Edit/change/assign** use fixed reservation dates + `excludeReservationId`; current room retained; move-dates keeps its room with server re-validation | ✅ implemented (edit/assign); move-dates has no picker |
+| 9 | **Group multi-row de-dup** (`excludePickedInOtherRows`) | ✅ helper implemented + tested (no group physical-assignment UI exists yet to wire) |
+| 13 | **RLS migration run on real Postgres 16** — RD1–RD15 PASS, migration applies in sequence, idempotent | ✅ verified (not applied to prod) |
+| 10 | **Occupancy-first flow** — tested pure backbone landed (`lib/front-office/occupancy-slots.ts`: slot derivation, stable identity, safe reconciliation with removal confirmation, child-age/pricing integrity, occupancy validation) | ◑ backbone implemented + tested; DOM rebuild + atomic aggregate wiring remain |
+| 11 | **Mobile reservation UX** | ⏸️ not in this round |
+| 12 | **Browser/component harness** | ⏸️ not added (no DOM harness in repo; logic covered by unit tests, not claimed as DOM coverage) |
+
+**Room-selector inventory (Part 7):** transactional selectors are
+`reception-screen` (service + reactive race reload), `reservations/page`
+(computes selectable detailRooms), `reservation-detail` AvailableRooms
+(via-parent), `reservation-form` (via-parent; non-reactive create path is the
+documented #15 follow-up), `rooms/available` (availability-gated via the legacy
+module — offers only `available`; canonical migration is a follow-up). The
+wiring test fails if a new `room_id` selector appears unclassified. Filter/report
+room dropdowns are excluded by design.
+
+**Honest remaining:** the reactive occupancy-first reservation **DOM** (Part 10
+UI), mobile redesign (Part 11), and a browser/component test harness (Part 12).
+The availability policy, authoritative server service, and occupancy-slot
+integrity backbone they build on are landed and tested.
+
+---
+
 ## Round 3 — room availability (#16): never offer an occupied/unavailable room
 
 One canonical, pure availability service now decides which physical rooms a

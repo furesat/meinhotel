@@ -361,6 +361,7 @@ export default async function ReservationsPage({
                 reservation_id: r.id,
                 room_id: r.room_id,
                 status: r.status,
+                source: "reservation" as const,
                 check_in: r.check_in,
                 check_out: r.check_out,
               })),

@@ -38,8 +38,11 @@ import {
 import {
   buildAvailableRoomOptions,
   selectableRoomOptions,
+  type AvailableRoomOption,
+  type RoomAvailabilityState,
   type StayBlock,
 } from "@/lib/front-office/room-availability";
+import { loadAvailableRooms } from "@/server/actions/room-availability";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
 
@@ -2447,25 +2450,77 @@ function NewReservationWorkspace({
         reservation_id: reservation.id,
         room_id: reservation.room_id,
         status: reservation.status,
+        source: "reservation" as const,
         check_in: reservation.check_in,
         check_out: reservation.check_out,
       })),
     [reservations],
   );
-  const selectableRooms = useMemo(
+  // Server-reloaded availability after a save-time race (null = use the local
+  // client preview computed from the preloaded reservations).
+  const [serverAvailability, setServerAvailability] = useState<AvailableRoomOption[] | null>(null);
+  const localRoomOptions = useMemo(
     () =>
-      selectableRoomOptions(
-        buildAvailableRoomOptions(rooms, roomBlocks, { from: form.checkIn, to: form.checkOut }),
-      ),
-    [rooms, roomBlocks, form.checkIn, form.checkOut],
+      buildAvailableRoomOptions(rooms, roomBlocks, {
+        from: form.checkIn,
+        to: form.checkOut,
+        adults: Number.isFinite(adultsCount) ? adultsCount : null,
+        children: Number.isFinite(childrenCount) ? childrenCount : null,
+      }),
+    [rooms, roomBlocks, form.checkIn, form.checkOut, adultsCount, childrenCount],
   );
-  // If the operator's chosen room is no longer selectable after a date change,
-  // keep it visible (flagged) so the select never silently blanks; the conflict
-  // banner tells them to re-pick and the server re-validates.
-  const chosenRoomUnavailable = form.roomId
-    ? !selectableRooms.some((room) => room.id === form.roomId)
-    : false;
+  const roomOptions = serverAvailability ?? localRoomOptions;
+  const selectableRooms = useMemo(() => selectableRoomOptions(roomOptions), [roomOptions]);
+  // The chosen room's real state (not always "occupied") — drives the label.
+  const chosenState: RoomAvailabilityState | null = form.roomId
+    ? roomOptions.find((room) => room.id === form.roomId)?.state ?? null
+    : null;
+  const chosenRoomUnavailable = Boolean(chosenState && chosenState !== "available");
   const chosenRoom = rooms.find((room) => room.id === form.roomId) ?? null;
+
+  function roomStateLabel(state: RoomAvailabilityState): string {
+    switch (state) {
+      case "occupied": return roomStrings.occupied;
+      case "out_of_order": return roomStrings.outOfOrder;
+      case "maintenance_block": return roomStrings.maintenanceBlock;
+      case "not_inspected": return roomStrings.notInspected;
+      case "inactive": return roomStrings.inactive;
+      case "wrong_type": return roomStrings.wrongType;
+      case "adult_capacity": return roomStrings.adultCapacity;
+      case "child_capacity": return roomStrings.childCapacity;
+      case "total_capacity": return roomStrings.totalCapacity;
+      case "below_min": return roomStrings.belowMin;
+      case "dates_required": return roomStrings.datesRequired;
+      case "invalid_date_range": return roomStrings.invalidDates;
+      default: return roomStrings.unavailable;
+    }
+  }
+
+  // Fresh inputs → drop any server-reloaded list and recompute locally; a new
+  // race will refetch. (Preserves every other unsaved form field.)
+  useEffect(() => {
+    setServerAvailability(null);
+  }, [form.checkIn, form.checkOut, adultsCount, childrenCount]);
+
+  // Real race recovery (#16 Part 5): on a save-time room_unavailable conflict,
+  // reload the AUTHORITATIVE availability from the server and replace the list —
+  // the newly-occupied room drops out of alternatives for real.
+  useEffect(() => {
+    if (state.ok || state.code !== "room_unavailable") return;
+    let alive = true;
+    void loadAvailableRooms({
+      from: form.checkIn,
+      to: form.checkOut,
+      adults: Number.isFinite(adultsCount) ? adultsCount : null,
+      children: Number.isFinite(childrenCount) ? childrenCount : null,
+    }).then((result) => {
+      if (alive && result.ok) setServerAvailability(result.options);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   // Preview only — the visible reservation window may be partial; the database
   // exclusion constraint stays authoritative at insert time.
   const conflicts = useMemo(
@@ -2728,7 +2783,7 @@ function NewReservationWorkspace({
                         visible (flagged) so the value never silently disappears. */}
                     {chosenRoomUnavailable && chosenRoom ? (
                       <option value={chosenRoom.id}>
-                        {chosenRoom.number} · {chosenRoom.room_categories?.code ?? "—"} · {roomStrings.occupied}
+                        {chosenRoom.number} · {chosenRoom.room_categories?.code ?? "—"} · {chosenState ? roomStateLabel(chosenState) : roomStrings.unavailable}
                       </option>
                     ) : null}
                   </select>
