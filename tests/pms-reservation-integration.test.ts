@@ -127,6 +127,51 @@ run("occupant context: role/kind/order/age + stay-context nationality/contact pe
   assert.match(output, /O6 unknown child age never fabricated/);
 });
 
+run("occupant context: members can read, direct DML is denied, authorized reservation RPCs still write", async () => {
+  applyHarness();
+  seedRoleMembers();
+
+  // The aggregate RPC remains available to the three reservation-writing roles.
+  const reservationIds = [U1, U_MANAGER, U_FRONT].map((uid, index) =>
+    createAs(uid, null, `2046-0${index + 1}-01`, `2046-0${index + 1}-03`),
+  );
+  for (const reservationId of reservationIds) {
+    assert.match(reservationId, /^[0-9a-f-]{36}$/, "authorized RPC returns a reservation id");
+    assert.equal(
+      psql(`select count(*) from public.reservation_occupants where reservation_id='${reservationId}' and role='primary';`).trim(),
+      "1",
+      "SECURITY DEFINER RPC persists the primary occupant",
+    );
+  }
+
+  const targetReservation = reservationIds[0];
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_HOUSE, U_STAFF]) {
+    const visible = lastLine(asUser(
+      uid,
+      `select count(*) from public.reservation_occupants where reservation_id='${targetReservation}'`,
+    ));
+    assert.equal(visible, "1", `${uid} can read its hotel's occupant row`);
+
+    const insert = await asUserExpectFail(
+      uid,
+      `insert into public.reservation_occupants (hotel_id,reservation_id,guest_id,role,kind,ordinal,slot_key) values ('${HA}','${targetReservation}','${GA2}','accompanying','adult',1,'adult-1')`,
+    );
+    assert.notEqual(insert.code, 0, `${uid} cannot directly insert an occupant`);
+
+    // PostgreSQL RLS reports UPDATE/DELETE against invisible write rows as zero
+    // affected rows rather than necessarily raising. Prove the durable result,
+    // not a client-specific status mapping.
+    asUser(uid, `update public.reservation_occupants set nationality='DE' where reservation_id='${targetReservation}'`);
+    asUser(uid, `delete from public.reservation_occupants where reservation_id='${targetReservation}'`);
+
+    assert.equal(
+      psql(`select count(*) from public.reservation_occupants where reservation_id='${targetReservation}' and nationality is null;`).trim(),
+      "1",
+      `${uid} direct DML attempts leave the occupant unchanged`,
+    );
+  }
+});
+
 run("history + policy hardening: DRAFT card sync, registration_locked, archived stays, settings-derived policy, privilege matrix", () => {
   applyHarness();
   const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", HARDENING_SQL], {

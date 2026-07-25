@@ -112,6 +112,18 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 ## Recent Changes
 
+## 2026-07-25 — Reservation occupant direct-write hardening (phase 1)
+
+chg:
+
+- f: supabase/migrations/20260725140000_reservation_occupant_write_hardening.sql + tests/pms-reservation-integration.test.ts
+  a: fix
+  n: additive RLS hardening keeps hotel-scoped reads but makes reservation occupant writes SECURITY-DEFINER-RPC-only; PostgreSQL role coverage proves authorized RPC continuity and direct-DML denial
+
+next:
+
+- Continue the split occupant-integrity work from `.ai/CONTINUATION.md`: nullable unnamed slots, strict SQL payload validation/legacy compatibility, then selection-aware primary contact state.
+
 ## 2026-07-23 — Reservation pricing completion phase 1
 
 chg:
