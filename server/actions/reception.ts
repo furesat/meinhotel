@@ -55,7 +55,16 @@ function collectAdditionalGuests(formData: FormData): PmsAdditionalGuest[] {
     const first = str(formData, `additional_${i}_first_name`) || parsed.firstName;
     const last = str(formData, `additional_${i}_last_name`) || parsed.lastName;
     if (!first && !last) continue;
-    guests.push({ first_name: first, last_name: last });
+    // Occupancy-first slots also capture a date of birth (child pricing) and
+    // nationality; persist them onto the created accompanying guest when given.
+    const dob = str(formData, `additional_${i}_dob`);
+    const nationality = str(formData, `additional_${i}_nationality`);
+    guests.push({
+      first_name: first,
+      last_name: last,
+      ...(dob ? { date_of_birth: dob } : {}),
+      ...(nationality ? { nationality } : {}),
+    });
   }
   return guests;
 }

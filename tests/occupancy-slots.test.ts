@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  accompanyingSlots,
   childAgeKnown,
   childPricingAges,
   deriveOccupantSlots,
@@ -21,6 +22,15 @@ test("adults=3, children=2 derives five slots: primary + 2 adults + 2 children",
   assert.equal(slots[0].isPrimary, true);
   assert.equal(slots.filter((s) => s.isPrimary).length, 1);
   assert.equal(slots.filter((s) => s.kind === "child").length, 2);
+});
+
+test("accompanyingSlots excludes the primary and caps to the form limit", () => {
+  // adults=3, children=2 → accompanying = adult-1, adult-2, child-0, child-1 (4).
+  assert.deepEqual(accompanyingSlots(3, 2).map((s) => s.key), ["adult-1", "adult-2", "child-0", "child-1"]);
+  // Primary only → no accompanying slots.
+  assert.deepEqual(accompanyingSlots(1, 0), []);
+  // Cap at 4: adults=5, children=2 → 6 accompanying, capped to 4.
+  assert.equal(accompanyingSlots(5, 2, 4).length, 4);
 });
 
 test("at least one adult (primary) always exists", () => {

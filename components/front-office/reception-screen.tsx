@@ -43,6 +43,7 @@ import {
   type StayBlock,
 } from "@/lib/front-office/room-availability";
 import { loadAvailableRooms } from "@/server/actions/room-availability";
+import { OccupantSlots } from "@/components/front-office/occupant-slots";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
 
@@ -2839,20 +2840,10 @@ function NewReservationWorkspace({
               {/* CSS-hidden (NOT unmounted): collapsed fields keep their values
                   and still submit — unmounting was the original data-loss bug. */}
               <div className={moreOpen ? "grid gap-2" : "hidden"}>
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="grid gap-2 sm:grid-cols-2">
-                    <input
-                      name={`additional_${i}_first_name`}
-                      placeholder={`${i + 1}. misafir adı`}
-                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                    />
-                    <input
-                      name={`additional_${i}_last_name`}
-                      placeholder={`${i + 1}. misafir soyadı`}
-                      className="h-10 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
-                    />
-                  </div>
-                ))}
+                {/* Occupancy-first accompanying guests: slots derived from the
+                    adults/children counts, child slots capture a date of birth,
+                    data is retained across count changes (no silent loss). */}
+                <OccupantSlots adults={adultsCount} childrenCount={childrenCount} />
                 <textarea
                   name="notes"
                   placeholder="Not"

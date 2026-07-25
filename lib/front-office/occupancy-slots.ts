@@ -57,6 +57,15 @@ export function deriveOccupantSlots(adults: number, children: number): OccupantS
   return slots;
 }
 
+/** The accompanying occupant slots (everything except the primary / adult-0),
+ *  optionally capped to a maximum (e.g. a form that supports N additional). */
+export function accompanyingSlots(adults: number, children: number, max?: number): OccupantSlot[] {
+  const rest = deriveOccupantSlots(adults, children).filter(
+    (slot) => !(slot.kind === "adult" && slot.index === 0),
+  );
+  return max != null ? rest.slice(0, max) : rest;
+}
+
 export type ReconcileResult = {
   slots: OccupantSlot[];
   /** Assignments carried over to the new slot set (by stable key). */

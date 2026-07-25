@@ -23,7 +23,7 @@ the occupancy-first flow. Honest per-part status:
 | 8 | **Edit/change/assign** use fixed reservation dates + `excludeReservationId`; current room retained; move-dates keeps its room with server re-validation | ✅ implemented (edit/assign); move-dates has no picker |
 | 9 | **Group multi-row de-dup** (`excludePickedInOtherRows`) | ✅ helper implemented + tested (no group physical-assignment UI exists yet to wire) |
 | 13 | **RLS migration run on real Postgres 16** — RD1–RD15 PASS, migration applies in sequence, idempotent | ✅ verified (not applied to prod) |
-| 10 | **Occupancy-first flow** — tested pure backbone landed (`lib/front-office/occupancy-slots.ts`: slot derivation, stable identity, safe reconciliation with removal confirmation, child-age/pricing integrity, occupancy validation) | ◑ backbone implemented + tested; DOM rebuild + atomic aggregate wiring remain |
+| 10 | **Occupancy-first flow** — tested pure backbone (`lib/front-office/occupancy-slots.ts`) **plus** reactive occupancy-derived accompanying-guest slots wired into the reception quick-create (`components/front-office/occupant-slots.tsx`): dynamic slot count from adults/children, stable slot identity, per-child date of birth persisted (server reads `additional_<i>_dob`/`_nationality` → `PmsAdditionalGuest`), data retained on count reduction (named + restorable, no silent loss), TR/DE/EN | ◑ backbone + reception slots wired + tested; per-slot searchable guest pickers and the pricing full-form occupancy-first rebuild remain |
 | 11 | **Mobile reservation UX** | ⏸️ not in this round |
 | 12 | **Browser/component harness** | ⏸️ not added (no DOM harness in repo; logic covered by unit tests, not claimed as DOM coverage) |
 
