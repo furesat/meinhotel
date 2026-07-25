@@ -11,6 +11,12 @@
 // created record is appended to the LOCAL option cache and auto-selected — no
 // router.refresh(), no navigation, no parent reset.
 //
+// Search mode does REAL hotel-scoped server search (debounced, stale-guarded,
+// capped, deduped). A selected id outside the preload is resolved to its real
+// record via a typed loader — never shown as a raw UUID. Refresh reloads the
+// selected option in place. Prop changes (switching reservations, refreshed
+// option lists) sync without clobbering a dirty local selection.
+//
 // Permission gating uses the same role context + canonical matrix as the rest of
 // the app (useCurrentRole → canManage); the server re-checks every mutation.
 
@@ -21,28 +27,32 @@ import { useAppLanguage } from "@/components/i18n/language-context";
 import { Plus, Pencil, MoreHorizontal, ExternalLink, RefreshCw, Check } from "@/components/ui/icons";
 import { EntityEditorHost } from "@/components/reference/entity-editor-host";
 import { SimpleDefinitionEditor } from "@/components/reference/simple-definition-editor";
-import {
-  MANAGE_POLICIES,
-  canManage,
-  referenceEntity,
-} from "@/lib/reference-management/entity-registry";
+import { loadReferenceOption, searchReferenceEntity } from "@/server/actions/reference-actions";
+import { MANAGE_POLICIES, canManage, referenceEntity } from "@/lib/reference-management/entity-registry";
 import { referenceStrings, withQuery } from "@/lib/reference-management/i18n";
 import {
+  createStaleGuard,
+  dedupeById,
   filterOptions,
   findOption,
   selectableOptions,
   sortForDisplay,
   upsertOption,
 } from "@/lib/reference-management/options";
-import type {
-  ReferenceEntityKey,
-  ReferenceOption,
-} from "@/lib/reference-management/types";
+import type { ReferenceEntityKey, ReferenceOption } from "@/lib/reference-management/types";
 
 const CONTROL =
   "h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm text-[var(--pms-text)] outline-none focus:border-[var(--pms-accent)]";
 const ACTION_BTN =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[var(--pms-text-dim)] transition-colors hover:bg-[var(--pms-card)] hover:text-[var(--pms-text)] disabled:cursor-not-allowed disabled:opacity-40";
+
+/** Stable identity for an option list (order-independent id set). */
+function optionsKeyOf(options: readonly ReferenceOption[]): string {
+  return options
+    .map((option) => `${option.id}:${option.active === false ? "0" : "1"}`)
+    .sort()
+    .join("|");
+}
 
 export function ManagedReferenceField({
   name,
@@ -78,29 +88,51 @@ export function ManagedReferenceField({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [highlight, setHighlight] = useState(0);
+  const [remote, setRemote] = useState<ReferenceOption[]>([]);
+  const [searching, setSearching] = useState(false);
+  // #9: a selected id not present in the preload is resolved to its real record.
+  const [resolved, setResolved] = useState<ReferenceOption | null>(null);
+  const [resolveState, setResolveState] = useState<"idle" | "loading" | "missing">("idle");
+  const [refreshing, setRefreshing] = useState(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | null>(null);
+  const searchGuard = useRef(createStaleGuard());
+  const resolveGuard = useRef(createStaleGuard());
+  const lastDefault = useRef<string>(defaultValue ?? "");
+  const lastOptionsKey = useRef<string>(optionsKeyOf(initialOptions));
+  const localCreatedIds = useRef<Set<string>>(new Set());
 
   const manage = canManage(MANAGE_POLICIES[entityKey], role);
   const canCreate = descriptor.supportsCreate && manage;
   const canEditEntity = descriptor.supportsEdit && manage;
   const showActions = canCreate || canEditEntity;
 
-  // A saved relation whose record is not in the preloaded (active-only) list —
-  // e.g. editing a reservation whose board type was later deactivated — must
-  // never be silently dropped. Keep it visible with an inactive marker; the
-  // hidden input already preserves the id on submit either way.
-  const effectiveOptions = useMemo(() => {
-    if (selectedId && !findOption(options, selectedId)) {
-      return [...options, { id: selectedId, label: selectedId, active: false } as ReferenceOption];
+  // ── #12 Prop synchronization ───────────────────────────────────────────────
+  // A new defaultValue (parent switched to another reservation) resets the bound
+  // id; a refreshed option list merges in, PRESERVING options created locally
+  // that the server props do not carry yet. Neither clobbers a dirty selection
+  // that the user themselves changed (tracked via lastDefault).
+  useEffect(() => {
+    const next = defaultValue ?? "";
+    if (next !== lastDefault.current) {
+      lastDefault.current = next;
+      setSelectedId(next);
+      setResolved(null);
+      setResolveState("idle");
     }
-    return options;
-  }, [options, selectedId]);
+  }, [defaultValue]);
 
-  const selectedOption = findOption(effectiveOptions, selectedId);
-  const selectedInactive = Boolean(selectedOption && selectedOption.active === false);
+  const incomingKey = optionsKeyOf(initialOptions);
+  useEffect(() => {
+    if (incomingKey === lastOptionsKey.current) return;
+    lastOptionsKey.current = incomingKey;
+    setOptions((current) => {
+      const localOnly = current.filter((option) => localCreatedIds.current.has(option.id) && !findOption(initialOptions, option.id));
+      return sortForDisplay(dedupeById([...initialOptions, ...localOnly]));
+    });
+  }, [incomingKey, initialOptions]);
 
   useEffect(() => {
     return () => {
@@ -118,6 +150,55 @@ export function ManagedReferenceField({
     return () => document.removeEventListener("mousedown", onDocClick);
   }, [menuOpen, searchOpen]);
 
+  // ── #9 Resolve a selected id that is not in the option cache ────────────────
+  useEffect(() => {
+    if (!selectedId || findOption(options, selectedId) || (resolved && resolved.id === selectedId)) return;
+    const requestId = resolveGuard.current.next();
+    setResolveState("loading");
+    void loadReferenceOption(entityKey, selectedId).then((result) => {
+      if (!resolveGuard.current.isCurrent(requestId)) return;
+      if (result.ok) {
+        setResolved(result.option);
+        setResolveState("idle");
+      } else {
+        setResolveState("missing"); // deleted / cross-hotel — id still preserved
+      }
+    });
+  }, [selectedId, options, entityKey, resolved]);
+
+  // ── #8 Debounced hotel-scoped server search (search mode only) ──────────────
+  useEffect(() => {
+    if (descriptor.listMode !== "search") return;
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setRemote([]);
+      setSearching(false);
+      return;
+    }
+    const requestId = searchGuard.current.next();
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      void searchReferenceEntity(entityKey, trimmed, 20).then((result) => {
+        if (!searchGuard.current.isCurrent(requestId)) return; // drop stale
+        setSearching(false);
+        if (result.ok) setRemote(result.options);
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query, entityKey, descriptor.listMode]);
+
+  const effectiveOptions = useMemo(() => {
+    if (selectedId && !findOption(options, selectedId) && resolved && resolved.id === selectedId) {
+      return [...options, resolved];
+    }
+    return options;
+  }, [options, selectedId, resolved]);
+
+  const selectedOption = findOption(effectiveOptions, selectedId);
+  const selectedInactive = Boolean(selectedOption && selectedOption.active === false);
+  const selectedMissing = Boolean(selectedId) && !selectedOption && resolveState === "missing";
+  const selectedLoading = Boolean(selectedId) && !selectedOption && resolveState === "loading";
+
   function announce(message: string) {
     setToast(message);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
@@ -126,13 +207,15 @@ export function ManagedReferenceField({
 
   function selectId(id: string) {
     setSelectedId(id);
-    onSelectedChange?.(id || null, findOption(options, id));
+    if (id) setResolveState("idle");
+    onSelectedChange?.(id || null, findOption(effectiveOptions, id));
   }
 
   function handleSaved(mode: "create" | "edit", option: ReferenceOption) {
-    // Local cache update: append-or-replace by id, keep active-first ordering,
-    // then select the record. No navigation, no parent reset.
+    if (mode === "create") localCreatedIds.current.add(option.id);
     setOptions((current) => sortForDisplay(upsertOption(current, option)));
+    setResolved(option);
+    setResolveState("idle");
     setSelectedId(option.id);
     onSelectedChange?.(option.id, option);
     setEditor(null);
@@ -140,7 +223,39 @@ export function ManagedReferenceField({
     announce(mode === "create" ? strings.status.createdSuccessfully : strings.status.updatedSuccessfully);
   }
 
-  // ── Picker: small-list (native select) vs. searchable combobox ─────────────
+  async function refreshSelected() {
+    if (!selectedId) return;
+    setMenuOpen(false);
+    setRefreshing(true);
+    const result = await loadReferenceOption(entityKey, selectedId);
+    setRefreshing(false);
+    if (result.ok) {
+      setOptions((current) => sortForDisplay(upsertOption(current, result.option)));
+      setResolved(result.option);
+      setResolveState("idle");
+      announce(strings.status.updatedSuccessfully);
+    } else {
+      setResolveState("missing");
+      announce(strings.errors.couldNotRefresh);
+    }
+  }
+
+  function openCreate(prefillQuery?: string) {
+    const prefill: Record<string, string> = {};
+    const trimmed = (prefillQuery ?? "").trim();
+    if (trimmed && descriptor.fields.some((field) => field.name === "name")) prefill.name = trimmed;
+    setEditor({ mode: "create", prefill });
+    setSearchOpen(false);
+    setMenuOpen(false);
+  }
+
+  function openEdit() {
+    if (!selectedId) return;
+    setEditor({ mode: "edit" });
+    setMenuOpen(false);
+  }
+
+  // ── Pickers ─────────────────────────────────────────────────────────────────
   const listForNew = useMemo(() => selectableOptions(effectiveOptions, selectedId), [effectiveOptions, selectedId]);
 
   function optionLabel(option: ReferenceOption): string {
@@ -150,11 +265,11 @@ export function ManagedReferenceField({
   const smallPicker = (
     <select
       id={`ref-${name}`}
-      value={selectedId}
+      value={selectedOption ? selectedId : ""}
       required={required}
       aria-label={label}
       onChange={(event) => selectId(event.target.value)}
-      className={cn(CONTROL, selectedInactive && "border-[var(--pms-amber)]")}
+      className={cn(CONTROL, (selectedInactive || selectedMissing) && "border-[var(--pms-amber)]")}
     >
       <option value="">{placeholder ?? strings.actions.selectPlaceholder}</option>
       {listForNew.map((option) => (
@@ -165,7 +280,11 @@ export function ManagedReferenceField({
     </select>
   );
 
-  const searchMatches = useMemo(() => filterOptions(listForNew, query, 12), [listForNew, query]);
+  // Merge remote (fresh) + local matches, dedupe, cap.
+  const searchMatches = useMemo(
+    () => dedupeById([...remote, ...filterOptions(listForNew, query, 12)]).slice(0, 12),
+    [remote, listForNew, query],
+  );
 
   const searchPicker = (
     <div ref={searchRef} className="relative flex-1">
@@ -225,7 +344,7 @@ export function ManagedReferenceField({
               setSearchOpen(false);
             }
           }}
-          className={CONTROL}
+          className={cn(CONTROL, selectedMissing && "border-[var(--pms-amber)]")}
         />
       )}
       {searchOpen && !selectedOption ? (
@@ -257,7 +376,8 @@ export function ManagedReferenceField({
               ) : null}
             </button>
           ))}
-          {!searchMatches.length ? (
+          {searching ? <p className="px-3 py-2 text-xs text-[var(--pms-text-dim)]">{strings.actions.loading}</p> : null}
+          {!searching && !searchMatches.length ? (
             <p className="px-3 py-2 text-xs text-[var(--pms-text-dim)]">{strings.actions.noResults}</p>
           ) : null}
           {canCreate ? (
@@ -275,22 +395,6 @@ export function ManagedReferenceField({
     </div>
   );
 
-  function openCreate(prefillQuery?: string) {
-    const prefill: Record<string, string> = {};
-    // Safe context prefill: a typed name becomes the new record's name.
-    const trimmed = (prefillQuery ?? "").trim();
-    if (trimmed && descriptor.fields.some((field) => field.name === "name")) prefill.name = trimmed;
-    setEditor({ mode: "create", prefill });
-    setSearchOpen(false);
-    setMenuOpen(false);
-  }
-
-  function openEdit() {
-    if (!selectedId) return;
-    setEditor({ mode: "edit" });
-    setMenuOpen(false);
-  }
-
   const editDisabledTooltip = !selectedId ? strings.actions.selectRecordFirst : undefined;
   const hasOverflow = Boolean(descriptor.fullCardRoute) || descriptor.supportsDeactivate;
 
@@ -307,7 +411,7 @@ export function ManagedReferenceField({
           </span>
         ) : null}
       </div>
-      {/* Canonical value the parent form submits. */}
+      {/* Canonical value the parent form submits (preserved even while resolving). */}
       <input type="hidden" name={name} value={selectedId} />
       <div className="flex items-center gap-2">
         {descriptor.listMode === "search" ? searchPicker : smallPicker}
@@ -353,6 +457,9 @@ export function ManagedReferenceField({
                       <a
                         role="menuitem"
                         href={descriptor.fullCardRoute(selectedId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setMenuOpen(false)}
                         className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-[var(--pms-card)]"
                       >
                         <ExternalLink size={15} />
@@ -362,12 +469,9 @@ export function ManagedReferenceField({
                     <MenuItem
                       icon={<RefreshCw size={15} />}
                       label={strings.actions.refresh}
-                      disabled={!selectedId}
+                      disabled={!selectedId || refreshing}
                       disabledTitle={editDisabledTooltip}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        if (selectedId) openEdit();
-                      }}
+                      onClick={() => void refreshSelected()}
                     />
                   </div>
                 ) : null}
@@ -377,11 +481,7 @@ export function ManagedReferenceField({
                 type="button"
                 onClick={openEdit}
                 disabled={!canEditEntity || !selectedId}
-                title={
-                  !canEditEntity
-                    ? strings.actions.noPermission
-                    : editDisabledTooltip ?? strings.actions.edit
-                }
+                title={!canEditEntity ? strings.actions.noPermission : editDisabledTooltip ?? strings.actions.edit}
                 aria-label={`${strings.actions.edit}: ${strings.entities[entityKey]}`}
                 className={ACTION_BTN}
               >
@@ -391,6 +491,13 @@ export function ManagedReferenceField({
           </div>
         ) : null}
       </div>
+
+      {selectedLoading ? (
+        <p className="mt-1 text-xs text-[var(--pms-text-dim)]">{strings.actions.loading}</p>
+      ) : null}
+      {selectedMissing ? (
+        <p className="mt-1 text-xs text-[var(--pms-amber)]">{strings.errors.not_found}</p>
+      ) : null}
 
       {/* Success toast + screen-reader announcement. */}
       <div role="status" aria-live="polite" className="sr-only">

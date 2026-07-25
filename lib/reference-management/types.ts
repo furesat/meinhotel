@@ -33,6 +33,10 @@ export type ReferenceEntityKey =
   | "cancellation_rule"
   | "agency";
 
+/** The values a client may submit for an entity (string inputs + booleans). The
+ *  server accepts only the columns in the entity's closed editable set. */
+export type ReferenceValues = Record<string, string | boolean | null | undefined>;
+
 /** A selectable option as rendered by a picker. `id` + `label` are replaced
  *  atomically so the committed value is always consistent. */
 export type ReferenceOption = {

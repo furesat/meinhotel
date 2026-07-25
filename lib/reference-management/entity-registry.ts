@@ -426,7 +426,10 @@ export const REFERENCE_ENTITIES: Record<ReferenceEntityKey, ReferenceEntityDescr
     supportsDeactivate: true,
     createPermission: "agency.manage",
     editPermission: "agency.manage",
-    fullCardRoute: (id) => `/settings?section=agencies&edit=${id}`,
+    // Opens the agencies section of Settings (a param the page honours). The
+    // #agency-<id> anchor lets the list scroll to the row when present; the base
+    // section route works regardless, so no ignored query param is emitted.
+    fullCardRoute: (id) => `/settings?section=agencies#agency-${id}`,
     fields: [
       { name: "code", labelKey: "code", type: "code", required: true },
       { name: "name", labelKey: "name", type: "text", required: true },
@@ -450,6 +453,24 @@ export const REFERENCE_ENTITIES: Record<ReferenceEntityKey, ReferenceEntityDescr
       active,
     ],
   },
+};
+
+/**
+ * Closed relationship map: for every column that references ANOTHER managed
+ * entity, the target entity key. The server uses this to validate — against the
+ * closed registry table, never a client-supplied name — that a submitted
+ * reference id exists AND belongs to the current hotel. Independent of which
+ * editor renders the column, so a client cannot smuggle a cross-hotel id
+ * through an FK the compact editor never shows.
+ */
+export const REFERENCE_RELATIONSHIPS: Partial<
+  Record<ReferenceEntityKey, Record<string, ReferenceEntityKey>>
+> = {
+  segment: { segment_group_id: "segment_group" },
+  channel: { agency_id: "agency" },
+  department: { department_group_id: "department_group", default_revenue_code_id: "revenue_code" },
+  revenue_code: { department_id: "department", tax_rate_id: "tax_rate" },
+  agency: { default_rate_type_id: "rate_type" },
 };
 
 /** All entity keys, handy for exhaustiveness tests. */

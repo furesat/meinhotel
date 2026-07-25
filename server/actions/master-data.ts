@@ -11,14 +11,14 @@ import {
   currencyIdSchema,
   currencySchema,
   paymentMethodIdSchema,
-  paymentMethodSchema,
   posTableIdSchema,
   posTableSchema,
   updateCurrencySchema,
-  updatePaymentMethodSchema,
   updatePosTableSchema,
 } from "@/lib/validations/master-data";
 import { describeDbError, formString } from "@/server/actions/helpers";
+import { runDefinitionMutation } from "@/server/reference-management/service";
+import type { ReferenceMutationResult } from "@/lib/reference-management/types";
 
 const settingsPath = "/settings";
 function f(fd: FormData, key: string) {
@@ -111,27 +111,37 @@ export async function syncCurrencyRatesAction() {
 
 // ---- Payment methods -----------------------------------------------------
 
+// Payment-method create/update run through the SAME authoritative mutation
+// service the contextual editors use (owner/manager policy, PATCH-safe update,
+// safe structured errors); Settings keeps its redirect UI.
 export async function createPaymentMethodAction(formData: FormData) {
-  const hotel = await requireHotel("payment-methods");
-  const parsed = paymentMethodSchema.safeParse({ hotel_id: hotel.id, code: f(formData, "code"), name: f(formData, "name"), kind: f(formData, "kind"), is_active: formData.get("is_active") ?? false, sort_order: f(formData, "sort_order") || "0" });
-  if (!parsed.success) fail("payment-methods", parsed.error.issues[0]?.message ?? "Invalid payment method.");
-  const supabase = await createClient();
-  const { error } = await (supabase.from("payment_methods" as never) as any).insert(parsed.data);
-  if (error) fail("payment-methods", describeDbError(error, "Could not add payment method."));
+  const result = await runDefinitionMutation("payment_method", "create", readPaymentMethodValues(formData));
+  if (!result.ok) fail("payment-methods", paymentMethodMessage(result));
   revalidateAll();
   redirect(ok("payment-methods"));
 }
 
 export async function updatePaymentMethodAction(formData: FormData) {
-  const hotel = await requireHotel("payment-methods");
-  const parsed = updatePaymentMethodSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id, code: f(formData, "code"), name: f(formData, "name"), kind: f(formData, "kind"), is_active: formData.get("is_active") ?? false, sort_order: f(formData, "sort_order") || "0" });
-  if (!parsed.success) fail("payment-methods", parsed.error.issues[0]?.message ?? "Invalid payment method.");
-  const { id, ...data } = parsed.data;
-  const supabase = await createClient();
-  const { error } = await (supabase.from("payment_methods" as never) as any).update(data).eq("id", id).eq("hotel_id", hotel.id);
-  if (error) fail("payment-methods", describeDbError(error, "Could not update payment method."));
+  const result = await runDefinitionMutation("payment_method", "update", readPaymentMethodValues(formData), f(formData, "id"));
+  if (!result.ok) fail("payment-methods", paymentMethodMessage(result));
   revalidateAll();
   redirect(ok("payment-methods"));
+}
+
+function readPaymentMethodValues(formData: FormData) {
+  return {
+    code: f(formData, "code"),
+    name: f(formData, "name"),
+    kind: f(formData, "kind"),
+    is_active: Boolean(formData.get("is_active")),
+    sort_order: f(formData, "sort_order") || "0",
+  };
+}
+function paymentMethodMessage(result: Extract<ReferenceMutationResult, { ok: false }>): string {
+  if (result.code === "duplicate") return "A record with these values already exists.";
+  if (result.code === "permission") return appErrorMessage("role_not_allowed");
+  if (result.code === "validation") return result.message || "Invalid payment method.";
+  return "Could not save the payment method.";
 }
 
 export async function deletePaymentMethodAction(formData: FormData) {

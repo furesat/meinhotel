@@ -5,9 +5,21 @@
 // plain typed results (no redirects — they are called from the reservation
 // dialog, which must stay open) and never leak raw database errors.
 
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { findGuestDuplicateError, readGuestDuplicateChecks } from "@/lib/guests/duplicates";
+import { hasPermission, type HotelPermission } from "@/lib/auth/permissions";
+import { buildReceptionGuestPatch } from "@/lib/front-office/guest-edit";
+
+// Reservation-workflow guest writes require reservation write permission, so
+// staff / housekeeping / accounting cannot create or edit guest profiles from
+// the reception dialog (the server is authoritative; hiding UI is not enough).
+async function requireGuestWrite(permission: HotelPermission): Promise<{ hotelId: string } | { error: string }> {
+  const membership = await getCurrentMembership();
+  if (!membership) return { error: "Önce bir otel oluşturun." };
+  if (!hasPermission(membership.role, permission)) return { error: "Bu işlem için yetkiniz yok." };
+  return { hotelId: membership.hotel.id };
+}
 
 export type ReceptionGuestRow = {
   id: string;
@@ -116,6 +128,9 @@ export async function createReceptionGuest(
     const user = await requireUser();
     const hotel = await getCurrentHotel(user.id);
     if (!hotel) return { ok: false, code: "validation", error: "Önce bir otel oluşturun." };
+    // Inline guest creation is part of the reservation workflow — gate on it.
+    const gate = await requireGuestWrite("reservation.create");
+    if ("error" in gate) return { ok: false, code: "validation", error: gate.error };
 
     const firstName = clean(input.firstName);
     const lastName = clean(input.lastName);
@@ -202,6 +217,33 @@ export async function createReceptionGuest(
   }
 }
 
+export type GuestRecordResult =
+  | { ok: true; guest: ReceptionGuestRow }
+  | { ok: false; code: "not_found" | "cross_hotel" | "error"; error: string };
+
+/** Load the freshest guest row (edit prefill). Membership-scoped; the write path
+ *  is where reservation permission is enforced. */
+export async function getReceptionGuest(id: string): Promise<GuestRecordResult> {
+  try {
+    const user = await requireUser();
+    const hotel = await getCurrentHotel(user.id);
+    if (!hotel) return { ok: false, code: "error", error: "Önce bir otel oluşturun." };
+    const clean_id = clean(id);
+    if (!clean_id) return { ok: false, code: "not_found", error: "Misafir kaydı bulunamadı." };
+    const supabase = await createClient();
+    const { data } = await supabase.from("guests").select(GUEST_COLUMNS).eq("id", clean_id).maybeSingle();
+    if (!data) return { ok: false, code: "not_found", error: "Misafir kaydı bulunamadı." };
+    if ((data as ReceptionGuestRow).hotel_id !== hotel.id) return { ok: false, code: "cross_hotel", error: "Bu misafir başka bir otele ait." };
+    return { ok: true, guest: data as ReceptionGuestRow };
+  } catch (error) {
+    console.error("pms:guest-get-crashed", error);
+    return { ok: false, code: "error", error: "Misafir yüklenemedi. Tekrar deneyin." };
+  }
+}
+
+// Only the fields the compact reservation-context editor exposes. Anything not
+// listed here (nationality, country, date_of_birth, gender, document_*, address,
+// zip, notes, consent…) is NEVER written by this action, so it is preserved.
 export type UpdateReceptionGuestInput = {
   id: string;
   firstName: string;
@@ -210,27 +252,29 @@ export type UpdateReceptionGuestInput = {
   email?: string;
   phone?: string;
   city?: string;
-  nationality?: string;
 };
 
 export type UpdateReceptionGuestResult =
   | { ok: true; guest: ReceptionGuestRow }
-  | { ok: false; code: "validation" | "not_found" | "cross_hotel" | "duplicate" | "error"; error: string };
+  | { ok: false; code: "validation" | "permission" | "not_found" | "cross_hotel" | "duplicate" | "error"; error: string };
 
 /**
- * Edit the currently-selected reservation guest WITHOUT changing which guest is
- * selected. Enforces hotel-scoped ownership, keeps the hard duplicate blocks
- * (excluding the guest itself), returns the refreshed row so the reservation
- * form can update the visible name/e-mail/phone immediately. No redirect — the
- * reservation dialog must stay open with its unsaved values intact.
+ * PATCH the currently-selected reservation guest WITHOUT changing which guest is
+ * selected. Writes ONLY the compact editor's columns (name/company/email/phone/
+ * city) so profile fields it does not render — nationality, birth date, document
+ * data, address, notes — are preserved. Enforces reservation.edit permission and
+ * hotel-scoped ownership, keeps the hard duplicate blocks (excluding the guest
+ * itself), returns the refreshed row so the label updates immediately. No
+ * redirect — the reservation dialog stays open with its unsaved values intact.
  */
 export async function updateReceptionGuest(
   input: UpdateReceptionGuestInput,
 ): Promise<UpdateReceptionGuestResult> {
   try {
-    const user = await requireUser();
-    const hotel = await getCurrentHotel(user.id);
-    if (!hotel) return { ok: false, code: "validation", error: "Önce bir otel oluşturun." };
+    await requireUser();
+    const gate = await requireGuestWrite("reservation.edit");
+    if ("error" in gate) return { ok: false, code: "permission", error: gate.error };
+    const hotelId = gate.hotelId;
     const id = clean(input.id);
     if (!id) return { ok: false, code: "validation", error: "Kayıt bulunamadı." };
 
@@ -249,39 +293,43 @@ export async function updateReceptionGuest(
       .eq("id", id)
       .maybeSingle();
     if (!existing) return { ok: false, code: "not_found", error: "Misafir kaydı bulunamadı." };
-    if ((existing as { hotel_id: string }).hotel_id !== hotel.id) {
+    if ((existing as { hotel_id: string }).hotel_id !== hotelId) {
       return { ok: false, code: "cross_hotel", error: "Bu misafir başka bir otele ait." };
     }
 
     const email = clean(input.email);
     const phone = clean(input.phone);
+    const hotel = await getCurrentHotel();
     // Keep the configured hard duplicate blocks, excluding the guest itself.
     const dupError = await findGuestDuplicateError(
       supabase,
-      hotel.id,
-      readGuestDuplicateChecks((hotel as { settings?: unknown }).settings),
+      hotelId,
+      readGuestDuplicateChecks((hotel as { settings?: unknown } | null)?.settings),
       { email, phone, documentNumber: null },
       id,
     );
     if (dupError) return { ok: false, code: "duplicate", error: dupError };
 
+    // PATCH: ONLY the compact editor's columns (built by the pure guest-edit
+    // module). Omitted profile fields — nationality, birth date, document data,
+    // address, notes — are never in this payload, so they are preserved.
+    const guestPatch = buildReceptionGuestPatch({
+      firstName: firstName ?? "",
+      lastName: lastName ?? "",
+      companyName,
+      email,
+      phone,
+      city: input.city,
+    });
     const { data, error } = await supabase
       .from("guests")
-      .update({
-        first_name: firstName ?? "",
-        last_name: lastName ?? "",
-        company_name: companyName,
-        email,
-        phone,
-        city: clean(input.city),
-        nationality: clean(input.nationality),
-      })
+      .update(guestPatch as never)
       .eq("id", id)
-      .eq("hotel_id", hotel.id)
+      .eq("hotel_id", hotelId)
       .select(GUEST_COLUMNS)
       .single();
     if (error || !data) {
-      console.error("pms:guest-update-failed", { hotelId: hotel.id, code: error?.code });
+      console.error("pms:guest-update-failed", { hotelId, code: error?.code });
       return { ok: false, code: "error", error: "Misafir güncellenemedi. Tekrar deneyin." };
     }
     return { ok: true, guest: data as ReceptionGuestRow };

@@ -42,6 +42,7 @@ export function ReservationForm({
   markets = [],
   segments = [],
   sources = [],
+  segmentGroups = [],
   guestReq = EMPTY_GUEST_REQUIREMENTS,
   resDefaults = EMPTY_RESERVATION_DEFAULTS,
   resRequirements = EMPTY_RESERVATION_REQUIREMENTS,
@@ -62,6 +63,7 @@ export function ReservationForm({
   markets?: DefinitionOption[];
   segments?: DefinitionOption[];
   sources?: DefinitionOption[];
+  segmentGroups?: DefinitionOption[];
   guestReq?: GuestRequirements;
   resDefaults?: ReservationDefaults;
   resRequirements?: ReservationRequirements;
@@ -93,9 +95,12 @@ export function ReservationForm({
     <ManagedReferenceField name="rate_type_id" entityKey="rate_type" label="Rate / Fiyat" options={toRefOptions(rateTypes)} defaultValue={(reservation as any)?.rate_type_id ?? (reservation ? "" : resDefaults.rateTypeId ?? "")} />
     <Select name="rate_plan_id" label={f.ratePlan} defaultValue={(reservation as any)?.rate_plan_id ?? ""}><option value="">—</option>{ratePlans.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
     <ManagedReferenceField name="agency_id" entityKey="agency" label="Agency / Acente" options={toRefOptions(agencies)} defaultValue={(reservation as any)?.agency_id ?? (reservation ? "" : resDefaults.agencyId ?? "")} />
-    {markets.length ? <ManagedReferenceField name="market_id" entityKey="market" label="Market / Pazar" required={resRequirements.market && !reservation} options={toRefOptions(markets)} defaultValue={(reservation as any)?.market_id ?? (reservation ? "" : resDefaults.marketId ?? "")} /> : null}
-    {segments.length ? <ManagedReferenceField name="segment_id" entityKey="segment" label="Segment" required={resRequirements.segment && !reservation} options={toRefOptions(segments)} defaultValue={(reservation as any)?.segment_id ?? (reservation ? "" : resDefaults.segmentId ?? "")} /> : null}
-    {sources.length ? <ManagedReferenceField name="source_id" entityKey="source_code" label="Source / Kaynak" required={resRequirements.source && !reservation} options={toRefOptions(sources)} defaultValue={(reservation as any)?.source_id ?? (reservation ? "" : resDefaults.sourceId ?? "")} /> : null}
+    {/* Always rendered — even with zero options — so an authorized user can
+        create the FIRST market/segment/source inline (empty-list state, #6). */}
+    <ManagedReferenceField name="market_id" entityKey="market" label="Market / Pazar" required={resRequirements.market && !reservation} options={toRefOptions(markets)} defaultValue={(reservation as any)?.market_id ?? (reservation ? "" : resDefaults.marketId ?? "")} />
+    <ManagedReferenceField name="segment_id" entityKey="segment" label="Segment" required={resRequirements.segment && !reservation} options={toRefOptions(segments)} referenceOptions={{ segment_group: toRefOptions(segmentGroups) }} defaultValue={(reservation as any)?.segment_id ?? (reservation ? "" : resDefaults.segmentId ?? "")} />
+    <ManagedReferenceField name="source_id" entityKey="source_code" label="Source / Kaynak" required={resRequirements.source && !reservation} options={toRefOptions(sources)} defaultValue={(reservation as any)?.source_id ?? (reservation ? "" : resDefaults.sourceId ?? "")} />
+
     <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? (reservation ? 1 : resDefaults.adults ?? 1)} min={1} step={1} inputMode="numeric" />
     <Field name="children" label={f.children} type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} min={0} step={1} inputMode="numeric" />
     <Select name="status" label={f.status} defaultValue={reservation?.status ?? defaults?.status ?? "confirmed"} disabled={Boolean(reservation)}>

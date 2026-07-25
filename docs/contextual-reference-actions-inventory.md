@@ -2,7 +2,75 @@
 
 Companion to the reusable contextual master-data pattern
 (`components/reference/*`, `lib/reference-management/*`,
-`server/actions/reference-actions.ts`).
+`server/reference-management/service.ts`, `server/actions/reference-actions.ts`).
+
+## Round 2 — merge-blocking hardening (status)
+
+Security / correctness fixes applied on top of the foundation:
+
+- **PATCH-safe updates** — `implemented`. `lib/reference-management/patch.ts`
+  (`planUpdate`) + the service write ONLY the columns an editor submitted; every
+  omitted column keeps its stored value. Unit-tested for agency / department /
+  revenue-code / cancellation-rule (`tests/reference-patch.test.ts`).
+- **One authoritative mutation service** — `implemented`.
+  `server/reference-management/service.ts` owns actor+hotel resolution,
+  permission, same-hotel validation, PATCH semantics, duplicate/error mapping,
+  the DB write and cache invalidation. The contextual actions AND the Settings /
+  master-data redirect adapters both call it (`runDefinitionMutation`);
+  structurally tested (`tests/reference-service-shared.test.ts`).
+- **Same-hotel nested-reference validation** — `implemented`. Closed
+  `REFERENCE_RELATIONSHIPS` map; every submitted FK is verified to exist and
+  belong to the current hotel before write.
+- **Database RLS hardening** — `implemented` (migration written, NOT applied to
+  production). `supabase/migrations/20260725120000_reference_definitions_admin_rls.sql`
+  makes all 15 registry tables owner/manager-write, member-read; proven by
+  `supabase/tests/reference_definitions_rls.sql` +
+  `tests/reference-rls-db.test.ts` (RD1–RD15; skips without a throwaway PG).
+- **Guest edit PATCH + permission + i18n** — `implemented`. Loads the freshest
+  row, writes only the compact columns (`lib/front-office/guest-edit.ts`),
+  requires `reservation.edit`, TR/DE/EN. Preservation unit-tested
+  (`tests/guest-edit-preservation.test.ts`).
+- **Empty-list create, real server search, selected-option loader (no UUID
+  label), real Refresh, new-tab full-card, prop-sync** — `implemented` in
+  `ManagedReferenceField` (see §Round-2 field behaviour below).
+- **Component/browser DOM tests (#13) and the reservation guest+occupancy flow
+  rebuild (#15)** — `deferred`. The repo has no DOM/browser test harness and
+  the reservation-creation screen is a ~2600-line client surface whose desktop
+  UX must not regress; both are large, self-contained follow-ups. The core UX
+  logic (option append/select/inactive, PATCH preservation, permission gating,
+  stale-response guard, i18n completeness) is covered by unit tests. These are
+  NOT claimed as DOM-level coverage.
+
+### Round-2 field behaviour (`ManagedReferenceField`)
+
+- Eligible fields render even with **zero options** so the first record can be
+  created inline (empty ≠ schema-missing: these tables are migrated, so empty
+  means zero rows).
+- Search mode does **real hotel-scoped server search** (`searchReferenceEntity`,
+  debounced 250 ms, monotonic stale-guard, deduped, capped) merged with local
+  matches — no per-option request, no unbounded browser-side filter.
+- A selected id outside the preload is resolved to its **real record**
+  (`loadReferenceOption`) and shown with its code/name (never a raw UUID); a
+  deleted/cross-hotel id shows a safe "record no longer exists" state while the
+  id is preserved.
+- **Refresh** reloads the selected option in place (label/subtitle/active),
+  keeping the selection and the parent form untouched — it no longer opens the
+  editor.
+- **Open full card** uses `target="_blank" rel="noopener noreferrer"` so a dirty
+  reservation form is never unmounted; the agency route points at the honoured
+  `?section=agencies` (no ignored query param).
+- Props sync: a new `defaultValue` (switched reservation) rebinds the selection;
+  a refreshed option list merges in while preserving locally-created options.
+
+Known remaining (documented): the reservation form passes segment-group options
+via `referenceOptions` but the page loader does not yet fetch `segment_groups`
+(needs a `name`-ordered loader — the current `loadDefinitionOptions` orders by
+`code`, which `segment_groups` lacks). Editing a segment's group from the
+reservation form is therefore the one reference-select that can render blank
+until that loader lands; all writes remain same-hotel validated.
+
+---
+
 
 This inventory classifies every selectable field in the application into one of
 three groups and records, for each, whether it may receive contextual

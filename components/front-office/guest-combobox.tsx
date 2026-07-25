@@ -21,6 +21,8 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 import { Pencil, ExternalLink } from "@/components/ui/icons";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { referenceStrings } from "@/lib/reference-management/i18n";
 import type { FrontOfficeGuest } from "@/lib/front-office/metrics";
 import {
   createStaleGuard,
@@ -35,6 +37,7 @@ import {
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import {
   createReceptionGuest,
+  getReceptionGuest,
   searchReceptionGuests,
   updateReceptionGuest,
   type ReceptionGuestRow,
@@ -112,8 +115,12 @@ export const GuestCombobox = forwardRef<
   const [editForm, setEditForm] = useState<CreateFormState>(EMPTY_CREATE);
   const [editError, setEditError] = useState<string | null>(null);
   const [editPending, setEditPending] = useState(false);
+  const [editLoading, setEditLoading] = useState(false);
   const editFlightRef = useRef(false);
   const editFirstFieldRef = useRef<HTMLInputElement>(null);
+
+  const rs = referenceStrings(useAppLanguage());
+  const strings = rs.guestEditor;
 
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -193,7 +200,8 @@ export const GuestCombobox = forwardRef<
 
   function openEditPanel() {
     if (!value) return;
-    // Prefill from the committed selection — editing must not clear it.
+    // Prefill from the committed selection first (instant), then refresh from the
+    // freshest server row so the compact editor never edits a stale label.
     setEditForm({
       ...EMPTY_CREATE,
       firstName: value.firstName ?? "",
@@ -205,13 +213,29 @@ export const GuestCombobox = forwardRef<
     });
     setEditError(null);
     setEditOpen(true);
+    setEditLoading(true);
     window.setTimeout(() => editFirstFieldRef.current?.focus(), 0);
+    void getReceptionGuest(value.id).then((outcome) => {
+      setEditLoading(false);
+      if (outcome.ok) {
+        const g = outcome.guest;
+        setEditForm((form) => ({
+          ...form,
+          firstName: g.first_name ?? "",
+          lastName: g.last_name ?? "",
+          companyName: g.company_name ?? "",
+          email: g.email ?? "",
+          phone: g.phone ?? "",
+          city: g.city ?? "",
+        }));
+      }
+    });
   }
 
   async function submitEdit() {
     if (!value || editFlightRef.current) return; // single-flight
     if (!editForm.firstName.trim() && !editForm.lastName.trim() && !editForm.companyName.trim()) {
-      setEditError("Ad, soyad veya firma adı gerekli.");
+      setEditError(strings.nameRequired);
       return;
     }
     editFlightRef.current = true;
@@ -366,23 +390,26 @@ export const GuestCombobox = forwardRef<
         }}
       >
         <div className="flex items-center justify-between">
-          <p className="text-sm font-bold">Misafiri düzenle</p>
+          <p className="text-sm font-bold">{strings.title}</p>
           <button
             type="button"
             onClick={() => setEditOpen(false)}
             className="rounded-lg border border-[var(--pms-border)] px-2 py-0.5 text-xs"
           >
-            Vazgeç
+            {rs.actions.cancel}
           </button>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <input ref={editFirstFieldRef} value={editForm.firstName} onChange={setEdit("firstName")} placeholder="Ad *" className={FIELD} />
-          <input value={editForm.lastName} onChange={setEdit("lastName")} placeholder="Soyad" className={FIELD} />
-          <input value={editForm.email} onChange={setEdit("email")} type="email" placeholder="E-posta" className={FIELD} />
-          <input value={editForm.phone} onChange={setEdit("phone")} placeholder="Telefon" className={FIELD} />
-          <input value={editForm.companyName} onChange={setEdit("companyName")} placeholder="Firma" className={FIELD} />
-          <input value={editForm.city} onChange={setEdit("city")} placeholder="Şehir" className={FIELD} />
+          <input ref={editFirstFieldRef} value={editForm.firstName} onChange={setEdit("firstName")} placeholder={`${strings.firstName} *`} className={FIELD} />
+          <input value={editForm.lastName} onChange={setEdit("lastName")} placeholder={strings.lastName} className={FIELD} />
+          <input value={editForm.email} onChange={setEdit("email")} type="email" placeholder={strings.email} className={FIELD} />
+          <input value={editForm.phone} onChange={setEdit("phone")} placeholder={strings.phone} className={FIELD} />
+          <input value={editForm.companyName} onChange={setEdit("companyName")} placeholder={strings.company} className={FIELD} />
+          <input value={editForm.city} onChange={setEdit("city")} placeholder={strings.city} className={FIELD} />
         </div>
+        {editLoading ? (
+          <p className="text-xs text-[var(--pms-text-dim)]">{rs.actions.loading}</p>
+        ) : null}
         {editError ? (
           <p className="rounded-lg border border-[var(--pms-red)] bg-[var(--pms-red-soft)] px-2 py-1.5 text-xs text-[var(--pms-red)]">
             {editError}
@@ -394,7 +421,7 @@ export const GuestCombobox = forwardRef<
           onClick={() => void submitEdit()}
           className="h-10 rounded-xl bg-[var(--pms-accent)] font-semibold text-white disabled:opacity-50"
         >
-          {editPending ? "Kaydediliyor…" : "Değişiklikleri kaydet"}
+          {editPending ? rs.actions.saving : strings.save}
         </button>
       </div>
     );
@@ -418,8 +445,8 @@ export const GuestCombobox = forwardRef<
         {/* Edit THIS guest (distinct from "Değiştir" = choose a different one). */}
         <button
           type="button"
-          aria-label="Bu misafiri düzenle"
-          title="Bu misafiri düzenle"
+          aria-label={strings.editThis}
+          title={strings.editThis}
           onClick={openEditPanel}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--pms-border)] bg-[var(--pms-panel)]"
         >
@@ -427,8 +454,10 @@ export const GuestCombobox = forwardRef<
         </button>
         <a
           href={`/guests?selected=${value.id}`}
-          aria-label="Tam misafir kartını aç"
-          title="Tam kartı aç"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={strings.fullCardAria}
+          title={strings.fullCardAria}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--pms-border)] bg-[var(--pms-panel)]"
         >
           <ExternalLink size={14} />
