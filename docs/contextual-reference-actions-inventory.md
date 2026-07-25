@@ -4,6 +4,51 @@ Companion to the reusable contextual master-data pattern
 (`components/reference/*`, `lib/reference-management/*`,
 `server/reference-management/service.ts`, `server/actions/reference-actions.ts`).
 
+## Round 6 — reusable guest picker + occupancy-first guest slots
+
+Completes the live reception quick-create guest workflow (the pricing full-form
+rebuild is intentionally NOT started).
+
+- **Reusable `GuestPicker`** (`components/front-office/guest-picker.tsx`) — ONE
+  slot-capable guest selector: server search, select, create, edit, clear/
+  replace, open-full-card-in-new-tab, loading/empty states, similar-guest
+  duplicate handling, safe errors. All server access is **injected via
+  `adapters`**, so it imports no server action and is DOM-testable.
+- **Occupancy-first accompanying slots** (`reservation-occupants.tsx`), wired
+  into the reception dialog **always-visible after occupancy** (out of "more"):
+  every Adult 2…/Child 1… slot is a real GuestPicker + ISO nationality picker
+  (`getCountryOptions`) + child DOB with age-at-check-in derived against the
+  stay. Old plain-input `OccupantSlots` removed.
+- **Structured occupant payload** (`occupant-payload.ts`) — strict JSON
+  `occupants` (any length up to `MAX_OCCUPANTS`, no 4-cap) replacing
+  `additional_1..4`; server parses + validates (typed errors) and links existing
+  guests by id inside the existing atomic RPC. Legacy fields still accepted.
+- **Reduction confirmation** — reducing occupancy retains the removed occupant's
+  data + shows a custom (non-native) naming confirmation with "remove
+  permanently"; restoring the count brings the guest back (no silent loss).
+- **DOM/component harness** (`tests/helpers/{jsdom-env,dom}.ts`, jsdom +
+  @testing-library/react) — 13 DOM tests across GuestPicker + ReservationOccupants.
+
+Status vs the guest-workflow spec:
+
+| Item | Status |
+|---|---|
+| Every accompanying slot is a searchable picker (create/edit/full-card) | ✅ |
+| ISO nationality picker (not free text) | ✅ |
+| Child DOB + derived age-at-check-in; targeted age warning | ✅ |
+| Structured JSON payload, no 4-cap, strict server validation | ✅ |
+| Reduction confirmation (custom, naming) + retention | ✅ |
+| SelectedGuest carries nationality (slot prefill; profile not rewritten) | ✅ |
+| DOM/component tests with injected adapters | ✅ (13) |
+| Primary guest unified onto GuestPicker (remove GuestCombobox) | ◑ primary still uses the battle-tested GuestCombobox (a full picker); converging both is a documented follow-up |
+| Primary contact (phone/email) collapsible "+ Add contact information" | ⏸️ primary contact remains on the existing new-guest fields |
+| DOB prefill from an EXISTING selected child guest | ⏸️ (needs date_of_birth in the search columns) |
+| Existing-reservation → occupant-assignment loading (edit) | ⏸️ (quick-create only this round) |
+| Mobile sheet redesign | ⏸️ |
+| Atomic stay_guests roles + age persistence in the RPC | ⏸️ (existing RPC links reservation_guests atomically; per-occupant role/age → future pricing/aggregate work) |
+
+---
+
 ## Round 4 — authoritative availability + occupancy-first backbone
 
 Elevates the room-availability work to an authoritative server service and fixes
