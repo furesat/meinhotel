@@ -31,11 +31,17 @@ import {
   findRoomConflicts,
   mergeReservations,
   nightsBetween,
-  occupiedRoomIds as occupiedRoomIdsForRange,
   reconciledLocalIds,
   validateReservationDraft,
   type DraftError,
 } from "@/lib/front-office/reservation-draft";
+import {
+  buildAvailableRoomOptions,
+  selectableRoomOptions,
+  type StayBlock,
+} from "@/lib/front-office/room-availability";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { referenceStrings } from "@/lib/reference-management/i18n";
 
 type ReceptionScreenProps = {
   today: string;
@@ -2430,10 +2436,36 @@ function NewReservationWorkspace({
   const nights = nightsBetween(form.checkIn, form.checkOut);
   const selectedRoom = rooms.find((room) => room.id === form.roomId) ?? null;
   const roomCapacity = selectedRoom?.room_categories?.max_occupancy ?? null;
-  const occupied = useMemo(
-    () => occupiedRoomIdsForRange(reservations, form.checkIn, form.checkOut),
-    [reservations, form.checkIn, form.checkOut],
+  // Canonical availability (#16): the ONLY rooms offered are selectable ones for
+  // the CURRENT dates. Recomputes whenever the dates change (via the memo deps),
+  // so a stale room list can never survive a date edit. The DB exclusion
+  // constraint remains the final concurrency guard at insert time.
+  const roomStrings = referenceStrings(useAppLanguage()).rooms;
+  const roomBlocks = useMemo<StayBlock[]>(
+    () =>
+      reservations.map((reservation) => ({
+        reservation_id: reservation.id,
+        room_id: reservation.room_id,
+        status: reservation.status,
+        check_in: reservation.check_in,
+        check_out: reservation.check_out,
+      })),
+    [reservations],
   );
+  const selectableRooms = useMemo(
+    () =>
+      selectableRoomOptions(
+        buildAvailableRoomOptions(rooms, roomBlocks, { from: form.checkIn, to: form.checkOut }),
+      ),
+    [rooms, roomBlocks, form.checkIn, form.checkOut],
+  );
+  // If the operator's chosen room is no longer selectable after a date change,
+  // keep it visible (flagged) so the select never silently blanks; the conflict
+  // banner tells them to re-pick and the server re-validates.
+  const chosenRoomUnavailable = form.roomId
+    ? !selectableRooms.some((room) => room.id === form.roomId)
+    : false;
+  const chosenRoom = rooms.find((room) => room.id === form.roomId) ?? null;
   // Preview only — the visible reservation window may be partial; the database
   // exclusion constraint stays authoritative at insert time.
   const conflicts = useMemo(
@@ -2443,15 +2475,12 @@ function NewReservationWorkspace({
         : [],
     [reservations, form.roomId, form.checkIn, form.checkOut],
   );
-  const freeAlternatives = useMemo(
-    () =>
-      rooms
-        .filter(
-          (room) => !occupied.has(room.id) && room.housekeeping_status !== "out_of_order",
-        )
-        .slice(0, 8),
-    [rooms, occupied],
-  );
+  // Alternatives come from the SAME canonical selectable set as the dropdown, so
+  // a suggested "free" room can never be one that was already occupied.
+  const freeAlternatives = useMemo(() => {
+    const selectableIds = new Set(selectableRooms.map((room) => room.id));
+    return rooms.filter((room) => selectableIds.has(room.id)).slice(0, 8);
+  }, [rooms, selectableRooms]);
 
   function setField<K extends keyof typeof form>(key: K, value: string) {
     setForm((current) => {
@@ -2688,15 +2717,27 @@ function NewReservationWorkspace({
                     onChange={(event) => setField("roomId", event.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   >
-                    <option value="">Odasız oluştur</option>
-                    {rooms.map((room) => (
+                    <option value="">{roomStrings.noRoom}</option>
+                    {/* Only selectable rooms for the chosen dates are offered. */}
+                    {selectableRooms.map((room) => (
                       <option key={room.id} value={room.id}>
-                        {room.number} · {room.room_categories?.code ?? "—"}
-                        {occupied.has(room.id) ? " · DOLU" : ""}
-                        {room.housekeeping_status === "out_of_order" ? " · KULLANIM DIŞI" : ""}
+                        {room.number} · {room.roomTypeCode ?? "—"}
                       </option>
                     ))}
+                    {/* A previously-chosen room that is now unavailable stays
+                        visible (flagged) so the value never silently disappears. */}
+                    {chosenRoomUnavailable && chosenRoom ? (
+                      <option value={chosenRoom.id}>
+                        {chosenRoom.number} · {chosenRoom.room_categories?.code ?? "—"} · {roomStrings.occupied}
+                      </option>
+                    ) : null}
                   </select>
+                  {selectableRooms.length === 0 && !chosenRoomUnavailable ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-amber)]">{roomStrings.emptyState}</span>
+                  ) : null}
+                  {chosenRoomUnavailable ? (
+                    <span className="mt-1 block text-xs text-[var(--pms-red)]">{roomStrings.selectedUnavailable}</span>
+                  ) : null}
                   {roomCapacity ? (
                     <span className="mt-1 block text-xs text-[var(--pms-text-dim)]">
                       Kapasite: {roomCapacity} kişi
@@ -2770,7 +2811,9 @@ function NewReservationWorkspace({
               ) : null}
               {roomWasTaken ? (
                 <div className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm">
-                  <p className="font-semibold text-[var(--pms-red)]">{state.error}</p>
+                  {/* Race condition (#16.9): a safe, translated message + a list
+                      refreshed from the canonical selectable set. */}
+                  <p className="font-semibold text-[var(--pms-red)]">{roomStrings.roomTaken}</p>
                   <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
                 </div>
               ) : state.error && !state.ok ? (

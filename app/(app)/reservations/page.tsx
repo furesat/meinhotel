@@ -13,6 +13,7 @@ import {
   type ReservationRow,
 } from "@/components/front-office/reservations-center";
 import { dateNights } from "@/lib/front-office/metrics";
+import { buildAvailableRoomOptions, selectableRoomOptions } from "@/lib/front-office/room-availability";
 import {
   buildReservationFolioBalances,
   type ReservationBalanceEntry,
@@ -345,6 +346,31 @@ export default async function ReservationsPage({
   const moveDatesReservation = params.moveDates
     ? reservations.find((r) => r.id === params.moveDates)
     : undefined;
+  // #16: the detail drawer (room-assignment cards + the edit form's room select)
+  // is offered ONLY rooms that are selectable for THIS reservation's fixed dates,
+  // excluding the reservation itself so its current room stays visible. Static
+  // filtering is correct here because an existing reservation's dates are fixed;
+  // the reception quick-create dialog does the reactive equivalent client-side.
+  const detailRooms = selected
+    ? (() => {
+        const selectableIds = new Set(
+          selectableRoomOptions(
+            buildAvailableRoomOptions(
+              rooms,
+              reservations.map((r) => ({
+                reservation_id: r.id,
+                room_id: r.room_id,
+                status: r.status,
+                check_in: r.check_in,
+                check_out: r.check_out,
+              })),
+              { from: selected.check_in, to: selected.check_out, excludeReservationId: selected.id },
+            ),
+          ).map((option) => option.id),
+        );
+        return rooms.filter((room) => selectableIds.has(room.id));
+      })()
+    : rooms;
   // Load the folio context (payments + invoices) for the open reservation so the
   // detail drawer shows the real account card, not a placeholder.
   let selectedPayments: Payment[] = [];
@@ -446,7 +472,7 @@ export default async function ReservationsPage({
         >
           <ReservationDetail
             reservation={selected}
-            rooms={rooms}
+            rooms={detailRooms}
             guests={guests}
             t={t}
             payments={selectedPayments}

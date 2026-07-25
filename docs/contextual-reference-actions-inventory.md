@@ -4,6 +4,46 @@ Companion to the reusable contextual master-data pattern
 (`components/reference/*`, `lib/reference-management/*`,
 `server/reference-management/service.ts`, `server/actions/reference-actions.ts`).
 
+## Round 3 — room availability (#16): never offer an occupied/unavailable room
+
+One canonical, pure availability service now decides which physical rooms a
+selector may offer, so overlap and sellability are computed identically
+everywhere (the DB exclusion constraint stays the final concurrency guard).
+
+- **Canonical service** — `implemented`. `lib/front-office/room-availability.ts`
+  (`buildAvailableRoomOptions` → typed `AvailableRoomOption`, `selectableRoomOptions`,
+  `unavailableRoomOptions`, `roomStateAfterChange`, `selectedRoomNeedsRepick`).
+  Canonical `[check_in, check_out)` overlap; blocking statuses come from the single
+  `lib/front-office/reservation-status.ts` (`BLOCKING_RESERVATION_STATUSES`,
+  reused by `reservation-draft` so overlap math never diverges). Handles
+  `excludeReservationId` (a reservation never conflicts with itself), sellability
+  (out-of-order / inactive / not-inspected / wrong-type / too-small), and dedupes
+  the same reservation appearing in both `reservations` and `room_stays`. 11 unit
+  tests (`tests/room-availability.test.ts`) incl. checkout-day turnover,
+  edit-exclusion, post-date-change re-pick, non-blocking statuses.
+- **Reception quick-reservation dialog** — `implemented`. The room dropdown now
+  offers ONLY selectable rooms, recomputes on every date change, keeps a chosen
+  room visible+flagged if it becomes unavailable, shows the TR/DE/EN empty state,
+  and on the save-time race (`room_unavailable`) shows the safe translated
+  message + alternatives drawn from the same selectable set.
+- **Reservation detail (assignment cards + edit form room select)** —
+  `implemented` via a page-level filter: the drawer receives only rooms
+  selectable for the reservation's fixed dates (excluding itself), so occupied
+  rooms are never offered for assignment and the current room stays visible.
+- **i18n** — TR/DE/EN room states + empty-state + race message added to
+  `lib/reference-management/i18n.ts` (`rooms` group).
+- **Server authority** — unchanged and intact: the exclusion constraint (23P01)
+  is already mapped to the typed `room_unavailable` code (no raw SQL leak); the
+  reception dialog surfaces the friendly translated message and a refreshed list.
+
+Deferred (documented, consume the SAME service, no new overlap math): the
+**non-reactive server ReservationForm quick-create dropdown** (a native server
+form cannot re-filter on client-side date edits without becoming reactive — part
+of the #15 reservation-flow rebuild), group room assignment de-dup across unsaved
+rows, walk-in, availability-search, and room-rack contextual pickers.
+
+---
+
 ## Round 2 — merge-blocking hardening (status)
 
 Security / correctness fixes applied on top of the foundation:

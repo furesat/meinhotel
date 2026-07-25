@@ -4,6 +4,7 @@
 // stays authoritative — everything here exists for speed and clarity only.
 
 import { guestSelectionProblem, type SelectedGuest } from "@/lib/front-office/guest-selection";
+import { BLOCKING_RESERVATION_STATUSES } from "@/lib/front-office/reservation-status";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -92,7 +93,7 @@ type OverlapReservation = {
   check_out: string;
 };
 
-const BLOCKING_STATUSES = new Set(["confirmed", "checked_in"]);
+const BLOCKING_STATUSES = BLOCKING_RESERVATION_STATUSES;
 
 /**
  * Reservations that block the given room for [checkIn, checkOut). Preview only —
