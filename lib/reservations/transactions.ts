@@ -20,9 +20,31 @@ export type PmsGuestInput = {
   gender?: string | null;
   document_type?: string | null;
   document_number?: string | null;
+  /** Stay-context contact for the primary occupant (reservation_occupants.phone/
+   *  email). Distinct from `phone`/`email` above, which are PROFILE fields — these
+   *  never rewrite the guest profile. */
+  stay_phone?: string | null;
+  stay_email?: string | null;
 };
 
-export type PmsAdditionalGuest = { guest_id?: string | null } & PmsGuestInput;
+// An accompanying occupant for create_pms_reservation. Beyond the guest itself
+// (existing id OR new-profile fields) it may carry OCCUPANT CONTEXT — the stable
+// slot, adult/child kind, ordinal and child age-at-check-in — which the RPC
+// records into reservation_occupants and mirrors onto stay_guests. The context
+// keys are optional: a legacy `{ guest_id }` caller keeps working, the RPC just
+// assigns a deterministic slot. `nationality`/`date_of_birth` here are the
+// STAY-context copies (they never rewrite an existing guest's profile).
+export type PmsAdditionalGuest = {
+  guest_id?: string | null;
+  /** Stable slot key, e.g. "adult-1" / "child-0". */
+  slot_key?: string | null;
+  /** "adult" | "child" — defaults to adult when omitted. */
+  kind?: string | null;
+  /** 0-based position within its kind (accompanying adults start at 1). */
+  ordinal?: number | null;
+  /** Child age at THIS check-in (never fabricated). */
+  age_at_checkin?: number | null;
+} & PmsGuestInput;
 
 export type PmsErrorCode =
   | "not_found"

@@ -54,6 +54,7 @@ const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "pay
 const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio.sql");
 const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
 const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
+const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -109,6 +110,21 @@ run("migrations apply from a clean database and every invariant/rollback/tenant 
   // Spot-check a couple of the printed PASS markers (RAISE NOTICE → stderr).
   assert.match(output, /T7 room_stay failure → full rollback/);
   assert.match(output, /T12 remove additional guest → occupant removed, verified card preserved/);
+});
+
+run("occupant context: role/kind/order/age + stay-context nationality/contact persisted, mirrored, reloadable, atomic", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", OCCUPANT_CONTEXT_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL OCCUPANT-CONTEXT DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /O1 occupant context persisted \+ mirrored onto stay_guests/);
+  assert.match(output, /O2 stay-context nationality did not touch the guest profile/);
+  assert.match(output, /O4 primary stay contact stored as reservation context, profile intact/);
+  assert.match(output, /O5 injected failure rolled the WHOLE aggregate back/);
+  assert.match(output, /O6 unknown child age never fabricated/);
 });
 
 run("history + policy hardening: DRAFT card sync, registration_locked, archived stays, settings-derived policy, privilege matrix", () => {
