@@ -43,7 +43,8 @@ import {
   type StayBlock,
 } from "@/lib/front-office/room-availability";
 import { loadAvailableRooms } from "@/server/actions/room-availability";
-import { OccupantSlots } from "@/components/front-office/occupant-slots";
+import { ReservationOccupants } from "@/components/front-office/reservation-occupants";
+import { defaultGuestPickerAdapters } from "@/components/front-office/guest-picker-adapters";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
 
@@ -2820,6 +2821,19 @@ function NewReservationWorkspace({
                   <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
                 </div>
               ) : null}
+              {/* Occupancy-first accompanying guests — ALWAYS visible after the
+                  occupancy is chosen (never hidden under "more"). Every slot is a
+                  real searchable GuestPicker (search/select/create/edit/full-card)
+                  with ISO nationality + child DOB; the committed value is the
+                  strict `occupants` JSON payload the server parses. */}
+              <ReservationOccupants
+                hotelId={hotelId}
+                checkIn={form.checkIn}
+                adults={adultsCount}
+                childrenCount={childrenCount}
+                adapters={defaultGuestPickerAdapters}
+                initialGuests={guests as never}
+              />
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
                 <input
@@ -2835,15 +2849,11 @@ function NewReservationWorkspace({
                 className="justify-self-start text-xs font-semibold text-[var(--pms-accent)]"
                 aria-expanded={moreOpen}
               >
-                {moreOpen ? "▾" : "▸"} Ek misafirler ve not
+                {moreOpen ? "▾" : "▸"} Not
               </button>
               {/* CSS-hidden (NOT unmounted): collapsed fields keep their values
                   and still submit — unmounting was the original data-loss bug. */}
               <div className={moreOpen ? "grid gap-2" : "hidden"}>
-                {/* Occupancy-first accompanying guests: slots derived from the
-                    adults/children counts, child slots capture a date of birth,
-                    data is retained across count changes (no silent loss). */}
-                <OccupantSlots adults={adultsCount} childrenCount={childrenCount} />
                 <textarea
                   name="notes"
                   placeholder="Not"

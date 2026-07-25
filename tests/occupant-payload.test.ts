@@ -87,9 +87,11 @@ test("over-length payloads are rejected", () => {
   if (!result.ok) assert.equal(result.error.code, "too_many");
 });
 
-test("count validation: accompanying = adults-1 + children", () => {
+test("count validation rejects only EXCESS occupants (fewer is legal)", () => {
   const occupants = [entry({ slotKey: "adult-1", kind: "adult" }), entry({ slotKey: "child-0", kind: "child" })];
-  assert.equal(validateOccupantCounts(occupants, 2, 1), null, "2 adults (1 accompanying) + 1 child matches");
-  const mismatch = validateOccupantCounts(occupants, 3, 1);
-  assert.ok(mismatch && mismatch.code === "count_mismatch");
+  assert.equal(validateOccupantCounts(occupants, 2, 1), null, "1 accompanying adult + 1 child within 2 adults + 1 child");
+  assert.equal(validateOccupantCounts(occupants, 3, 2), null, "fewer than declared is legal (unnamed occupants)");
+  // More accompanying adults than adults-1 → tampering.
+  const excess = validateOccupantCounts([entry({ slotKey: "adult-1", kind: "adult" }), entry({ slotKey: "adult-2", kind: "adult" })], 2, 0);
+  assert.ok(excess && excess.code === "count_mismatch", "2 accompanying adults exceed 1 allowed");
 });

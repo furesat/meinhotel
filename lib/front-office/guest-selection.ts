@@ -18,6 +18,8 @@ export type SelectedGuest = {
   email: string | null;
   phone: string | null;
   city: string | null;
+  /** ISO nationality of the guest profile (prefills an occupant slot's field). */
+  nationality: string | null;
   displayName: string;
 };
 
@@ -30,6 +32,7 @@ export type GuestSearchRow = {
   email: string | null;
   phone: string | null;
   city?: string | null;
+  nationality?: string | null;
 };
 
 export function guestDisplayName(guest: {
@@ -64,6 +67,7 @@ export function toSelectedGuest(row: GuestSearchRow, hotelId: string): SelectedG
     email: row.email?.trim() || null,
     phone: row.phone?.trim() || null,
     city: row.city?.trim() || null,
+    nationality: row.nationality?.trim() || null,
     displayName: guestDisplayName(row),
   };
 }

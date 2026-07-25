@@ -88,6 +88,7 @@ const de = {
     childAgeHint: "Alter/Geburtsdatum für automatische Preisberechnung erforderlich.",
     capacityNote: "Dieses Schnellformular unterstützt bis zu 4 begleitende Gäste; weitere über die vollständige Karte.",
     removedWarning: "Belegung reduziert — dieser Gast wurde aus dem Formular entfernt (Anzahl erhöhen, um ihn wiederherzustellen):",
+    confirmRemove: "Gast endgültig entfernen",
   },
   errors: {
     validation: "Bitte die Eingaben prüfen.",
@@ -269,6 +270,7 @@ const en: ReferenceStrings = {
     childAgeHint: "Age/date of birth required for automatic pricing.",
     capacityNote: "This quick form supports up to 4 accompanying guests; add more from the full card.",
     removedWarning: "Occupancy reduced — this guest was removed from the form (increase the count to restore them):",
+    confirmRemove: "Remove guest permanently",
   },
   errors: {
     validation: "Please check the fields.",
@@ -448,6 +450,7 @@ const tr: ReferenceStrings = {
     childAgeHint: "Otomatik fiyat için yaş/doğum tarihi gerekli.",
     capacityNote: "Bu hızlı form en fazla 4 ek misafir destekler; fazlasını tam karttan ekleyin.",
     removedWarning: "Doluluk azaltıldı — bu misafir formdan çıkarıldı (geri getirmek için sayıyı artırın):",
+    confirmRemove: "Misafiri kalıcı çıkar",
   },
   errors: {
     validation: "Lütfen alanları kontrol edin.",

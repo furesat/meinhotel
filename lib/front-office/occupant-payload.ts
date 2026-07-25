@@ -125,8 +125,10 @@ export function parseOccupantsPayload(
 }
 
 /**
- * Verify the parsed occupants agree with the declared adults/children (the
- * accompanying occupants are adults−1 + children). Returns a typed error or null.
+ * Verify the payload does not carry MORE accompanying occupants than the declared
+ * adults/children allow (accompanying = adults−1 + children). The payload only
+ * lists FILLED slots, so fewer than expected is legal (unnamed occupants); more
+ * than expected is tampering and is rejected. Returns a typed error or null.
  */
 export function validateOccupantCounts(
   occupants: readonly OccupantPayloadEntry[],
@@ -137,7 +139,7 @@ export function validateOccupantCounts(
   const childAccompanying = occupants.filter((o) => o.kind === "child").length;
   const expectedAdults = Math.max(0, Math.floor(adults) - 1);
   const expectedChildren = Math.max(0, Math.floor(children));
-  if (adultAccompanying !== expectedAdults || childAccompanying !== expectedChildren) {
+  if (adultAccompanying > expectedAdults || childAccompanying > expectedChildren) {
     return { code: "count_mismatch", expectedAdults, expectedChildren };
   }
   return null;
