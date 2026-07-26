@@ -126,6 +126,8 @@ run("occupant context: role/kind/order/age + stay-context nationality/contact pe
   assert.match(output, /O5 injected failure rolled the WHOLE aggregate back/);
   assert.match(output, /O6 unknown child age never fabricated/);
   assert.match(output, /O8 unnamed Adult 2 \+ Child 1 persisted and reloadable without guest links/);
+  assert.match(output, /O9 strict SQL slot\/count\/duplicate\/tenant\/child validation returns controlled errors/);
+  assert.match(output, /O10 legacy guest_id-only payload keeps deterministic adult slot compatibility/);
 });
 
 run("occupant context: members can read, direct DML is denied, authorized reservation RPCs still write", async () => {

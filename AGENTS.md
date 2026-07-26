@@ -112,7 +112,7 @@ Fill from **verified repo files only**. Keep current. Don't bloat.
 
 ## Recent Changes
 
-## 2026-07-25 — Reservation occupant integrity hardening (phases 1–2)
+## 2026-07-25 — Reservation occupant integrity hardening (phases 1–3)
 
 chg:
 
@@ -122,10 +122,13 @@ chg:
 - f: supabase/migrations/20260725150000_reservation_occupant_unnamed_slots.sql + server/actions/reception.ts + lib/front-office/occupant-reload.ts
   a: fix
   n: unnamed Adult/Child slots persist with nullable guest_id and full stay context, reload with nullable guestId, and create no reservation/stay guest links
+- f: supabase/migrations/20260725160000_reservation_occupant_sql_integrity.sql + lib/reservations/transactions.ts
+  a: fix
+  n: PostgreSQL independently enforces modern exact-slot, primary, duplicate, tenant and child-value integrity with controlled typed errors while guest_id-only legacy payloads retain deterministic adult slots
 
 next:
 
-- Continue the split occupant-integrity work from `.ai/CONTINUATION.md`: strict SQL payload validation/legacy compatibility, then selection-aware primary contact state.
+- Finish the split occupant-integrity work from `.ai/CONTINUATION.md` with selection-aware primary contact state and the final verification/report phase.
 
 ## 2026-07-23 — Reservation pricing completion phase 1
 

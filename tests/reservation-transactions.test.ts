@@ -116,6 +116,23 @@ test("machine tokens map when a proxy rewrites the SQLSTATE", async () => {
   assert.deepEqual(outcome, { ok: false, code: "duplicate_reservation" });
 });
 
+test("occupant SQL tokens override shared PT400 and stay typed", async () => {
+  for (const [message, code] of [
+    ["occupant_context_invalid", "occupant_context_invalid"],
+    ["occupant_count_mismatch", "occupant_count_mismatch"],
+    ["occupant_slot_invalid", "occupant_slot_invalid"],
+    ["occupant_duplicate", "occupant_duplicate"],
+    ["primary_as_additional", "primary_as_additional"],
+    ["occupant_cross_hotel", "occupant_cross_hotel"],
+  ] as const) {
+    const db = makeRpcDb({ data: null, error: { code: "PT400", message } });
+    const outcome = await createPmsReservation(db, createInput);
+    assert.equal(outcome.ok, false);
+    assert.equal((outcome as any).code, code);
+    assert.doesNotMatch(pmsErrorMessage(code), /SQL|reservation_occupants|PGRST/i);
+  }
+});
+
 test("room sellability detail is carried through for a specific message", async () => {
   const db = makeRpcDb({ data: null, error: { code: "PT411", message: "pms_room_not_sellable", details: "inspection" } });
   const outcome = await createPmsReservation(db, createInput);

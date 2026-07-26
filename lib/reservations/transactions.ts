@@ -58,6 +58,12 @@ export type PmsErrorCode =
   | "registration_locked"
   | "invalid_tenant_reference"
   | "guest_name_required"
+  | "occupant_context_invalid"
+  | "occupant_count_mismatch"
+  | "occupant_slot_invalid"
+  | "occupant_duplicate"
+  | "primary_as_additional"
+  | "occupant_cross_hotel"
   | "forbidden"
   | "migration_unavailable"
   | "error";
@@ -101,6 +107,12 @@ const TOKEN_MAP: Record<string, PmsErrorCode> = {
   pms_invalid_tenant_reference: "invalid_tenant_reference",
   pms_forbidden: "forbidden",
   pms_guest_name_required: "guest_name_required",
+  occupant_context_invalid: "occupant_context_invalid",
+  occupant_count_mismatch: "occupant_count_mismatch",
+  occupant_slot_invalid: "occupant_slot_invalid",
+  occupant_duplicate: "occupant_duplicate",
+  primary_as_additional: "primary_as_additional",
+  occupant_cross_hotel: "occupant_cross_hotel",
 };
 
 /**
@@ -121,8 +133,8 @@ function classify(error: DbError): { code: PmsErrorCode; detail?: string } {
   if (isPmsMigrationUnavailable(error)) return { code: "migration_unavailable" };
   const detail = error?.details ?? error?.detail ?? undefined;
   const code =
-    (error?.code ? SQLSTATE_MAP[error.code] : undefined) ??
     TOKEN_MAP[(error?.message ?? "").trim()] ??
+    (error?.code ? SQLSTATE_MAP[error.code] : undefined) ??
     "error";
   return detail ? { code, detail } : { code };
 }
@@ -370,6 +382,18 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
       return "Select valid records for this hotel.";
     case "guest_name_required":
       return "Enter a guest name or pick an existing guest.";
+    case "occupant_count_mismatch":
+      return "The occupant slots do not match the reservation occupancy.";
+    case "occupant_slot_invalid":
+      return "An occupant slot is invalid for this reservation.";
+    case "occupant_duplicate":
+      return "The same occupant slot or guest was submitted more than once.";
+    case "primary_as_additional":
+      return "The primary guest cannot also be an accompanying occupant.";
+    case "occupant_cross_hotel":
+      return "An occupant guest does not belong to this hotel.";
+    case "occupant_context_invalid":
+      return "The occupant information is invalid.";
     case "forbidden":
       return "You are not a member of this hotel.";
     case "migration_unavailable":

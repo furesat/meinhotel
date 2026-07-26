@@ -27,6 +27,7 @@ begin
     '{"nationality":"TR"}'::jsonb,
     ('[' ||
       '{"guest_id":"a9111111-0000-0000-0000-000000000002","kind":"adult","ordinal":1,"slot_key":"adult-1","nationality":"DE"},' ||
+      '{"guest_id":null,"kind":"adult","ordinal":2,"slot_key":"adult-2"},' ||
       '{"first_name":"Mini","last_name":"Kind","kind":"child","ordinal":0,"slot_key":"child-0","age_at_checkin":6,"nationality":"TR","date_of_birth":"2038-06-01"}' ||
     ']')::jsonb
   ))->>'reservation_id';
@@ -82,7 +83,7 @@ begin
   from public.reservation_occupants ro
   join public.reservations r on r.id = ro.reservation_id
   where r.check_in = date '2045-01-10';
-  if v_order <> 'primary:adult:adult-0,accompanying:adult:adult-1,accompanying:child:child-0' then
+  if v_order <> 'primary:adult:adult-0,accompanying:adult:adult-1,accompanying:adult:adult-2,accompanying:child:child-0' then
     raise exception 'O3 reload order wrong: %', v_order;
   end if;
   raise notice 'O3 reload reconstructs the ordered occupant list';
@@ -134,7 +135,10 @@ begin
     );
     raise exception 'O5 cross-hotel accompanying guest should have failed';
   exception when others then
-    if sqlstate not in ('PT403') and position('invalid_tenant_reference' in sqlerrm) = 0 then
+    if not (
+      (sqlstate = 'PT403' and position('invalid_tenant_reference' in sqlerrm) > 0)
+      or (sqlstate = 'PT400' and sqlerrm = 'occupant_cross_hotel')
+    ) then
       raise exception 'O5 unexpected error: % / %', sqlstate, sqlerrm;
     end if;
   end;
@@ -242,6 +246,69 @@ begin
     raise exception 'O8 unnamed slots created guest links: reservation_guests %, stay_guests %', v_links, v_stay_links;
   end if;
   raise notice 'O8 unnamed Adult 2 + Child 1 persisted and reloadable without guest links';
+end $$;
+
+-- ── O9: PostgreSQL independently rejects malformed modern context payloads ──
+do $$
+declare
+  v_payloads jsonb[] := array[
+    '[{"guest_id":null,"kind":"child","ordinal":1,"slot_key":"adult-1"}]'::jsonb,
+    '[{"guest_id":null,"kind":"adult","ordinal":2,"slot_key":"adult-1"}]'::jsonb,
+    '[{"guest_id":null,"kind":"adult","ordinal":1,"slot_key":"adult-01"}]'::jsonb,
+    '[{"guest_id":null,"kind":"adult","ordinal":0,"slot_key":"adult-0"}]'::jsonb,
+    '[{"guest_id":null,"kind":"adult","ordinal":1,"slot_key":"adult-1"}]'::jsonb,
+    '[{"guest_id":null,"kind":"adult","ordinal":2,"slot_key":"adult-2"}]'::jsonb,
+    '[{"guest_id":null,"kind":"adult","ordinal":1,"slot_key":"adult-1"},{"guest_id":null,"kind":"adult","ordinal":1,"slot_key":"adult-1"}]'::jsonb,
+    '[{"guest_id":"a9111111-0000-0000-0000-000000000002","kind":"adult","ordinal":1,"slot_key":"adult-1"},{"guest_id":"a9111111-0000-0000-0000-000000000002","kind":"adult","ordinal":2,"slot_key":"adult-2"}]'::jsonb,
+    '[{"guest_id":"a9111111-0000-0000-0000-000000000001","kind":"adult","ordinal":1,"slot_key":"adult-1"}]'::jsonb,
+    '[{"guest_id":"b9111111-0000-0000-0000-000000000001","kind":"adult","ordinal":1,"slot_key":"adult-1"}]'::jsonb,
+    '[{"guest_id":null,"kind":"child","ordinal":0,"slot_key":"child-0","age_at_checkin":131}]'::jsonb,
+    '[{"guest_id":null,"kind":"child","ordinal":0,"slot_key":"child-0","date_of_birth":"2037-02-31"}]'::jsonb
+  ];
+  v_adults integer[] := array[2,2,2,2,3,2,3,3,2,2,1,1];
+  v_children integer[] := array[0,0,0,0,0,0,0,0,0,0,1,1];
+  v_errors text[] := array[
+    'occupant_slot_invalid','occupant_slot_invalid','occupant_slot_invalid','occupant_slot_invalid',
+    'occupant_count_mismatch','occupant_slot_invalid','occupant_duplicate','occupant_duplicate',
+    'primary_as_additional','occupant_cross_hotel','occupant_context_invalid','occupant_context_invalid'
+  ];
+  i integer;
+begin
+  for i in 1..cardinality(v_payloads) loop
+    begin
+      perform public.pms_validate_occupant_payload(
+        'aaaaaaaa-0000-0000-0000-00000000000a',
+        'a9111111-0000-0000-0000-000000000001',
+        v_adults[i], v_children[i], date '2045-06-10', v_payloads[i]);
+      raise exception 'O9 case % should have failed', i;
+    exception when sqlstate 'PT400' then
+      if sqlerrm <> v_errors[i] then
+        raise exception 'O9 case % wrong controlled error: expected %, got %', i, v_errors[i], sqlerrm;
+      end if;
+    end;
+  end loop;
+  raise notice 'O9 strict SQL slot/count/duplicate/tenant/child validation returns controlled errors';
+end $$;
+
+-- ── O10: guest_id-only legacy payload receives deterministic adult slot ─────
+do $$
+declare
+  v_res uuid;
+  r record;
+begin
+  v_res := (public.create_pms_reservation(
+    'aaaaaaaa-0000-0000-0000-00000000000a', null,
+    'confirmed', date '2045-06-10', date '2045-06-12', 2, 0, null, 'overnight',
+    null, null, null, null, null, null, null,
+    'a9111111-0000-0000-0000-000000000001', null,
+    '[{"guest_id":"a9111111-0000-0000-0000-000000000002"}]'::jsonb
+  ))->>'reservation_id';
+  select * into r from public.reservation_occupants
+  where reservation_id = v_res and guest_id = 'a9111111-0000-0000-0000-000000000002';
+  if r.slot_key <> 'adult-1' or r.kind <> 'adult' or r.ordinal <> 1 then
+    raise exception 'O10 legacy slot assignment wrong: %', row_to_json(r);
+  end if;
+  raise notice 'O10 legacy guest_id-only payload keeps deterministic adult slot compatibility';
 end $$;
 
 \echo 'ALL OCCUPANT-CONTEXT DO-BLOCK TESTS COMPLETED'
