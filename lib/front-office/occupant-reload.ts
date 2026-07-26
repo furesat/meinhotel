@@ -9,7 +9,7 @@
 // reservation_occupants table.
 
 export type OccupantContextRow = {
-  guest_id: string;
+  guest_id: string | null;
   role: string;
   kind: string;
   ordinal: number;
@@ -26,7 +26,7 @@ export type ReconstructedOccupant = {
   role: "primary" | "accompanying";
   kind: "adult" | "child";
   ordinal: number;
-  guestId: string;
+  guestId: string | null;
   ageAtCheckin: number | null;
   nationality: string | null;
   dateOfBirth: string | null;

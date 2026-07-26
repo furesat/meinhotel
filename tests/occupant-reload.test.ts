@@ -6,7 +6,7 @@ import { reconstructOccupants, type OccupantContextRow } from "../lib/front-offi
 // ordered Adult 1 (primary) / Adult 2 / Adult 3 / Child 1 / Child 2 list with the
 // right guests, roles, kinds, order and stay context.
 
-function row(over: Partial<OccupantContextRow> & { guest_id: string; slot_key: string }): OccupantContextRow {
+function row(over: Partial<OccupantContextRow> & { guest_id: string | null; slot_key: string }): OccupantContextRow {
   return {
     role: "accompanying",
     kind: "adult",
@@ -63,4 +63,33 @@ test("exactly one primary, and it is Adult 1", () => {
   assert.equal(primaries.length, 1);
   assert.equal(primaries[0].humanIndex, 1, "the primary is Adult 1");
   assert.equal(out[0].role, "primary", "the primary sorts first");
+});
+
+test("reload preserves unnamed Adult 2 and Child 1 slots with nullable guest ids", () => {
+  const out = reconstructOccupants([
+    row({ guest_id: "p", slot_key: "adult-0", role: "primary" }),
+    row({ guest_id: null, slot_key: "adult-1", ordinal: 1, nationality: "DE" }),
+    row({
+      guest_id: null,
+      slot_key: "child-0",
+      kind: "child",
+      ordinal: 0,
+      nationality: "TR",
+      date_of_birth: "2018-04-12",
+      age_at_checkin: 8,
+    }),
+  ]);
+
+  assert.deepEqual(
+    out.map(({ slotKey, guestId }) => ({ slotKey, guestId })),
+    [
+      { slotKey: "adult-0", guestId: "p" },
+      { slotKey: "adult-1", guestId: null },
+      { slotKey: "child-0", guestId: null },
+    ],
+  );
+  assert.equal(out[1].nationality, "DE");
+  assert.equal(out[2].nationality, "TR");
+  assert.equal(out[2].dateOfBirth, "2018-04-12");
+  assert.equal(out[2].ageAtCheckin, 8);
 });

@@ -125,6 +125,7 @@ run("occupant context: role/kind/order/age + stay-context nationality/contact pe
   assert.match(output, /O4 primary stay contact stored as reservation context, profile intact/);
   assert.match(output, /O5 injected failure rolled the WHOLE aggregate back/);
   assert.match(output, /O6 unknown child age never fabricated/);
+  assert.match(output, /O8 unnamed Adult 2 \+ Child 1 persisted and reloadable without guest links/);
 });
 
 run("occupant context: members can read, direct DML is denied, authorized reservation RPCs still write", async () => {

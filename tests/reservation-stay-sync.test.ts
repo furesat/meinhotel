@@ -73,6 +73,11 @@ test("reception quick create no longer loops separate additional-guest writes", 
   assert.doesNotMatch(source, /from\("reservation_guests/);
   assert.doesNotMatch(source, /from\("reservations"\)\s*\n?\s*\.insert/);
   assert.doesNotMatch(source, /from\("room_stays/);
+  assert.match(
+    source,
+    /guests\.push\(\{ guest_id: null, \.\.\.context \}\)/,
+    "unnamed active slots must reach the aggregate RPC instead of being discarded",
+  );
 });
 
 test("the transaction wrapper fails closed when the RPC migration is unavailable", () => {

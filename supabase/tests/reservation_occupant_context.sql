@@ -206,4 +206,42 @@ begin
   raise notice 'O7 DB constraints hold: one primary, unique slot, no child primary';
 end $$;
 
+-- ── O8: unnamed Adult 2 + Child 1 persist and reload without guest links ─────
+do $$
+declare
+  v_res uuid;
+  r record;
+  v_links integer;
+  v_stay_links integer;
+begin
+  v_res := (public.create_pms_reservation(
+    'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
+    'confirmed', date '2045-05-10', date '2045-05-12', 2, 1, null, 'overnight',
+    null, null, null, null, null, null, null,
+    'a9111111-0000-0000-0000-000000000001', null,
+    '[{"guest_id":null,"kind":"adult","ordinal":1,"slot_key":"adult-1","nationality":"DE"},
+      {"guest_id":null,"kind":"child","ordinal":0,"slot_key":"child-0","nationality":"TR","date_of_birth":"2037-05-12","age_at_checkin":8}]'::jsonb
+  ))->>'reservation_id';
+
+  select * into r from public.reservation_occupants
+  where reservation_id = v_res and slot_key = 'adult-1';
+  if r.guest_id is not null or r.kind <> 'adult' or r.ordinal <> 1 or r.nationality <> 'DE' then
+    raise exception 'O8 unnamed Adult 2 context wrong: %', row_to_json(r);
+  end if;
+
+  select * into r from public.reservation_occupants
+  where reservation_id = v_res and slot_key = 'child-0';
+  if r.guest_id is not null or r.kind <> 'child' or r.ordinal <> 0
+     or r.nationality <> 'TR' or r.date_of_birth <> date '2037-05-12' or r.age_at_checkin <> 8 then
+    raise exception 'O8 unnamed Child 1 context wrong: %', row_to_json(r);
+  end if;
+
+  select count(*) into v_links from public.reservation_guests where reservation_id = v_res;
+  select count(*) into v_stay_links from public.stay_guests where reservation_id = v_res;
+  if v_links <> 0 or v_stay_links <> 1 then
+    raise exception 'O8 unnamed slots created guest links: reservation_guests %, stay_guests %', v_links, v_stay_links;
+  end if;
+  raise notice 'O8 unnamed Adult 2 + Child 1 persisted and reloadable without guest links';
+end $$;
+
 \echo 'ALL OCCUPANT-CONTEXT DO-BLOCK TESTS COMPLETED'
