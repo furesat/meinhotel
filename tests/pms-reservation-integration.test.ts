@@ -57,6 +57,7 @@ const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front
 const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
 const OCCUPANT_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_hardening.sql");
 const OCCUPANT_EDITING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_editing.sql");
+const COMMERCIAL_PRICING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_commercial_pricing.sql");
 const OCCUPANT_HARDENING_MIGRATION = "20260725140000_reservation_occupant_context_hardening.sql";
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
@@ -162,6 +163,20 @@ run("occupant editing: atomic slot replacement/unnamed-add, locked-card protecti
   assert.match(output, /E5 optimistic concurrency: a stale expected_updated_at is rejected \(PT427\)/);
   assert.match(output, /E6 locked occupant cannot be moved \/ reclassified \/ re-nationalized \(PT426\)/);
   assert.match(output, /E7 an occupant edit preserves unrelated fields \(notes \/ board\) from the locked row/);
+});
+
+run("commercial pricing: trusted recompute, immutable snapshot, atomic rollback, optimistic concurrency, zero-price approval", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", COMMERCIAL_PRICING_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /C1 trusted recompute: total summed from nights/);
+  assert.match(output, /C2 atomic rollback: an invalid night fails closed \(PT422\)/);
+  assert.match(output, /C3 optimistic concurrency: a stale reprice is rejected \(PT428\)/);
+  assert.match(output, /C4 zero-price approval: a zero total is blocked \(PT429\)/);
 });
 
 run("occupant lockdown: direct reservation_occupants DML is denied for EVERY role; the authorized RPC still writes", () => {
