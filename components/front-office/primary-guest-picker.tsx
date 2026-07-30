@@ -46,21 +46,30 @@ export const PrimaryGuestPicker = forwardRef<
     error?: string | null;
     onCommitted?: () => void;
     fullCardHref?: (id: string) => string;
+    /** Seed the primary's STAY context when EDITING an existing reservation
+     *  (may differ from the guest profile). Tied to `value` on first render. */
+    initialNationality?: string | null;
+    initialPhone?: string | null;
+    initialEmail?: string | null;
+    initialContactEnabled?: boolean;
   }
 >(function PrimaryGuestPicker(
-  { hotelId, initialGuests, value, onChange, adapters, guestReq, error, onCommitted, fullCardHref },
+  { hotelId, initialGuests, value, onChange, adapters, guestReq, error, onCommitted, fullCardHref,
+    initialNationality, initialPhone, initialEmail, initialContactEnabled },
   ref,
 ) {
   const lang = useAppLanguage();
   const strings = referenceStrings(lang).occupants;
   const countryOptions = useMemo(() => getCountryOptions(lang), [lang]);
-  const [nationality, setNationality] = useState("");
-  const [contactEnabled, setContactEnabled] = useState(false);
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
-  // The guest id whose profile seeded the stay context. When the selection
-  // changes (including clearing), reset — never carry Guest A's values to B.
-  const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
+  const [nationality, setNationality] = useState(initialNationality ?? "");
+  const [contactEnabled, setContactEnabled] = useState(initialContactEnabled ?? false);
+  const [phone, setPhone] = useState(initialPhone ?? "");
+  const [email, setEmail] = useState(initialEmail ?? "");
+  // The guest id whose profile seeded the stay context. Initialized to the given
+  // guest so the seeded EDIT context is not immediately overwritten by the
+  // profile prefill; a later selection CHANGE still resets — never carrying
+  // Guest A's values to B.
+  const [prefilledFrom, setPrefilledFrom] = useState<string | null>(value?.id ?? null);
 
   useEffect(() => {
     const id = value?.id ?? null;

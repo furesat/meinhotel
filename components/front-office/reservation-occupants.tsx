@@ -25,7 +25,7 @@ import { accompanyingSlots, resolveChildAge } from "@/lib/front-office/occupancy
 import { buildOccupantsPayload, type OccupantPayloadEntry } from "@/lib/front-office/occupant-payload";
 import type { SelectedGuest, GuestSearchRow } from "@/lib/front-office/guest-selection";
 
-type Assignment = { guest: SelectedGuest | null; nationality: string; dateOfBirth: string };
+export type Assignment = { guest: SelectedGuest | null; nationality: string; dateOfBirth: string };
 const EMPTY: Assignment = { guest: null, nationality: "", dateOfBirth: "" };
 
 /** A slot holds meaningful data if it would be a loss to silently discard it. */
@@ -44,6 +44,7 @@ export function ReservationOccupants({
   childrenCount,
   adapters,
   initialGuests = [],
+  initialAssignments,
   fullCardHref = (id) => `/guests?selected=${id}`,
   onOccupancyChange,
 }: {
@@ -53,6 +54,10 @@ export function ReservationOccupants({
   childrenCount: number;
   adapters: GuestPickerAdapters;
   initialGuests?: GuestSearchRow[];
+  /** Seed the accompanying slots when EDITING an existing reservation. Keyed by
+   *  stable slot_key so a guest always loads into the same slot (Adult 2, Child
+   *  1, …) and never migrates on re-render. */
+  initialAssignments?: Record<string, Assignment>;
   fullCardHref?: (id: string) => string;
   /** Sync the parent's occupancy inputs when a reduction is reverted/committed. */
   onOccupancyChange?: (adults: number, children: number) => void;
@@ -60,7 +65,7 @@ export function ReservationOccupants({
   const lang = useAppLanguage();
   const strings = referenceStrings(lang).occupants;
   const countryOptions = useMemo(() => getCountryOptions(lang), [lang]);
-  const [data, setData] = useState<Record<string, Assignment>>({});
+  const [data, setData] = useState<Record<string, Assignment>>(() => initialAssignments ?? {});
 
   // The occupancy the section is ACTUALLY rendering. The parent's adults/children
   // are the REQUESTED occupancy; a reduction that would lose data is gated below,

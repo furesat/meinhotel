@@ -25,6 +25,8 @@ import {
 } from "@/components/front-office/reservation-detail";
 import { MoveDatesForm } from "@/components/front-office/move-dates-form";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
+import { loadReservationOccupants } from "@/server/actions/reservation-occupants";
+import { buildEditOccupantsInitial, type EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
 import { readCancellationPolicy, readReservationDefaults, readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
@@ -415,6 +417,30 @@ export default async function ReservationsPage({
       tax_rate_percent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
     }));
   }
+  // Live occupant edit seed for the open reservation (Guest tab). The persisted
+  // occupant context (primary + accompanying stable slots + stay nationality/DOB)
+  // and the optimistic-concurrency version are loaded here so the panel mounts in
+  // the real reservation UI. A failed load simply hides the panel.
+  let editOccupants: EditOccupantsInitial | null = null;
+  if (selected) {
+    const loaded = await loadReservationOccupants(selected.id);
+    if (loaded.ok) {
+      editOccupants = buildEditOccupantsInitial(
+        {
+          id: selected.id,
+          roomId: selected.room_id ?? null,
+          roomNumber: (selected.rooms as { number?: string | null } | null)?.number ?? null,
+          checkIn: selected.check_in,
+          checkOut: selected.check_out,
+          adults: loaded.adults,
+          children: loaded.children,
+          updatedAt: loaded.updatedAt,
+          occupants: loaded.occupants,
+        },
+        hotel.id,
+      );
+    }
+  }
   const language = await getAppLanguage();
 
   return (
@@ -497,6 +523,9 @@ export default async function ReservationsPage({
             products={products}
             today={today}
             pricing={selectedPricing}
+            hotelId={hotel.id}
+            guestReq={guestReq}
+            editOccupants={editOccupants}
           />
         </Modal>
       ) : moveDatesReservation ? (

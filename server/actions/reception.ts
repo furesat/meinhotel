@@ -7,16 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { collectNewGuestFields, readGuestRequirements } from "@/lib/front-office/guest-requirements";
-import {
-  parseOccupantsPayload,
-  validateOccupantSlots,
-  parseSlotKey,
-} from "@/lib/front-office/occupant-payload";
-import {
-  occupantErrorMessage,
-  occupantParseErrorToCode,
-  occupantSlotErrorToCode,
-} from "@/lib/front-office/occupant-errors";
+import { collectOccupantsFromPayload } from "@/lib/front-office/collect-occupants";
 import {
   createPmsReservation,
   pmsErrorMessage,
@@ -72,73 +63,8 @@ async function collectAdditionalGuests(
 ): Promise<OccupantCollectResult> {
   const payload = str(formData, "occupants");
   if (payload) {
-    const parsed = parseOccupantsPayload(payload);
-    if (!parsed.ok) {
-      const mapped = occupantParseErrorToCode(parsed.error);
-      return { ok: false, error: occupantErrorMessage(mapped.code, "tr", mapped.slotKey) };
-    }
-    // The payload must enumerate EXACTLY the legal accompanying slots for the
-    // declared occupancy — extras, gaps, adult-0 (the primary) are all rejected.
-    const slotError = validateOccupantSlots(parsed.occupants, adults, children);
-    if (slotError) {
-      const mapped = occupantSlotErrorToCode(slotError);
-      return { ok: false, error: occupantErrorMessage(mapped.code, "tr", mapped.slotKey) };
-    }
-
-    // The primary can never also be an accompanying occupant — reject BEFORE the
-    // RPC (which would silently skip it) with a targeted, human-facing message.
-    if (primaryGuestId) {
-      const clash = parsed.occupants.find((o) => o.guestId === primaryGuestId);
-      if (clash) {
-        return { ok: false, error: occupantErrorMessage("primary_as_additional", "tr", clash.slotKey) };
-      }
-    }
-
-    // Verify each SELECTED occupant guest is a real guest of THIS hotel. The
-    // RLS-scoped client only returns same-hotel rows, so a missing/cross-hotel id
-    // is not visible → occupant_guest_not_found for that exact slot. The RPC's
-    // pms_assert_same_hotel remains the authoritative backstop.
-    const selectedIds = parsed.occupants
-      .map((o) => o.guestId)
-      .filter((id): id is string => Boolean(id));
-    if (selectedIds.length) {
-      const { data: found } = await supabase
-        .from("guests")
-        .select("id")
-        .eq("hotel_id", hotelId)
-        .in("id", selectedIds);
-      const visible = new Set((found ?? []).map((row: { id: string }) => row.id));
-      const missing = parsed.occupants.find((o) => o.guestId && !visible.has(o.guestId));
-      if (missing) {
-        return { ok: false, error: occupantErrorMessage("occupant_guest_not_found", "tr", missing.slotKey) };
-      }
-    }
-
-    const guests: PmsAdditionalGuest[] = [];
-    for (const occupant of parsed.occupants) {
-      const slot = parseSlotKey(occupant.slotKey);
-      const context = {
-        slot_key: occupant.slotKey,
-        kind: occupant.kind,
-        ordinal: slot ? slot.index : null,
-        ...(occupant.ageAtCheckin != null ? { age_at_checkin: occupant.ageAtCheckin } : {}),
-        ...(occupant.nationality ? { nationality: occupant.nationality } : {}),
-        ...(occupant.dateOfBirth ? { date_of_birth: occupant.dateOfBirth } : {}),
-      };
-      if (occupant.guestId) {
-        guests.push({ guest_id: occupant.guestId, ...context });
-      } else if (occupant.firstName || occupant.lastName) {
-        // A NEW accompanying guest: find-or-created in the transaction. Its
-        // nationality/DOB seed BOTH the profile and the stay context.
-        guests.push({ first_name: occupant.firstName ?? "", last_name: occupant.lastName ?? "", ...context });
-      } else {
-        // An UNNAMED active slot (guestId=null, no name): still forwarded so its
-        // slot/kind/ordinal/age/nationality/DOB persist (guest_id NULL, no
-        // stay_guest). The strict slot set stays complete on reload.
-        guests.push({ ...context });
-      }
-    }
-    return { ok: true, guests };
+    // Shared strict collection (identical for create and edit).
+    return collectOccupantsFromPayload(supabase, hotelId, payload, adults, children, primaryGuestId, "tr");
   }
   // Legacy fallback (no strict payload) — the RPC assigns deterministic slots.
   const guests: PmsAdditionalGuest[] = [];

@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement as h, useState, type ReactElement } from "react";
 import { render, flush, click, byTestId } from "./helpers/dom";
-import { ReservationOccupants } from "../components/front-office/reservation-occupants";
+import { ReservationOccupants, type Assignment } from "../components/front-office/reservation-occupants";
 import type { GuestPickerAdapters } from "../components/front-office/guest-picker";
 import type { ReceptionGuestRow } from "../server/actions/guest-lookup";
+import { toSelectedGuest } from "../lib/front-office/guest-selection";
 
 // Occupancy-first accompanying section. Injected adapters → no server. Covers slot
 // count, child DOB, the strict all-slots payload, and the REAL pre-reduction
@@ -152,6 +153,65 @@ test("reducing an EMPTY slot adopts the smaller occupancy immediately (no dialog
   await flush();
   assert.equal(byTestId(ctx.container, "occ-reduce-confirm"), null, "no confirmation needed");
   assert.equal(byTestId(ctx.container, "occ-adult-1"), null, "empty slot removed silently");
+  ctx.unmount();
+});
+
+// ── Editing an existing reservation: initial assignments load into stable slots ─
+
+function assign(over: Partial<ReceptionGuestRow>, stay: Partial<Assignment> = {}): Assignment {
+  return { guest: toSelectedGuest(row(over), "hotel-a"), nationality: "", dateOfBirth: "", ...stay };
+}
+
+function mountSeeded(adults: number, children: number, initialAssignments: Record<string, Assignment>) {
+  return render(h(ReservationOccupants, {
+    hotelId: "hotel-a",
+    checkIn: "2026-07-01",
+    adults,
+    childrenCount: children,
+    adapters,
+    initialAssignments,
+  }));
+}
+
+test("existing accompanying guests load into their stable slots (Adult 2, Child 1)", () => {
+  const ctx = mountSeeded(3, 1, {
+    "adult-1": assign({ id: "11111111-1111-4111-8111-111111111111", first_name: "Bea", last_name: "Two" }, { nationality: "DE" }),
+    "child-0": assign({ id: "cccccccc-1111-4111-8111-cccccccccccc", first_name: "Kid", last_name: "One" }, { nationality: "TR", dateOfBirth: "2018-04-12" }),
+  });
+  assert.ok(byTestId(ctx.container, "occ-adult-1-selected"), "Adult 2 loads its guest");
+  assert.ok(byTestId(ctx.container, "occ-child-0-selected"), "Child 1 loads its guest");
+  assert.equal((byTestId(ctx.container, "occ-child-0-dob") as HTMLInputElement).value, "2018-04-12", "child DOB reloaded");
+  const entries = payload(ctx.container)!;
+  const byKey = new Map(entries.map((e) => [e.slotKey, e]));
+  assert.ok(byKey.get("adult-1")?.guestId, "adult-1 in payload with id");
+  assert.ok(byKey.get("child-0")?.guestId, "child-0 in payload with id");
+  ctx.unmount();
+});
+
+test("an unnamed existing slot loads as an empty slot (no guest)", () => {
+  const ctx = mountSeeded(3, 0, {
+    "adult-1": assign({ id: "11111111-1111-4111-8111-111111111111", first_name: "Bea" }),
+    // adult-2 intentionally absent → unnamed slot
+  });
+  assert.ok(byTestId(ctx.container, "occ-adult-1-selected"), "named Adult 2 loaded");
+  assert.equal(byTestId(ctx.container, "occ-adult-2-selected"), null, "unnamed Adult 3 has no selected guest");
+  assert.ok(byTestId(ctx.container, "occ-adult-2-search"), "unnamed Adult 3 shows an empty picker");
+  ctx.unmount();
+});
+
+test("changing one loaded slot never moves another guest", async () => {
+  const ctx = mountSeeded(3, 0, {
+    "adult-1": assign({ id: "11111111-1111-4111-8111-111111111111", first_name: "Bea" }),
+    "adult-2": assign({ id: "22222222-2222-4222-8222-222222222222", first_name: "Ced" }),
+  });
+  // Clear Adult 2 (adult-1 slot) and reselect — Adult 3 (adult-2 slot) must stay put.
+  const before = (byTestId(ctx.container, "occ-adult-2-selected") as HTMLElement).textContent;
+  const change = byTestId(ctx.container, "occ-adult-1-selected")!.querySelector("button:last-child") as HTMLButtonElement;
+  click(change); // "Change" clears adult-1's guest
+  await flush();
+  assert.ok(byTestId(ctx.container, "occ-adult-1-search"), "Adult 2 slot cleared to a search box");
+  assert.ok(byTestId(ctx.container, "occ-adult-2-selected"), "Adult 3 guest still selected (did not move)");
+  assert.equal((byTestId(ctx.container, "occ-adult-2-selected") as HTMLElement).textContent, before, "Adult 3 unchanged");
   ctx.unmount();
 });
 
