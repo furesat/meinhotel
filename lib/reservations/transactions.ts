@@ -58,6 +58,7 @@ export type PmsErrorCode =
   | "registration_locked"
   | "invalid_tenant_reference"
   | "guest_name_required"
+  | "occupant_context_invalid"
   | "forbidden"
   | "migration_unavailable"
   | "error";
@@ -84,6 +85,7 @@ const SQLSTATE_MAP: Record<string, PmsErrorCode> = {
   PT403: "invalid_tenant_reference",
   PT401: "forbidden",
   PT400: "guest_name_required",
+  PT430: "occupant_context_invalid",
 };
 
 // Stable machine tokens (RAISE MESSAGE) — the secondary key when a proxy rewrites
@@ -101,6 +103,7 @@ const TOKEN_MAP: Record<string, PmsErrorCode> = {
   pms_invalid_tenant_reference: "invalid_tenant_reference",
   pms_forbidden: "forbidden",
   pms_guest_name_required: "guest_name_required",
+  pms_occupant_context_invalid: "occupant_context_invalid",
 };
 
 /**
@@ -370,6 +373,8 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
       return "Select valid records for this hotel.";
     case "guest_name_required":
       return "Enter a guest name or pick an existing guest.";
+    case "occupant_context_invalid":
+      return "Guest occupancy details are invalid. Please review the occupants.";
     case "forbidden":
       return "You are not a member of this hotel.";
     case "migration_unavailable":

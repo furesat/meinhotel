@@ -1,13 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reconstructOccupants, type OccupantContextRow } from "../lib/front-office/occupant-reload";
+import {
+  reconstructOccupants,
+  reconstructOccupantSlots,
+  type OccupantContextRow,
+} from "../lib/front-office/occupant-reload";
 
 // Reload reconstruction: persisted reservation_occupants rows rebuild into the
 // ordered Adult 1 (primary) / Adult 2 / Adult 3 / Child 1 / Child 2 list with the
-// right guests, roles, kinds, order and stay context.
+// right guests, roles, kinds, order and stay context — including unnamed slots.
 
-function row(over: Partial<OccupantContextRow> & { guest_id: string; slot_key: string }): OccupantContextRow {
+function row(over: Partial<OccupantContextRow> & { slot_key: string }): OccupantContextRow {
   return {
+    guest_id: null,
     role: "accompanying",
     kind: "adult",
     ordinal: 0,
@@ -63,4 +68,48 @@ test("exactly one primary, and it is Adult 1", () => {
   assert.equal(primaries.length, 1);
   assert.equal(primaries[0].humanIndex, 1, "the primary is Adult 1");
   assert.equal(out[0].role, "primary", "the primary sorts first");
+});
+
+test("an UNNAMED slot reloads as a real slot with a null guest id", () => {
+  const out = reconstructOccupants([
+    row({ guest_id: "p", slot_key: "adult-0", role: "primary" }),
+    row({ guest_id: null, slot_key: "adult-1", ordinal: 1 }),
+    row({ guest_id: null, slot_key: "child-0", kind: "child", ordinal: 0, age_at_checkin: 7 }),
+  ]);
+  const a2 = out.find((o) => o.slotKey === "adult-1")!;
+  assert.equal(a2.guestId, null, "unnamed Adult 2 has no guest");
+  assert.equal(a2.humanIndex, 2);
+  const c1 = out.find((o) => o.slotKey === "child-0")!;
+  assert.equal(c1.guestId, null, "unnamed Child 1 has no guest");
+  assert.equal(c1.ageAtCheckin, 7, "its stay age is still carried");
+});
+
+test("reconstructOccupantSlots derives the exact set from counts + rows (legacy gaps become unnamed)", () => {
+  // A pre-hardening reservation with only the primary persisted; adults=3, children=1.
+  const out = reconstructOccupantSlots(
+    [row({ guest_id: "p", slot_key: "adult-0", role: "primary", nationality: "TR" })],
+    3,
+    1,
+  );
+  assert.deepEqual(
+    out.map((o) => `${o.role}:${o.slotKey}:${o.guestId ?? "∅"}:A${o.humanIndex}`),
+    [
+      "primary:adult-0:p:A1",
+      "accompanying:adult-1:∅:A2",
+      "accompanying:adult-2:∅:A3",
+      "accompanying:child-0:∅:A1",
+    ],
+  );
+  // A persisted unnamed slot's context is overlaid onto the derived skeleton.
+  const withUnnamed = reconstructOccupantSlots(
+    [
+      row({ guest_id: "p", slot_key: "adult-0", role: "primary" }),
+      row({ guest_id: null, slot_key: "child-0", kind: "child", ordinal: 0, age_at_checkin: 6, nationality: "DE" }),
+    ],
+    1,
+    1,
+  );
+  const child = withUnnamed.find((o) => o.slotKey === "child-0")!;
+  assert.equal(child.ageAtCheckin, 6);
+  assert.equal(child.nationality, "DE");
 });
