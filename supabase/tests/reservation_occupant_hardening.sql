@@ -165,4 +165,50 @@ begin
   raise notice 'H5 mid-loop failure rolls the whole aggregate back (no partial reservation/occupant rows)';
 end $$;
 
+-- ── H6: mixed payload + pre-cast format validation (controlled PT430, no 22P02) ─
+do $$
+declare
+  v_sqlstate text;
+  v_before integer;
+  v_after integer;
+  GA1 constant uuid := 'a9111111-0000-0000-0000-000000000001';
+  GA2 constant uuid := 'a9111111-0000-0000-0000-000000000002';
+  HA constant uuid := 'aaaaaaaa-0000-0000-0000-00000000000a';
+  R101 constant uuid := 'a0111111-0000-0000-0000-000000000101';
+  -- (adults, children, payload, label)
+  cases text[][] := array[
+    array['2','0','[{"slot_key":"adult-1","kind":"adult"},{"guest_id":"a9111111-0000-0000-0000-000000000002"}]','mixed'],
+    array['2','0','[{"slot_key":"adult-1","kind":"adult","guest_id":"not-a-uuid"}]','bad_uuid'],
+    array['2','0','[{"slot_key":"adult-1","kind":"adult","ordinal":"abc"}]','bad_ordinal_text'],
+    array['1','1','[{"slot_key":"child-0","kind":"child","age_at_checkin":"nope"}]','bad_age_text'],
+    array['1','1','[{"slot_key":"child-0","kind":"child","age_at_checkin":"200"}]','bad_age_range'],
+    array['1','1','[{"slot_key":"child-0","kind":"child","date_of_birth":"2018-02-30"}]','bad_calendar_date']
+  ];
+  c text[];
+  d date := date '2052-01-01';
+begin
+  select count(*) into v_before from public.reservations where hotel_id = HA;
+  foreach c slice 1 in array cases loop
+    begin
+      perform public.create_pms_reservation(
+        HA, R101, 'confirmed', d, d + 2, c[1]::integer, c[2]::integer, null, 'overnight',
+        null, null, null, null, null, null, null, GA1, null, c[3]::jsonb);
+      raise exception 'H6 % should have been rejected', c[4];
+    exception when others then
+      get stacked diagnostics v_sqlstate = returned_sqlstate;
+      -- The controlled code, NEVER a raw cast/date error (22P02 / 22007 / 22008).
+      if v_sqlstate <> 'PT430' then
+        raise exception 'H6 % returned % (expected controlled PT430, no raw cast error)', c[4], v_sqlstate;
+      end if;
+    end;
+    d := d + 10;
+  end loop;
+  -- Fail-closed validation runs before any write → no partial rows.
+  select count(*) into v_after from public.reservations where hotel_id = HA;
+  if v_after <> v_before then
+    raise exception 'H6 rejected malformed payloads left partial rows: %->%', v_before, v_after;
+  end if;
+  raise notice 'H6 mixed payload + malformed uuid/ordinal/age/date all return controlled PT430, no partial rows';
+end $$;
+
 \echo 'ALL OCCUPANT-HARDENING DO-BLOCK TESTS COMPLETED'

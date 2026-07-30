@@ -170,20 +170,31 @@ declare
   k text;
   sk text;
   v_kind text;
-  v_any boolean := false;
-  v_all_structured boolean := true;
+  v_total integer := 0;
+  v_with_slot integer := 0;
   v_expected text[];
   v_seen text[] := '{}';
   v_guests uuid[] := '{}';
   v_gid uuid;
+  v_gid_txt text;
+  v_ord_txt text;
+  v_age_txt text;
+  v_dob_txt text;
+  uuid_re constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   allowed text[] := array['guest_id','slot_key','kind','ordinal','age_at_checkin','nationality','date_of_birth','first_name','last_name'];
 begin
   if p_additional_guests is null or jsonb_typeof(p_additional_guests) <> 'array' then return; end if;
+  -- Classify: all-legacy (no slot_key), all-structured (every slot_key), or a
+  -- MIXED payload — which is rejected (never disable structured validation just
+  -- because one legacy entry was added).
   for elem in select * from jsonb_array_elements(p_additional_guests) loop
-    v_any := true;
-    if not (elem ? 'slot_key') then v_all_structured := false; end if;
+    v_total := v_total + 1;
+    if elem ? 'slot_key' then v_with_slot := v_with_slot + 1; end if;
   end loop;
-  if not v_any or not v_all_structured then return; end if;
+  if v_total = 0 or v_with_slot = 0 then return; end if;  -- empty or pure legacy
+  if v_with_slot <> v_total then
+    raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'mixed_payload';
+  end if;
 
   -- Exact legal accompanying set for the declared occupancy.
   select coalesce(array_agg('adult-' || g), '{}')
@@ -199,6 +210,38 @@ begin
         raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'unknown_key';
       end if;
     end loop;
+
+    -- Validate the raw text of every castable field BEFORE PostgreSQL casts it,
+    -- so a malformed value returns a controlled PT430 instead of a raw 22P02 /
+    -- 22007 / range error.
+    v_gid_txt := nullif(btrim(elem->>'guest_id'), '');
+    if v_gid_txt is not null and v_gid_txt !~* uuid_re then
+      raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'bad_guest_id';
+    end if;
+    v_ord_txt := nullif(btrim(elem->>'ordinal'), '');
+    if v_ord_txt is not null and v_ord_txt !~ '^[0-9]+$' then
+      raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'bad_ordinal';
+    end if;
+    v_age_txt := nullif(btrim(elem->>'age_at_checkin'), '');
+    if v_age_txt is not null then
+      if v_age_txt !~ '^[0-9]+$' or v_age_txt::integer > 130 then
+        raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'bad_age';
+      end if;
+    end if;
+    v_dob_txt := nullif(btrim(elem->>'date_of_birth'), '');
+    if v_dob_txt is not null then
+      if v_dob_txt !~ '^\d{4}-\d{2}-\d{2}$' then
+        raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'bad_dob';
+      end if;
+      -- Format is well-formed; confirm it is a REAL calendar date (rejects
+      -- 2018-02-30 / 2018-13-01) without leaking a raw datetime error.
+      begin
+        perform v_dob_txt::date;
+      exception when others then
+        raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'bad_dob';
+      end;
+    end if;
+
     sk := elem->>'slot_key';
     if sk is null or sk !~ '^(adult|child)-(0|[1-9][0-9]*)$' then
       raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'slot_format';
@@ -207,8 +250,7 @@ begin
     if v_kind is not null and split_part(sk, '-', 1) <> lower(v_kind) then
       raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'kind_mismatch';
     end if;
-    if nullif(btrim(elem->>'ordinal'), '') is not null
-       and (elem->>'ordinal')::integer <> (split_part(sk, '-', 2))::integer then
+    if v_ord_txt is not null and v_ord_txt::integer <> (split_part(sk, '-', 2))::integer then
       raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'ordinal_mismatch';
     end if;
     if sk = 'adult-0' then
@@ -221,7 +263,7 @@ begin
       raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'duplicate_slot';
     end if;
     v_seen := v_seen || sk;
-    v_gid := nullif(elem->>'guest_id', '')::uuid;
+    v_gid := v_gid_txt::uuid;
     if v_gid is not null then
       if v_gid = any(v_guests) then
         raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'duplicate_guest';
@@ -318,6 +360,12 @@ begin
 
   if p_additional_guests is not null and jsonb_typeof(p_additional_guests) = 'array' then
     for elem in select * from jsonb_array_elements(p_additional_guests) loop
+      -- Controlled guest_id format check before ANY cast (structured payloads are
+      -- already validated; this also shields the legacy path from a raw 22P02).
+      if nullif(btrim(elem->>'guest_id'), '') is not null
+         and nullif(btrim(elem->>'guest_id'), '') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+        raise exception 'pms_occupant_context_invalid' using errcode = 'PT430', detail = 'bad_guest_id';
+      end if;
       if nullif(elem->>'guest_id', '') is not null
          or coalesce(btrim(elem->>'first_name'), '') <> ''
          or coalesce(btrim(elem->>'last_name'), '') <> '' then

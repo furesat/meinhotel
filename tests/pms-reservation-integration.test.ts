@@ -141,6 +141,7 @@ run("occupant hardening: unnamed slot persistence/reload, DB fail-closed validat
   assert.match(output, /H3 DB fails closed on structured/);
   assert.match(output, /H4 primary-as-additional rejected inside the RPC/);
   assert.match(output, /H5 mid-loop failure rolls the whole aggregate back/);
+  assert.match(output, /H6 mixed payload \+ malformed uuid\/ordinal\/age\/date all return controlled PT430/);
   // The corrective migration re-runs idempotently.
   psqlFile(path.join(MIGRATIONS, OCCUPANT_HARDENING_MIGRATION));
 });
