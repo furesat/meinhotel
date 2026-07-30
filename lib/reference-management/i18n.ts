@@ -122,6 +122,9 @@ const de = {
     name_required: "{slot}: Name erforderlich (Hotel-Einstellung).",
     child_age_missing: "{slot}: Alter oder Geburtsdatum des Kindes erforderlich.",
     context_invalid: "Gästedaten ungültig. Bitte prüfen.",
+    locked: "{slot}: Dieser Gast hat eine abgeschlossene Meldung und kann nicht entfernt werden. Bitte zuerst die Meldung stornieren.",
+    room_unavailable: "Das Zimmer ist für die neuen Daten nicht mehr verfügbar. Bitte ein anderes wählen.",
+    update_conflict: "Die Reservierung wurde inzwischen geändert. Bitte neu laden und erneut versuchen.",
   },
   entities: {
     board_type: "Verpflegung",
@@ -326,6 +329,9 @@ const en: ReferenceStrings = {
     name_required: "{slot}: A name is required (hotel setting).",
     child_age_missing: "{slot}: The child's age or date of birth is required.",
     context_invalid: "Guest data is invalid. Please check.",
+    locked: "{slot}: This guest has a completed registration and cannot be removed. Cancel the registration first.",
+    room_unavailable: "The room is no longer available for the new dates. Please pick another.",
+    update_conflict: "The reservation was changed in the meantime. Please reload and try again.",
   },
   entities: {
     board_type: "Board type",
@@ -528,6 +534,9 @@ const tr: ReferenceStrings = {
     name_required: "{slot}: İsim gerekli (otel ayarı).",
     child_age_missing: "{slot}: Çocuğun yaşı veya doğum tarihi gerekli.",
     context_invalid: "Misafir verisi geçersiz. Lütfen kontrol edin.",
+    locked: "{slot}: Bu misafirin tamamlanmış kaydı var ve çıkarılamaz. Önce kaydı iptal edin.",
+    room_unavailable: "Oda yeni tarihler için artık uygun değil. Lütfen başka bir oda seçin.",
+    update_conflict: "Rezervasyon bu sırada değişti. Lütfen yeniden yükleyip tekrar deneyin.",
   },
   entities: {
     board_type: "Pansiyon tipi",

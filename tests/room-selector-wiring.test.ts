@@ -19,6 +19,10 @@ const MANIFEST: Record<string, { wiring: Wiring; note: string }> = {
     wiring: "service",
     note: "Reception quick reservation — canonical service + reactive server race reload.",
   },
+  "components/front-office/edit-reservation-occupants.tsx": {
+    wiring: "service",
+    note: "Edit existing reservation occupants — canonical service with excludeReservationId (no self-conflict).",
+  },
   "app/(app)/reservations/page.tsx": {
     wiring: "service",
     note: "Computes selectable detailRooms (exclude self) for the detail drawer + edit form.",

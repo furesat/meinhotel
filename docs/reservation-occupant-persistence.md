@@ -167,3 +167,48 @@ production by this work — the owner applies migrations manually, and a merge d
 not run them. Its live production-applied state is not verifiable from this
 environment (manual SQL-editor applications are not tracked). `20260725140000` is
 likewise NOT applied to production here. Neither historical migration is edited.
+
+## 8. Loading & editing existing occupants — `20260726120000_reservation_occupant_update.sql`
+
+Additive, forward-only migration (applied AFTER `130000`/`140000`; not applied to
+production here) plus server/client wiring that uses the occupant architecture to
+load and safely edit an existing reservation's occupants.
+
+**Load** — `loadReservationOccupants(reservationId)` reads `reservation_occupants`
+as the authoritative slot source (guest id, role, kind, ordinal, slot_key, stay
+nationality/DOB, age, primary stay phone/email) and, for older reservations with
+no occupant rows, **falls back** to `reservations.adults/children` +
+`reservation_guests`, mapping each linked guest onto the derived accompanying slot
+skeleton in order — **never inventing a child age** (a guest that lands in a child
+slot keeps a null age). `reconstructOccupantSlots` derives the exact ordered set
+(Adult 1 primary / Adult 2 / Adult 3 / Child 1 / Child 2), unnamed slots included.
+
+**Populate** — the SAME components render the loaded values: `PrimaryGuestPicker`
+takes `initialNationality/Phone/Email/ContactEnabled` (seeded stay context that
+wins over the profile prefill, and never carries between guests); `ReservationOccupants`
+takes `initialAssignments` keyed by stable `slot_key` so a guest always loads into
+Adult 2 / Child 1 and never migrates on re-render. `EditReservationOccupants`
+composes them with editable dates/room/occupancy and the canonical availability
+service (`excludeReservationId` → no self-conflict, current room kept when valid).
+
+**Edit atomically** — `update_pms_reservation_occupants` (SECURITY DEFINER, 19-arg,
+o/m/fo gate) updates, in ONE transaction: the reservation row (dates/room/counts/
+primary/refs), `reservation_guests`, `reservation_occupants`, `room_stays`,
+`stay_guests` and DRAFT cards (via `pms_rebuild_reservation_stay`). It inserts new
+slots, updates existing ones, removes those no longer present (soft-removing the
+`stay_guest` so a DRAFT card is preserved), preserves stable slot identity, and
+reuses the create-path validators (exact legal slot set, same-hotel guests,
+duplicate/primary-as-additional, malformed-value fail-closed). A failure leaves the
+original reservation entirely unchanged.
+
+**Legal protection** — any active occupant carrying a COMPLETED/VERIFIED
+registration card that an edit would remove is rejected with a typed
+`pms_occupant_locked` (`PT426`, mapped to the safe TR/DE/EN "cannot be removed…"
+message); nothing changes. Room/date registration-lock behavior
+(`registration_locked`) is inherited from `pms_rebuild_reservation_stay`.
+
+**Remaining integration** — mounting `EditReservationOccupants` into the
+reservation detail page requires that page to supply `roomBlocks` (StayBlock[]) and
+the guest requirements alongside the async occupant load; that page wiring, and
+commercial pricing recomputation from the (already persisted, reconstructable)
+child ages, are the follow-ups.

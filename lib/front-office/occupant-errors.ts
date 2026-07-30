@@ -22,7 +22,10 @@ export type OccupantErrorCode =
   | "occupant_unknown_field"
   | "occupant_name_required"
   | "child_age_missing"
-  | "occupant_context_invalid";
+  | "occupant_context_invalid"
+  | "occupant_locked"
+  | "room_became_unavailable"
+  | "reservation_update_conflict";
 
 /** Human-facing slot label ("Adult 2" / "Child 1"), never the raw slot key. */
 export function occupantSlotLabel(slotKey: string | null | undefined, lang: AppLanguage): string {
@@ -53,6 +56,9 @@ export function occupantErrorMessage(
     occupant_name_required: e.name_required,
     child_age_missing: e.child_age_missing,
     occupant_context_invalid: e.context_invalid,
+    occupant_locked: e.locked,
+    room_became_unavailable: e.room_unavailable,
+    reservation_update_conflict: e.update_conflict,
   };
   return table[code].replace("{slot}", label);
 }

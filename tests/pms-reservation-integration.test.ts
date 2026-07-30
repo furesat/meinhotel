@@ -56,6 +56,7 @@ const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_offi
 const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
 const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
 const OCCUPANT_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_hardening.sql");
+const OCCUPANT_EDITING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_editing.sql");
 const OCCUPANT_HARDENING_MIGRATION = "20260725140000_reservation_occupant_context_hardening.sql";
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
@@ -144,6 +145,20 @@ run("occupant hardening: unnamed slot persistence/reload, DB fail-closed validat
   assert.match(output, /H6 mixed payload \+ malformed uuid\/ordinal\/age\/date all return controlled PT430/);
   // The corrective migration re-runs idempotently.
   psqlFile(path.join(MIGRATIONS, OCCUPANT_HARDENING_MIGRATION));
+});
+
+run("occupant editing: atomic slot replacement/unnamed-add, locked-card protection, rollback, duplicate/primary-as-additional", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", OCCUPANT_EDITING_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL OCCUPANT-EDITING DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /E1 atomic edit: exact slot replacement/);
+  assert.match(output, /E2 locked-card protection: VERIFIED occupant removal rejected/);
+  assert.match(output, /E3 atomic rollback: a mid-update failure left the reservation/);
+  assert.match(output, /E4 update rejects primary-as-additional \(PT409\) and duplicate guest/);
 });
 
 run("occupant lockdown: direct reservation_occupants DML is denied for EVERY role; the authorized RPC still writes", () => {
