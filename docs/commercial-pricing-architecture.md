@@ -147,8 +147,36 @@ commercial tables are role-aware and fail-closed; SECURITY DEFINER functions fix
 ## 7. Implementation status
 
 See `.ai/CONTINUATION.md` for the live per-phase status and
-`docs/commercial-pricing-acceptance.md` for the acceptance matrix. This PR
-delivers: ADR + docs, Phase 1.1 child-pricing correctness, Phase 1.2/1.6
+`docs/commercial-pricing-acceptance.md` for the acceptance matrix. Earlier PRs
+delivered: ADR + docs, Phase 1.1 child-pricing correctness, Phase 1.2/1.6
 validation hardening, the Phase 2/3 additive data model, and the Phase 6 pure
-resolver with unit tests. Remaining phases (4, 5, 7–15) are scoped in the
-acceptance doc and continuation snapshot and are **not** claimed complete.
+resolver with unit tests.
+
+**Reservation integration (this PR).** The trusted server layer that connects the
+resolver to reservations now exists:
+
+- `lib/reservation-pricing/pricing-input.ts` — the ONE canonical reservation →
+  resolver input builder. Child ages come from persisted occupant context in
+  stable slot order; a missing child age blocks with a slot-named typed error.
+- `server/reservation-pricing/commercial-data.ts` — trusted loader mapping every
+  commercial table into the resolver's data shape (degrades to empty on an
+  un-migrated hotel).
+- `server/actions/reservation-pricing-preview.ts` — authoritative preview used by
+  the reservation edit panel: resolves room type, builds the input, loads config,
+  runs `calculateCommercialQuote`, returns a safe typed preview. Never trusts a
+  browser total.
+- `lib/reservation-pricing/commercial-save.ts` + `server/reservation-pricing/save.ts`
+  + migration `20260730120000` — the immutable snapshot columns on
+  `reservation_pricing` and the SECURITY DEFINER RPC
+  `save_reservation_commercial_pricing`, which RECOMPUTES the authoritative total
+  from the server-built nights (a caller-claimed total is ignored), enforces every
+  night's `final = original + tax − discount`, requires an approval reason for a
+  zero total, guards repricing with `expected_updated_at` optimistic concurrency,
+  and freezes the snapshot — atomically.
+- `components/front-office/pricing-preview.tsx` — the live preview in the Guest
+  tab (stale-response guarded, per-child lines, old→new total, warnings).
+
+**Remaining (follow-up):** wiring the explicit repricing-commit control + reception
+quick-create preview to this layer, fusing the pricing save into
+`create_pms_reservation`'s single transaction, and Phases 4/5/7–15. These are
+scoped in the acceptance doc and are **not** claimed complete.
