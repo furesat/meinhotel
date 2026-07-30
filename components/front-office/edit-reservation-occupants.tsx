@@ -32,6 +32,9 @@ import {
 } from "@/lib/front-office/room-availability";
 import type { AvailabilityInput, AvailabilityResult } from "@/server/room-availability/service";
 import type { EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
+import { PricingPreview, type PreviewFn } from "@/components/front-office/pricing-preview";
+import type { PreviewPricingInput } from "@/server/actions/reservation-pricing-preview";
+import type { OccupantPayloadEntry } from "@/lib/front-office/occupant-payload";
 
 export type { EditOccupantsInitial };
 
@@ -41,6 +44,23 @@ export type UpdateOccupantsAction = (
   formData: FormData,
 ) => Promise<UpdateOccupantsState> | UpdateOccupantsState;
 export type LoadRooms = (input: AvailabilityInput) => Promise<AvailabilityResult>;
+
+/** Optional live-pricing context: the reservation's commercial fields + the
+ *  injected preview action; when present the panel shows a live price preview. */
+export type EditPricingContext = {
+  previewAction: PreviewFn;
+  roomTypeId: string | null;
+  agencyId: string | null;
+  ratePlanId: string | null;
+  contractId: string | null;
+  boardTypeId: string | null;
+  rateTypeId: string | null;
+  marketId: string | null;
+  segmentId: string | null;
+  source: string | null;
+  nationality: string | null;
+  previousTotalCents: number | null;
+};
 
 const INPUT = "h-11 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm";
 
@@ -52,6 +72,7 @@ export function EditReservationOccupants({
   submitAction,
   initial,
   onSaved,
+  pricing,
 }: {
   hotelId: string;
   guestReq: GuestRequirements;
@@ -62,6 +83,8 @@ export function EditReservationOccupants({
   submitAction: UpdateOccupantsAction;
   initial: EditOccupantsInitial;
   onSaved?: () => void;
+  /** When present, a live server pricing preview is shown under the occupants. */
+  pricing?: EditPricingContext;
 }) {
   // The INJECTED action is a server action in production and a mock in the DOM
   // harness; it is called directly on submit (a server action is a plain async
@@ -84,6 +107,41 @@ export function EditReservationOccupants({
   });
   const adultsCount = Math.max(1, Number.parseInt(form.adults, 10) || 1);
   const childrenCount = Math.max(0, Number.parseInt(form.children, 10) || 0);
+
+  // Reactive per-slot occupant entries (accompanying), for the live price preview.
+  const [occupantEntries, setOccupantEntries] = useState<OccupantPayloadEntry[]>([]);
+  const pricingIntent: PreviewPricingInput | null = useMemo(
+    () =>
+      pricing
+        ? {
+            checkIn: form.checkIn,
+            checkOut: form.checkOut,
+            roomId: form.roomId || null,
+            roomTypeId: pricing.roomTypeId,
+            adults: adultsCount,
+            children: childrenCount,
+            occupants: [
+              { slotKey: "adult-0", kind: "adult", ageAtCheckin: null, dateOfBirth: null },
+              ...occupantEntries.map((e) => ({
+                slotKey: e.slotKey,
+                kind: e.kind,
+                ageAtCheckin: e.ageAtCheckin ?? null,
+                dateOfBirth: e.dateOfBirth ?? null,
+              })),
+            ],
+            agencyId: pricing.agencyId,
+            ratePlanId: pricing.ratePlanId,
+            contractId: pricing.contractId,
+            boardTypeId: pricing.boardTypeId,
+            rateTypeId: pricing.rateTypeId,
+            marketId: pricing.marketId,
+            segmentId: pricing.segmentId,
+            source: pricing.source,
+            nationality: pricing.nationality,
+          }
+        : null,
+    [pricing, form.checkIn, form.checkOut, form.roomId, adultsCount, childrenCount, occupantEntries],
+  );
 
   // Server availability, refreshed on every stay-parameter change. Starts empty
   // (the current room still shows from `initial` until the first load resolves).
@@ -221,7 +279,12 @@ export function EditReservationOccupants({
         adapters={adapters}
         initialAssignments={initial.accompanying}
         onOccupancyChange={(a, c) => setForm((cur) => ({ ...cur, adults: String(a), children: String(c) }))}
+        onOccupantsChange={setOccupantEntries}
       />
+
+      {pricing && pricingIntent ? (
+        <PricingPreview intent={pricingIntent} previewAction={pricing.previewAction} previousTotalCents={pricing.previousTotalCents} />
+      ) : null}
 
       {state.error && !state.ok ? (
         <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-sm text-[var(--pms-red)]" data-testid="edit-error">{state.error}</p>
