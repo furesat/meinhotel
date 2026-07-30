@@ -60,6 +60,7 @@ export type PmsErrorCode =
   | "guest_name_required"
   | "occupant_context_invalid"
   | "occupant_locked"
+  | "reservation_update_conflict"
   | "forbidden"
   | "migration_unavailable"
   | "error";
@@ -88,6 +89,7 @@ const SQLSTATE_MAP: Record<string, PmsErrorCode> = {
   PT400: "guest_name_required",
   PT430: "occupant_context_invalid",
   PT426: "occupant_locked",
+  PT427: "reservation_update_conflict",
 };
 
 // Stable machine tokens (RAISE MESSAGE) — the secondary key when a proxy rewrites
@@ -107,6 +109,7 @@ const TOKEN_MAP: Record<string, PmsErrorCode> = {
   pms_guest_name_required: "guest_name_required",
   pms_occupant_context_invalid: "occupant_context_invalid",
   pms_occupant_locked: "occupant_locked",
+  pms_reservation_update_conflict: "reservation_update_conflict",
 };
 
 /**
@@ -260,6 +263,9 @@ export function updatePmsReservation(
 // (occupant_locked) and rebuilds the stay — all atomically.
 export type UpdatePmsReservationWithOccupantsInput = UpdatePmsReservationInput & {
   additionalGuests: PmsAdditionalGuest[];
+  /** Optimistic concurrency: the reservations.updated_at the caller loaded. When
+   *  it no longer matches, the RPC rejects with reservation_update_conflict. */
+  expectedUpdatedAt: string | null;
 };
 
 export function updatePmsReservationWithOccupants(
@@ -289,6 +295,7 @@ export function updatePmsReservationWithOccupants(
       p_primary_guest_id: input.primaryGuestId,
       p_guest: input.guest,
       p_additional_guests: input.additionalGuests,
+      p_expected_updated_at: input.expectedUpdatedAt,
     },
     (data) => ({ reservationId: data.reservation_id, primaryGuestId: data.primary_guest_id }),
   );
@@ -420,7 +427,9 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
     case "occupant_context_invalid":
       return "Guest occupancy details are invalid. Please review the occupants.";
     case "occupant_locked":
-      return "An occupant has a completed registration and cannot be removed. Cancel the registration first.";
+      return "An occupant has a completed registration and cannot be removed or changed. Cancel the registration first.";
+    case "reservation_update_conflict":
+      return "The reservation was changed by someone else. Reload and try again.";
     case "forbidden":
       return "You are not a member of this hotel.";
     case "migration_unavailable":

@@ -159,6 +159,9 @@ run("occupant editing: atomic slot replacement/unnamed-add, locked-card protecti
   assert.match(output, /E2 locked-card protection: VERIFIED occupant removal rejected/);
   assert.match(output, /E3 atomic rollback: a mid-update failure left the reservation/);
   assert.match(output, /E4 update rejects primary-as-additional \(PT409\) and duplicate guest/);
+  assert.match(output, /E5 optimistic concurrency: a stale expected_updated_at is rejected \(PT427\)/);
+  assert.match(output, /E6 locked occupant cannot be moved \/ reclassified \/ re-nationalized \(PT426\)/);
+  assert.match(output, /E7 an occupant edit preserves unrelated fields \(notes \/ board\) from the locked row/);
 });
 
 run("occupant lockdown: direct reservation_occupants DML is denied for EVERY role; the authorized RPC still writes", () => {

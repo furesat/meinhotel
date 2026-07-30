@@ -3,40 +3,44 @@
 // Edit an EXISTING reservation's occupants with the SAME components as create:
 // PrimaryGuestPicker (Adult 1) + ReservationOccupants (Adult 2…, Child 1…), both
 // SEEDED from the persisted occupant context so every guest loads into its stable
-// slot and never migrates on re-render. Dates / room / occupancy are editable;
-// the room list refreshes from the canonical availability service excluding THIS
-// reservation (no self-conflict). Submits atomically via updateReservationOccupants
-// (insert/update/remove slots, locked-history protection, all-or-nothing).
+// slot and never migrates on re-render. Dates / room / occupancy are editable.
+//
+// AUTHORITATIVE ROOMS (item 3): the room list is refreshed from the SERVER on
+// every date/adults/children change (loadRooms, excludeReservationId so the
+// reservation never conflicts with itself). A monotonic guard drops stale
+// responses; the form state is preserved across a refresh. If the currently
+// assigned room is invalid for the new inputs its reason is shown and a valid
+// selection is required before saving.
+//
+// The server access (availability + the update action + guest adapters) is
+// INJECTED so the panel mounts in a DOM harness with mocks and imports no server
+// action itself; the real wiring lives in edit-reservation-occupants-mount.tsx.
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { referenceStrings } from "@/lib/reference-management/i18n";
 import { PrimaryGuestPicker } from "@/components/front-office/primary-guest-picker";
-import { ReservationOccupants, type Assignment } from "@/components/front-office/reservation-occupants";
+import { ReservationOccupants } from "@/components/front-office/reservation-occupants";
 import type { GuestPickerAdapters } from "@/components/front-office/guest-picker";
 import type { GuestRequirements } from "@/lib/front-office/guest-requirements";
 import type { SelectedGuest } from "@/lib/front-office/guest-selection";
-import { updateReservationOccupants } from "@/server/actions/reservation-occupants";
 import {
-  buildAvailableRoomOptions,
+  dateValidity,
   selectableRoomOptions,
   type AvailableRoomOption,
-  type StayBlock,
+  type RoomAvailabilityState,
 } from "@/lib/front-office/room-availability";
+import type { AvailabilityInput, AvailabilityResult } from "@/server/room-availability/service";
+import type { EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
 
-type RoomRow = Parameters<typeof buildAvailableRoomOptions>[0][number];
+export type { EditOccupantsInitial };
 
-export type EditOccupantsInitial = {
-  reservationId: string;
-  roomId: string | null;
-  checkIn: string;
-  checkOut: string;
-  adults: number;
-  children: number;
-  primaryGuest: SelectedGuest | null;
-  primaryNationality: string | null;
-  primaryPhone: string | null;
-  primaryEmail: string | null;
-  accompanying: Record<string, Assignment>;
-};
+type UpdateOccupantsState = { ok: boolean; error?: string; code?: string };
+export type UpdateOccupantsAction = (
+  state: UpdateOccupantsState,
+  formData: FormData,
+) => Promise<UpdateOccupantsState> | UpdateOccupantsState;
+export type LoadRooms = (input: AvailabilityInput) => Promise<AvailabilityResult>;
 
 const INPUT = "h-11 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm";
 
@@ -44,20 +48,32 @@ export function EditReservationOccupants({
   hotelId,
   guestReq,
   adapters,
-  rooms,
-  roomBlocks,
+  loadRooms,
+  submitAction,
   initial,
   onSaved,
 }: {
   hotelId: string;
   guestReq: GuestRequirements;
   adapters: GuestPickerAdapters;
-  rooms: RoomRow[];
-  roomBlocks: StayBlock[];
+  /** Authoritative, hotel-scoped room availability (server action in production). */
+  loadRooms: LoadRooms;
+  /** The atomic occupant-update action (server action in production). */
+  submitAction: UpdateOccupantsAction;
   initial: EditOccupantsInitial;
   onSaved?: () => void;
 }) {
-  const [state, action, pending] = useActionState(updateReservationOccupants, { ok: false } as { ok: boolean; error?: string; code?: string });
+  // The INJECTED action is a server action in production and a mock in the DOM
+  // harness; it is called directly on submit (a server action is a plain async
+  // function client-side), so the panel imports no server action itself.
+  const [state, setState] = useState<UpdateOccupantsState>({ ok: false });
+  const [pending, setPending] = useState(false);
+
+  const lang = useAppLanguage();
+  const s = referenceStrings(lang);
+  const eo = s.editOccupants;
+  const rs = s.rooms;
+
   const [guest, setGuest] = useState<SelectedGuest | null>(initial.primaryGuest);
   const [form, setForm] = useState({
     roomId: initial.roomId ?? "",
@@ -69,23 +85,77 @@ export function EditReservationOccupants({
   const adultsCount = Math.max(1, Number.parseInt(form.adults, 10) || 1);
   const childrenCount = Math.max(0, Number.parseInt(form.children, 10) || 0);
 
-  // Canonical availability EXCLUDING this reservation (no self-conflict); the
-  // current room stays visible even if now full so the value never disappears.
-  const roomOptions: AvailableRoomOption[] = useMemo(
-    () => buildAvailableRoomOptions(rooms, roomBlocks, {
-      from: form.checkIn, to: form.checkOut,
-      adults: adultsCount, children: childrenCount,
-      excludeReservationId: initial.reservationId,
-    }),
-    [rooms, roomBlocks, form.checkIn, form.checkOut, adultsCount, childrenCount, initial.reservationId],
-  );
-  const selectable = useMemo(() => selectableRoomOptions(roomOptions), [roomOptions]);
-  const currentVisible = form.roomId && !selectable.some((r) => r.id === form.roomId);
-
+  // Server availability, refreshed on every stay-parameter change. Starts empty
+  // (the current room still shows from `initial` until the first load resolves).
+  const [options, setOptions] = useState<AvailableRoomOption[]>([]);
+  const reqSeq = useRef(0);
   useEffect(() => {
-    if (state.ok) onSaved?.();
+    if (dateValidity(form.checkIn, form.checkOut) !== "ok") {
+      setOptions([]);
+      return;
+    }
+    const seq = (reqSeq.current += 1);
+    let alive = true;
+    void Promise.resolve(
+      loadRooms({
+        from: form.checkIn,
+        to: form.checkOut,
+        adults: adultsCount,
+        children: childrenCount,
+        excludeReservationId: initial.reservationId,
+      }),
+    ).then((result) => {
+      // Drop a stale (superseded) response: only the newest request may write.
+      if (!alive || seq !== reqSeq.current) return;
+      if (result.ok) setOptions(result.options);
+    });
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.ok]);
+  }, [form.checkIn, form.checkOut, adultsCount, childrenCount]);
+
+  const selectable = useMemo(() => selectableRoomOptions(options), [options]);
+  const currentOption = form.roomId ? options.find((r) => r.id === form.roomId) ?? null : null;
+  // The current room is invalid when the server resolved it to a non-available
+  // state for the new inputs. (Before the first load, currentOption is null and
+  // we optimistically keep the assignment shown.)
+  const currentInvalid = Boolean(currentOption && currentOption.state !== "available");
+  const currentNumber = currentOption?.number ?? initial.roomNumber ?? form.roomId;
+
+  function roomStateLabel(stateValue: RoomAvailabilityState): string {
+    switch (stateValue) {
+      case "occupied": return rs.occupied;
+      case "out_of_order": return rs.outOfOrder;
+      case "maintenance_block": return rs.maintenanceBlock;
+      case "not_inspected": return rs.notInspected;
+      case "inactive": return rs.inactive;
+      case "wrong_type": return rs.wrongType;
+      case "adult_capacity": return rs.adultCapacity;
+      case "child_capacity": return rs.childCapacity;
+      case "total_capacity": return rs.totalCapacity;
+      case "below_min": return rs.belowMin;
+      case "dates_required": return rs.datesRequired;
+      case "invalid_date_range": return rs.invalidDates;
+      default: return rs.unavailable;
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || currentInvalid) return; // a valid room selection is required
+    const formData = new FormData(event.currentTarget);
+    setPending(true);
+    try {
+      const result = await submitAction(state, formData);
+      setState(result);
+      if (result.ok) onSaved?.();
+    } catch {
+      setState({ ok: false, error: s.errors.unknown });
+    } finally {
+      setPending(false);
+    }
+  }
 
   function setField<K extends keyof typeof form>(key: K, value: string) {
     setForm((cur) => {
@@ -96,10 +166,13 @@ export function EditReservationOccupants({
   }
 
   return (
-    <form action={action} className="grid gap-3" data-testid="edit-occupants">
+    <form onSubmit={handleSubmit} className="grid gap-3" data-testid="edit-occupants">
       <input type="hidden" name="id" value={initial.reservationId} />
+      {/* Optimistic concurrency: the version we loaded. A concurrent change makes
+          the server reject with reservation_update_conflict (nothing is written). */}
+      <input type="hidden" name="expected_updated_at" value={initial.updatedAt ?? ""} />
       <div>
-        <span className="mb-1 block text-sm font-medium">Misafir · Yetişkin 1</span>
+        <span className="mb-1 block text-sm font-medium">{s.occupants.primaryHeading}</span>
         <PrimaryGuestPicker
           hotelId={hotelId}
           initialGuests={[]}
@@ -114,22 +187,31 @@ export function EditReservationOccupants({
         />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <label className="text-sm"><span className="mb-1 block font-medium">Giriş</span>
+        <label className="text-sm"><span className="mb-1 block font-medium">{eo.checkIn}</span>
           <input type="date" name="check_in" required value={form.checkIn} onChange={(e) => setField("checkIn", e.target.value)} className={INPUT} data-testid="edit-checkin" /></label>
-        <label className="text-sm"><span className="mb-1 block font-medium">Çıkış</span>
+        <label className="text-sm"><span className="mb-1 block font-medium">{eo.checkOut}</span>
           <input type="date" name="check_out" required min={form.checkIn} value={form.checkOut} onChange={(e) => setField("checkOut", e.target.value)} className={INPUT} data-testid="edit-checkout" /></label>
-        <label className="text-sm"><span className="mb-1 block font-medium">Yetişkin</span>
+        <label className="text-sm"><span className="mb-1 block font-medium">{eo.adults}</span>
           <input type="number" name="adults" required min={1} value={form.adults} onChange={(e) => setField("adults", e.target.value)} className={INPUT} data-testid="edit-adults" /></label>
-        <label className="text-sm"><span className="mb-1 block font-medium">Çocuk</span>
+        <label className="text-sm"><span className="mb-1 block font-medium">{eo.children}</span>
           <input type="number" name="children" required min={0} value={form.children} onChange={(e) => setField("children", e.target.value)} className={INPUT} data-testid="edit-children" /></label>
       </div>
-      <label className="text-sm"><span className="mb-1 block font-medium">Oda</span>
+      <label className="text-sm"><span className="mb-1 block font-medium">{eo.room}</span>
         <select name="room_id" value={form.roomId} onChange={(e) => setField("roomId", e.target.value)} className={INPUT} data-testid="edit-room">
-          <option value="">Odasız</option>
+          <option value="">{eo.noRoom}</option>
           {selectable.map((r) => <option key={r.id} value={r.id}>{r.number}</option>)}
-          {currentVisible ? <option value={form.roomId}>{rooms.find((rm) => rm.id === form.roomId)?.number ?? form.roomId} · mevcut</option> : null}
+          {form.roomId && !selectable.some((r) => r.id === form.roomId) ? (
+            <option value={form.roomId}>
+              {currentNumber} · {currentInvalid && currentOption ? roomStateLabel(currentOption.state) : eo.current}
+            </option>
+          ) : null}
         </select>
       </label>
+      {currentInvalid ? (
+        <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-sm text-[var(--pms-red)]" data-testid="edit-room-invalid">
+          {rs.selectedUnavailable}
+        </p>
+      ) : null}
 
       <ReservationOccupants
         hotelId={hotelId}
@@ -144,8 +226,8 @@ export function EditReservationOccupants({
       {state.error && !state.ok ? (
         <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-sm text-[var(--pms-red)]" data-testid="edit-error">{state.error}</p>
       ) : null}
-      <button type="submit" disabled={pending} className="justify-self-end rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50" data-testid="edit-save">
-        {pending ? "Kaydediliyor…" : "Misafirleri Güncelle"}
+      <button type="submit" disabled={pending || currentInvalid} className="justify-self-end rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50" data-testid="edit-save">
+        {pending ? s.actions.saving : eo.submit}
       </button>
     </form>
   );

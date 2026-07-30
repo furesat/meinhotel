@@ -17,6 +17,7 @@ import {
   type OccupantContextRow,
 } from "@/lib/front-office/occupant-reload";
 import { collectOccupantsFromPayload } from "@/lib/front-office/collect-occupants";
+import { occupantErrorMessage } from "@/lib/front-office/occupant-errors";
 import { updatePmsReservationWithOccupants, pmsErrorMessage } from "@/lib/reservations/transactions";
 
 export type LoadedOccupantGuest = {
@@ -48,7 +49,7 @@ export type LoadedOccupant = {
 };
 
 export type LoadReservationOccupantsResult =
-  | { ok: true; adults: number; children: number; occupants: LoadedOccupant[] }
+  | { ok: true; adults: number; children: number; updatedAt: string | null; occupants: LoadedOccupant[] }
   | { ok: false; error: string };
 
 const GUEST_COLS =
@@ -64,7 +65,7 @@ export async function loadReservationOccupants(reservationId: string): Promise<L
     const supabase = await createClient();
 
     const { data: reservation } = await (supabase.from("reservations" as never) as any)
-      .select("id, hotel_id, adults, children, primary_guest_id")
+      .select("id, hotel_id, adults, children, primary_guest_id, updated_at")
       .eq("id", id)
       .maybeSingle();
     if (!reservation || reservation.hotel_id !== hotel.id) {
@@ -129,7 +130,7 @@ export async function loadReservationOccupants(reservationId: string): Promise<L
       email: slot.email,
     }));
 
-    return { ok: true, adults, children, occupants };
+    return { ok: true, adults, children, updatedAt: reservation.updated_at ?? null, occupants };
   } catch (error) {
     console.error("pms:load-reservation-occupants-crashed", error);
     return { ok: false, error: "Misafirler yüklenemedi. Tekrar deneyin." };
@@ -164,9 +165,10 @@ export async function updateReservationOccupants(
     if (!id) return { ok: false, error: "Rezervasyon bulunamadı." };
     const supabase = await createClient();
 
-    // Preserve the classification refs / notes the occupant panel does not edit.
+    // Ownership check only — the RPC preserves every non-occupant field directly
+    // from the locked reservation row (no stale values pass through this action).
     const { data: existing } = await (supabase.from("reservations" as never) as any)
-      .select("id, hotel_id, board_type_id, rate_type_id, agency_id, market_id, segment_id, source_id, rate_plan_id, reservation_type, notes")
+      .select("id, hotel_id")
       .eq("id", id)
       .maybeSingle();
     if (!existing || existing.hotel_id !== hotel.id) return { ok: false, error: "Rezervasyon bulunamadı." };
@@ -195,6 +197,8 @@ export async function updateReservationOccupants(
       ...(primaryEmail ? { stay_email: primaryEmail } : {}),
     };
 
+    // The occupant panel does not edit notes/refs — the RPC preserves them from
+    // the locked row, so pass null (never a stale value from this action).
     const outcome = await updatePmsReservationWithOccupants(supabase, {
       hotelId: hotel.id,
       reservationId: id,
@@ -203,26 +207,29 @@ export async function updateReservationOccupants(
       checkOut,
       adults,
       children,
-      notes: existing.notes ?? null,
-      reservationType: existing.reservation_type ?? "overnight",
-      boardTypeId: existing.board_type_id ?? null,
-      rateTypeId: existing.rate_type_id ?? null,
-      agencyId: existing.agency_id ?? null,
-      marketId: existing.market_id ?? null,
-      segmentId: existing.segment_id ?? null,
-      sourceId: existing.source_id ?? null,
-      ratePlanId: existing.rate_plan_id ?? null,
+      notes: null,
+      reservationType: "overnight",
+      boardTypeId: null,
+      rateTypeId: null,
+      agencyId: null,
+      marketId: null,
+      segmentId: null,
+      sourceId: null,
+      ratePlanId: null,
       primaryGuestId,
       guest: Object.keys(stay).length ? stay : null,
       additionalGuests: collected.guests,
+      expectedUpdatedAt: s(formData, "expected_updated_at") || null,
     });
     if (!outcome.ok) {
       const message =
         outcome.code === "room_unavailable"
-          ? "Oda bu tarih aralığında başka bir rezervasyonla çakışıyor. Boş bir oda seçin."
+          ? occupantErrorMessage("room_became_unavailable", "tr")
           : outcome.code === "occupant_locked"
-            ? "Bir misafirin tamamlanmış kaydı var ve çıkarılamaz. Önce kaydı iptal edin."
-            : pmsErrorMessage(outcome.code, outcome.detail);
+            ? occupantErrorMessage("occupant_locked", "tr")
+            : outcome.code === "reservation_update_conflict"
+              ? occupantErrorMessage("reservation_update_conflict", "tr")
+              : pmsErrorMessage(outcome.code, outcome.detail);
       return { ok: false, code: outcome.code, error: message };
     }
 

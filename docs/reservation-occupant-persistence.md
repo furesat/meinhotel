@@ -188,12 +188,25 @@ takes `initialNationality/Phone/Email/ContactEnabled` (seeded stay context that
 wins over the profile prefill, and never carries between guests); `ReservationOccupants`
 takes `initialAssignments` keyed by stable `slot_key` so a guest always loads into
 Adult 2 / Child 1 and never migrates on re-render. `EditReservationOccupants`
-composes them with editable dates/room/occupancy and the canonical availability
-service (`excludeReservationId` → no self-conflict, current room kept when valid).
+composes them with editable dates/room/occupancy. `buildEditOccupantsInitial`
+(pure, unit-tested) reconstructs this whole seed — primary identity + stay contact,
+accompanying guests into stable slots, empty slots skipped, plus the concurrency
+version — from the loader result.
 
-**Edit atomically** — `update_pms_reservation_occupants` (SECURITY DEFINER, 19-arg,
+**Authoritative room refresh** — the room list is loaded from the SERVER
+(`loadAvailableRooms`, `excludeReservationId` → the reservation never conflicts with
+itself) and refreshed on every date/adults/children change. A monotonic request
+guard drops stale responses (a slow earlier reply can never overwrite a newer one)
+while the form state is preserved. If the currently assigned room resolves to a
+non-`available` state its reason is shown (TR/DE/EN) and saving is blocked until a
+valid room (or "no room") is chosen. Server access (availability + the update action
++ guest adapters) is INJECTED into the panel, so it mounts in a DOM harness with
+mocks and imports no server action; `edit-reservation-occupants-mount.tsx` supplies
+the real wiring.
+
+**Edit atomically** — `update_pms_reservation_occupants` (SECURITY DEFINER, 20-arg,
 o/m/fo gate) updates, in ONE transaction: the reservation row (dates/room/counts/
-primary/refs), `reservation_guests`, `reservation_occupants`, `room_stays`,
+primary), `reservation_guests`, `reservation_occupants`, `room_stays`,
 `stay_guests` and DRAFT cards (via `pms_rebuild_reservation_stay`). It inserts new
 slots, updates existing ones, removes those no longer present (soft-removing the
 `stay_guest` so a DRAFT card is preserved), preserves stable slot identity, and
@@ -201,14 +214,24 @@ reuses the create-path validators (exact legal slot set, same-hotel guests,
 duplicate/primary-as-additional, malformed-value fail-closed). A failure leaves the
 original reservation entirely unchanged.
 
-**Legal protection** — any active occupant carrying a COMPLETED/VERIFIED
-registration card that an edit would remove is rejected with a typed
-`pms_occupant_locked` (`PT426`, mapped to the safe TR/DE/EN "cannot be removed…"
-message); nothing changes. Room/date registration-lock behavior
+**Lost-update safety** — the panel edits ONLY dates/room/occupancy/primary; every
+other reservation field (notes / reservation type / board / rate / agency / market /
+segment / source / rate_plan) is PRESERVED from the locked row inside the RPC, never
+taken from the caller, so an occupant edit can never clobber a field another workflow
+set. A `p_expected_updated_at` optimistic-concurrency check rejects a stale edit with
+a typed `pms_reservation_update_conflict` (`PT427` → "reservation was changed…"
+TR/DE/EN) when someone else changed the reservation since it was loaded.
+
+**Legal protection** — an active occupant carrying a COMPLETED/VERIFIED registration
+card can neither be REMOVED nor RECLASSIFIED: guest replacement, primary/accompanying
+role change, adult↔child change, slot/ordinal move, and age/DOB/stay-nationality
+change are all rejected with a typed `pms_occupant_locked` (`PT426`, mapped to the
+safe TR/DE/EN "cannot be removed or changed…" message); an identical resubmit is
+allowed and nothing changes on rejection. Room/date registration-lock behavior
 (`registration_locked`) is inherited from `pms_rebuild_reservation_stay`.
 
-**Remaining integration** — mounting `EditReservationOccupants` into the
-reservation detail page requires that page to supply `roomBlocks` (StayBlock[]) and
-the guest requirements alongside the async occupant load; that page wiring, and
-commercial pricing recomputation from the (already persisted, reconstructable)
-child ages, are the follow-ups.
+**Live mount** — the reservation detail page (`app/(app)/reservations/page.tsx`)
+loads the occupants for the open reservation and renders the panel in the Guest tab
+(`EditReservationOccupantsMount`), so the flow is reachable from the real UI.
+Commercial pricing recomputation from the (already persisted, reconstructable) child
+ages remains a follow-up.

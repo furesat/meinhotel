@@ -15,6 +15,9 @@ g.Node = dom.window.Node;
 g.Event = dom.window.Event;
 g.MouseEvent = dom.window.MouseEvent;
 g.KeyboardEvent = dom.window.KeyboardEvent;
+// Use jsdom's FormData so `new FormData(formEl)` accepts a jsdom form element
+// (Node's global undici FormData rejects elements from the jsdom realm).
+g.FormData = dom.window.FormData;
 g.getComputedStyle = dom.window.getComputedStyle.bind(dom.window);
 g.IS_REACT_ACT_ENVIRONMENT = true;
 Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true, writable: true });
