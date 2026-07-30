@@ -6,11 +6,18 @@
 //   * the canonical `primary_guest_id` submission contract (hidden input);
 //   * a nationality ISO picker shown EARLY (beside Adult 1), stay context that
 //     prefills from the profile and never rewrites it (`primary_nationality`);
-//   * an OPTIONAL, collapsed contact block ("+ contact") — telephone/e-mail as
-//     reservation context (`primary_phone`/`primary_email`), prefilled from the
-//     profile, explicitly clearable, preserved when collapsed/reopened.
+//   * an OPTIONAL contact block ("+ contact") — telephone/e-mail as reservation
+//     context (`primary_phone`/`primary_email`).
 // Guest requirements, duplicate safeguards, search/create/edit and the imperative
 // focus / open-create handle all come from GuestPicker unchanged.
+//
+// SELECTION-AWARE stay context (no leakage between guests): stay nationality and
+// contact are tied to the guest they were prefilled from (`prefilledFrom`).
+// Selecting a DIFFERENT guest RESETS them to the new guest's profile — one
+// guest's contact is never carried into another guest's reservation. Clearing the
+// primary clears all stay context. Contact is submitted ONLY when the user
+// explicitly enabled the section; a never‑opened (or removed) contact submits
+// empty — it never rewrites either guest profile (it is reservation context).
 
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import { useAppLanguage } from "@/components/i18n/language-context";
@@ -48,27 +55,41 @@ export const PrimaryGuestPicker = forwardRef<
   const strings = referenceStrings(lang).occupants;
   const countryOptions = useMemo(() => getCountryOptions(lang), [lang]);
   const [nationality, setNationality] = useState("");
-  const [contactOpen, setContactOpen] = useState(false);
+  const [contactEnabled, setContactEnabled] = useState(false);
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  // The guest id whose profile seeded the stay context. When the selection
+  // changes (including clearing), reset — never carry Guest A's values to B.
+  const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
 
-  // Prefill stay context from the selected guest's profile ONCE per selection,
-  // without clobbering values the receptionist already typed for this stay.
   useEffect(() => {
-    if (!value) return;
-    setNationality((n) => n || value.nationality || "");
-    setPhone((p) => p || value.phone || "");
-    setEmail((e) => e || value.email || "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value?.id]);
+    const id = value?.id ?? null;
+    if (id === prefilledFrom) return; // same guest → keep the operator's edits
+    setNationality(value?.nationality ?? "");
+    setPhone(value?.phone ?? "");
+    setEmail(value?.email ?? "");
+    if (!value) setContactEnabled(false); // clearing the primary clears context
+    setPrefilledFrom(id);
+  }, [value, prefilledFrom]);
+
+  // Contact is reservation context, submitted ONLY when the section is enabled.
+  const submittedPhone = contactEnabled ? phone : "";
+  const submittedEmail = contactEnabled ? email : "";
+
+  function removeContact() {
+    // Disabling clears the SUBMITTED context (and the local values).
+    setContactEnabled(false);
+    setPhone("");
+    setEmail("");
+  }
 
   return (
     <div className="grid gap-2">
       {/* Canonical identity: the ONLY guest field the server reads for the primary. */}
       <input type="hidden" name="primary_guest_id" value={value?.id ?? ""} />
       <input type="hidden" name="primary_nationality" value={nationality} />
-      <input type="hidden" name="primary_phone" value={phone} />
-      <input type="hidden" name="primary_email" value={email} />
+      <input type="hidden" name="primary_phone" value={submittedPhone} />
+      <input type="hidden" name="primary_email" value={submittedEmail} />
 
       <GuestPicker
         hotelId={hotelId}
@@ -102,16 +123,16 @@ export const PrimaryGuestPicker = forwardRef<
         </select>
       </label>
 
-      {/* Optional contact (reservation context), collapsed by default. */}
-      {contactOpen ? (
+      {/* Optional contact (reservation context), OFF until explicitly enabled. */}
+      {contactEnabled ? (
         <div className="grid gap-2 rounded-xl border border-[var(--pms-border)] p-2" data-testid="primary-contact">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-[var(--pms-text-dim)]">{strings.contactHeading}</span>
             <button
               type="button"
-              onClick={() => { setPhone(""); setEmail(""); }}
+              onClick={removeContact}
               className="rounded-lg border border-[var(--pms-border)] px-2 py-1 text-[11px]"
-              data-testid="primary-contact-clear"
+              data-testid="primary-contact-remove"
             >
               {strings.clearContact}
             </button>
@@ -137,7 +158,7 @@ export const PrimaryGuestPicker = forwardRef<
       ) : (
         <button
           type="button"
-          onClick={() => setContactOpen(true)}
+          onClick={() => setContactEnabled(true)}
           className="justify-self-start text-xs font-semibold text-[var(--pms-accent)]"
           data-testid="primary-contact-add"
         >

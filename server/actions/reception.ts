@@ -131,9 +131,12 @@ async function collectAdditionalGuests(
         // A NEW accompanying guest: find-or-created in the transaction. Its
         // nationality/DOB seed BOTH the profile and the stay context.
         guests.push({ first_name: occupant.firstName ?? "", last_name: occupant.lastName ?? "", ...context });
+      } else {
+        // An UNNAMED active slot (guestId=null, no name): still forwarded so its
+        // slot/kind/ordinal/age/nationality/DOB persist (guest_id NULL, no
+        // stay_guest). The strict slot set stays complete on reload.
+        guests.push({ ...context });
       }
-      // Otherwise the slot is UNNAMED (guestId=null, no name) — its headcount is
-      // preserved by reservations.adults/children; no occupant row is persisted.
     }
     return { ok: true, guests };
   }

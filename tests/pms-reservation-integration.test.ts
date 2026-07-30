@@ -55,6 +55,8 @@ const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice
 const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
 const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
 const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
+const OCCUPANT_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_hardening.sql");
+const OCCUPANT_HARDENING_MIGRATION = "20260725140000_reservation_occupant_context_hardening.sql";
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
 const U1 = "11111111-0000-0000-0000-000000000001";
@@ -125,6 +127,66 @@ run("occupant context: role/kind/order/age + stay-context nationality/contact pe
   assert.match(output, /O4 primary stay contact stored as reservation context, profile intact/);
   assert.match(output, /O5 injected failure rolled the WHOLE aggregate back/);
   assert.match(output, /O6 unknown child age never fabricated/);
+});
+
+run("occupant hardening: unnamed slot persistence/reload, DB fail-closed validation, primary-as-additional, atomic rollback", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", OCCUPANT_HARDENING_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL OCCUPANT-HARDENING DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /H1 unnamed adult \+ child slots persist/);
+  assert.match(output, /H3 DB fails closed on structured/);
+  assert.match(output, /H4 primary-as-additional rejected inside the RPC/);
+  assert.match(output, /H5 mid-loop failure rolls the whole aggregate back/);
+  assert.match(output, /H6 mixed payload \+ malformed uuid\/ordinal\/age\/date all return controlled PT430/);
+  // The corrective migration re-runs idempotently.
+  psqlFile(path.join(MIGRATIONS, OCCUPANT_HARDENING_MIGRATION));
+});
+
+run("occupant lockdown: direct reservation_occupants DML is denied for EVERY role; the authorized RPC still writes", () => {
+  applyHarness();
+  seedRoleMembers();
+  // Create a reservation (with occupant context) through the authorized RPC as owner.
+  const rid = lastLine(psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `select public.create_pms_reservation('${HA}','${R101}','confirmed','2051-01-10','2051-01-12',2,0,null,'overnight',` +
+      `null,null,null,null,null,null,null,'${GA1}',null,` +
+      `'[{"guest_id":"${GA2}","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb)->>'reservation_id';`,
+  ));
+  assert.equal(rid.length, 36, "authorized RPC created the reservation");
+  assert.equal(
+    psql(`select count(*) from public.reservation_occupants where reservation_id='${rid}';`).trim(),
+    "2",
+    "the RPC wrote the primary + accompanying occupant rows",
+  );
+
+  // Direct Data-API writes are denied for EVERY role (RLS has no write policy).
+  for (const uid of [U1, U_MANAGER, U_FRONT, U_ACCT, U_STAFF, U_HOUSE]) {
+    // INSERT is rejected outright.
+    const ins = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-c",
+      `begin; select set_config('request.jwt.claim.sub','${uid}',true); set local role authenticated;` +
+        `insert into public.reservation_occupants(hotel_id,reservation_id,guest_id,role,kind,ordinal,slot_key)` +
+        ` values ('${HA}','${rid}','${GA1}','accompanying','adult',9,'adult-9'); commit;`,
+    ], { encoding: "utf8" });
+    assert.notEqual(ins.status, 0, `direct INSERT must be denied for ${uid}`);
+    assert.match(`${ins.stderr ?? ""}`, /row-level security|violates/i, `RLS denial for ${uid}: ${ins.stderr}`);
+    // UPDATE / DELETE are RLS-filtered to zero rows (the occupant survives).
+    asUser(uid, `update public.reservation_occupants set nationality='HACK' where reservation_id='${rid}'`);
+    asUser(uid, `delete from public.reservation_occupants where reservation_id='${rid}'`);
+  }
+  assert.equal(
+    psql(`select count(*) from public.reservation_occupants where reservation_id='${rid}';`).trim(),
+    "2",
+    "no direct UPDATE/DELETE changed or removed occupant rows",
+  );
+  assert.equal(
+    psql(`select count(*) from public.reservation_occupants where reservation_id='${rid}' and nationality='HACK';`).trim(),
+    "0",
+    "no direct UPDATE mutated occupant context",
+  );
 });
 
 run("history + policy hardening: DRAFT card sync, registration_locked, archived stays, settings-derived policy, privilege matrix", () => {

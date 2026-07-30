@@ -19,9 +19,10 @@ declare
   v_child uuid;
   r record;
 begin
+  -- Occupancy 2 adults + 1 child → exactly adult-1 + child-0 accompanying.
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2045-01-10', date '2045-01-12', 3, 1, null, 'overnight',
+    'confirmed', date '2045-01-10', date '2045-01-12', 2, 1, null, 'overnight',
     null, null, null, null, null, null, null,
     'a9111111-0000-0000-0000-000000000001',
     '{"nationality":"TR"}'::jsonb,
@@ -182,10 +183,10 @@ declare v_res uuid; v_ok boolean;
 begin
   select id into v_res from public.reservations where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a' and check_in=date '2045-01-10';
 
-  -- Second primary rejected.
+  -- Second primary rejected (adult-0 slot already taken → unique violation).
   begin
     insert into public.reservation_occupants(hotel_id,reservation_id,guest_id,role,kind,ordinal,slot_key)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a9111111-0000-0000-0000-000000000003','primary','adult',0,'adult-9');
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a9111111-0000-0000-0000-000000000003','primary','adult',0,'adult-0');
     raise exception 'O7 a second primary was allowed';
   exception when unique_violation then null; end;
 
@@ -196,10 +197,10 @@ begin
     raise exception 'O7 a duplicate slot was allowed';
   exception when unique_violation then null; end;
 
-  -- Child-as-primary rejected by the shape check.
+  -- Child-as-primary rejected by the shape/kind checks.
   begin
     insert into public.reservation_occupants(hotel_id,reservation_id,guest_id,role,kind,ordinal,slot_key)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a9111111-0000-0000-0000-000000000003','primary','child',0,'child-9');
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a9111111-0000-0000-0000-000000000003','primary','child',0,'child-0');
     raise exception 'O7 a child primary was allowed';
   exception when check_violation then null; end;
 

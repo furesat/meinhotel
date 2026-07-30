@@ -9,7 +9,8 @@
 // reservation_occupants table.
 
 export type OccupantContextRow = {
-  guest_id: string;
+  /** NULL for an UNNAMED active slot (the slot exists, no guest is assigned). */
+  guest_id: string | null;
   role: string;
   kind: string;
   ordinal: number;
@@ -26,7 +27,8 @@ export type ReconstructedOccupant = {
   role: "primary" | "accompanying";
   kind: "adult" | "child";
   ordinal: number;
-  guestId: string;
+  /** NULL for an unnamed slot. */
+  guestId: string | null;
   ageAtCheckin: number | null;
   nationality: string | null;
   dateOfBirth: string | null;
@@ -50,7 +52,7 @@ export function reconstructOccupants(rows: readonly OccupantContextRow[]): Recon
       role,
       kind,
       ordinal: Number.isFinite(row.ordinal) ? Math.trunc(row.ordinal) : 0,
-      guestId: row.guest_id,
+      guestId: row.guest_id ?? null,
       ageAtCheckin: row.age_at_checkin ?? null,
       nationality: row.nationality ?? null,
       dateOfBirth: row.date_of_birth ?? null,
@@ -72,4 +74,37 @@ export function reconstructOccupants(rows: readonly OccupantContextRow[]): Recon
     occ.humanIndex = occ.kind === "adult" ? (adultN += 1) : (childN += 1);
   }
   return normalized;
+}
+
+/**
+ * Exact-slot reconstruction using the reservation's declared occupancy PLUS the
+ * persisted rows: derives the full legal slot skeleton (adult-0 = primary, then
+ * accompanying adults, then children) and overlays each persisted row's context.
+ * A slot with no persisted row (e.g. a pre‑hardening legacy reservation) comes
+ * back as an unnamed slot (guestId null). This is what the reservation form
+ * loads into, so the slot set is always complete and stable.
+ */
+export function reconstructOccupantSlots(
+  rows: readonly OccupantContextRow[],
+  adults: number,
+  children: number,
+): ReconstructedOccupant[] {
+  const byKind = reconstructOccupants(rows);
+  const bySlot = new Map(byKind.map((o) => [o.slotKey, o]));
+  const a = Math.max(1, Math.floor(adults) || 1);
+  const c = Math.max(0, Math.floor(children) || 0);
+  const out: ReconstructedOccupant[] = [];
+  const empty = (slotKey: string, role: "primary" | "accompanying", kind: "adult" | "child", ordinal: number): ReconstructedOccupant => ({
+    slotKey, role, kind, ordinal, guestId: null, ageAtCheckin: null, nationality: null, dateOfBirth: null, phone: null, email: null, humanIndex: 0,
+  });
+  for (let i = 0; i < a; i += 1) {
+    out.push(bySlot.get(`adult-${i}`) ?? empty(`adult-${i}`, i === 0 ? "primary" : "accompanying", "adult", i));
+  }
+  for (let i = 0; i < c; i += 1) {
+    out.push(bySlot.get(`child-${i}`) ?? empty(`child-${i}`, "accompanying", "child", i));
+  }
+  let adultN = 0;
+  let childN = 0;
+  for (const occ of out) occ.humanIndex = occ.kind === "adult" ? (adultN += 1) : (childN += 1);
+  return out;
 }

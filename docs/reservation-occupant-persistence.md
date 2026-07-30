@@ -116,3 +116,54 @@ the Supabase SQL editor):
   `information_schema`/`pg_policies` there. The owner applies migrations manually,
   so its remote state is whatever the owner has run. This branch does **not**
   apply it (or the new migration) and does not modify it.
+
+## 7. Integrity hardening — `20260725140000_reservation_occupant_context_hardening.sql`
+
+A follow-up, forward-only, additive, idempotent migration applied **after**
+`20260725130000`. It is a **separate** migration (not an edit of `130000`)
+because `130000` is now merged to `main` and therefore historical; its
+production-applied state cannot be verified (the owner applies migrations
+manually, which is not tracked by any tooling), so editing it in place could
+silently diverge prod from the file. This forward migration applies the same
+corrections whether or not `130000` has already been run.
+
+1. **Direct-write lockdown.** The member INSERT/UPDATE/DELETE RLS policies on
+   `reservation_occupants` are dropped (SELECT retained) and authenticated/anon
+   DML is REVOKEd. Canonical writes flow ONLY through the SECURITY DEFINER
+   aggregate RPC (which runs as the table owner and bypasses RLS). Every
+   authenticated role — owner, manager, front_office, staff, housekeeping,
+   accounting — is denied direct Data-API INSERT (RLS violation) and its
+   UPDATE/DELETE is filtered to zero rows.
+2. **Unnamed active slots persist.** `guest_id` is now NULLABLE; the
+   `unique(reservation_id, guest_id)` becomes a **partial** unique index
+   (`where guest_id is not null`); the same-hotel composite guest FK still applies
+   when `guest_id` is present. An unnamed active slot persists its
+   `slot_key`/`kind`/`ordinal`/`age_at_checkin`/`nationality`/`date_of_birth`
+   with a NULL guest and **no** `stay_guest` (there is no guest to place). The
+   reload reconstruction (`reconstructOccupantSlots`) derives the exact legal set
+   from `reservations.adults/children` and overlays persisted rows, so the slot
+   set is always complete (a legacy gap loads as an unnamed slot).
+3. **DB-level slot integrity (fail closed).** CHECK constraints enforce
+   `slot_key` prefix = `kind`, numeric suffix = `ordinal`, no leading zeros, and
+   accompanying ≠ `adult-0`. For **structured** (context-bearing) payloads — every
+   element carries a `slot_key` — `create_pms_reservation` validates the exact
+   legal slot set for the declared occupancy, rejects unknown keys, duplicate
+   slot/guest and primary-as-additional, raising typed controlled errors
+   (`PT430 pms_occupant_context_invalid`, `PT409 primary_as_additional`) mapped
+   to safe messages. **Legacy `{guest_id}` payloads keep deterministic fallback
+   slots.**
+4. **Primary context is selection-aware (client).** `PrimaryGuestPicker` tracks
+   the guest its stay context was prefilled from; selecting a different guest
+   RESETS nationality/contact to the new guest (never carries A→B), clearing the
+   primary clears context, and contact is submitted only when the operator
+   explicitly enabled the section — a never-opened or removed contact submits
+   empty. Stay overrides live in hidden reservation fields and never rewrite
+   either guest profile.
+
+### `20260725130000` / `20260725140000` production state (this follow-up)
+
+`20260725130000` was merged to `main` in PR #139 but is **not** applied to
+production by this work — the owner applies migrations manually, and a merge does
+not run them. Its live production-applied state is not verifiable from this
+environment (manual SQL-editor applications are not tracked). `20260725140000` is
+likewise NOT applied to production here. Neither historical migration is edited.
