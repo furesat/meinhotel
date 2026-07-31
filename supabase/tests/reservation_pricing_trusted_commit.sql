@@ -258,4 +258,62 @@ begin
   raise notice 'P6 create + occupant context + pricing are ONE transaction: a pricing failure rolls the reservation back, the valid path commits all three';
 end $$;
 
+-- ── P7: snapshots are APPEND-ONLY at the database level (service_role too) ──────
+do $$
+declare v_res uuid; v_snap uuid; v_sqlstate text; v_total integer; v_fp text; v_rows integer;
+begin
+  v_res := pg_temp.mk_res(date '2072-08-10', date '2072-08-12');
+  perform public.pms_commit_reservation_pricing_internal(
+    '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
+    'EUR','EUR',1,'booking_date',date '2072-08-01','commercial-1','draft',null,'{}'::jsonb,
+    pg_temp.nights(date '2072-08-10', date '2072-08-12'));
+  select id, total_cents, calculation_fingerprint into v_snap, v_total, v_fp
+    from public.reservation_pricing_snapshots where reservation_id=v_res and version=1;
+
+  -- A direct UPDATE is rejected for EVERY caller (this session is superuser).
+  begin
+    update public.reservation_pricing_snapshots set total_cents = 1 where id = v_snap;
+    raise exception 'P7 a direct snapshot UPDATE should have been blocked';
+  exception when others then
+    get stacked diagnostics v_sqlstate = returned_sqlstate;
+    if v_sqlstate <> 'PT433' then raise exception 'P7 wrong update error: %', v_sqlstate; end if;
+  end;
+  -- A direct DELETE is rejected while the reservation still exists.
+  begin
+    delete from public.reservation_pricing_snapshots where id = v_snap;
+    raise exception 'P7 a direct snapshot DELETE should have been blocked';
+  exception when others then
+    get stacked diagnostics v_sqlstate = returned_sqlstate;
+    if v_sqlstate <> 'PT433' then raise exception 'P7 wrong delete error: %', v_sqlstate; end if;
+  end;
+  -- A direct INSERT outside the internal commit is rejected.
+  begin
+    insert into public.reservation_pricing_snapshots(hotel_id,reservation_id,version,currency,calculation_fingerprint,nights,snapshot,total_cents)
+    values('aaaaaaaa-0000-0000-0000-00000000000a',v_res,99,'EUR','forged','[]'::jsonb,'{}'::jsonb,1);
+    raise exception 'P7 a direct snapshot INSERT should have been blocked';
+  exception when others then
+    get stacked diagnostics v_sqlstate = returned_sqlstate;
+    if v_sqlstate <> 'PT433' then raise exception 'P7 wrong insert error: %', v_sqlstate; end if;
+  end;
+
+  -- After a legitimate reprice, version 1 is byte-for-byte what it was.
+  perform public.pms_commit_reservation_pricing_internal(
+    '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,1,null,null,null,
+    'EUR','EUR',1,'booking_date',date '2072-08-01','commercial-1','draft',null,'{}'::jsonb,
+    pg_temp.nights(date '2072-08-10', date '2072-08-12', 33000));
+  if (select total_cents from public.reservation_pricing_snapshots where id=v_snap) <> v_total
+     or (select calculation_fingerprint from public.reservation_pricing_snapshots where id=v_snap) <> v_fp then
+    raise exception 'P7 version 1 changed after a reprice';
+  end if;
+  select count(*) into v_rows from public.reservation_pricing_snapshots where reservation_id=v_res;
+  if v_rows <> 2 then raise exception 'P7 expected 2 appended versions, got %', v_rows; end if;
+
+  -- Cascade cleanup is still allowed: a snapshot dies with its reservation.
+  delete from public.reservations where id=v_res;
+  if exists(select 1 from public.reservation_pricing_snapshots where reservation_id=v_res) then
+    raise exception 'P7 cascade cleanup did not remove the snapshots';
+  end if;
+  raise notice 'P7 snapshots are append-only in the database: direct UPDATE/DELETE/INSERT all rejected (PT433), old versions unchanged, cascade cleanup still works';
+end $$;
+
 \echo 'ALL TRUSTED-PRICING DO-BLOCK TESTS COMPLETED'

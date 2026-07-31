@@ -17,6 +17,7 @@ import {
   type PricingOccupant,
 } from "@/lib/reservation-pricing/pricing-input";
 import { loadCommercialResolverData } from "@/server/reservation-pricing/commercial-data";
+import { resolvePrimaryStayNationality } from "@/lib/front-office/pricing-policy";
 import { calculateCommercialQuote } from "@/lib/commercial-pricing/night-calc";
 import { summarizePricingPreview, type PricingPreview } from "@/lib/reservation-pricing/preview";
 import {
@@ -31,6 +32,8 @@ export type PreviewOccupant = {
   kind: "adult" | "child";
   ageAtCheckin: number | null;
   dateOfBirth: string | null;
+  /** Stay nationality of this slot; adult-0 drives contract scoping. */
+  nationality?: string | null;
 };
 
 export type PreviewPricingInput = {
@@ -107,7 +110,12 @@ export async function previewReservationPricing(input: PreviewPricingInput): Pro
       marketId: input.marketId ?? null,
       segmentId: input.segmentId ?? null,
       source: input.source ?? null,
-      nationality: input.nationality ?? null,
+      // The primary occupant's STAY nationality wins; `input.nationality` is the
+      // legacy guest-profile fallback.
+      nationality: resolvePrimaryStayNationality(
+        input.occupants.map((o) => ({ slotKey: o.slotKey, nationality: o.nationality ?? null })),
+        input.nationality ?? null,
+      ),
     });
     if (!built.ok) {
       return {

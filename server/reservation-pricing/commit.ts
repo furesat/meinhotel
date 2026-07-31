@@ -18,6 +18,7 @@ import { calculateCommercialQuote } from "@/lib/commercial-pricing/night-calc";
 import { buildCommercialPricingSave } from "@/lib/reservation-pricing/commercial-save";
 import { summarizePricingPreview, type PricingPreview } from "@/lib/reservation-pricing/preview";
 import { CommercialPricingError, type CommercialPricingErrorCode } from "@/lib/commercial-pricing/errors";
+import { resolvePrimaryStayNationality } from "@/lib/front-office/pricing-policy";
 
 /** Reservation + occupant facts, reloaded from the database (never from a form). */
 export type ReloadedReservationPricingFacts = {
@@ -69,26 +70,33 @@ export async function reloadReservationPricingFacts(
 
   // Authoritative occupant context — the ONLY child-age source.
   const { data: occRows } = await (supabase.from("reservation_occupants" as never) as any)
-    .select("slot_key, kind, age_at_checkin, date_of_birth")
+    .select("slot_key, kind, role, age_at_checkin, date_of_birth, nationality")
     .eq("hotel_id", hotelId)
     .eq("reservation_id", reservationId);
-  const occupants: PricingOccupant[] = ((occRows ?? []) as any[]).map((o) => ({
+  const occRowList = (occRows ?? []) as any[];
+  const occupants: PricingOccupant[] = occRowList.map((o) => ({
     slotKey: o.slot_key,
     kind: o.kind,
     ageAtCheckin: o.age_at_checkin ?? null,
     dateOfBirth: o.date_of_birth ?? null,
   }));
 
-  // Primary guest nationality (stay context feeds contract nationality scopes).
-  let nationality: string | null = null;
+  // Contract scoping uses the STAY nationality from reservation_occupants
+  // (adult-0). The guest profile is consulted only as a legacy fallback for
+  // reservations that predate occupant context.
+  let profileNationality: string | null = null;
   if (reservation.primary_guest_id) {
     const { data: guest } = await (supabase.from("guests" as never) as any)
       .select("nationality")
       .eq("hotel_id", hotelId)
       .eq("id", reservation.primary_guest_id)
       .maybeSingle();
-    nationality = guest?.nationality ?? null;
+    profileNationality = guest?.nationality ?? null;
   }
+  const nationality = resolvePrimaryStayNationality(
+    occRowList.map((o) => ({ slotKey: o.slot_key, role: o.role ?? null, nationality: o.nationality ?? null })),
+    profileNationality,
+  );
 
   const { data: pricingRow } = await (supabase.from("reservation_pricing" as never) as any)
     .select("snapshot_version")

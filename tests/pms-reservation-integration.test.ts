@@ -193,6 +193,7 @@ run("trusted pricing commit: exact night dates, tenant-safe refs, DB child ages,
   assert.match(output, /P4 posted nights block repricing \(PT432\)/);
   assert.match(output, /P5 snapshots are append-only \+ versioned/);
   assert.match(output, /P6 create \+ occupant context \+ pricing are ONE transaction/);
+  assert.match(output, /P7 snapshots are append-only in the database/);
 });
 
 run("pricing commit is trusted-path only: browsers cannot execute it and the old browser-callable save is gone", async () => {
