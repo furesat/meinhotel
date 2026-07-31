@@ -32,6 +32,8 @@ export type CommercialPricingErrorCode =
   | "zero_price_approval_required"
   | "pricing_changed"
   | "pricing_update_conflict"
+  | "pricing_posted_locked"
+  | "pricing_commit_unavailable"
   | "no_price"
   | "invalid_night_payload"
   | "currency_invalid";
@@ -199,6 +201,16 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     tr: () => "Fiyat bu sırada başka biri tarafından değiştirildi. Lütfen yeniden yükleyip tekrar deneyin.",
     de: () => "Der Preis wurde inzwischen von jemand anderem geändert. Bitte neu laden und erneut versuchen.",
     en: () => "The price was changed by someone else in the meantime. Please reload and try again.",
+  },
+  pricing_posted_locked: {
+    tr: () => "Bu rezervasyonun geceleri folioya işlendi; fiyat yeniden hesaplanamaz. Önce ilgili folio kayıtlarını düzeltin.",
+    de: () => "Nächte dieser Reservierung sind bereits auf das Konto gebucht; der Preis kann nicht neu berechnet werden. Bitte zuerst die Buchungen korrigieren.",
+    en: () => "Nights of this reservation are already posted to the folio; the price cannot be recalculated. Correct the folio postings first.",
+  },
+  pricing_commit_unavailable: {
+    tr: () => "Fiyat kaydı şu anda yapılandırılmamış (sunucu anahtarı eksik). Lütfen yöneticinize başvurun.",
+    de: () => "Die Preisspeicherung ist derzeit nicht konfiguriert (Server-Schlüssel fehlt). Bitte den Administrator kontaktieren.",
+    en: () => "Pricing commit is not configured (server key missing). Please contact your administrator.",
   },
   invalid_night_payload: {
     tr: (d) => `Gecelik fiyat verisi geçersiz${d.reason ? ` (${d.reason})` : ""}.`,

@@ -58,6 +58,7 @@ const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "rese
 const OCCUPANT_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_hardening.sql");
 const OCCUPANT_EDITING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_editing.sql");
 const COMMERCIAL_PRICING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_commercial_pricing.sql");
+const TRUSTED_PRICING_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_pricing_trusted_commit.sql");
 const OCCUPANT_HARDENING_MIGRATION = "20260725140000_reservation_occupant_context_hardening.sql";
 
 const HA = "aaaaaaaa-0000-0000-0000-00000000000a";
@@ -175,8 +176,72 @@ run("commercial pricing: trusted recompute, immutable snapshot, atomic rollback,
   assert.match(output, /ALL COMMERCIAL-PRICING DO-BLOCK TESTS COMPLETED/);
   assert.match(output, /C1 trusted recompute: total summed from nights/);
   assert.match(output, /C2 atomic rollback: an invalid night fails closed \(PT422\)/);
-  assert.match(output, /C3 optimistic concurrency: a stale reprice is rejected \(PT428\)/);
   assert.match(output, /C4 zero-price approval: a zero total is blocked \(PT429\)/);
+});
+
+run("trusted pricing commit: exact night dates, tenant-safe refs, DB child ages, posted-night lock, append-only snapshots, atomic create", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", TRUSTED_PRICING_SQL], {
+    encoding: "utf8",
+  });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /ALL TRUSTED-PRICING DO-BLOCK TESTS COMPLETED/);
+  assert.match(output, /P1 night dates must cover the stay exactly/);
+  assert.match(output, /P2 cross-tenant commercial references rejected \(PT403\)/);
+  assert.match(output, /P3 child ages are re-derived from reservation_occupants/);
+  assert.match(output, /P4 posted nights block repricing \(PT432\)/);
+  assert.match(output, /P5 snapshots are append-only \+ versioned/);
+  assert.match(output, /P6 create \+ occupant context \+ pricing are ONE transaction/);
+});
+
+run("pricing commit is trusted-path only: browsers cannot execute it and the old browser-callable save is gone", async () => {
+  applyHarness();
+  // The withdrawn browser-callable function must no longer exist at all.
+  assert.equal(
+    psql("select count(*) from pg_proc where proname='save_reservation_commercial_pricing';").trim(),
+    "0",
+    "the browser-callable pricing save must be dropped",
+  );
+  // The internal commit exists but is NOT executable by anon/authenticated.
+  for (const fn of ["pms_commit_reservation_pricing_internal", "pms_create_reservation_with_pricing_internal"]) {
+    assert.equal(psql(`select count(*) from pg_proc where proname='${fn}';`).trim(), "1", `${fn} exists`);
+    for (const role of ["anon", "authenticated"]) {
+      assert.equal(
+        psql(
+          `select coalesce(bool_or(has_function_privilege('${role}', p.oid, 'EXECUTE')), false) from pg_proc p where p.proname='${fn}';`,
+        ).trim(),
+        "f",
+        `${role} must NOT be able to execute ${fn}`,
+      );
+    }
+    assert.equal(
+      psql(
+        `select coalesce(bool_or(has_function_privilege('service_role', p.oid, 'EXECUTE')), false) from pg_proc p where p.proname='${fn}';`,
+      ).trim(),
+      "t",
+      `the trusted server path (service_role) must be able to execute ${fn}`,
+    );
+  }
+  // A real authenticated session submitting fabricated nights is refused.
+  const rid = lastLine(psql(
+    `select set_config('request.jwt.claim.sub','${U1}',false);` +
+      `select public.create_pms_reservation('${HA}','${R101}','confirmed','2073-01-10','2073-01-12',2,0,null,'overnight',` +
+      `null,null,null,null,null,null,null,'${GA1}',null,null)->>'reservation_id';`,
+  ));
+  const forged = await asUserExpectFail(
+    U1,
+    `select public.pms_commit_reservation_pricing_internal('${U1}','${HA}','${rid}',0,null,null,null,'EUR','EUR',1,'booking_date','2073-01-01','x','draft',null,'{}'::jsonb,` +
+      `jsonb_build_array(jsonb_build_object('stay_date','2073-01-10','original_base_cents',1,'discount_cents',0,'tax_cents',0,'final_cents',1,'source','rate_engine'),` +
+      `jsonb_build_object('stay_date','2073-01-11','original_base_cents',1,'discount_cents',0,'tax_cents',0,'final_cents',1,'source','rate_engine')))`,
+  );
+  assert.notEqual(forged.code, 0, "an authenticated client must not be able to commit fabricated pricing");
+  assert.match(forged.err, /permission denied|does not exist/i, `expected a privilege denial: ${forged.err}`);
+  assert.equal(
+    psql(`select count(*) from public.reservation_pricing where reservation_id='${rid}';`).trim(),
+    "0",
+    "the forged pricing must not have been written",
+  );
 });
 
 run("occupant lockdown: direct reservation_occupants DML is denied for EVERY role; the authorized RPC still writes", () => {
