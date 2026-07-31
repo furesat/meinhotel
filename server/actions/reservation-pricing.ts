@@ -8,9 +8,17 @@ import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { createClient } from "@/lib/supabase/server";
 import {
   actionError,
+  actionNotice,
   formString,
   safeRedirectPath,
 } from "@/server/actions/helpers";
+import {
+  classifyPostingError,
+  reservationPostingMessage,
+  reservationPostingSuccessMessage,
+  summarizeFullStayResult,
+  summarizeNightResult,
+} from "@/lib/reservation-pricing/posting-messages";
 import {
   buildReservationNightSnapshots,
   rateEngineNightToAutomaticInput,
@@ -299,11 +307,29 @@ export async function saveReservationPricing(formData: FormData) {
       p_reason: reason,
     },
   );
-  if (rpcError) actionError(returnTo, rpcError.message);
+  if (rpcError) {
+    // A half-deployed pricing schema or a locked folio has an actionable,
+    // translated message; anything else keeps the database's own wording.
+    const { code, detail } = classifyPostingError(rpcError, "night");
+    actionError(
+      returnTo,
+      code === "pricing_schema_unavailable" || code === "folio_locked"
+        ? reservationPostingMessage(code, await getAppLanguage(), detail)
+        : rpcError.message,
+    );
+  }
   revalidatePath(path);
   redirect(returnTo);
 }
 
+/**
+ * Posting is the step where the agreed price becomes money on the folio, so its
+ * outcome must never be silent. Before this, a failed RPC (for example the
+ * production database whose pricing migrations were never applied and whose
+ * night-price trigger aborted every UPDATE with 42703) redirected exactly like a
+ * success: the screen refreshed, no charge appeared and nothing explained why.
+ * Both actions below now resolve every outcome to a typed TR/DE/EN banner.
+ */
 export async function postReservationNight(formData: FormData) {
   const returnTo = safeRedirectPath(formString(formData, "return_to"), path);
   const hotel = await currentHotel(returnTo);
@@ -311,17 +337,37 @@ export async function postReservationNight(formData: FormData) {
   const nightId = formString(formData, "night_price_id");
   const reason = formString(formData, "reason") || "Post accommodation";
   const supabase = await createClient();
-  const { error } = await (supabase as any).rpc(
-    "post_reservation_accommodation_night",
-    {
-      p_hotel_id: hotel.id,
-      p_reservation_night_price_id: nightId,
-      p_reason: reason,
-    },
+  const lang = await getAppLanguage();
+  const db = supabase as any;
+  // The night's own amount and currency: the RPC returns the folio entry, not the
+  // money, and reading the row afterwards also reflects a zero-price night.
+  const { data: night } = await db
+    .from("reservation_night_prices")
+    .select("final_cents, currency")
+    .eq("hotel_id", hotel.id)
+    .eq("id", nightId)
+    .maybeSingle();
+  const { data, error } = await db.rpc("post_reservation_accommodation_night", {
+    p_hotel_id: hotel.id,
+    p_reservation_night_price_id: nightId,
+    p_reason: reason,
+  });
+  if (error) {
+    const { code, detail } = classifyPostingError(error, "night");
+    actionError(returnTo, reservationPostingMessage(code, lang, detail));
+  }
+  const summary = summarizeNightResult(
+    data,
+    Number(night?.final_cents ?? 0),
+    night?.currency ?? hotel.currency,
   );
-  if (error) actionError(returnTo, error.message);
   revalidatePath(path);
-  redirect(returnTo);
+  actionNotice(
+    returnTo,
+    summary.idempotentReplay
+      ? reservationPostingMessage("already_posted", lang)
+      : reservationPostingSuccessMessage(summary, lang),
+  );
 }
 
 export async function postReservationFullStay(formData: FormData) {
@@ -330,12 +376,29 @@ export async function postReservationFullStay(formData: FormData) {
   await requireHotelPermission(hotel.id, "reservation.pricing_edit");
   const reservationId = formString(formData, "reservation_id");
   const supabase = await createClient();
-  const { error } = await (supabase as any).rpc("post_full_reservation_stay", {
+  const lang = await getAppLanguage();
+  const db = supabase as any;
+  const { data: pricing } = await db
+    .from("reservation_pricing")
+    .select("currency")
+    .eq("hotel_id", hotel.id)
+    .eq("reservation_id", reservationId)
+    .maybeSingle();
+  const { data, error } = await db.rpc("post_full_reservation_stay", {
     p_hotel_id: hotel.id,
     p_reservation_id: reservationId,
     p_reason: "Post full stay",
   });
-  if (error) actionError(returnTo, error.message);
+  if (error) {
+    const { code, detail } = classifyPostingError(error, "full_stay");
+    actionError(returnTo, reservationPostingMessage(code, lang, detail));
+  }
+  const summary = summarizeFullStayResult(data, pricing?.currency ?? hotel.currency);
   revalidatePath(path);
-  redirect(returnTo);
+  actionNotice(
+    returnTo,
+    summary.nightsPosted === 0 && summary.zeroPriceSkipped === 0
+      ? reservationPostingMessage("already_posted", lang)
+      : reservationPostingSuccessMessage(summary, lang),
+  );
 }

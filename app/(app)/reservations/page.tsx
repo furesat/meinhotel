@@ -110,6 +110,8 @@ async function loadCancelReasons(
 
 type Params = {
   error?: string;
+  /** Success confirmation from a Server Action (e.g. "3 nights posted · …"). */
+  notice?: string;
   selected?: string;
   guest?: string;
   filter?: string;
@@ -475,6 +477,14 @@ export default async function ReservationsPage({
       {params.error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {params.error}
+        </p>
+      ) : null}
+      {params.notice ? (
+        <p
+          data-testid="reservation-notice"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+        >
+          {params.notice}
         </p>
       ) : null}
       {queryError ? (

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { buildErrorRedirect } from "@/lib/url/error-redirect";
+import { buildErrorRedirect, buildNoticeRedirect } from "@/lib/url/error-redirect";
 import { createClient } from "@/lib/supabase/server";
 
 export function formString(formData: FormData, key: string) {
@@ -9,6 +9,14 @@ export function formString(formData: FormData, key: string) {
 
 export function actionError(path: string, message: string): never {
   redirect(buildErrorRedirect(path, message));
+}
+
+/**
+ * Redirect back with a success confirmation. Use it wherever a plain redirect
+ * would leave the operator unable to tell "it worked" from "nothing happened".
+ */
+export function actionNotice(path: string, message: string): never {
+  redirect(buildNoticeRedirect(path, message));
 }
 
 /**
