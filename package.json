@@ -9,6 +9,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "db:migrations:status": "supabase migration list --linked",
+    "db:migrations:plan": "supabase db push --linked --dry-run",
+    "db:migrations:apply": "supabase db push --linked",
     "supabase:types": "supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.ts"
   },
   "dependencies": {
@@ -36,6 +39,7 @@
     "eslint-config-next": "15.5.4",
     "jsdom": "^29.1.1",
     "postcss": "8.5.15",
+    "supabase": "2.110.0",
     "tailwindcss": "3.4.19",
     "tsx": "4.22.4",
     "typescript": "6.0.3"

@@ -1,0 +1,252 @@
+# Deploy pending Supabase migrations to the LINKED PRODUCTION project.
+#
+# Deliberately manual: there is no push/pull_request trigger anywhere in this
+# file. Production schema changes happen only when a human opens Actions, picks
+# main, and types the confirmation word.
+#
+# Safety model:
+#   * workflow_dispatch only, and only from refs/heads/main
+#   * an exact `APPLY` confirmation is checked BEFORE any Supabase credential is
+#     touched
+#   * the plan job proves what would run; the apply job sits behind the
+#     `production` GitHub Environment, so a required reviewer can approve in
+#     between
+#   * the apply job re-runs the plan itself, so an approval can never act on a
+#     stale plan
+#   * no --include-all, no --include-seed, no db reset, no automatic
+#     `migration repair` — a history divergence stops the run for manual
+#     diagnosis (see supabase/README.md)
+name: Deploy Supabase migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type APPLY (exactly) to confirm applying migrations to PRODUCTION'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-production-migrations
+  cancel-in-progress: false
+
+env:
+  # Every step below runs the CLI through `npx --no-install supabase`, which
+  # resolves the version pinned in package-lock.json — never a floating latest.
+  SUPABASE_CLI: npx --no-install supabase
+
+jobs:
+  plan:
+    name: Plan pending migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate branch and confirmation input
+        # Runs before checkout and before any secret is referenced, so a wrong
+        # confirmation or a non-main ref never reaches Supabase.
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::This workflow may only run from refs/heads/main (got ${GITHUB_REF})."
+            exit 1
+          fi
+          if [ "${CONFIRMATION}" != "APPLY" ]; then
+            echo "::error::Confirmation must be exactly APPLY. Nothing was contacted."
+            exit 1
+          fi
+          echo "Branch and confirmation validated."
+
+      - name: Checkout the exact workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Print pinned Supabase CLI version
+        run: $SUPABASE_CLI --version
+
+      - name: Link Supabase project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: $SUPABASE_CLI link --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Migration status (local vs remote history)
+        id: status
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          # pipefail so `tee` can never mask a CLI failure.
+          set -euo pipefail
+          $SUPABASE_CLI migration list --linked 2>&1 | tee migration-status.txt
+
+      - name: Plan (dry run)
+        id: plan
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          $SUPABASE_CLI db push --linked --dry-run 2>&1 | tee migration-plan.txt
+
+      - name: Write plan summary
+        if: always()
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          {
+            echo "## Supabase migration plan"
+            echo
+            echo "- **Project ref:** \`${SUPABASE_PROJECT_REF}\`"
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Plan result:** ${{ steps.plan.outcome == 'success' && '✅ succeeded' || '❌ failed' }}"
+            echo
+            echo "### Migration status"
+            echo '```'
+            cat migration-status.txt 2>/dev/null || echo "(migration list did not produce output)"
+            echo '```'
+            echo
+            echo "### Dry run (pending migrations)"
+            echo '```'
+            cat migration-plan.txt 2>/dev/null || echo "(dry run did not produce output)"
+            echo '```'
+            if [ "${{ steps.plan.outcome }}" != "success" ]; then
+              echo
+              echo "> The plan failed. If local and remote migration histories diverge, do NOT"
+              echo "> re-run with repair flags — follow the manual diagnosis in \`supabase/README.md\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply pending migrations
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Required-reviewer approval on this Environment is what separates the plan
+    # from the production write.
+    environment: production
+    steps:
+      - name: Checkout the exact workflow commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Print pinned Supabase CLI version
+        run: $SUPABASE_CLI --version
+
+      - name: Link Supabase project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: $SUPABASE_CLI link --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Migration status before apply
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          $SUPABASE_CLI migration list --linked 2>&1 | tee status-before.txt
+
+      - name: Re-plan (dry run) so approval never relies on a stale plan
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          $SUPABASE_CLI db push --linked --dry-run 2>&1 | tee plan-before-apply.txt
+
+      - name: Apply pending migrations
+        id: apply
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          $SUPABASE_CLI db push --linked 2>&1 | tee apply.txt
+
+      - name: Migration status after apply
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          $SUPABASE_CLI migration list --linked 2>&1 | tee status-after.txt
+
+      - name: Verify nothing is left pending
+        id: verify
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          $SUPABASE_CLI db push --linked --dry-run 2>&1 | tee verify.txt
+          # A clean project reports that remote is up to date; anything still
+          # listed as pending means the apply did not fully land.
+          if grep -Eqi 'up to date|no .*migrations? to apply|nothing to (push|apply)' verify.txt; then
+            echo "Remote database is up to date."
+          else
+            echo "::error::Migrations still appear pending after apply — see the output above."
+            exit 1
+          fi
+
+      - name: Write apply summary
+        if: always()
+        env:
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: |
+          {
+            echo "## Supabase migrations applied"
+            echo
+            echo "- **Project ref:** \`${SUPABASE_PROJECT_REF}\`"
+            echo "- **Applied commit:** \`${GITHUB_SHA}\`"
+            echo "- **Apply result:** ${{ steps.apply.outcome == 'success' && '✅ applied' || '❌ failed' }}"
+            echo "- **Post-apply check:** ${{ steps.verify.outcome == 'success' && '✅ remote up to date' || '❌ not verified' }}"
+            echo
+            echo "### Status before"
+            echo '```'
+            cat status-before.txt 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo
+            echo "### Apply output"
+            echo '```'
+            cat apply.txt 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo
+            echo "### Status after"
+            echo '```'
+            cat status-after.txt 2>/dev/null || echo "(no output)"
+            echo '```'
+            echo
+            echo "### Final dry run"
+            echo '```'
+            cat verify.txt 2>/dev/null || echo "(no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

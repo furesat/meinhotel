@@ -225,7 +225,7 @@ function mountWithPricing(opts: {
       hotelId: "hotel-a",
       guestReq: EMPTY_GUEST_REQUIREMENTS,
       adapters: pickerAdapters,
-      loadRooms: async () => ({ ok: true, options: opts.rooms ?? [roomOpt("room-101", "101"), roomOpt("room-201", "201")] }),
+      loadRooms: async (): Promise<AvailabilityResult> => ({ ok: true, options: opts.rooms ?? [roomOpt("room-101", "101"), roomOpt("room-201", "201")] }),
       submitAction: noopSubmit,
       initial: opts.initial ?? baseInitial({ primaryNationality: "AT", accompanying: {} }),
       pricing: {
