@@ -32,6 +32,9 @@ import {
 } from "@/lib/front-office/room-availability";
 import type { AvailabilityInput, AvailabilityResult } from "@/server/room-availability/service";
 import type { EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
+import { PricingPreview, type PreviewFn, type PricingCommitContext } from "@/components/front-office/pricing-preview";
+import type { PreviewPricingInput } from "@/server/actions/reservation-pricing-preview";
+import type { OccupantPayloadEntry } from "@/lib/front-office/occupant-payload";
 
 export type { EditOccupantsInitial };
 
@@ -41,6 +44,42 @@ export type UpdateOccupantsAction = (
   formData: FormData,
 ) => Promise<UpdateOccupantsState> | UpdateOccupantsState;
 export type LoadRooms = (input: AvailabilityInput) => Promise<AvailabilityResult>;
+
+/** Optional live-pricing context: the reservation's commercial fields + the
+ *  injected preview action; when present the panel shows a live price preview. */
+export type EditPricingContext = {
+  previewAction: PreviewFn;
+  roomTypeId: string | null;
+  agencyId: string | null;
+  ratePlanId: string | null;
+  contractId: string | null;
+  boardTypeId: string | null;
+  rateTypeId: string | null;
+  marketId: string | null;
+  segmentId: string | null;
+  source: string | null;
+  nationality: string | null;
+  previousTotalCents: number | null;
+  /** Explicit-confirmation commit (intent only; the server recomputes money). */
+  commit?: PricingCommitContext;
+};
+
+/** True when the accompanying occupant slots differ from what was loaded
+ *  (guest, stay nationality or the derived child age). */
+function occupantsDifferFromInitial(
+  entries: OccupantPayloadEntry[],
+  initial: EditOccupantsInitial["accompanying"],
+): boolean {
+  for (const entry of entries) {
+    const seeded = initial[entry.slotKey];
+    const seededGuestId = seeded?.guest?.id ?? null;
+    if ((entry.guestId ?? null) !== seededGuestId) return true;
+    if ((entry.nationality ?? "") !== (seeded?.nationality ?? "")) return true;
+    if ((entry.dateOfBirth ?? "") !== (seeded?.dateOfBirth ?? "")) return true;
+  }
+  // A seeded slot that no longer appears is also a change.
+  return Object.keys(initial).some((slotKey) => !entries.some((e) => e.slotKey === slotKey));
+}
 
 const INPUT = "h-11 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm";
 
@@ -52,6 +91,7 @@ export function EditReservationOccupants({
   submitAction,
   initial,
   onSaved,
+  pricing,
 }: {
   hotelId: string;
   guestReq: GuestRequirements;
@@ -62,6 +102,8 @@ export function EditReservationOccupants({
   submitAction: UpdateOccupantsAction;
   initial: EditOccupantsInitial;
   onSaved?: () => void;
+  /** When present, a live server pricing preview is shown under the occupants. */
+  pricing?: EditPricingContext;
 }) {
   // The INJECTED action is a server action in production and a mock in the DOM
   // harness; it is called directly on submit (a server action is a plain async
@@ -75,6 +117,11 @@ export function EditReservationOccupants({
   const rs = s.rooms;
 
   const [guest, setGuest] = useState<SelectedGuest | null>(initial.primaryGuest);
+  // Adult 1's STAY nationality, lifted out of the picker so the preview prices
+  // with the value currently on screen (and so a change counts as dirty).
+  const [primaryNationality, setPrimaryNationality] = useState<string | null>(
+    initial.primaryNationality ?? null,
+  );
   const [form, setForm] = useState({
     roomId: initial.roomId ?? "",
     checkIn: initial.checkIn,
@@ -84,6 +131,58 @@ export function EditReservationOccupants({
   });
   const adultsCount = Math.max(1, Number.parseInt(form.adults, 10) || 1);
   const childrenCount = Math.max(0, Number.parseInt(form.children, 10) || 0);
+
+  // Reactive per-slot occupant entries (accompanying), for the live price preview.
+  const [occupantEntries, setOccupantEntries] = useState<OccupantPayloadEntry[]>([]);
+  const pricingIntent: PreviewPricingInput | null = useMemo(
+    () =>
+      pricing
+        ? {
+            checkIn: form.checkIn,
+            checkOut: form.checkOut,
+            roomId: form.roomId || null,
+            // The loaded room type describes the ORIGINAL room. Once another room
+            // is selected it is stale, so we send null and let the server resolve
+            // the newly chosen room's real type.
+            roomTypeId: (form.roomId || "") === (initial.roomId ?? "") ? pricing.roomTypeId : null,
+            adults: adultsCount,
+            children: childrenCount,
+            occupants: [
+              { slotKey: "adult-0", kind: "adult", ageAtCheckin: null, dateOfBirth: null, nationality: primaryNationality },
+              ...occupantEntries.map((e) => ({
+                slotKey: e.slotKey,
+                kind: e.kind,
+                ageAtCheckin: e.ageAtCheckin ?? null,
+                dateOfBirth: e.dateOfBirth ?? null,
+              })),
+            ],
+            agencyId: pricing.agencyId,
+            ratePlanId: pricing.ratePlanId,
+            contractId: pricing.contractId,
+            boardTypeId: pricing.boardTypeId,
+            rateTypeId: pricing.rateTypeId,
+            marketId: pricing.marketId,
+            segmentId: pricing.segmentId,
+            source: pricing.source,
+            nationality: pricing.nationality,
+          }
+        : null,
+    [pricing, form.checkIn, form.checkOut, form.roomId, adultsCount, childrenCount, occupantEntries, primaryNationality, initial.roomId],
+  );
+
+  // Pricing-relevant reservation edits that are NOT yet saved. While any of them
+  // differ from the loaded reservation, the pricing commit is disabled: the
+  // server prices what the DATABASE holds, so committing now would store a price
+  // for a stay shape that does not exist yet.
+  const pricingDirty =
+    form.checkIn !== initial.checkIn ||
+    form.checkOut !== initial.checkOut ||
+    (form.roomId || "") !== (initial.roomId ?? "") ||
+    adultsCount !== initial.adults ||
+    childrenCount !== initial.children ||
+    (guest?.id ?? null) !== (initial.primaryGuest?.id ?? null) ||
+    (primaryNationality ?? "") !== (initial.primaryNationality ?? "") ||
+    occupantsDifferFromInitial(occupantEntries, initial.accompanying);
 
   // Server availability, refreshed on every stay-parameter change. Starts empty
   // (the current room still shows from `initial` until the first load resolves).
@@ -184,6 +283,7 @@ export function EditReservationOccupants({
           initialPhone={initial.primaryPhone}
           initialEmail={initial.primaryEmail}
           initialContactEnabled={Boolean(initial.primaryPhone || initial.primaryEmail)}
+          onNationalityChange={setPrimaryNationality}
         />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -221,7 +321,17 @@ export function EditReservationOccupants({
         adapters={adapters}
         initialAssignments={initial.accompanying}
         onOccupancyChange={(a, c) => setForm((cur) => ({ ...cur, adults: String(a), children: String(c) }))}
+        onOccupantsChange={setOccupantEntries}
       />
+
+      {pricing && pricingIntent ? (
+        <PricingPreview
+          intent={pricingIntent}
+          previewAction={pricing.previewAction}
+          previousTotalCents={pricing.previousTotalCents}
+          commit={pricing.commit ? { ...pricing.commit, dirty: pricingDirty } : undefined}
+        />
+      ) : null}
 
       {state.error && !state.ok ? (
         <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-sm text-[var(--pms-red)]" data-testid="edit-error">{state.error}</p>

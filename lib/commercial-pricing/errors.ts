@@ -11,6 +11,7 @@ import type { AppLanguage } from "@/lib/i18n";
 
 export type CommercialPricingErrorCode =
   | "child_ages_required"
+  | "child_age_missing"
   | "child_age_invalid"
   | "child_band_missing"
   | "child_count_mismatch"
@@ -18,12 +19,22 @@ export type CommercialPricingErrorCode =
   | "room_type_required"
   | "rate_setup_missing"
   | "quote_unavailable"
+  | "pricing_not_found"
   | "data_source_error"
   | "pricing_conflict"
+  | "contract_invalid"
   | "explicit_contract_invalid"
   | "explicit_rate_plan_invalid"
+  | "rate_period_missing"
   | "occupancy_rate_missing"
   | "child_rate_missing"
+  | "currency_rate_missing"
+  | "zero_price_approval_required"
+  | "pricing_changed"
+  | "pricing_update_conflict"
+  | "pricing_posted_locked"
+  | "pricing_commit_unavailable"
+  | "manual_price_not_allowed"
   | "no_price"
   | "invalid_night_payload"
   | "currency_invalid";
@@ -31,6 +42,8 @@ export type CommercialPricingErrorCode =
 export type CommercialPricingErrorDetail = {
   /** How many children still have no determinable age. */
   missingChildAges?: number;
+  /** Which occupant slot(s) still need an age (e.g. ["child-0","child-2"]). */
+  missingChildSlots?: string[];
   /** Rate-engine restriction codes (STOP_SELL, NO_RATE, MIN_STAY…). */
   restrictions?: string[];
   /** Which data source failed to load (never the raw DB message). */
@@ -58,6 +71,20 @@ type Builder = (d: CommercialPricingErrorDetail, lang: AppLanguage) => string;
 
 const list = (d: CommercialPricingErrorDetail) => (d.restrictions ?? []).join(", ");
 
+const CHILD_WORD: Record<AppLanguage, string> = { tr: "Çocuk", de: "Kind", en: "Child" };
+/** Human list of missing child slots: "child-0","child-2" → "Çocuk 1, Çocuk 3". */
+function childSlotList(d: CommercialPricingErrorDetail, lang: AppLanguage = "en"): string {
+  const slots = d.missingChildSlots ?? [];
+  if (slots.length === 0) return String(d.missingChildAges ?? 0);
+  const word = CHILD_WORD[lang] ?? CHILD_WORD.en;
+  return slots
+    .map((slot) => {
+      const m = /^child-(\d+)$/.exec(slot);
+      return m ? `${word} ${Number(m[1]) + 1}` : slot;
+    })
+    .join(", ");
+}
+
 // Every code has a message in all three supported languages. Keep them
 // actionable — say what the operator must do next.
 const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>> = {
@@ -65,6 +92,11 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     tr: (d) => `Otomatik fiyat için ${d.missingChildAges ?? 0} çocuğun yaşı eksik. Devam etmeden önce çocuk yaşlarını girin.`,
     de: (d) => `Für die automatische Preisberechnung fehlt bei ${d.missingChildAges ?? 0} Kind(ern) das Alter. Bitte die Kinderalter erfassen.`,
     en: (d) => `Automatic pricing needs the age of ${d.missingChildAges ?? 0} child(ren). Enter the child ages before continuing.`,
+  },
+  child_age_missing: {
+    tr: (d) => `Çocuk yaşı gerekli: ${childSlotList(d, "tr")}. Otomatik fiyat için bu çocuk(lar)ın yaşını girin.`,
+    de: (d) => `Kinderalter erforderlich: ${childSlotList(d, "de")}. Bitte das Alter für die automatische Preisberechnung erfassen.`,
+    en: (d) => `Child age required: ${childSlotList(d, "en")}. Enter the age of this child (these children) for automatic pricing.`,
   },
   child_age_invalid: {
     tr: () => "Girilen çocuk yaşı geçersiz. Yaşı 0 veya daha büyük bir tam sayı olarak girin.",
@@ -135,6 +167,56 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     tr: () => "Bu rezervasyon için geçerli bir ticari fiyat bulunamadı.",
     de: () => "Für diese Reservierung wurde kein gültiger kommerzieller Preis gefunden.",
     en: () => "No valid commercial price was found for this reservation.",
+  },
+  pricing_not_found: {
+    tr: () => "Bu rezervasyon için geçerli bir fiyat bulunamadı. Lütfen sözleşme/fiyat kodu seçin.",
+    de: () => "Für diese Reservierung wurde kein gültiger Preis gefunden. Bitte Vertrag/Preiscode wählen.",
+    en: () => "No valid price was found for this reservation. Please select a contract/price code.",
+  },
+  contract_invalid: {
+    tr: () => "Seçilen sözleşme geçersiz, pasif, tarih dışı veya bu rezervasyona uygun değil. Fiyatlandırma durduruldu.",
+    de: () => "Der gewählte Vertrag ist ungültig, inaktiv, außerhalb des Zeitraums oder nicht anwendbar. Preisberechnung gestoppt.",
+    en: () => "The selected contract is invalid, inactive, out of date range or not applicable. Pricing stopped.",
+  },
+  rate_period_missing: {
+    tr: () => "Bu tarihler için geçerli bir sözleşme fiyat dönemi tanımlı değil. Lütfen fiyat dönemini yapılandırın.",
+    de: () => "Für diese Daten ist kein gültiger Vertragspreiszeitraum konfiguriert. Bitte den Preiszeitraum einrichten.",
+    en: () => "No valid contract rate period is configured for these dates. Please configure the rate period.",
+  },
+  currency_rate_missing: {
+    tr: () => "Bu para birimi için geçerli bir kur bulunamadı. Lütfen kur tanımlayın.",
+    de: () => "Für diese Währung wurde kein gültiger Wechselkurs gefunden. Bitte einen Kurs hinterlegen.",
+    en: () => "No valid exchange rate was found for this currency. Please configure the rate.",
+  },
+  zero_price_approval_required: {
+    tr: () => "Sıfır tutarlı fiyat için onay gerekli. Ücretsiz konaklama ancak yetkili onayı ile kaydedilebilir.",
+    de: () => "Ein Nullpreis erfordert eine Freigabe. Kostenlose Übernachtung nur mit Genehmigung speicherbar.",
+    en: () => "A zero-amount price requires approval. Free accommodation can only be saved with authorization.",
+  },
+  pricing_changed: {
+    tr: () => "Yeni girdilere göre fiyat değişti. Kaydetmeden önce yeni fiyatı onaylayın.",
+    de: () => "Der Preis hat sich durch die neuen Eingaben geändert. Bitte den neuen Preis vor dem Speichern bestätigen.",
+    en: () => "The price changed for the new inputs. Confirm the new price before saving.",
+  },
+  pricing_update_conflict: {
+    tr: () => "Fiyat bu sırada başka biri tarafından değiştirildi. Lütfen yeniden yükleyip tekrar deneyin.",
+    de: () => "Der Preis wurde inzwischen von jemand anderem geändert. Bitte neu laden und erneut versuchen.",
+    en: () => "The price was changed by someone else in the meantime. Please reload and try again.",
+  },
+  pricing_posted_locked: {
+    tr: () => "Bu rezervasyonun geceleri folioya işlendi; fiyat yeniden hesaplanamaz. Önce ilgili folio kayıtlarını düzeltin.",
+    de: () => "Nächte dieser Reservierung sind bereits auf das Konto gebucht; der Preis kann nicht neu berechnet werden. Bitte zuerst die Buchungen korrigieren.",
+    en: () => "Nights of this reservation are already posted to the folio; the price cannot be recalculated. Correct the folio postings first.",
+  },
+  manual_price_not_allowed: {
+    tr: () => "Bu otelde manuel fiyat girişi kapalı. Fiyat ticari yapılandırmadan hesaplanır.",
+    de: () => "Manuelle Preiseingabe ist in diesem Hotel deaktiviert. Der Preis wird aus der kommerziellen Konfiguration berechnet.",
+    en: () => "Manual price entry is disabled for this hotel. The price is derived from the commercial configuration.",
+  },
+  pricing_commit_unavailable: {
+    tr: () => "Fiyat kaydı şu anda yapılandırılmamış (sunucu anahtarı eksik). Lütfen yöneticinize başvurun.",
+    de: () => "Die Preisspeicherung ist derzeit nicht konfiguriert (Server-Schlüssel fehlt). Bitte den Administrator kontaktieren.",
+    en: () => "Pricing commit is not configured (server key missing). Please contact your administrator.",
   },
   invalid_night_payload: {
     tr: (d) => `Gecelik fiyat verisi geçersiz${d.reason ? ` (${d.reason})` : ""}.`,

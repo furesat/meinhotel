@@ -45,6 +45,10 @@ import {
 } from "@/lib/front-office/room-availability";
 import { loadAvailableRooms } from "@/server/actions/room-availability";
 import { ReservationOccupants } from "@/components/front-office/reservation-occupants";
+import { PricingPreview } from "@/components/front-office/pricing-preview";
+import { previewReservationPricing } from "@/server/actions/reservation-pricing-preview";
+import type { OccupantPayloadEntry } from "@/lib/front-office/occupant-payload";
+import { buildQuickCreatePreviewIntent } from "@/lib/reservation-pricing/quick-create-intent";
 import { defaultGuestPickerAdapters } from "@/components/front-office/guest-picker-adapters";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
@@ -2439,6 +2443,14 @@ function NewReservationWorkspace({
 
   const adultsCount = Number.parseInt(form.adults, 10);
   const childrenCount = Number.parseInt(form.children, 10);
+  // Live occupant entries (per-slot kind + derived child age) for the price preview.
+  const [occupantEntries, setOccupantEntries] = useState<OccupantPayloadEntry[]>([]);
+  // The total the operator was SHOWN, echoed back so the server can reject a
+  // commit whose recomputation diverges (never a source of truth for money).
+  const [previewedTotalCents, setPreviewedTotalCents] = useState<number | null>(null);
+  // Adult 1 stay nationality, lifted out of the picker so the PREVIEW prices with
+  // exactly the value the form submits as `primary_nationality`.
+  const [primaryNationality, setPrimaryNationality] = useState<string | null>(null);
   const nights = nightsBetween(form.checkIn, form.checkOut);
   const selectedRoom = rooms.find((room) => room.id === form.roomId) ?? null;
   const roomCapacity = selectedRoom?.room_categories?.max_occupancy ?? null;
@@ -2698,6 +2710,7 @@ function NewReservationWorkspace({
                   guestReq={guestReq}
                   error={errorFor("guest")}
                   onCommitted={() => checkInRef.current?.focus()}
+                  onNationalityChange={setPrimaryNationality}
                 />
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -2839,7 +2852,29 @@ function NewReservationWorkspace({
                   // the number inputs and the occupant slots never disagree.
                   setForm((current) => ({ ...current, adults: String(a), children: String(c) }));
                 }}
+                onOccupantsChange={setOccupantEntries}
               />
+              {/* Authoritative price preview: the SERVER resolves the room type,
+                  reloads the commercial configuration and runs the resolver. The
+                  quick form never computes or submits money. */}
+              {form.checkIn && form.checkOut && form.checkOut > form.checkIn ? (
+                <PricingPreview
+                  previewAction={previewReservationPricing}
+                  intent={buildQuickCreatePreviewIntent({
+                    checkIn: form.checkIn,
+                    checkOut: form.checkOut,
+                    roomId: form.roomId || null,
+                    adults: Number.isFinite(adultsCount) ? adultsCount : 1,
+                    children: Number.isFinite(childrenCount) ? childrenCount : 0,
+                    occupantEntries,
+                    primaryNationality,
+                  })}
+                  onResult={(result) =>
+                    setPreviewedTotalCents(result.ok && result.preview.available ? result.preview.totalLocalCents : null)
+                  }
+                />
+              ) : null}
+              <input type="hidden" name="previewed_total_cents" value={previewedTotalCents == null ? "" : String(previewedTotalCents)} />
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
                 <input

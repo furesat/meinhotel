@@ -32,7 +32,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createGuestFromReservationAction } from "@/server/actions/guests";
 import { ReservationForm } from "@/components/front-office/reservation-form";
-import { EditReservationOccupantsMount } from "@/components/front-office/edit-reservation-occupants-mount";
+import { EditReservationOccupantsMount, type EditPricingSeed } from "@/components/front-office/edit-reservation-occupants-mount";
 import type { EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
 import { EMPTY_GUEST_REQUIREMENTS, type GuestRequirements } from "@/lib/front-office/guest-requirements";
 import { EMPTY_RESERVATION_DEFAULTS, EMPTY_RESERVATION_REQUIREMENTS, type ReservationDefaults, type ReservationRequirements } from "@/lib/front-office/reservation-defaults";
@@ -115,6 +115,7 @@ export function ReservationDetail({
   hotelId,
   guestReq = EMPTY_GUEST_REQUIREMENTS,
   editOccupants = null,
+  editOccupantsPricing = null,
 }: {
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -155,6 +156,8 @@ export function ReservationDetail({
   guestReq?: GuestRequirements;
   /** Seed for the live occupant edit panel (Guest tab); null hides the panel. */
   editOccupants?: EditOccupantsInitial | null;
+  /** The reservation's commercial fields that drive the live price preview. */
+  editOccupantsPricing?: EditPricingSeed | null;
 }) {
   const ps = getPaymentStrings(language);
   const fs = fiscalSettings(cashSettings);
@@ -372,6 +375,7 @@ export function ReservationDetail({
             hotelId={hotelId}
             guestReq={guestReq}
             editOccupants={editOccupants}
+            editOccupantsPricing={editOccupantsPricing}
           />
           <div className="flex items-center justify-between rounded-xl border bg-slate-50 p-3 text-xs text-muted-foreground">
             <span>
@@ -429,6 +433,7 @@ function ReservationWorkspaceTabs({
   hotelId,
   guestReq,
   editOccupants,
+  editOccupantsPricing,
 }: {
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
@@ -466,6 +471,7 @@ function ReservationWorkspaceTabs({
   hotelId: string;
   guestReq: GuestRequirements;
   editOccupants: EditOccupantsInitial | null;
+  editOccupantsPricing: EditPricingSeed | null;
 }) {
   const tabLabels = t.workspace.detailTabs;
   return (
@@ -489,7 +495,7 @@ function ReservationWorkspaceTabs({
             resRequirements={resRequirements}
           />
         ),
-        guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} hotelId={hotelId} guestReq={guestReq} editOccupants={editOccupants} />,
+        guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} hotelId={hotelId} guestReq={guestReq} editOccupants={editOccupants} editOccupantsPricing={editOccupantsPricing} />,
         folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} methods={methods} />,
         pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} pricing={pricing} ratePlans={ratePlans} />,
         invoices: (
@@ -800,6 +806,7 @@ function GuestInfoTab({
   hotelId,
   guestReq,
   editOccupants,
+  editOccupantsPricing,
 }: {
   reservation: FrontOfficeReservation;
   guests: FrontOfficeGuest[];
@@ -808,6 +815,7 @@ function GuestInfoTab({
   hotelId: string;
   guestReq: GuestRequirements;
   editOccupants: EditOccupantsInitial | null;
+  editOccupantsPricing: EditPricingSeed | null;
 }) {
   const d = t.workspace.detail;
   return (
@@ -819,6 +827,7 @@ function GuestInfoTab({
             hotelId={hotelId}
             guestReq={guestReq}
             initial={editOccupants}
+            pricing={editOccupantsPricing}
           />
         </div>
       ) : null}

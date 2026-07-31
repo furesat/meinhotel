@@ -47,6 +47,7 @@ export function ReservationOccupants({
   initialAssignments,
   fullCardHref = (id) => `/guests?selected=${id}`,
   onOccupancyChange,
+  onOccupantsChange,
 }: {
   hotelId: string;
   checkIn: string;
@@ -61,6 +62,8 @@ export function ReservationOccupants({
   fullCardHref?: (id: string) => string;
   /** Sync the parent's occupancy inputs when a reduction is reverted/committed. */
   onOccupancyChange?: (adults: number, children: number) => void;
+  /** Live per-slot occupant entries (kind + derived child age) for pricing. */
+  onOccupantsChange?: (entries: OccupantPayloadEntry[]) => void;
 }) {
   const lang = useAppLanguage();
   const strings = referenceStrings(lang).occupants;
@@ -142,26 +145,35 @@ export function ReservationOccupants({
 
   // The payload lists EVERY committed accompanying slot exactly once (unnamed
   // slots carry a null guest), with stay context and the derived child age.
-  const payload = useMemo(() => {
-    const entries: OccupantPayloadEntry[] = slots.map((slot): OccupantPayloadEntry => {
-      const a = data[slot.key] ?? EMPTY;
-      const derivedAge =
-        slot.kind === "child"
-          ? resolveChildAge({ key: slot.key, dateOfBirth: a.dateOfBirth || null, ageAtCheckin: null }, checkIn)
-          : null;
-      return {
-        slotKey: slot.key,
-        kind: slot.kind,
-        guestId: a.guest?.id ?? null,
-        firstName: a.guest?.firstName ?? null,
-        lastName: a.guest?.lastName ?? null,
-        nationality: a.nationality || null,
-        dateOfBirth: a.dateOfBirth || null,
-        ageAtCheckin: derivedAge,
-      };
-    });
-    return buildOccupantsPayload(entries);
-  }, [slots, data, checkIn]);
+  const entries = useMemo<OccupantPayloadEntry[]>(
+    () =>
+      slots.map((slot): OccupantPayloadEntry => {
+        const a = data[slot.key] ?? EMPTY;
+        const derivedAge =
+          slot.kind === "child"
+            ? resolveChildAge({ key: slot.key, dateOfBirth: a.dateOfBirth || null, ageAtCheckin: null }, checkIn)
+            : null;
+        return {
+          slotKey: slot.key,
+          kind: slot.kind,
+          guestId: a.guest?.id ?? null,
+          firstName: a.guest?.firstName ?? null,
+          lastName: a.guest?.lastName ?? null,
+          nationality: a.nationality || null,
+          dateOfBirth: a.dateOfBirth || null,
+          ageAtCheckin: derivedAge,
+        };
+      }),
+    [slots, data, checkIn],
+  );
+  const payload = useMemo(() => buildOccupantsPayload(entries), [entries]);
+
+  // Reactively surface the committed occupant entries (per-slot kind + child age)
+  // so a parent can drive a live pricing preview as ages/occupancy change.
+  useEffect(() => {
+    onOccupantsChange?.(entries);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries]);
 
   if (slots.length === 0 && !pendingReduce) {
     return <input type="hidden" name="occupants" value="[]" />;

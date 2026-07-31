@@ -27,6 +27,7 @@ import { MoveDatesForm } from "@/components/front-office/move-dates-form";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
 import { loadReservationOccupants } from "@/server/actions/reservation-occupants";
 import { buildEditOccupantsInitial, type EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
+import type { EditPricingSeed } from "@/components/front-office/edit-reservation-occupants-mount";
 import { readCancellationPolicy, readReservationDefaults, readReservationRequirements } from "@/lib/front-office/reservation-defaults";
 import { Modal } from "@/components/ui/modal";
 import { formatGuestName } from "@/components/front-office-utils";
@@ -441,6 +442,32 @@ export default async function ReservationsPage({
       );
     }
   }
+  // Commercial fields + last saved total that seed the live price preview in the
+  // Guest tab. The preview action re-derives everything server-side; this only
+  // supplies the reservation's current agency/board/market/… and old total.
+  let editOccupantsPricing: EditPricingSeed | null = null;
+  if (selected && editOccupants) {
+    const { data: pricingRow } = await (supabase.from("reservation_pricing" as never) as any)
+      .select("total_cents, snapshot_version")
+      .eq("hotel_id", hotel.id)
+      .eq("reservation_id", selected.id)
+      .maybeSingle();
+    const r = selected as any;
+    editOccupantsPricing = {
+      roomTypeId: null,
+      agencyId: r.agency_id ?? null,
+      ratePlanId: r.rate_plan_id ?? null,
+      contractId: null,
+      boardTypeId: r.board_type_id ?? null,
+      rateTypeId: r.rate_type_id ?? null,
+      marketId: r.market_id ?? null,
+      segmentId: r.segment_id ?? null,
+      source: r.source_id ?? null,
+      nationality: selected.guests?.nationality ?? null,
+      previousTotalCents: pricingRow?.total_cents ?? null,
+      snapshotVersion: Number(pricingRow?.snapshot_version ?? 0),
+    };
+  }
   const language = await getAppLanguage();
 
   return (
@@ -526,6 +553,7 @@ export default async function ReservationsPage({
             hotelId={hotel.id}
             guestReq={guestReq}
             editOccupants={editOccupants}
+            editOccupantsPricing={editOccupantsPricing}
           />
         </Modal>
       ) : moveDatesReservation ? (
