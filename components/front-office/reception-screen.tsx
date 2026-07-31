@@ -2444,6 +2444,9 @@ function NewReservationWorkspace({
   const childrenCount = Number.parseInt(form.children, 10);
   // Live occupant entries (per-slot kind + derived child age) for the price preview.
   const [occupantEntries, setOccupantEntries] = useState<OccupantPayloadEntry[]>([]);
+  // The total the operator was SHOWN, echoed back so the server can reject a
+  // commit whose recomputation diverges (never a source of truth for money).
+  const [previewedTotalCents, setPreviewedTotalCents] = useState<number | null>(null);
   const nights = nightsBetween(form.checkIn, form.checkOut);
   const selectedRoom = rooms.find((room) => room.id === form.roomId) ?? null;
   const roomCapacity = selectedRoom?.room_categories?.max_occupancy ?? null;
@@ -2868,8 +2871,12 @@ function NewReservationWorkspace({
                       })),
                     ],
                   }}
+                  onResult={(result) =>
+                    setPreviewedTotalCents(result.ok && result.preview.available ? result.preview.totalLocalCents : null)
+                  }
                 />
               ) : null}
+              <input type="hidden" name="previewed_total_cents" value={previewedTotalCents == null ? "" : String(previewedTotalCents)} />
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
                 <input

@@ -34,6 +34,7 @@ export type CommercialPricingErrorCode =
   | "pricing_update_conflict"
   | "pricing_posted_locked"
   | "pricing_commit_unavailable"
+  | "manual_price_not_allowed"
   | "no_price"
   | "invalid_night_payload"
   | "currency_invalid";
@@ -206,6 +207,11 @@ const MESSAGES: Record<CommercialPricingErrorCode, Record<AppLanguage, Builder>>
     tr: () => "Bu rezervasyonun geceleri folioya işlendi; fiyat yeniden hesaplanamaz. Önce ilgili folio kayıtlarını düzeltin.",
     de: () => "Nächte dieser Reservierung sind bereits auf das Konto gebucht; der Preis kann nicht neu berechnet werden. Bitte zuerst die Buchungen korrigieren.",
     en: () => "Nights of this reservation are already posted to the folio; the price cannot be recalculated. Correct the folio postings first.",
+  },
+  manual_price_not_allowed: {
+    tr: () => "Bu otelde manuel fiyat girişi kapalı. Fiyat ticari yapılandırmadan hesaplanır.",
+    de: () => "Manuelle Preiseingabe ist in diesem Hotel deaktiviert. Der Preis wird aus der kommerziellen Konfiguration berechnet.",
+    en: () => "Manual price entry is disabled for this hotel. The price is derived from the commercial configuration.",
   },
   pricing_commit_unavailable: {
     tr: () => "Fiyat kaydı şu anda yapılandırılmamış (sunucu anahtarı eksik). Lütfen yöneticinize başvurun.",

@@ -8,6 +8,14 @@ import { createReservationSchema } from "@/lib/validations/reservations";
 import { parseGuestName } from "@/lib/front-office/guest-name";
 import { collectNewGuestFields, readGuestRequirements } from "@/lib/front-office/guest-requirements";
 import { collectOccupantsFromPayload } from "@/lib/front-office/collect-occupants";
+import { readPricingPolicy } from "@/lib/front-office/pricing-policy";
+import { checkPreviewAgreement, parsePreviewedTotal } from "@/lib/reservation-pricing/preview-guard";
+import {
+  resolveQuoteForNewReservation,
+  createReservationWithPricing,
+} from "@/server/reservation-pricing/create-with-pricing";
+import { commercialPricingMessage, isCommercialPricingError, safeCommercialMessage } from "@/lib/commercial-pricing/errors";
+import { getAppLanguage } from "@/lib/i18n";
 import {
   createPmsReservation,
   pmsErrorMessage,
@@ -15,6 +23,28 @@ import {
   transitionPmsReservation,
   type PmsAdditionalGuest,
 } from "@/lib/reservations/transactions";
+
+/** Pricing view of the submitted occupant payload (slot + kind + age + stay
+ *  nationality). Malformed JSON yields no slots, so pricing simply declines. */
+function pricingOccupantsFromPayload(raw: string): {
+  slotKey: string; kind: "adult" | "child"; ageAtCheckin: number | null; dateOfBirth: string | null; nationality: string | null;
+}[] {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((e: any) => e && typeof e.slotKey === "string" && (e.kind === "adult" || e.kind === "child"))
+      .map((e: any) => ({
+        slotKey: e.slotKey,
+        kind: e.kind,
+        ageAtCheckin: typeof e.ageAtCheckin === "number" ? e.ageAtCheckin : null,
+        dateOfBirth: typeof e.dateOfBirth === "string" ? e.dateOfBirth : null,
+        nationality: typeof e.nationality === "string" ? e.nationality : null,
+      }));
+  } catch {
+    return [];
+  }
+}
 
 type ReceptionReservationState = {
   ok: boolean;
@@ -175,6 +205,91 @@ export async function createReceptionReservation(
       primaryGuestId,
     );
     if (!additional.ok) return { ok: false, error: additional.error };
+
+    // ── Commercial pricing: reservation + occupants + price in ONE transaction ──
+    // The quote is resolved HERE from the same occupant slots this call persists,
+    // so the stored price and the stored occupants can never disagree. A pricing
+    // rejection rolls the whole reservation back.
+    const lang = await getAppLanguage();
+    const policy = readPricingPolicy((hotel as { settings?: unknown }).settings);
+    const manualPrice = str(formData, "manual_daily_price");
+    if (manualPrice && !policy.manualPriceAllowed) {
+      // A manual price is an override, never a silent fallback: refuse it unless
+      // the hotel's own policy enables it.
+      return { ok: false, code: "manual_price_not_allowed", error: commercialPricingMessage("manual_price_not_allowed", lang) };
+    }
+    if (!manualPrice && primaryGuestId) {
+      try {
+        const quote = await resolveQuoteForNewReservation(supabase, hotel as any, {
+          checkIn: p.check_in,
+          checkOut: p.check_out,
+          roomId: p.room_id,
+          adults: p.adults,
+          children: p.children,
+          occupants: pricingOccupantsFromPayload(str(formData, "occupants")),
+          primaryNationality,
+          agencyId: null,
+          ratePlanId: null,
+          contractId: null,
+          boardTypeId: null,
+          rateTypeId: null,
+          marketId: null,
+          segmentId: null,
+          sourceId: null,
+        });
+        if (quote) {
+          // The operator must be committing the price they were SHOWN.
+          const agreement = checkPreviewAgreement(
+            parsePreviewedTotal(str(formData, "previewed_total_cents")),
+            quote.payload.totalLocalCents,
+          );
+          if (!agreement.ok) {
+            return { ok: false, code: "pricing_changed", error: commercialPricingMessage("pricing_changed", lang) };
+          }
+          const priced = await createReservationWithPricing({
+            actorId: user.id,
+            hotelId: hotel.id,
+            roomId: p.room_id,
+            status: p.status,
+            checkIn: p.check_in,
+            checkOut: p.check_out,
+            adults: p.adults,
+            children: p.children,
+            notes: p.notes,
+            reservationType: p.reservation_type,
+            boardTypeId: null,
+            rateTypeId: null,
+            agencyId: null,
+            marketId: null,
+            segmentId: null,
+            sourceId: null,
+            ratePlanId: null,
+            primaryGuestId,
+            guest: primaryGuest,
+            additionalGuests: additional.guests,
+            contractId: null,
+            pricingStatus: "draft",
+            zeroPriceReason: str(formData, "zero_price_reason") || null,
+            payload: quote.payload,
+          });
+          if (priced.ok) {
+            revalidatePath("/reception");
+            revalidatePath("/reservations");
+            revalidatePath("/room-rack");
+            return { ok: true, reservationId: priced.reservationId, primaryGuestId, finalStatus: p.status };
+          }
+          // The atomic call rolled everything back: report, never half-create.
+          return { ok: false, code: priced.code, error: commercialPricingMessage(
+            priced.code === "pms_error" ? "data_source_error" : priced.code, lang) };
+        }
+      } catch (error) {
+        if (isCommercialPricingError(error)) {
+          return { ok: false, code: error.code, error: safeCommercialMessage(error, lang) };
+        }
+        throw error;
+      }
+    }
+
     const outcome = await createPmsReservation(supabase, {
       hotelId: hotel.id,
       roomId: p.room_id,

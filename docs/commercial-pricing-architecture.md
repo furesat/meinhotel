@@ -198,23 +198,60 @@ history.
 ### 7.2 Snapshot semantics (corrected)
 
 `reservation_pricing_snapshots` is **append-only and versioned**: every commit
-inserts one immutable row (there is no update/delete policy, and writes happen
-only inside the SECURITY DEFINER commit). `reservation_pricing` is the *current
-header* pointing at `current_snapshot_id` / `snapshot_version`; concurrency is
-checked on that version. The earlier wording — an "immutable snapshot" that was in
-fact updated in place with history only in the audit table — was wrong and has
-been replaced by this real append-only model.
+inserts one immutable row. `reservation_pricing` is the *current header* pointing
+at `current_snapshot_id` / `snapshot_version`; concurrency is checked on that
+version. The earlier wording — an "immutable snapshot" that was in fact updated
+in place with history only in the audit table — was wrong and has been replaced
+by this real append-only model.
 
-### 7.3 Atomic create
+Append-only is enforced by a **row-level trigger** (migration `20260801120000`),
+not by RLS: `service_role` bypasses RLS, so policies alone could not stop the
+trusted path itself from rewriting history. The trigger binds every caller —
+including `service_role` and the table owner:
+
+- `UPDATE` → always rejected (`PT433`).
+- `DELETE` → rejected, except the `ON DELETE CASCADE` cleanup that runs when the
+  owning reservation is deleted (a snapshot dies with its reservation, never
+  alone).
+- `INSERT` → only from inside the internal commit, which raises a
+  transaction-local guard flag around its single insert.
+
+Browser roles additionally hold no `INSERT/UPDATE/DELETE` privilege at all.
+
+### 7.2.1 Stay nationality
+
+Contract scoping uses the **stay** nationality of the primary occupant
+(`reservation_occupants` adult-0 / role `primary`), not the guest profile. A guest
+whose passport says TR can stay on a DE-scoped contract, and the reservation is
+priced by the stay. The profile is consulted only as a legacy fallback for
+reservations created before occupant context existed.
+
+### 7.3 Atomic create (wired)
 
 `pms_create_reservation_with_pricing_internal` performs reservation creation,
 occupant context and the pricing commit **in one transaction** (a function body is
-atomic), so a pricing rejection rolls the reservation back. It is proven by the
-integration suite. **Honest status:** the reception quick-create UI does not call
-it yet — it still uses the plain create — so quick-create is currently
-create-then-price, not atomic, until that screen is wired.
+atomic), so a pricing rejection rolls the reservation back.
 
-**Remaining (follow-up):** wiring the reception quick-create screen to the atomic
-create+pricing path and its preview, a coherent adjustment flow for repricing
-*after* nights are posted (today it is correctly blocked), and Phases 4/5/7–15.
-These are scoped in the acceptance doc and are **not** claimed complete.
+The reception quick-create screen now uses it: `createReceptionReservation`
+resolves the quote server-side from the same occupant slots the call persists —
+which is what makes the commit's "child ages must come from
+`reservation_occupants`" check a closed loop — and then commits everything
+atomically. The plain create path remains for reservations with no commercial
+price configured (no room type, or `no_price`).
+
+Two guards sit on that path:
+
+- **Preview↔commit agreement.** The form echoes the total the operator was shown;
+  the server compares it with its own recomputation and rejects a divergence with
+  `pricing_changed`. The echo is an assertion, never a source of truth — the money
+  is always recomputed.
+- **Manual price is policy-gated.** A manual price is honoured only when the hotel
+  enables it (`resManualPriceActive` and not `resDisableManualPrice`, read by
+  `readPricingPolicy`, which fails closed). Otherwise it is refused with
+  `manual_price_not_allowed` — a manual price is a deliberate override, never a
+  silent fallback when automatic pricing declines.
+
+**Remaining (follow-up):** a coherent adjustment flow for repricing *after* nights
+are posted (today it is correctly blocked), surfacing the manual-price override in
+the UI when policy allows it, and Phases 4/5/7–15. These are scoped in the
+acceptance doc and are **not** claimed complete.
