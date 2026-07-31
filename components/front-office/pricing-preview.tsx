@@ -20,6 +20,19 @@ import type { PreviewPricingInput, PreviewPricingResult } from "@/server/actions
 
 export type PreviewFn = (input: PreviewPricingInput) => Promise<PreviewPricingResult>;
 
+type CommitState = { ok: boolean; error?: string; totalCents?: number; version?: number };
+export type CommitFn = (state: CommitState, formData: FormData) => Promise<CommitState> | CommitState;
+
+/** Explicit-confirmation commit. The form carries INTENT ONLY — the server
+ *  reloads every pricing fact and recomputes the money itself. */
+export type PricingCommitContext = {
+  action: CommitFn;
+  reservationId: string;
+  /** The snapshot version the operator is confirming against. */
+  expectedVersion: number;
+  contractId?: string | null;
+};
+
 type State = { status: "idle" | "loading" | "ready"; result?: PreviewPricingResult };
 
 export function PricingPreview({
@@ -28,18 +41,37 @@ export function PricingPreview({
   /** Previous confirmed total (hotel currency) to show old→new on an edit. */
   previousTotalCents,
   onResult,
+  commit,
 }: {
   intent: PreviewPricingInput;
   previewAction: PreviewFn;
   previousTotalCents?: number | null;
   /** Notified on each settled preview so the parent can gate saving. */
   onResult?: (result: PreviewPricingResult) => void;
+  /** When present, an explicit "confirm the new price" commit is offered. */
+  commit?: PricingCommitContext;
 }) {
   const lang = useAppLanguage();
   const p = referenceStrings(lang).pricing;
   const [state, setState] = useState<State>({ status: "idle" });
+  const [commitState, setCommitState] = useState<CommitState>({ ok: false });
+  const [committing, setCommitting] = useState(false);
   const seq = useRef(0);
   const key = JSON.stringify(intent);
+
+  async function onCommit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!commit || committing) return;
+    const formData = new FormData(event.currentTarget);
+    setCommitting(true);
+    try {
+      setCommitState(await commit.action(commitState, formData));
+    } catch {
+      setCommitState({ ok: false, error: p.unavailable });
+    } finally {
+      setCommitting(false);
+    }
+  }
 
   useEffect(() => {
     const mine = (seq.current += 1);
@@ -99,6 +131,40 @@ export function PricingPreview({
               <p className="rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] p-2 text-xs" data-testid="pricing-reprice">
                 {p.oldTotal}: {money(previousTotalCents, result.preview.hotelCurrency)} → {p.newTotal}: {money(result.preview.totalLocalCents, result.preview.hotelCurrency)}
               </p>
+            ) : null}
+            {commit ? (
+              <form onSubmit={onCommit} className="grid gap-2 border-t border-[var(--pms-border)] pt-2" data-testid="pricing-commit">
+                {/* INTENT ONLY — no nights, no snapshot, no amounts. */}
+                <input type="hidden" name="reservation_id" value={commit.reservationId} />
+                <input type="hidden" name="expected_version" value={String(commit.expectedVersion)} />
+                <input type="hidden" name="contract_id" value={commit.contractId ?? ""} />
+                <input type="hidden" name="pricing_status" value="confirmed" />
+                {result.preview.totalLocalCents === 0 ? (
+                  <input
+                    name="zero_price_reason"
+                    required
+                    placeholder={p.zeroPriceReason}
+                    aria-label={p.zeroPriceReason}
+                    className="h-9 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm"
+                    data-testid="pricing-zero-reason"
+                  />
+                ) : null}
+                {commitState.error && !commitState.ok ? (
+                  <p role="alert" className="text-xs text-[var(--pms-red)]" data-testid="pricing-commit-error">{commitState.error}</p>
+                ) : null}
+                {commitState.ok ? (
+                  <p className="text-xs text-[var(--pms-green)]" data-testid="pricing-commit-ok">{p.committed}</p>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={committing}
+                    className="justify-self-end rounded-lg bg-[var(--pms-accent)] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                    data-testid="pricing-commit-confirm"
+                  >
+                    {committing ? p.loading : p.confirmReprice}
+                  </button>
+                )}
+              </form>
             ) : null}
             <p className="text-xs text-[var(--pms-text-dim)]" data-testid="pricing-trace">
               {[

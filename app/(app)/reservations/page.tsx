@@ -448,7 +448,7 @@ export default async function ReservationsPage({
   let editOccupantsPricing: EditPricingSeed | null = null;
   if (selected && editOccupants) {
     const { data: pricingRow } = await (supabase.from("reservation_pricing" as never) as any)
-      .select("total_cents")
+      .select("total_cents, snapshot_version")
       .eq("hotel_id", hotel.id)
       .eq("reservation_id", selected.id)
       .maybeSingle();
@@ -465,6 +465,7 @@ export default async function ReservationsPage({
       source: r.source_id ?? null,
       nationality: selected.guests?.nationality ?? null,
       previousTotalCents: pricingRow?.total_cents ?? null,
+      snapshotVersion: Number(pricingRow?.snapshot_version ?? 0),
     };
   }
   const language = await getAppLanguage();

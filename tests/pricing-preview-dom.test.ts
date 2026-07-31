@@ -135,3 +135,81 @@ test("an unavailable price shows the reason instead of a total", async () => {
   assert.equal(byTestId(ctx.container, "pricing-total"), null, "no total for an unavailable price");
   ctx.unmount();
 });
+
+// ── Explicit-confirmation commit (the browser sends INTENT ONLY) ───────────────
+
+test("the commit form submits intent only — no nights, snapshot or amounts", async () => {
+  const seen: Record<string, string>[] = [];
+  const commitAction = async (_s: unknown, fd: FormData) => {
+    const entry: Record<string, string> = {};
+    for (const [k, v] of fd.entries()) entry[k] = String(v);
+    seen.push(entry);
+    return { ok: true, totalCents: 20000, version: 1 };
+  };
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData() });
+  const ctx = render(
+    h(PricingPreview, {
+      intent: baseIntent,
+      previewAction: action,
+      previousTotalCents: 15000,
+      commit: { action: commitAction, reservationId: "res-1", expectedVersion: 3, contractId: "ct-1" },
+    }),
+  );
+  await flush();
+  // Old → new is shown before any confirmation.
+  assert.ok(byTestId(ctx.container, "pricing-reprice"), "old→new shown");
+  const confirm = byTestId(ctx.container, "pricing-commit-confirm");
+  assert.ok(confirm, "an explicit confirmation is required");
+
+  const { fireEvent, act } = await import("@testing-library/react");
+  await act(async () => { fireEvent.submit(byTestId(ctx.container, "pricing-commit")!); });
+  await flush();
+
+  assert.equal(seen.length, 1, "the commit ran once");
+  const fields = Object.keys(seen[0]).sort();
+  assert.deepEqual(fields, ["contract_id", "expected_version", "pricing_status", "reservation_id"], "intent fields only");
+  assert.equal(seen[0].reservation_id, "res-1");
+  assert.equal(seen[0].expected_version, "3");
+  for (const forbidden of ["nights", "snapshot", "total", "total_cents", "amount", "final_cents"]) {
+    assert.ok(!(forbidden in seen[0]), `the browser must not submit ${forbidden}`);
+  }
+  assert.ok(byTestId(ctx.container, "pricing-commit-ok"), "the committed state is shown");
+  ctx.unmount();
+});
+
+test("a zero total requires an approval reason before it can be committed", async () => {
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData({ totalLocalCents: 0, adultAmountCents: 0, subtotalCents: 0 }) });
+  const ctx = render(
+    h(PricingPreview, {
+      intent: baseIntent,
+      previewAction: action,
+      commit: { action: async () => ({ ok: true }), reservationId: "res-1", expectedVersion: 0 },
+    }),
+  );
+  await flush();
+  const reason = byTestId(ctx.container, "pricing-zero-reason") as HTMLInputElement;
+  assert.ok(reason, "a zero price asks for an approval reason");
+  assert.equal(reason.required, true, "the approval reason is mandatory");
+  ctx.unmount();
+});
+
+test("a failed commit surfaces the typed message and keeps the confirmation available", async () => {
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData() });
+  const commitAction = async () => ({ ok: false, error: "Nights of this reservation are already posted to the folio." });
+  const ctx = render(
+    h(PricingPreview, {
+      intent: baseIntent,
+      previewAction: action,
+      commit: { action: commitAction, reservationId: "res-1", expectedVersion: 1 },
+    }),
+  );
+  await flush();
+  const { fireEvent, act } = await import("@testing-library/react");
+  await act(async () => { fireEvent.submit(byTestId(ctx.container, "pricing-commit")!); });
+  await flush();
+  const err = byTestId(ctx.container, "pricing-commit-error");
+  assert.ok(err, "the commit error is shown");
+  assert.match(err!.textContent ?? "", /already posted/);
+  assert.ok(byTestId(ctx.container, "pricing-commit-confirm"), "the operator can retry");
+  ctx.unmount();
+});

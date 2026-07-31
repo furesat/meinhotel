@@ -128,6 +128,8 @@ const de = {
     newTotal: "Neuer Preis",
     oldTotal: "Bisheriger Preis",
     confirmReprice: "Neuen Preis bestätigen",
+    committed: "Preis gespeichert.",
+    zeroPriceReason: "Grund für den Nullpreis (Genehmigung)",
   },
   errors: {
     validation: "Bitte die Eingaben prüfen.",
@@ -365,6 +367,8 @@ const en: ReferenceStrings = {
     newTotal: "New price",
     oldTotal: "Previous price",
     confirmReprice: "Confirm the new price",
+    committed: "Price saved.",
+    zeroPriceReason: "Reason for the zero price (approval)",
   },
   errors: {
     validation: "Please check the fields.",
@@ -590,6 +594,8 @@ const tr: ReferenceStrings = {
     newTotal: "Yeni fiyat",
     oldTotal: "Önceki fiyat",
     confirmReprice: "Yeni fiyatı onayla",
+    committed: "Fiyat kaydedildi.",
+    zeroPriceReason: "Sıfır fiyat gerekçesi (onay)",
   },
   editOccupants: {
     checkIn: "Giriş",

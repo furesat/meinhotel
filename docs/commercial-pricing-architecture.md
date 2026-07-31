@@ -165,18 +165,56 @@ resolver to reservations now exists:
   the reservation edit panel: resolves room type, builds the input, loads config,
   runs `calculateCommercialQuote`, returns a safe typed preview. Never trusts a
   browser total.
-- `lib/reservation-pricing/commercial-save.ts` + `server/reservation-pricing/save.ts`
-  + migration `20260730120000` — the immutable snapshot columns on
-  `reservation_pricing` and the SECURITY DEFINER RPC
-  `save_reservation_commercial_pricing`, which RECOMPUTES the authoritative total
-  from the server-built nights (a caller-claimed total is ignored), enforces every
-  night's `final = original + tax − discount`, requires an approval reason for a
-  zero total, guards repricing with `expected_updated_at` optimistic concurrency,
-  and freezes the snapshot — atomically.
+- `server/reservation-pricing/commit.ts` — THE canonical commit command. It
+  **reloads** the reservation, room type, occupants + child ages, agency /
+  contract / rate plan / board and the commercial configuration from the database,
+  runs the quote on the server, builds the payload on the server, and persists it.
+  The browser submits **intent only** (reservation id, an explicitly chosen
+  contract, confirm flag, free-stay approval reason) — never nights, a snapshot or
+  any amount.
 - `components/front-office/pricing-preview.tsx` — the live preview in the Guest
-  tab (stale-response guarded, per-child lines, old→new total, warnings).
+  tab (stale-response guarded, per-child lines, old→new total, warnings) plus the
+  explicit **confirm-the-new-price** commit control.
 
-**Remaining (follow-up):** wiring the explicit repricing-commit control + reception
-quick-create preview to this layer, fusing the pricing save into
-`create_pms_reservation`'s single transaction, and Phases 4/5/7–15. These are
-scoped in the acceptance doc and are **not** claimed complete.
+### 7.1 Trust boundary (migration `20260731120000`)
+
+The pricing commit is reachable **only** from the trusted server path:
+`pms_commit_reservation_pricing_internal` is revoked from `public`, `anon` and
+`authenticated` and granted to `service_role` alone; the actor is passed
+explicitly and its hotel role re-checked inside the function. The earlier
+browser-callable `save_reservation_commercial_pricing` has been **dropped**.
+(Consequence: pricing commit requires `SUPABASE_SERVICE_ROLE_KEY`; without it the
+UI reports `pricing_commit_unavailable` instead of silently trusting the client.)
+
+The database re-validates every persisted fact rather than believing the caller:
+night dates must cover the stay **exactly** (no missing/duplicate/extra),
+per-night `final = original + tax − discount`, same-hotel agency/contract/rate
+plan, currency + positive exchange rate, the snapshot total against the nights,
+and **child ages re-derived from `reservation_occupants`**. The calculation
+fingerprint is computed in the database, never accepted. Posted nights **block**
+repricing (`PT432`) so a header/snapshot is never swapped underneath folio
+history.
+
+### 7.2 Snapshot semantics (corrected)
+
+`reservation_pricing_snapshots` is **append-only and versioned**: every commit
+inserts one immutable row (there is no update/delete policy, and writes happen
+only inside the SECURITY DEFINER commit). `reservation_pricing` is the *current
+header* pointing at `current_snapshot_id` / `snapshot_version`; concurrency is
+checked on that version. The earlier wording — an "immutable snapshot" that was in
+fact updated in place with history only in the audit table — was wrong and has
+been replaced by this real append-only model.
+
+### 7.3 Atomic create
+
+`pms_create_reservation_with_pricing_internal` performs reservation creation,
+occupant context and the pricing commit **in one transaction** (a function body is
+atomic), so a pricing rejection rolls the reservation back. It is proven by the
+integration suite. **Honest status:** the reception quick-create UI does not call
+it yet — it still uses the plain create — so quick-create is currently
+create-then-price, not atomic, until that screen is wired.
+
+**Remaining (follow-up):** wiring the reception quick-create screen to the atomic
+create+pricing path and its preview, a coherent adjustment flow for repricing
+*after* nights are posted (today it is correctly blocked), and Phases 4/5/7–15.
+These are scoped in the acceptance doc and are **not** claimed complete.

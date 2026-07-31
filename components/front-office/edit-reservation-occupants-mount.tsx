@@ -12,12 +12,16 @@ import { defaultGuestPickerAdapters } from "@/components/front-office/guest-pick
 import { loadAvailableRooms } from "@/server/actions/room-availability";
 import { updateReservationOccupants } from "@/server/actions/reservation-occupants";
 import { previewReservationPricing } from "@/server/actions/reservation-pricing-preview";
+import { commitReservationPricing } from "@/server/actions/reservation-pricing-commit";
 import type { GuestRequirements } from "@/lib/front-office/guest-requirements";
 import type { EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
 
 /** The reservation's commercial fields (from the loaded row) that drive the
  *  live preview; `previewAction` is injected here, not by the server page. */
-export type EditPricingSeed = Omit<EditPricingContext, "previewAction">;
+export type EditPricingSeed = Omit<EditPricingContext, "previewAction" | "commit"> & {
+  /** Snapshot version the operator is confirming against (0 = never priced). */
+  snapshotVersion: number;
+};
 
 export function EditReservationOccupantsMount({
   hotelId,
@@ -38,7 +42,20 @@ export function EditReservationOccupantsMount({
       loadRooms={loadAvailableRooms}
       submitAction={updateReservationOccupants}
       initial={initial}
-      pricing={pricing ? { ...pricing, previewAction: previewReservationPricing } : undefined}
+      pricing={
+        pricing
+          ? {
+              ...pricing,
+              previewAction: previewReservationPricing,
+              commit: {
+                action: commitReservationPricing,
+                reservationId: initial.reservationId,
+                expectedVersion: pricing.snapshotVersion,
+                contractId: pricing.contractId,
+              },
+            }
+          : undefined
+      }
     />
   );
 }

@@ -32,7 +32,7 @@ import {
 } from "@/lib/front-office/room-availability";
 import type { AvailabilityInput, AvailabilityResult } from "@/server/room-availability/service";
 import type { EditOccupantsInitial } from "@/lib/front-office/edit-occupants-initial";
-import { PricingPreview, type PreviewFn } from "@/components/front-office/pricing-preview";
+import { PricingPreview, type PreviewFn, type PricingCommitContext } from "@/components/front-office/pricing-preview";
 import type { PreviewPricingInput } from "@/server/actions/reservation-pricing-preview";
 import type { OccupantPayloadEntry } from "@/lib/front-office/occupant-payload";
 
@@ -60,6 +60,8 @@ export type EditPricingContext = {
   source: string | null;
   nationality: string | null;
   previousTotalCents: number | null;
+  /** Explicit-confirmation commit (intent only; the server recomputes money). */
+  commit?: PricingCommitContext;
 };
 
 const INPUT = "h-11 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm";
@@ -283,7 +285,12 @@ export function EditReservationOccupants({
       />
 
       {pricing && pricingIntent ? (
-        <PricingPreview intent={pricingIntent} previewAction={pricing.previewAction} previousTotalCents={pricing.previousTotalCents} />
+        <PricingPreview
+          intent={pricingIntent}
+          previewAction={pricing.previewAction}
+          previousTotalCents={pricing.previousTotalCents}
+          commit={pricing.commit}
+        />
       ) : null}
 
       {state.error && !state.ok ? (
