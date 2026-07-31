@@ -10,6 +10,7 @@ import {
 } from "../components/front-office/edit-reservation-occupants";
 import type { GuestPickerAdapters } from "../components/front-office/guest-picker";
 import type { AvailableRoomOption } from "../lib/front-office/room-availability";
+import type { PreviewPricingInput } from "../server/actions/reservation-pricing-preview";
 import type { AvailabilityResult } from "../server/room-availability/service";
 import { EMPTY_GUEST_REQUIREMENTS } from "../lib/front-office/guest-requirements";
 import { toSelectedGuest, type GuestSearchRow } from "../lib/front-office/guest-selection";
@@ -194,5 +195,150 @@ test("a concurrent-update conflict surfaces the typed message", async () => {
   const err = byTestId(ctx.container, "edit-error");
   assert.ok(err, "the conflict error is shown");
   assert.match(err!.textContent ?? "", /değişti/, "the typed reservation_update_conflict message is surfaced");
+  ctx.unmount();
+});
+
+// ── Primary guest / stay nationality / room type feed pricing correctly ────────
+
+/** Mount the edit panel with a live pricing context, recording every preview
+ *  intent so the test can assert exactly what the panel asked the server for. */
+function mountWithPricing(opts: {
+  initial?: EditOccupantsInitial;
+  seedRoomTypeId?: string | null;
+  rooms?: AvailableRoomOption[];
+  createdGuest?: GuestSearchRow;
+}) {
+  const intents: PreviewPricingInput[] = [];
+  const previewAction = async (intent: PreviewPricingInput) => {
+    intents.push(intent);
+    return { ok: true as const, preview: previewStub() };
+  };
+  const created = opts.createdGuest ?? guestRow({ id: "99999999-9999-4999-8999-999999999999", first_name: "Neu" });
+  const pickerAdapters: GuestPickerAdapters = {
+    search: async () => ({ ok: true, guests: [created] as never }),
+    create: async () => ({ ok: true, guest: created as never }),
+    update: async () => ({ ok: true, guest: created as never }),
+    load: async () => ({ ok: true, guest: created as never }),
+  };
+  const ctx = render(
+    h(EditReservationOccupants, {
+      hotelId: "hotel-a",
+      guestReq: EMPTY_GUEST_REQUIREMENTS,
+      adapters: pickerAdapters,
+      loadRooms: async () => ({ ok: true, options: opts.rooms ?? [roomOpt("room-101", "101"), roomOpt("room-201", "201")] }),
+      submitAction: noopSubmit,
+      initial: opts.initial ?? baseInitial({ primaryNationality: "AT", accompanying: {} }),
+      pricing: {
+        previewAction,
+        roomTypeId: opts.seedRoomTypeId ?? "rt-loaded",
+        agencyId: "ag-1",
+        ratePlanId: null,
+        contractId: null,
+        boardTypeId: null,
+        rateTypeId: null,
+        marketId: null,
+        segmentId: null,
+        source: null,
+        nationality: null,
+        previousTotalCents: 20000,
+        commit: { action: async () => ({ ok: true }), reservationId: "res-1", expectedVersion: 1 },
+      },
+    }),
+  );
+  return { ...ctx, intents };
+}
+
+function previewStub() {
+  return {
+    available: true, currency: "EUR", hotelCurrency: "EUR", exchangeRate: 1,
+    exchangeRateType: "booking_date", exchangeRateDate: "2026-01-01", nights: [],
+    adultAmountCents: 20000, childAmountCents: 0, boardAmountCents: 0, discountCents: 0,
+    taxCents: 0, commissionCents: 0, subtotalCents: 20000, totalForeignCents: 20000,
+    totalLocalCents: 20000, childLines: [],
+    candidate: { reason: "agency_linked_contract" as const, agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1" },
+    warnings: [],
+  };
+}
+
+const commitEnabled = (container: HTMLElement) =>
+  !(byTestId(container, "pricing-commit-confirm") as HTMLButtonElement | null)?.disabled;
+
+test("changing the primary guest disables the pricing commit", async () => {
+  const ctx = mountWithPricing({});
+  await flush();
+  assert.equal(commitEnabled(ctx.container), true, "a pristine panel may commit");
+
+  const { fireEvent } = await import("@testing-library/react");
+  // "Change" clears the seeded primary, then a different guest is created/selected.
+  const change = byTestId(ctx.container, "primary-selected")!.querySelector("button:last-child") as HTMLButtonElement;
+  fireEvent.click(change);
+  await flush();
+  fireEvent.change(byTestId(ctx.container, "primary-search")!, { target: { value: "Neu" } });
+  await flush();
+  fireEvent.click(byTestId(ctx.container, "primary-create")!);
+  await flush();
+  fireEvent.click(byTestId(ctx.container, "primary-save")!);
+  await flush();
+
+  assert.ok(byTestId(ctx.container, "pricing-commit-dirty"), "the operator is told to save first");
+  assert.equal(commitEnabled(ctx.container), false, "a replaced primary guest blocks the pricing commit");
+  ctx.unmount();
+});
+
+test("changing the primary stay nationality disables the commit and refreshes the preview", async () => {
+  const ctx = mountWithPricing({});
+  await flush();
+  const before = ctx.intents.length;
+  assert.equal(commitEnabled(ctx.container), true);
+
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.change(byTestId(ctx.container, "primary-nationality")!, { target: { value: "DE" } });
+  await flush();
+
+  assert.ok(ctx.intents.length > before, "the preview refreshed for the new nationality");
+  const latest = ctx.intents[ctx.intents.length - 1];
+  const adult0 = latest.occupants.find((o) => o.slotKey === "adult-0");
+  assert.equal(adult0?.nationality, "DE", "adult-0 carries the CURRENT stay nationality");
+  assert.equal(commitEnabled(ctx.container), false, "an unsaved nationality change blocks the commit");
+  ctx.unmount();
+});
+
+test("reverting the guest and nationality re-enables the pricing commit", async () => {
+  const ctx = mountWithPricing({});
+  await flush();
+  const { fireEvent } = await import("@testing-library/react");
+
+  // Change nationality away and back.
+  fireEvent.change(byTestId(ctx.container, "primary-nationality")!, { target: { value: "DE" } });
+  await flush();
+  assert.equal(commitEnabled(ctx.container), false, "dirty after the change");
+  fireEvent.change(byTestId(ctx.container, "primary-nationality")!, { target: { value: "AT" } });
+  await flush();
+
+  assert.equal(byTestId(ctx.container, "pricing-commit-dirty"), null, "the dirty hint is gone");
+  assert.equal(commitEnabled(ctx.container), true, "reverting to the loaded values re-enables the commit");
+  const adult0 = ctx.intents[ctx.intents.length - 1].occupants.find((o) => o.slotKey === "adult-0");
+  assert.equal(adult0?.nationality, "AT", "the preview is back on the loaded nationality");
+  ctx.unmount();
+});
+
+test("selecting another room previews that room, not the loaded room type", async () => {
+  const ctx = mountWithPricing({ seedRoomTypeId: "rt-loaded" });
+  await flush();
+  const first = ctx.intents[ctx.intents.length - 1];
+  assert.equal(first.roomTypeId, "rt-loaded", "the unchanged room may use the loaded type");
+  assert.equal(first.roomId, "room-101");
+
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.change(byTestId(ctx.container, "edit-room")!, { target: { value: "room-201" } });
+  await flush();
+
+  const latest = ctx.intents[ctx.intents.length - 1];
+  assert.equal(latest.roomId, "room-201", "the newly selected room is sent");
+  assert.equal(
+    latest.roomTypeId,
+    null,
+    "the STALE loaded room type is not sent — the server resolves the new room's type",
+  );
   ctx.unmount();
 });

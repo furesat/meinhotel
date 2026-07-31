@@ -117,6 +117,11 @@ export function EditReservationOccupants({
   const rs = s.rooms;
 
   const [guest, setGuest] = useState<SelectedGuest | null>(initial.primaryGuest);
+  // Adult 1's STAY nationality, lifted out of the picker so the preview prices
+  // with the value currently on screen (and so a change counts as dirty).
+  const [primaryNationality, setPrimaryNationality] = useState<string | null>(
+    initial.primaryNationality ?? null,
+  );
   const [form, setForm] = useState({
     roomId: initial.roomId ?? "",
     checkIn: initial.checkIn,
@@ -136,11 +141,14 @@ export function EditReservationOccupants({
             checkIn: form.checkIn,
             checkOut: form.checkOut,
             roomId: form.roomId || null,
-            roomTypeId: pricing.roomTypeId,
+            // The loaded room type describes the ORIGINAL room. Once another room
+            // is selected it is stale, so we send null and let the server resolve
+            // the newly chosen room's real type.
+            roomTypeId: (form.roomId || "") === (initial.roomId ?? "") ? pricing.roomTypeId : null,
             adults: adultsCount,
             children: childrenCount,
             occupants: [
-              { slotKey: "adult-0", kind: "adult", ageAtCheckin: null, dateOfBirth: null },
+              { slotKey: "adult-0", kind: "adult", ageAtCheckin: null, dateOfBirth: null, nationality: primaryNationality },
               ...occupantEntries.map((e) => ({
                 slotKey: e.slotKey,
                 kind: e.kind,
@@ -159,7 +167,7 @@ export function EditReservationOccupants({
             nationality: pricing.nationality,
           }
         : null,
-    [pricing, form.checkIn, form.checkOut, form.roomId, adultsCount, childrenCount, occupantEntries],
+    [pricing, form.checkIn, form.checkOut, form.roomId, adultsCount, childrenCount, occupantEntries, primaryNationality, initial.roomId],
   );
 
   // Pricing-relevant reservation edits that are NOT yet saved. While any of them
@@ -172,6 +180,8 @@ export function EditReservationOccupants({
     (form.roomId || "") !== (initial.roomId ?? "") ||
     adultsCount !== initial.adults ||
     childrenCount !== initial.children ||
+    (guest?.id ?? null) !== (initial.primaryGuest?.id ?? null) ||
+    (primaryNationality ?? "") !== (initial.primaryNationality ?? "") ||
     occupantsDifferFromInitial(occupantEntries, initial.accompanying);
 
   // Server availability, refreshed on every stay-parameter change. Starts empty
@@ -273,6 +283,7 @@ export function EditReservationOccupants({
           initialPhone={initial.primaryPhone}
           initialEmail={initial.primaryEmail}
           initialContactEnabled={Boolean(initial.primaryPhone || initial.primaryEmail)}
+          onNationalityChange={setPrimaryNationality}
         />
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
