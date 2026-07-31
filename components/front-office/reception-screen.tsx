@@ -45,6 +45,9 @@ import {
 } from "@/lib/front-office/room-availability";
 import { loadAvailableRooms } from "@/server/actions/room-availability";
 import { ReservationOccupants } from "@/components/front-office/reservation-occupants";
+import { PricingPreview } from "@/components/front-office/pricing-preview";
+import { previewReservationPricing } from "@/server/actions/reservation-pricing-preview";
+import type { OccupantPayloadEntry } from "@/lib/front-office/occupant-payload";
 import { defaultGuestPickerAdapters } from "@/components/front-office/guest-picker-adapters";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
@@ -2439,6 +2442,8 @@ function NewReservationWorkspace({
 
   const adultsCount = Number.parseInt(form.adults, 10);
   const childrenCount = Number.parseInt(form.children, 10);
+  // Live occupant entries (per-slot kind + derived child age) for the price preview.
+  const [occupantEntries, setOccupantEntries] = useState<OccupantPayloadEntry[]>([]);
   const nights = nightsBetween(form.checkIn, form.checkOut);
   const selectedRoom = rooms.find((room) => room.id === form.roomId) ?? null;
   const roomCapacity = selectedRoom?.room_categories?.max_occupancy ?? null;
@@ -2839,7 +2844,32 @@ function NewReservationWorkspace({
                   // the number inputs and the occupant slots never disagree.
                   setForm((current) => ({ ...current, adults: String(a), children: String(c) }));
                 }}
+                onOccupantsChange={setOccupantEntries}
               />
+              {/* Authoritative price preview: the SERVER resolves the room type,
+                  reloads the commercial configuration and runs the resolver. The
+                  quick form never computes or submits money. */}
+              {form.checkIn && form.checkOut && form.checkOut > form.checkIn ? (
+                <PricingPreview
+                  previewAction={previewReservationPricing}
+                  intent={{
+                    checkIn: form.checkIn,
+                    checkOut: form.checkOut,
+                    roomId: form.roomId || null,
+                    adults: Number.isFinite(adultsCount) ? adultsCount : 1,
+                    children: Number.isFinite(childrenCount) ? childrenCount : 0,
+                    occupants: [
+                      { slotKey: "adult-0", kind: "adult", ageAtCheckin: null, dateOfBirth: null },
+                      ...occupantEntries.map((e) => ({
+                        slotKey: e.slotKey,
+                        kind: e.kind,
+                        ageAtCheckin: e.ageAtCheckin ?? null,
+                        dateOfBirth: e.dateOfBirth ?? null,
+                      })),
+                    ],
+                  }}
+                />
+              ) : null}
               <label className="text-sm">
                 <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
                 <input
