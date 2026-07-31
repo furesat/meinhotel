@@ -10,6 +10,7 @@ import { collectNewGuestFields, readGuestRequirements } from "@/lib/front-office
 import { collectOccupantsFromPayload } from "@/lib/front-office/collect-occupants";
 import { readPricingPolicy } from "@/lib/front-office/pricing-policy";
 import { checkPreviewAgreement, parsePreviewedTotal } from "@/lib/reservation-pricing/preview-guard";
+import { quickCreatePricingOccupants } from "@/lib/reservation-pricing/quick-create-intent";
 import {
   resolveQuoteForNewReservation,
   createReservationWithPricing,
@@ -226,7 +227,17 @@ export async function createReceptionReservation(
           roomId: p.room_id,
           adults: p.adults,
           children: p.children,
-          occupants: pricingOccupantsFromPayload(str(formData, "occupants")),
+          // Built by the SAME pure function the preview uses, so preview and
+          // commit resolve the same contract and total.
+          occupants: quickCreatePricingOccupants({
+            checkIn: p.check_in,
+            checkOut: p.check_out,
+            roomId: p.room_id,
+            adults: p.adults,
+            children: p.children,
+            occupantEntries: pricingOccupantsFromPayload(str(formData, "occupants")),
+            primaryNationality,
+          }),
           primaryNationality,
           agencyId: null,
           ratePlanId: null,
@@ -273,10 +284,33 @@ export async function createReceptionReservation(
             payload: quote.payload,
           });
           if (priced.ok) {
+            // Same follow-up check-in contract as the plain create path: the
+            // reservation is committed, so a failing transition is a WARNING,
+            // never a failed save.
+            let pricedStatus = p.status;
+            let pricedWarning: string | undefined;
+            if (thenCheckIn) {
+              const transition = await transitionPmsReservation(supabase, {
+                hotelId: hotel.id,
+                reservationId: priced.reservationId,
+                targetStatus: "checked_in",
+                cancelReasonId: null,
+                cancelNote: null,
+              });
+              if (transition.ok) pricedStatus = "checked_in";
+              else pricedWarning = pmsErrorMessage(transition.code, transition.detail);
+            }
             revalidatePath("/reception");
             revalidatePath("/reservations");
+            revalidatePath("/dashboard");
             revalidatePath("/room-rack");
-            return { ok: true, reservationId: priced.reservationId, primaryGuestId, finalStatus: p.status };
+            return {
+              ok: true,
+              reservationId: priced.reservationId,
+              primaryGuestId,
+              finalStatus: pricedStatus,
+              checkInWarning: pricedWarning,
+            };
           }
           // The atomic call rolled everything back: report, never half-create.
           return { ok: false, code: priced.code, error: commercialPricingMessage(

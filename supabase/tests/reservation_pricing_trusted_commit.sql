@@ -316,4 +316,33 @@ begin
   raise notice 'P7 snapshots are append-only in the database: direct UPDATE/DELETE/INSERT all rejected (PT433), old versions unchanged, cascade cleanup still works';
 end $$;
 
+-- ── P8: priced create + follow-up check-in reaches checked_in ───────────────────
+-- The reception "save and check in" path runs the SAME transition after the
+-- atomic priced create; the reservation must end up checked_in with its pricing
+-- snapshot intact (a transition is never allowed to undo a committed price).
+do $$
+declare v_out jsonb; v_res uuid; v_status text; v_total integer; v_ver integer;
+begin
+  update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
+  v_out := public.pms_create_reservation_with_pricing_internal(
+    '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
+    'confirmed', date '2072-09-10', date '2072-09-12', 2, 0, null, 'overnight',
+    null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,'[]'::jsonb,
+    null,'EUR','EUR',1,'booking_date',date '2072-09-01','commercial-1','draft',null,'{}'::jsonb,
+    pg_temp.nights(date '2072-09-10', date '2072-09-12'));
+  v_res := (v_out->>'reservation_id')::uuid;
+
+  -- The follow-up transition the reception action performs after a priced create.
+  perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'checked_in', null, null);
+
+  select status into v_status from public.reservations where id=v_res;
+  if v_status <> 'checked_in' then raise exception 'P8 priced create + check-in did not reach checked_in: %', v_status; end if;
+  select total_cents, snapshot_version into v_total, v_ver from public.reservation_pricing where reservation_id=v_res;
+  if v_total <> 20000 or v_ver <> 1 then raise exception 'P8 check-in disturbed the pricing snapshot: total=%, version=%', v_total, v_ver; end if;
+  if not exists(select 1 from public.reservation_pricing_snapshots where reservation_id=v_res and version=1) then
+    raise exception 'P8 pricing snapshot missing after check-in';
+  end if;
+  raise notice 'P8 priced create + then_check_in reaches checked_in with the pricing snapshot intact';
+end $$;
+
 \echo 'ALL TRUSTED-PRICING DO-BLOCK TESTS COMPLETED'

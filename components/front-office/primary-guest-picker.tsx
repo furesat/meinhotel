@@ -52,10 +52,13 @@ export const PrimaryGuestPicker = forwardRef<
     initialPhone?: string | null;
     initialEmail?: string | null;
     initialContactEnabled?: boolean;
+    /** Lift the stay nationality so the parent can price with the SAME value
+     *  the form submits (preview↔commit parity). */
+    onNationalityChange?: (nationality: string | null) => void;
   }
 >(function PrimaryGuestPicker(
   { hotelId, initialGuests, value, onChange, adapters, guestReq, error, onCommitted, fullCardHref,
-    initialNationality, initialPhone, initialEmail, initialContactEnabled },
+    initialNationality, initialPhone, initialEmail, initialContactEnabled, onNationalityChange },
   ref,
 ) {
   const lang = useAppLanguage();
@@ -80,6 +83,13 @@ export const PrimaryGuestPicker = forwardRef<
     if (!value) setContactEnabled(false); // clearing the primary clears context
     setPrefilledFrom(id);
   }, [value, prefilledFrom]);
+
+  // Mirror the submitted nationality out to the parent so a live price preview
+  // uses exactly the value `primary_nationality` will carry on submit.
+  useEffect(() => {
+    onNationalityChange?.(nationality.trim() || null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nationality]);
 
   // Contact is reservation context, submitted ONLY when the section is enabled.
   const submittedPhone = contactEnabled ? phone : "";

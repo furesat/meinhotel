@@ -162,12 +162,17 @@ test("the commit form submits intent only — no nights, snapshot or amounts", a
   assert.ok(confirm, "an explicit confirmation is required");
 
   const { fireEvent, act } = await import("@testing-library/react");
-  await act(async () => { fireEvent.submit(byTestId(ctx.container, "pricing-commit")!); });
+  await act(async () => { fireEvent.click(byTestId(ctx.container, "pricing-commit-confirm")!); });
   await flush();
 
   assert.equal(seen.length, 1, "the commit ran once");
   const fields = Object.keys(seen[0]).sort();
-  assert.deepEqual(fields, ["contract_id", "expected_version", "pricing_status", "reservation_id"], "intent fields only");
+  assert.deepEqual(
+    fields,
+    ["contract_id", "expected_version", "previewed_total_cents", "pricing_status", "reservation_id"],
+    "intent fields + the displayed-total assertion only",
+  );
+  assert.equal(seen[0].previewed_total_cents, "20000", "the DISPLAYED total is echoed for the server to verify");
   assert.equal(seen[0].reservation_id, "res-1");
   assert.equal(seen[0].expected_version, "3");
   for (const forbidden of ["nights", "snapshot", "total", "total_cents", "amount", "final_cents"]) {
@@ -205,11 +210,101 @@ test("a failed commit surfaces the typed message and keeps the confirmation avai
   );
   await flush();
   const { fireEvent, act } = await import("@testing-library/react");
-  await act(async () => { fireEvent.submit(byTestId(ctx.container, "pricing-commit")!); });
+  await act(async () => { fireEvent.click(byTestId(ctx.container, "pricing-commit-confirm")!); });
   await flush();
   const err = byTestId(ctx.container, "pricing-commit-error");
   assert.ok(err, "the commit error is shown");
   assert.match(err!.textContent ?? "", /already posted/);
   assert.ok(byTestId(ctx.container, "pricing-commit-confirm"), "the operator can retry");
+  ctx.unmount();
+});
+
+// ── The commit control is NOT a nested form, and it is gated on unsaved edits ──
+
+test("the pricing commit renders no nested form (invalid HTML inside the edit form)", async () => {
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData() });
+  const ctx = render(
+    h("form", { "data-testid": "outer" },
+      h(PricingPreview, {
+        intent: baseIntent,
+        previewAction: action,
+        commit: { action: async () => ({ ok: true }), reservationId: "res-1", expectedVersion: 1 },
+      }),
+    ),
+  );
+  await flush();
+  const commitBlock = byTestId(ctx.container, "pricing-commit")!;
+  assert.ok(commitBlock, "the commit control renders");
+  assert.equal(commitBlock.tagName, "DIV", "it must not be a <form>");
+  // The whole preview subtree must contain no form at all.
+  assert.equal(byTestId(ctx.container, "pricing-preview")!.querySelectorAll("form").length, 0, "no nested <form> anywhere in the preview");
+  // The confirm control must not submit the surrounding form either.
+  assert.equal((byTestId(ctx.container, "pricing-commit-confirm") as HTMLButtonElement).type, "button");
+  ctx.unmount();
+});
+
+test("unsaved pricing-relevant edits disable the commit (no stale pricing)", async () => {
+  let calls = 0;
+  const commitAction = async () => { calls += 1; return { ok: true }; };
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData() });
+  const ctx = render(
+    h(PricingPreview, {
+      intent: baseIntent,
+      previewAction: action,
+      commit: { action: commitAction, reservationId: "res-1", expectedVersion: 1, dirty: true },
+    }),
+  );
+  await flush();
+  assert.ok(byTestId(ctx.container, "pricing-commit-dirty"), "the operator is told to save first");
+  const confirm = byTestId(ctx.container, "pricing-commit-confirm") as HTMLButtonElement;
+  assert.equal(confirm.disabled, true, "commit is disabled while edits are unsaved");
+  const { fireEvent, act } = await import("@testing-library/react");
+  await act(async () => { fireEvent.click(confirm); });
+  await flush();
+  assert.equal(calls, 0, "a dirty panel can never commit stale pricing");
+  ctx.unmount();
+});
+
+test("the committed total is exactly the displayed total", async () => {
+  let echoed: string | null = null;
+  const commitAction = async (_s: unknown, fd: FormData) => {
+    echoed = String(fd.get("previewed_total_cents"));
+    return { ok: true };
+  };
+  // The preview shows 337.00 (33700 cents); that exact number must be asserted.
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData({ totalLocalCents: 33700 }) });
+  const ctx = render(
+    h(PricingPreview, {
+      intent: baseIntent,
+      previewAction: action,
+      commit: { action: commitAction, reservationId: "res-1", expectedVersion: 2 },
+    }),
+  );
+  await flush();
+  const shown = (byTestId(ctx.container, "pricing-total") as HTMLElement).textContent ?? "";
+  assert.match(shown, /337[.,]00/, "the panel displays 337.00");
+  const { fireEvent, act } = await import("@testing-library/react");
+  await act(async () => { fireEvent.click(byTestId(ctx.container, "pricing-commit-confirm")!); });
+  await flush();
+  assert.equal(echoed, "33700", "the committed assertion equals the displayed total");
+  ctx.unmount();
+});
+
+test("a zero total cannot be committed until the approval reason is filled", async () => {
+  const action: PreviewFn = async () => ({ ok: true, preview: previewData({ totalLocalCents: 0, adultAmountCents: 0, subtotalCents: 0 }) });
+  const ctx = render(
+    h(PricingPreview, {
+      intent: baseIntent,
+      previewAction: action,
+      commit: { action: async () => ({ ok: true }), reservationId: "res-1", expectedVersion: 0 },
+    }),
+  );
+  await flush();
+  const confirm = byTestId(ctx.container, "pricing-commit-confirm") as HTMLButtonElement;
+  assert.equal(confirm.disabled, true, "blocked until a reason is given");
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.change(byTestId(ctx.container, "pricing-zero-reason")!, { target: { value: "Manager approved" } });
+  await flush();
+  assert.equal((byTestId(ctx.container, "pricing-commit-confirm") as HTMLButtonElement).disabled, false, "enabled once approved");
   ctx.unmount();
 });

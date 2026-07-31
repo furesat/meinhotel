@@ -64,6 +64,23 @@ export type EditPricingContext = {
   commit?: PricingCommitContext;
 };
 
+/** True when the accompanying occupant slots differ from what was loaded
+ *  (guest, stay nationality or the derived child age). */
+function occupantsDifferFromInitial(
+  entries: OccupantPayloadEntry[],
+  initial: EditOccupantsInitial["accompanying"],
+): boolean {
+  for (const entry of entries) {
+    const seeded = initial[entry.slotKey];
+    const seededGuestId = seeded?.guest?.id ?? null;
+    if ((entry.guestId ?? null) !== seededGuestId) return true;
+    if ((entry.nationality ?? "") !== (seeded?.nationality ?? "")) return true;
+    if ((entry.dateOfBirth ?? "") !== (seeded?.dateOfBirth ?? "")) return true;
+  }
+  // A seeded slot that no longer appears is also a change.
+  return Object.keys(initial).some((slotKey) => !entries.some((e) => e.slotKey === slotKey));
+}
+
 const INPUT = "h-11 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm";
 
 export function EditReservationOccupants({
@@ -144,6 +161,18 @@ export function EditReservationOccupants({
         : null,
     [pricing, form.checkIn, form.checkOut, form.roomId, adultsCount, childrenCount, occupantEntries],
   );
+
+  // Pricing-relevant reservation edits that are NOT yet saved. While any of them
+  // differ from the loaded reservation, the pricing commit is disabled: the
+  // server prices what the DATABASE holds, so committing now would store a price
+  // for a stay shape that does not exist yet.
+  const pricingDirty =
+    form.checkIn !== initial.checkIn ||
+    form.checkOut !== initial.checkOut ||
+    (form.roomId || "") !== (initial.roomId ?? "") ||
+    adultsCount !== initial.adults ||
+    childrenCount !== initial.children ||
+    occupantsDifferFromInitial(occupantEntries, initial.accompanying);
 
   // Server availability, refreshed on every stay-parameter change. Starts empty
   // (the current room still shows from `initial` until the first load resolves).
@@ -289,7 +318,7 @@ export function EditReservationOccupants({
           intent={pricingIntent}
           previewAction={pricing.previewAction}
           previousTotalCents={pricing.previousTotalCents}
-          commit={pricing.commit}
+          commit={pricing.commit ? { ...pricing.commit, dirty: pricingDirty } : undefined}
         />
       ) : null}
 

@@ -18,6 +18,7 @@ import {
   resolveServerQuote,
   commitServerQuote,
 } from "@/server/reservation-pricing/commit";
+import { checkPreviewAgreement, parsePreviewedTotal } from "@/lib/reservation-pricing/preview-guard";
 import {
   commercialPricingMessage,
   safeCommercialMessage,
@@ -60,6 +61,16 @@ export async function commitReservationPricing(
     const pricingStatus = s(formData, "pricing_status") === "confirmed" ? "confirmed" : "draft";
 
     const resolved = await resolveServerQuote(supabase, hotel, facts, contractId);
+
+    // The operator must be storing exactly the total they were SHOWN. The echoed
+    // number is an assertion only — the money above was recomputed server-side.
+    const agreement = checkPreviewAgreement(
+      parsePreviewedTotal(s(formData, "previewed_total_cents")),
+      resolved.payload.totalLocalCents,
+    );
+    if (!agreement.ok) {
+      return { ok: false, code: "pricing_changed", error: commercialPricingMessage("pricing_changed", lang) };
+    }
 
     // The version the operator confirmed against (optimistic concurrency); when
     // absent we use the freshly reloaded one.

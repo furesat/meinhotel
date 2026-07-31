@@ -31,6 +31,10 @@ export type PricingCommitContext = {
   /** The snapshot version the operator is confirming against. */
   expectedVersion: number;
   contractId?: string | null;
+  /** True while pricing-relevant reservation edits are UNSAVED. The commit is
+   *  disabled until they are saved and reloaded, so a price can never be stored
+   *  for a stay shape the database does not have. */
+  dirty?: boolean;
 };
 
 type State = { status: "idle" | "loading" | "ready"; result?: PreviewPricingResult };
@@ -56,13 +60,22 @@ export function PricingPreview({
   const [state, setState] = useState<State>({ status: "idle" });
   const [commitState, setCommitState] = useState<CommitState>({ ok: false });
   const [committing, setCommitting] = useState(false);
+  const [zeroReason, setZeroReason] = useState("");
   const seq = useRef(0);
   const key = JSON.stringify(intent);
 
-  async function onCommit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!commit || committing) return;
-    const formData = new FormData(event.currentTarget);
+  // Intent only + the DISPLAYED total as an assertion: the server recomputes the
+  // money and rejects any divergence with pricing_changed, so the operator can
+  // never store a number other than the one they confirmed.
+  async function onCommit(displayedTotalCents: number) {
+    if (!commit || committing || commit.dirty) return;
+    const formData = new FormData();
+    formData.set("reservation_id", commit.reservationId);
+    formData.set("expected_version", String(commit.expectedVersion));
+    formData.set("contract_id", commit.contractId ?? "");
+    formData.set("pricing_status", "confirmed");
+    formData.set("previewed_total_cents", String(displayedTotalCents));
+    if (zeroReason.trim()) formData.set("zero_price_reason", zeroReason.trim());
     setCommitting(true);
     try {
       setCommitState(await commit.action(commitState, formData));
@@ -132,22 +145,24 @@ export function PricingPreview({
                 {p.oldTotal}: {money(previousTotalCents, result.preview.hotelCurrency)} → {p.newTotal}: {money(result.preview.totalLocalCents, result.preview.hotelCurrency)}
               </p>
             ) : null}
+            {/* NOT a <form>: this panel renders inside the reservation edit form
+                and nested forms are invalid HTML — the intent is assembled
+                programmatically instead. */}
             {commit ? (
-              <form onSubmit={onCommit} className="grid gap-2 border-t border-[var(--pms-border)] pt-2" data-testid="pricing-commit">
-                {/* INTENT ONLY — no nights, no snapshot, no amounts. */}
-                <input type="hidden" name="reservation_id" value={commit.reservationId} />
-                <input type="hidden" name="expected_version" value={String(commit.expectedVersion)} />
-                <input type="hidden" name="contract_id" value={commit.contractId ?? ""} />
-                <input type="hidden" name="pricing_status" value="confirmed" />
+              <div className="grid gap-2 border-t border-[var(--pms-border)] pt-2" data-testid="pricing-commit">
                 {result.preview.totalLocalCents === 0 ? (
                   <input
-                    name="zero_price_reason"
+                    value={zeroReason}
+                    onChange={(event) => setZeroReason(event.target.value)}
                     required
                     placeholder={p.zeroPriceReason}
                     aria-label={p.zeroPriceReason}
                     className="h-9 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card)] px-3 text-sm"
                     data-testid="pricing-zero-reason"
                   />
+                ) : null}
+                {commit.dirty ? (
+                  <p className="text-xs text-[var(--pms-amber)]" data-testid="pricing-commit-dirty">{p.saveChangesFirst}</p>
                 ) : null}
                 {commitState.error && !commitState.ok ? (
                   <p role="alert" className="text-xs text-[var(--pms-red)]" data-testid="pricing-commit-error">{commitState.error}</p>
@@ -156,15 +171,16 @@ export function PricingPreview({
                   <p className="text-xs text-[var(--pms-green)]" data-testid="pricing-commit-ok">{p.committed}</p>
                 ) : (
                   <button
-                    type="submit"
-                    disabled={committing}
+                    type="button"
+                    onClick={() => void onCommit(result.preview.totalLocalCents)}
+                    disabled={committing || commit.dirty === true || (result.preview.totalLocalCents === 0 && !zeroReason.trim())}
                     className="justify-self-end rounded-lg bg-[var(--pms-accent)] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
                     data-testid="pricing-commit-confirm"
                   >
                     {committing ? p.loading : p.confirmReprice}
                   </button>
                 )}
-              </form>
+              </div>
             ) : null}
             <p className="text-xs text-[var(--pms-text-dim)]" data-testid="pricing-trace">
               {[

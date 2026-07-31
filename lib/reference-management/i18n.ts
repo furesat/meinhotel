@@ -130,6 +130,7 @@ const de = {
     confirmReprice: "Neuen Preis bestätigen",
     committed: "Preis gespeichert.",
     zeroPriceReason: "Grund für den Nullpreis (Genehmigung)",
+    saveChangesFirst: "Ungespeicherte Änderungen — bitte zuerst die Reservierung speichern, dann den Preis bestätigen.",
   },
   errors: {
     validation: "Bitte die Eingaben prüfen.",
@@ -369,6 +370,7 @@ const en: ReferenceStrings = {
     confirmReprice: "Confirm the new price",
     committed: "Price saved.",
     zeroPriceReason: "Reason for the zero price (approval)",
+    saveChangesFirst: "Unsaved changes — save the reservation first, then confirm the price.",
   },
   errors: {
     validation: "Please check the fields.",
@@ -596,6 +598,7 @@ const tr: ReferenceStrings = {
     confirmReprice: "Yeni fiyatı onayla",
     committed: "Fiyat kaydedildi.",
     zeroPriceReason: "Sıfır fiyat gerekçesi (onay)",
+    saveChangesFirst: "Kaydedilmemiş değişiklik var — önce rezervasyonu kaydedin, sonra fiyatı onaylayın.",
   },
   editOccupants: {
     checkIn: "Giriş",
