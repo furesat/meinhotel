@@ -28,31 +28,18 @@ export type InvoiceTotals = {
   total_gross_cents: number;
 };
 
-/**
- * Round half away from zero, matching PostgreSQL's round() on numeric. This is
- * what the database issuing function uses, so the live (TypeScript) breakdown
- * and the frozen (SQL) snapshot stay identical, including for negative amounts
- * (credit notes).
- */
 export function roundHalfAwayFromZero(value: number): number {
   return Math.sign(value) * Math.round(Math.abs(value));
 }
 
-/** Gross amount of a single line: quantity * unit price, rounded to whole cents. */
 export function lineGrossCents(quantity: number, unitPriceGrossCents: number): number {
   return roundHalfAwayFromZero(quantity * unitPriceGrossCents);
 }
 
-/** Derive the net portion of a gross amount given a VAT rate (percent). */
 export function netFromGross(grossCents: number, taxRatePercent: number): number {
   return roundHalfAwayFromZero(grossCents / (1 + taxRatePercent / 100));
 }
 
-/**
- * Compute the per-rate-group VAT breakdown and totals from invoice lines.
- * Groups are keyed by the snapshotted tax_rate_percent. Each group is summed in
- * gross first, then net/tax are derived once for the whole group.
- */
 export function computeInvoiceTotals(lines: LineInput[]): InvoiceTotals {
   const grossByRate = new Map<number, number>();
   for (const line of lines) {
@@ -74,26 +61,24 @@ export function computeInvoiceTotals(lines: LineInput[]): InvoiceTotals {
   return { groups, subtotal_net_cents, tax_total_cents, total_gross_cents };
 }
 
-/** Format integer cents as a localized money string (e.g. "1.234,50 €"). */
+/** Format integer cents as localized money with exactly two visible decimals. */
 export function formatMoneyCents(cents: number, currency: string, locale = "de-AT"): string {
   try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(cents / 100);
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(cents / 100);
   } catch {
     return `${(cents / 100).toFixed(2)} ${currency}`;
   }
 }
 
-/** Build the gapless sequential number string from a year and counter. */
 export function formatInvoiceNumber(year: number, counter: number): string {
   return `${year}-${String(counter).padStart(4, "0")}`;
 }
 
-/**
- * Resolve the VAT rate (percent) for an item kind from the configurable
- * tax_rates rows. Item kind 'extra' maps to tax_rates kind 'other'. Returns the
- * first active matching rate, or null when nothing is configured (caller decides
- * how to surface the missing-config case — never hardcode a percentage).
- */
 export function resolveTaxRatePercent(
   kind: InvoiceItemKind,
   taxRates: { kind: string; rate_percent: number; is_active: boolean }[],
