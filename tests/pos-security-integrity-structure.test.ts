@@ -6,49 +6,57 @@ const BASE = readFileSync("supabase/migrations/20260905143000_pos_security_integ
 const BASKET = readFileSync("supabase/migrations/20260905143100_pos_security_integrity_basket_compat.sql", "utf8");
 const GUARD = readFileSync("supabase/migrations/20260905143200_pos_settlement_integrity_guard.sql", "utf8");
 
-test("POS writes exclude non-operational hotel roles", () => {
+test("POS mutations exclude housekeeping and unrelated hotel roles", () => {
+  assert.match(BASE, /pos_checks_insert_operator/);
+  assert.match(BASE, /pos_check_items_insert_operator/);
   assert.match(BASE, /array\['owner','manager','front_office','accounting','staff'\]/);
   assert.doesNotMatch(BASE, /array\[[^\]]*housekeeping[^\]]*\]/);
-  assert.match(BASE, /pos_checks_insert_operational/);
-  assert.match(BASE, /pos_check_items_insert_operational/);
+  assert.match(BASE, /revoke all on public\.pos_checks,public\.pos_check_items from anon/);
 });
 
-test("catalog item accounting is database-derived and manual lines are privileged", () => {
+test("catalog accounting is database-derived and manual pricing is manager-only", () => {
+  assert.match(BASE, /pos_guard_item_write/);
   assert.match(BASE, /new\.unit_price_gross_cents := v_unit/);
-  assert.match(BASE, /new\.tax_rate_percent := v_tax/);
+  assert.match(BASE, /new\.tax_rate_percent := v_rate/);
   assert.match(BASE, /pos_manual_forbidden/);
-  assert.match(BASKET, /pos_manual_forbidden/);
+  assert.match(BASKET, /v_is_manager/);
+  assert.match(BASKET, /pos_tax_rate_invalid/);
 });
 
-test("one active check per physical table and idempotent open are enforced", () => {
-  assert.match(BASE, /pos_checks_one_open_per_table/);
-  assert.match(BASE, /idempotency_key/);
-  assert.match(BASE, /open_pos_check_atomic/);
-  assert.match(BASE, /pg_advisory_xact_lock/);
+test("one active check per outlet/table is enforced", () => {
+  assert.match(BASE, /pos_checks_one_open_table_unique/);
+  assert.match(BASE, /pos_duplicate_open_table_repair_required/);
 });
 
-test("cash and card settlement can never close without a payment ledger row", () => {
-  assert.match(GUARD, /source_type='pos_check'/);
+test("cash/card close atomically creates an immutable POS payment", () => {
+  assert.match(BASE, /alter table public\.payments add column if not exists pos_check_id uuid/);
+  assert.match(BASE, /payments_pos_check_charge_unique/);
   assert.match(GUARD, /insert into public\.payments/);
-  assert.match(GUARD, /settlement_payment_id/);
-  assert.match(GUARD, /pos_nothing_to_settle/);
-  assert.match(GUARD, /pos_payment_method_missing/);
+  assert.match(GUARD, /pos-settlement:/);
+  assert.match(GUARD, /pos_payment_idempotency_conflict/);
 });
 
-test("room settlement stays on the atomic folio RPC path", () => {
-  assert.match(GUARD, /pos_room_settlement_rpc_required/);
-  assert.match(BASE, /settle_pos_check_room_charge/);
+test("room settlement cannot be forged through authenticated Data API writes", () => {
+  assert.match(GUARD, /current_user in \('anon','authenticated'\)/);
+  assert.match(GUARD, /pos_room_settlement_requires_rpc/);
+  assert.match(GUARD, /settle_pos_check_room_charge/);
 });
 
-test("closed checks cannot be reopened and POS changes are audited", () => {
-  assert.match(GUARD, /old\.status in \('settled','void'\)/);
-  assert.match(GUARD, /pos_check_closed/);
-  assert.match(BASE, /pos_check_audit_log/);
-  assert.match(BASE, /pms_pos_audit_check/);
-  assert.match(BASE, /pms_pos_audit_item/);
+test("closed-check lifecycle and POS mutation audit are database-enforced", () => {
+  assert.match(BASE, /if old\.status <> 'open' then raise exception 'pos_check_not_open'/);
+  assert.match(BASE, /pos_audit_log/);
+  assert.match(BASE, /pos_write_audit/);
+  assert.match(BASE, /pos_check_delete_forbidden/);
 });
 
-test("voids always persist a reason marker", () => {
-  assert.match(GUARD, /void_reason/);
+test("voids persist a reason marker and are visible in audit snapshots", () => {
+  assert.match(GUARD, /add column if not exists void_reason text/);
   assert.match(GUARD, /operator_void_no_reason_supplied/);
+  assert.match(BASE, /to_jsonb\(new\)/);
+});
+
+test("complete basket workflow stays compatible with hardened item guard", () => {
+  assert.match(BASKET, /catalog_override/);
+  assert.match(BASKET, /revenue_code_id/);
+  assert.match(BASKET, /pos_guard_item_write/);
 });
