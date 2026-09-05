@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoneyCents } from "@/lib/invoices/money";
+import { formatCentsForMoneyInput, parseMoneyDisplayToCents } from "@/lib/money/display";
 import { cn } from "@/lib/utils";
 import type { PaymentStrings } from "@/lib/payments/i18n";
 import type { recordPayment } from "@/server/actions/payments";
@@ -15,11 +16,11 @@ export type ReservationOption = { id: string; label: string };
 export type InvoiceOption = { id: string; label: string };
 
 export function PaymentForm({ action, strings, currency, methods, returnTo, idempotencyKey, reservations = [], invoices = [], defaultReservationId, defaultInvoiceId, defaultType = "charge", compact = false, openBalanceCents, defaultAmountCents, showInvoiceSelector = true }: { action: typeof recordPayment; strings: PaymentStrings; currency: string; methods: Method[]; returnTo: string; idempotencyKey: string; reservations?: ReservationOption[]; invoices?: InvoiceOption[]; defaultReservationId?: string | null; defaultInvoiceId?: string | null; defaultType?: PaymentType; compact?: boolean; openBalanceCents?: number | null; defaultAmountCents?: number | null; showInvoiceSelector?: boolean }) {
-  // Prefill with the open balance so "take payment" is usually a single click.
-  const [amount, setAmount] = useState(defaultAmountCents && defaultAmountCents > 0 ? centsToAmountInput(defaultAmountCents) : "");
+  // Operators type major currency units: 1 => 1,00 EUR; 1,20 => 1,20 EUR.
+  const [amount, setAmount] = useState(defaultAmountCents && defaultAmountCents > 0 ? formatCentsForMoneyInput(defaultAmountCents) : "");
   const [method, setMethod] = useState<Method>(methods[0] ?? "card");
   const [paymentType, setPaymentType] = useState<PaymentType>(defaultType);
-  const amountCents = useMemo(() => parseCurrencyToCents(amount), [amount]);
+  const amountCents = useMemo(() => Math.abs(parseMoneyDisplayToCents(amount) ?? 0), [amount]);
   const reservationLocked = Boolean(defaultReservationId);
   const invoiceLocked = Boolean(defaultInvoiceId);
   const grid = compact ? "grid gap-3" : "grid gap-3 md:grid-cols-2 xl:grid-cols-3";
@@ -84,18 +85,16 @@ export function PaymentForm({ action, strings, currency, methods, returnTo, idem
 
     <div className={grid}>
       {!reservationLocked ? <SearchSelect name="reservation_id" label={strings.reservationSelector} help={strings.selectorHelp} emptyLabel={strings.noReservation} options={reservations} /> : null}
-      {/* Invoice linking is optional: a payment posts to the reservation folio
-          on its own. Screens that already know the context hide this field. */}
       {showInvoiceSelector && !invoiceLocked ? <SearchSelect name="invoice_id" label={strings.invoiceSelector} help={strings.invoiceSelectorHelp} emptyLabel={strings.noInvoice} options={invoices} /> : null}
       <div>
         <Label htmlFor={`${returnTo}-amount`}>{strings.amount}</Label>
         <Input id={`${returnTo}-amount`} name="amount_display" inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={strings.amountPlaceholder} className="text-lg font-semibold tabular-nums" />
         {openBalanceCents && openBalanceCents > 0 ? (
           <div className="mt-1 flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAmount(centsToAmountInput(openBalanceCents))} className="rounded-full border px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">
+            <button type="button" onClick={() => setAmount(formatCentsForMoneyInput(openBalanceCents))} className="rounded-full border px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50">
               {strings.fillBalance} ({formatDisplayAmount(openBalanceCents, currency)})
             </button>
-            <button type="button" onClick={() => setAmount(centsToAmountInput(Math.round(openBalanceCents / 2)))} className="rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted">
+            <button type="button" onClick={() => setAmount(formatCentsForMoneyInput(Math.round(openBalanceCents / 2)))} className="rounded-full border px-2.5 py-1 text-xs font-medium text-muted-foreground hover:bg-muted">
               {strings.fillHalfBalance}
             </button>
           </div>
@@ -119,16 +118,6 @@ function SearchSelect({ name, label, help, emptyLabel, options }: { name: string
   </div>;
 }
 
-function centsToAmountInput(cents: number) {
-  return (cents / 100).toFixed(2);
-}
-
 function formatDisplayAmount(cents: number, currency: string) {
   return formatMoneyCents(cents, currency);
-}
-
-function parseCurrencyToCents(value: string) {
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : 0;
 }
