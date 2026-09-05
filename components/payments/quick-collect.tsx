@@ -5,18 +5,12 @@ import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/submit-button";
 import { formatMoneyCents } from "@/lib/invoices/money";
+import { formatCentsForMoneyInput, parseMoneyDisplayToCents } from "@/lib/money/display";
 import { recordPayment } from "@/server/actions/payments";
 import type { PaymentStrings } from "@/lib/payments/i18n";
 
 type QuickMethod = "cash" | "card";
 
-/**
- * One-tap payment on the folio tab: the amount is prefilled with the open
- * balance and cash/card each record the payment directly — the receptionist
- * settles a bill without leaving the folio, like on a professional front desk.
- * The full payment form (refunds, bank transfer, references) stays on the
- * Payments tab.
- */
 export function QuickCollect({
   reservationId,
   currency,
@@ -34,8 +28,8 @@ export function QuickCollect({
   strings: PaymentStrings;
   idempotencyKey: string;
 }) {
-  const [amount, setAmount] = useState(openBalanceCents > 0 ? (openBalanceCents / 100).toFixed(2) : "");
-  const amountCents = useMemo(() => parseCurrencyToCents(amount), [amount]);
+  const [amount, setAmount] = useState(openBalanceCents > 0 ? formatCentsForMoneyInput(openBalanceCents) : "");
+  const amountCents = useMemo(() => Math.abs(parseMoneyDisplayToCents(amount) ?? 0), [amount]);
 
   if (methods.length === 0) return null;
 
@@ -51,6 +45,10 @@ export function QuickCollect({
       <input
         value={amount}
         onChange={(event) => setAmount(event.target.value)}
+        onBlur={() => {
+          const parsed = parseMoneyDisplayToCents(amount);
+          if (parsed !== undefined) setAmount(formatCentsForMoneyInput(Math.abs(parsed)));
+        }}
         inputMode="decimal"
         autoComplete="off"
         aria-label={strings.amount}
@@ -60,7 +58,7 @@ export function QuickCollect({
       {openBalanceCents > 0 && amountCents !== openBalanceCents ? (
         <button
           type="button"
-          onClick={() => setAmount((openBalanceCents / 100).toFixed(2))}
+          onClick={() => setAmount(formatCentsForMoneyInput(openBalanceCents))}
           className="rounded-full border px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50"
         >
           {strings.fillBalance} ({formatMoneyCents(openBalanceCents, currency)})
@@ -90,10 +88,4 @@ function MethodButton({ method, label, disabled }: { method: QuickMethod; label:
       {label}
     </Button>
   );
-}
-
-function parseCurrencyToCents(value: string) {
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : 0;
 }
