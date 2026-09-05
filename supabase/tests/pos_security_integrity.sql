@@ -137,4 +137,6 @@ do $$ begin
   raise notice 'PASS PS9';
 end $$;
 
-raise notice 'ALL POS SECURITY INTEGRITY TESTS COMPLETED';
+do $$ begin
+  raise notice 'ALL POS SECURITY INTEGRITY TESTS COMPLETED';
+end $$;
