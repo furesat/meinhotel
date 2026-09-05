@@ -71,7 +71,7 @@ begin
   -- The item carries a bogus unit_price + tax the RPC must IGNORE.
   r := public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001',
         '[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":2,"unit_price_gross_cents":1,"tax_rate_percent":99},
-          {"product_id":"a2000002-0000-0000-0000-000000000002","quantity":1}]'::jsonb, 'atk-s1');
+          {"product_id":"a2000002-0000-0000-0000-000000000002","quantity":1}]'::jsonb, 'atk-scenario1');
   assert jsonb_array_length(r->'created_item_ids') = 2, 'QP-ATOMIC1 two items inserted atomically';
   -- ck_open was empty, so batch total == full-check total == 1700.
   assert (r->>'batch_gross_total_cents')::int = 1700, 'QP-ATOMIC1 batch gross 600*2 + 500';
@@ -90,7 +90,7 @@ do $$ begin
   perform pg_temp.qp_expect(
     $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001',
         '[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1},
-          {"product_id":"a2000003-0000-0000-0000-000000000003","quantity":1}]'::jsonb, 'atk-s2') $q$,
+          {"product_id":"a2000003-0000-0000-0000-000000000003","quantity":1}]'::jsonb, 'atk-scenario2') $q$,
     'PT422', 'QP-ATOMIC2 invalid 2nd product (inactive) rolls back the batch');
   raise notice 'PASS QP-ATOMIC2 rollback on invalid second line';
 end $$;
@@ -99,29 +99,29 @@ end $$;
 do $$ begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   -- 5 inactive product
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000003-0000-0000-0000-000000000003","quantity":1}]'::jsonb,'atk-5') $q$,'PT422','QP-ATOMIC5 inactive product');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000003-0000-0000-0000-000000000003","quantity":1}]'::jsonb,'atk-reject05') $q$,'PT422','QP-ATOMIC5 inactive product');
   -- 6 cross-hotel product
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"ab000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-6') $q$,'PT403','QP-ATOMIC6 cross-hotel product');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"ab000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-reject06') $q$,'PT403','QP-ATOMIC6 cross-hotel product');
   -- 7 inactive revenue code
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000004-0000-0000-0000-000000000004","quantity":1}]'::jsonb,'atk-7') $q$,'PT422','QP-ATOMIC7 inactive revenue code');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000004-0000-0000-0000-000000000004","quantity":1}]'::jsonb,'atk-reject07') $q$,'PT422','QP-ATOMIC7 inactive revenue code');
   -- 8 posts_to_folio=false
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000005-0000-0000-0000-000000000005","quantity":1}]'::jsonb,'atk-8') $q$,'PT422','QP-ATOMIC8 non-postable revenue code');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000005-0000-0000-0000-000000000005","quantity":1}]'::jsonb,'atk-reject08') $q$,'PT422','QP-ATOMIC8 non-postable revenue code');
   -- 9 closed check
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000002-0000-0000-0000-000000000002','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-9') $q$,'PT409','QP-ATOMIC9 settled check');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000002-0000-0000-0000-000000000002','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-reject09') $q$,'PT409','QP-ATOMIC9 settled check');
   -- 10 cross-hotel check
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000003-0000-0000-0000-000000000003','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-10') $q$,'PT404','QP-ATOMIC10 cross-hotel check');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000003-0000-0000-0000-000000000003','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-reject10') $q$,'PT404','QP-ATOMIC10 cross-hotel check');
   -- 11 zero quantity
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":0}]'::jsonb,'atk-11') $q$,'PT422','QP-ATOMIC11 zero quantity');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":0}]'::jsonb,'atk-reject11') $q$,'PT422','QP-ATOMIC11 zero quantity');
   -- 12 negative quantity
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":-1}]'::jsonb,'atk-12') $q$,'PT422','QP-ATOMIC12 negative quantity');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":-1}]'::jsonb,'atk-reject12') $q$,'PT422','QP-ATOMIC12 negative quantity');
   -- 13 excessive quantity
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":100001}]'::jsonb,'atk-13') $q$,'PT422','QP-ATOMIC13 excessive quantity');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":100001}]'::jsonb,'atk-reject13') $q$,'PT422','QP-ATOMIC13 excessive quantity');
   -- 14 empty batch
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[]'::jsonb,'atk-14') $q$,'PT422','QP-ATOMIC14 empty batch');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[]'::jsonb,'atk-reject14') $q$,'PT422','QP-ATOMIC14 empty batch');
   -- 15 excessive line count (>100)
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001',(select jsonb_agg(jsonb_build_object('product_id','a2000001-0000-0000-0000-000000000001','quantity',1)) from generate_series(1,101)),'atk-15') $q$,'PT422','QP-ATOMIC15 too many lines');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001',(select jsonb_agg(jsonb_build_object('product_id','a2000001-0000-0000-0000-000000000001','quantity',1)) from generate_series(1,101)),'atk-reject15') $q$,'PT422','QP-ATOMIC15 too many lines');
   -- 16 overflow (20000 * 100000 = 2e9 > 1e9)
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000006-0000-0000-0000-000000000006","quantity":100000}]'::jsonb,'atk-16') $q$,'PT422','QP-ATOMIC16 amount overflow');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000006-0000-0000-0000-000000000006","quantity":100000}]'::jsonb,'atk-reject16') $q$,'PT422','QP-ATOMIC16 amount overflow');
   raise notice 'PASS QP-ATOMIC5..16 rejection matrix (each rolled back)';
 end $$;
 
@@ -152,7 +152,7 @@ end $$;
 -- ── 20: unauthorized role (housekeeping) rejected ────────────────────────────
 do $$ begin
   perform set_config('request.jwt.claim.sub','66666666-0000-0000-0000-000000000006', true); -- housekeeping
-  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-20') $q$,'42501','QP-ATOMIC20 housekeeping forbidden');
+  perform pg_temp.qp_expect($q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-reject20') $q$,'42501','QP-ATOMIC20 housekeeping forbidden');
   perform set_config('request.jwt.claim.sub','88888888-0000-0000-0000-000000000008', true); -- staff CAN
   perform public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-20-staff');
   raise notice 'PASS QP-ATOMIC20 housekeeping rejected, staff allowed';
@@ -206,7 +206,7 @@ begin;
 select set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001',true);
 insert into public.pos_checks (id, hotel_id, outlet_id, status) values
   ('fc000004-0000-0000-0000-000000000004','aaaaaaaa-0000-0000-0000-00000000000a','0a000004-0000-0000-0000-00000000000d','open'), -- outlet moves hotels below
-  ('fc000005-0000-0000-0000-000000000005','aaaaaaaa-0000-0000-0000-00000000000a','0a000003-0000-0000-00000000000c','open'), -- outlet deactivated below
+  ('fc000005-0000-0000-0000-000000000005','aaaaaaaa-0000-0000-0000-00000000000a','0a000003-0000-0000-0000-00000000000c','open'), -- outlet deactivated below
   ('fc000006-0000-0000-0000-000000000006','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-00000000000a','open'), -- settle-replay
   ('fc000007-0000-0000-0000-000000000007','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-00000000000a','open'), -- price-replay
   ('fc000008-0000-0000-0000-000000000008','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-00000000000a','open'); -- totals (pre-existing item)
@@ -229,17 +229,17 @@ end $$;
 do $$ begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   -- C1 cross-hotel tax rate
-  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000007-0000-0000-0000-000000000007","quantity":1}]'::jsonb,'atk-c1') $q$,'PT403','ATOMIC-C1 cross-hotel tax rate');
+  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000007-0000-0000-0000-000000000007","quantity":1}]'::jsonb,'atk-cross01') $q$,'PT403','ATOMIC-C1 cross-hotel tax rate');
   -- C2 cross-hotel product department
-  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000008-0000-0000-0000-000000000008","quantity":1}]'::jsonb,'atk-c2') $q$,'PT403','ATOMIC-C2 cross-hotel product department');
+  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000008-0000-0000-0000-000000000008","quantity":1}]'::jsonb,'atk-cross02') $q$,'PT403','ATOMIC-C2 cross-hotel product department');
   -- C3 cross-hotel revenue-code department (fallback)
-  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000010-0000-0000-0000-000000000010","quantity":1}]'::jsonb,'atk-c3') $q$,'PT403','ATOMIC-C3 cross-hotel revenue-code department');
+  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000010-0000-0000-0000-000000000010","quantity":1}]'::jsonb,'atk-cross03') $q$,'PT403','ATOMIC-C3 cross-hotel revenue-code department');
   -- C4 inactive tax rate
-  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000009-0000-0000-0000-000000000009","quantity":1}]'::jsonb,'atk-c4') $q$,'PT403','ATOMIC-C4 inactive tax rate');
+  perform pg_temp.qp_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"product_id":"a2000009-0000-0000-0000-000000000009","quantity":1}]'::jsonb,'atk-cross04') $q$,'PT403','ATOMIC-C4 inactive tax rate');
   -- C5 cross-hotel outlet on the check
-  perform pg_temp.qp_expect_on('fc000004-0000-0000-0000-000000000004', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000004-0000-0000-0000-000000000004','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-c5') $q$,'PT403','ATOMIC-C5 cross-hotel outlet');
+  perform pg_temp.qp_expect_on('fc000004-0000-0000-0000-000000000004', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000004-0000-0000-0000-000000000004','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-cross05') $q$,'PT403','ATOMIC-C5 cross-hotel outlet');
   -- C6 inactive outlet on the check
-  perform pg_temp.qp_expect_on('fc000005-0000-0000-0000-000000000005', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000005-0000-0000-0000-000000000005','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-c6') $q$,'PT422','ATOMIC-C6 inactive outlet');
+  perform pg_temp.qp_expect_on('fc000005-0000-0000-0000-000000000005', $q$ select public.add_pos_product_items('aaaaaaaa-0000-0000-0000-00000000000a','fc000005-0000-0000-0000-000000000005','[{"product_id":"a2000001-0000-0000-0000-000000000001","quantity":1}]'::jsonb,'atk-cross06') $q$,'PT422','ATOMIC-C6 inactive outlet');
   raise notice 'PASS ATOMIC-C1..C6 accounting + outlet hotel-scoping';
 end $$;
 

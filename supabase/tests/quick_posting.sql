@@ -51,7 +51,7 @@ do $$
 declare r jsonb;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
-  r := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',3,null,null,null,null,'qp-ok-1');
+  r := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',3,null,null,null,null,'qp-ok-0001');
   assert (r->>'folio_entry_id') is not null, 'QP1 folio entry created';
   assert (r->>'created')::boolean, 'QP1 created=true';
   assert (r->>'amount_cents')::int = 1800, 'QP1 amount derived server-side (600*3)';
@@ -85,7 +85,7 @@ declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   begin
-    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','b5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-xres');
+    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','b5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-cross-res');
   exception when sqlstate 'PT404' then ok := true;
   end;
   assert ok, 'QP4 cross-hotel reservation rejected (folio_source_invalid)';
