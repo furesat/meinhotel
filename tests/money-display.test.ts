@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { formatMoneyCents } from "../lib/invoices/money";
 import { formatCentsForMoneyInput, parseMoneyDisplayToCents } from "../lib/money/display";
 
 test("money input always means major currency units", () => {
@@ -22,4 +23,9 @@ test("editable values are formatted with exactly two decimals", () => {
   assert.equal(formatCentsForMoneyInput(120), "1,20");
   assert.equal(formatCentsForMoneyInput(1250), "12,50");
   assert.equal(formatCentsForMoneyInput(-120), "-1,20");
+});
+
+test("displayed EUR values always show two decimal places", () => {
+  assert.match(formatMoneyCents(100, "EUR", "de-AT"), /1,00/);
+  assert.match(formatMoneyCents(120, "EUR", "de-AT"), /1,20/);
 });
