@@ -3,6 +3,7 @@ import { GlobalErrorBoundary } from "@/components/system/global-error-boundary";
 import { WindowHost } from "@/components/windows/window-host";
 import { WindowProvider } from "@/components/windows/window-context";
 import { StatusTransitionDialogProvider } from "@/components/front-office/status-transition-dialog";
+import { WindowsCommandPalette } from "@/components/front-office/windows-command-palette";
 import { CurrentRoleProvider } from "@/components/auth/current-role";
 import { LanguageProvider } from "@/components/i18n/language-context";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
@@ -36,6 +37,7 @@ export default async function ProtectedLayout({
           </CurrentRoleProvider>
         </AppShell>
       </GlobalErrorBoundary>
+      <WindowsCommandPalette />
       <WindowHost language={language} />
     </WindowProvider>
   );
