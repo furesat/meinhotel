@@ -22,17 +22,17 @@ insert into public.hotel_members (hotel_id, user_id, role) values
 on conflict do nothing;
 
 insert into public.tax_rates (id, hotel_id, name, rate_percent, kind, is_active) values
-  ('ta000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','USt 20', 20, 'other', true);
+  ('e1000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','USt 20', 20, 'other', true);
 insert into public.departments (id, hotel_id, code, name, type) values
   ('de000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Bar','revenue');
 insert into public.revenue_codes (id, hotel_id, code, name, kind, department_id, tax_rate_id, is_active, posts_to_folio) values
-  ('rc000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Bar Satış','beverage','de000001-0000-0000-0000-000000000001','ta000001-0000-0000-0000-000000000001', true,  true),   -- postable
-  ('rc000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','OLD','Pasif Kod','beverage','de000001-0000-0000-0000-000000000001','ta000001-0000-0000-0000-000000000001', false, true),   -- inactive
-  ('rc000003-0000-0000-0000-000000000003','aaaaaaaa-0000-0000-0000-00000000000a','INFO','Bilgi','beverage','de000001-0000-0000-0000-000000000001','ta000001-0000-0000-0000-000000000001', true,  false);  -- non-postable
+  ('c1000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Bar Satış','beverage','de000001-0000-0000-0000-000000000001','e1000001-0000-0000-0000-000000000001', true,  true),   -- postable
+  ('c1000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','OLD','Pasif Kod','beverage','de000001-0000-0000-0000-000000000001','e1000001-0000-0000-0000-000000000001', false, true),   -- inactive
+  ('c1000003-0000-0000-0000-000000000003','aaaaaaaa-0000-0000-0000-00000000000a','INFO','Bilgi','beverage','de000001-0000-0000-0000-000000000001','e1000001-0000-0000-0000-000000000001', true,  false);  -- non-postable
 insert into public.products (id, hotel_id, code, name, kind, unit_price_gross_cents, price_gross_cents, department_id, revenue_code_id, is_active) values
-  ('pr000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BEER','Efes Bira','extra',600,600,'de000001-0000-0000-0000-000000000001','rc000001-0000-0000-0000-000000000001', true),  -- active + postable RC
-  ('pr000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','OLDP','Pasif Ürün','extra',600,600,'de000001-0000-0000-0000-000000000001','rc000001-0000-0000-0000-000000000001', false), -- inactive product
-  ('pr000003-0000-0000-0000-000000000003','aaaaaaaa-0000-0000-0000-00000000000a','BADRC','Kötü Gelir Kodu','extra',600,600,'de000001-0000-0000-0000-000000000001','rc000002-0000-0000-0000-000000000002', true); -- links inactive RC
+  ('a2000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BEER','Efes Bira','extra',600,600,'de000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', true),  -- active + postable RC
+  ('a2000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','OLDP','Pasif Ürün','extra',600,600,'de000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', false), -- inactive product
+  ('a2000003-0000-0000-0000-000000000003','aaaaaaaa-0000-0000-0000-00000000000a','BADRC','Kötü Gelir Kodu','extra',600,600,'de000001-0000-0000-0000-000000000001','c1000002-0000-0000-0000-000000000002', true); -- links inactive RC
 
 -- Hotel A reservations: checked_in, confirmed, checked_in+locked.
 insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type, folio_locked) values
@@ -42,7 +42,7 @@ insert into public.reservations (id, hotel_id, primary_guest_id, status, check_i
 
 -- Hotel B (foreign tenant) product + reservation.
 insert into public.products (id, hotel_id, code, name, kind, unit_price_gross_cents, price_gross_cents, is_active) values
-  ('pb000001-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-00000000000b','BBEER','B Bira','extra',600,600, true);
+  ('ab000001-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-00000000000b','BBEER','B Bira','extra',600,600, true);
 insert into public.reservations (id, hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type, folio_locked) values
   ('b5000001-0000-0000-0000-000000000001','bbbbbbbb-0000-0000-0000-00000000000b','b9111111-0000-0000-0000-000000000001','checked_in','2036-01-01','2036-01-03',1,0,'overnight', false);
 
@@ -51,7 +51,7 @@ do $$
 declare r jsonb;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
-  r := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',3,null,null,null,null,'qp-ok-1');
+  r := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',3,null,null,null,null,'qp-ok-1');
   assert (r->>'folio_entry_id') is not null, 'QP1 folio entry created';
   assert (r->>'created')::boolean, 'QP1 created=true';
   assert (r->>'amount_cents')::int = 1800, 'QP1 amount derived server-side (600*3)';
@@ -72,7 +72,7 @@ declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   begin
-    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000003-0000-0000-0000-000000000003','pr000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-locked');
+    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000003-0000-0000-0000-000000000003','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-locked');
   exception when sqlstate 'PT423' then ok := true;
   end;
   assert ok, 'QP3 locked folio rejected (folio_locked / PT423)';
@@ -85,7 +85,7 @@ declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   begin
-    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','b5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-xres');
+    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','b5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-xres');
   exception when sqlstate 'PT404' then ok := true;
   end;
   assert ok, 'QP4 cross-hotel reservation rejected (folio_source_invalid)';
@@ -98,7 +98,7 @@ declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   begin
-    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pb000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-xprod');
+    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','ab000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-xprod');
   exception when sqlstate 'PT403' then ok := true;
   end;
   assert ok, 'QP5 cross-hotel product rejected (folio_source_invalid product)';
@@ -111,7 +111,7 @@ declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   begin
-    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000002-0000-0000-0000-000000000002',1,null,null,null,null,'qp-inactive-prod');
+    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000002-0000-0000-0000-000000000002',1,null,null,null,null,'qp-inactive-prod');
   exception when sqlstate 'PT422' then ok := true;
   end;
   assert ok, 'QP6 inactive product rejected (product_inactive)';
@@ -121,7 +121,7 @@ end $$;
 -- ── QP7: inactive revenue code (server action rejects; data condition) ───────
 do $$
 begin
-  assert (select is_active from public.revenue_codes where id='rc000002-0000-0000-0000-000000000002') = false,
+  assert (select is_active from public.revenue_codes where id='c1000002-0000-0000-0000-000000000002') = false,
     'QP7 revenue code inactive → rejected by quickPost* (revenue_code_unavailable)';
   raise notice 'PASS QP7 inactive revenue code';
 end $$;
@@ -129,7 +129,7 @@ end $$;
 -- ── QP8: posts_to_folio=false revenue code (server action rejects) ───────────
 do $$
 begin
-  assert (select posts_to_folio from public.revenue_codes where id='rc000003-0000-0000-0000-000000000003') = false,
+  assert (select posts_to_folio from public.revenue_codes where id='c1000003-0000-0000-0000-000000000003') = false,
     'QP8 revenue code not folio-postable → rejected by quickPost* (revenue_code_unavailable)';
   raise notice 'PASS QP8 non-postable revenue code';
 end $$;
@@ -138,7 +138,7 @@ end $$;
 do $$
 begin
   assert (select is_active from public.revenue_codes
-          where id = (select revenue_code_id from public.products where id='pr000003-0000-0000-0000-000000000003')) = false,
+          where id = (select revenue_code_id from public.products where id='a2000003-0000-0000-0000-000000000003')) = false,
     'QP9 product routes to inactive revenue code → rejected by quickPost* (revenue_code_unavailable)';
   raise notice 'PASS QP9 product linked to unavailable revenue code';
 end $$;
@@ -149,7 +149,7 @@ declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','88888888-0000-0000-0000-000000000008', true); -- staff
   begin
-    perform public.create_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','Manuel', 1, 12000, 20, 'de000001-0000-0000-0000-000000000001','rc000001-0000-0000-0000-000000000001', null, null, null, null, null, 'qp-staff-manual');
+    perform public.create_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','Manuel', 1, 12000, 20, 'de000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', null, null, null, null, null, 'qp-staff-manual');
   exception when sqlstate '42501' then ok := true;
   end;
   assert ok, 'QP10 staff manual posting forbidden (financial_transaction_forbidden)';
@@ -161,10 +161,10 @@ do $$
 declare r jsonb;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true); -- owner
-  r := public.create_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','Manuel Owner', 1, 12000, 20, 'de000001-0000-0000-0000-000000000001','rc000001-0000-0000-0000-000000000001', null, null, null, null, null, 'qp-owner-manual');
+  r := public.create_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','Manuel Owner', 1, 12000, 20, 'de000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', null, null, null, null, null, 'qp-owner-manual');
   assert (r->>'folio_entry_id') is not null and (r->>'created')::boolean, 'QP11 owner manual posting created';
   perform set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004', true); -- manager
-  r := public.create_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','Manuel Manager', 1, 8000, 20, 'de000001-0000-0000-0000-000000000001','rc000001-0000-0000-0000-000000000001', null, null, null, null, null, 'qp-manager-manual');
+  r := public.create_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','Manuel Manager', 1, 8000, 20, 'de000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', null, null, null, null, null, 'qp-manager-manual');
   assert (r->>'folio_entry_id') is not null and (r->>'created')::boolean, 'QP11 manager manual posting created';
   raise notice 'PASS QP11 owner/manager can manual post';
 end $$;
@@ -174,8 +174,8 @@ do $$
 declare a jsonb; b jsonb; n int;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
-  a := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-idem-A');
-  b := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-idem-A');
+  a := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-idem-A');
+  b := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-idem-A');
   assert (a->>'folio_entry_id') = (b->>'folio_entry_id'), 'QP12 replay returns the original folio entry id';
   assert (b->>'idempotent_replay')::boolean, 'QP12 second call flagged idempotent_replay';
   select count(*) into n from public.financial_txn_idempotency where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a' and operation_type='product_folio_charge' and idempotency_key='qp-idem-A';
@@ -188,9 +188,9 @@ do $$
 declare ok boolean := false;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
-  perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-conflict');
+  perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-conflict');
   begin
-    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',2,null,null,null,null,'qp-conflict'); -- qty 1 → 2
+    perform public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',2,null,null,null,null,'qp-conflict'); -- qty 1 → 2
   exception when sqlstate 'PT409' then ok := true;
   end;
   assert ok, 'QP13 same key + changed payload → folio_idempotency_conflict (PT409)';
@@ -203,7 +203,7 @@ declare before int; after int; r jsonb;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   select count(*) into before from public.folio_entries where reservation_id='a5000001-0000-0000-0000-000000000001';
-  r := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','pr000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-newkey');
+  r := public.create_product_folio_charge('aaaaaaaa-0000-0000-0000-00000000000a','a5000001-0000-0000-0000-000000000001','a2000001-0000-0000-0000-000000000001',1,null,null,null,null,'qp-newkey');
   select count(*) into after from public.folio_entries where reservation_id='a5000001-0000-0000-0000-000000000001';
   assert (r->>'created')::boolean and after = before + 1, 'QP14 a fresh key creates a new folio entry';
   raise notice 'PASS QP14 new key creates a new charge';
@@ -212,7 +212,7 @@ end $$;
 -- ── QP15/16/17: POS Definitions RLS — member SELECT, owner/manager-only writes ─
 -- Seed a base outlet as superuser (bypasses RLS) so members have a row to read.
 insert into public.pos_outlets (id, hotel_id, code, name, active) values
-  ('ou000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Ana Bar', true);
+  ('0a000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Ana Bar', true);
 
 do $$
 declare n int; ok boolean;
@@ -236,14 +236,14 @@ begin
   assert ok, 'QP16 staff INSERT into pos_outlets denied (42501)';
 
   set local role authenticated;
-  update public.pos_outlets set name='hacked' where id='ou000001-0000-0000-0000-000000000001';
+  update public.pos_outlets set name='hacked' where id='0a000001-0000-0000-0000-000000000001';
   get diagnostics n = row_count;
   reset role;
   assert n = 0, 'QP16 staff UPDATE affects 0 rows';
-  assert (select name from public.pos_outlets where id='ou000001-0000-0000-0000-000000000001') = 'Ana Bar', 'QP16 outlet unchanged';
+  assert (select name from public.pos_outlets where id='0a000001-0000-0000-0000-000000000001') = 'Ana Bar', 'QP16 outlet unchanged';
 
   set local role authenticated;
-  delete from public.pos_outlets where id='ou000001-0000-0000-0000-000000000001';
+  delete from public.pos_outlets where id='0a000001-0000-0000-0000-000000000001';
   get diagnostics n = row_count;
   reset role;
   assert n = 0, 'QP16 staff DELETE affects 0 rows';

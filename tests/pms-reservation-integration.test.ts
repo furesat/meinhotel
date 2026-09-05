@@ -1423,6 +1423,8 @@ run("idempotency: POS room settlement — retry no double-post, no reservation r
   const outlet = "d0000000-0000-0000-0000-0000000000f1";
   const check = "d0000000-0000-0000-0000-0000000000c1";
   psql(
+    // Fixture writes must carry the seeded owner through the POS guards.
+    `select set_config('request.jwt.claim.sub','${U1}',true);` +
     `insert into public.pos_outlets (id,hotel_id,code,name) values ('${outlet}','${HA}','BAR1','Bar') on conflict do nothing;` +
     `insert into public.pos_checks (id,hotel_id,outlet_id,status) values ('${check}','${HA}','${outlet}','open') on conflict do nothing;` +
     `insert into public.pos_check_items (hotel_id,check_id,description,quantity,unit_price_gross_cents,line_gross_cents) values ('${HA}','${check}','Beer',2,500,1000);`,

@@ -50,6 +50,9 @@ insert into public.products (id, hotel_id, code, name, kind, unit_price_gross_ce
   ('a2000006-0000-0000-0000-000000000006','aaaaaaaa-0000-0000-0000-00000000000a','EXP','Pahalı','extra',20000,20000,'d1000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', true);
 insert into public.pos_outlets (id, hotel_id, code, name, active) values
   ('0a000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Bar A', true);
+-- Scope the owner identity to fixture creation; each scenario sets its own actor.
+begin;
+select set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001',true);
 insert into public.pos_checks (id, hotel_id, outlet_id, status) values
   ('fc000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- rejection matrix
   ('fc000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- catalog-only + replay
@@ -60,6 +63,7 @@ insert into public.pos_checks (id, hotel_id, outlet_id, status) values
   ('fc000008-0000-0000-0000-000000000008','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- check-note overflow
   ('fc000009-0000-0000-0000-000000000009','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- full basket commit
   ('fc00000c-0000-0000-0000-00000000000c','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'); -- manager allowed
+commit;
 
 -- Assert a call raises the given SQLSTATE and leaves BOTH the check items AND the
 -- check note unchanged (all-or-nothing across the whole basket).

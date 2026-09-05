@@ -1,53 +1,27 @@
-st: stable
-phase: occupant-integrity-hardening
-prior_merged: "Branch RESTARTED off origin/main after PR #139 MERGED (occupant context persistence + primary GuestPicker convergence; migration 20260725130000_reservation_occupant_context.sql). The earlier commercial work — merged PR #137 'feat(pricing): add agency-contract commercial pricing foundation', last additive migration 20260724120000_commercial_pricing_core.sql — is untouched."
-last: "fix(reservations): harden occupant integrity — direct-DML lockdown, unnamed-slot persistence, SQL-level slot validation, primary-context leakage. Follow-up to merged #139. Because 20260725130000 is now merged (historical) and its prod-applied state is unverifiable, a NEW forward-only corrective migration 20260725140000_reservation_occupant_context_hardening.sql applies the fixes rather than editing the released file."
-hardening:
-- "FIX1 direct-DML lockdown: dropped the member INSERT/UPDATE/DELETE RLS policies on reservation_occupants (SELECT kept) + REVOKE authenticated/anon DML. Canonical writes ONLY via the SECURITY DEFINER RPC (owner, bypasses RLS). Every authenticated role denied direct INSERT (RLS violation); UPDATE/DELETE filtered to 0 rows. Proven per-role in the PG harness."
-- "FIX2 unnamed slots: reservation_occupants.guest_id NULLABLE; unique(reservation_id,guest_id) → PARTIAL unique index (where guest_id is not null); same-hotel guest FK still applies when guest_id present. create_pms_reservation persists an UNNAMED active slot (slot/kind/ordinal/age/nationality/dob, NULL guest, NO stay_guest). Server reception.ts now FORWARDS unnamed slots (was dropping them). Reload: occupant-reload.ts guestId nullable + reconstructOccupantSlots derives the exact set from reservation counts and overlays persisted rows (legacy gaps → unnamed slots)."
-- "FIX3 DB slot integrity (fail closed): CHECK constraints slot-prefix=kind, suffix=ordinal, no-leading-zero, accompanying≠adult-0. New pms_assert_structured_occupants validator — a payload where EVERY element carries slot_key is STRUCTURED and validated in-DB (exact legal set, unknown keys, duplicate slot/guest, id-based primary-as-additional) raising typed PT430 pms_occupant_context_invalid / PT409 primary_as_additional (mapped safely in transactions.ts). Legacy {guest_id} payloads keep deterministic fallback slots. record_occupant_context upserts on slot_key (supports null guest)."
-- "FIX4 primary context leakage: PrimaryGuestPicker is selection-aware (prefilledFrom guest id). Switching guests RESETS stay nationality/contact to the new guest (never carries A→B); clearing the primary clears context; contact submitted ONLY when explicitly enabled (never-opened/removed → empty); stay overrides live in hidden reservation fields, never rewrite a profile. New DOM tests cover A→B switch, never-opened, enabled-blank, remove, clear-primary, no-profile-write."
-work:
-- "MIGRATION 20260725130000_reservation_occupant_context.sql (additive, forward-only, NOT applied to prod): new reservation_occupants table (role primary/accompanying, kind adult/child, ordinal, stable slot_key, child age_at_checkin, stay-context nationality/date_of_birth + primary stay phone/email) with DB constraints (allowed roles/kinds, non-neg ordinal, valid age, one-primary-per-reservation partial unique, unique slot, unique guest, slot-format check, same-hotel composite FKs) + RLS (member read/write, mirrors reservation_guests) + guests unique(hotel_id,id). create_pms_reservation KEEPS its 19-arg signature (recreated VERBATIM from 20260721160000 + occupant-context persistence). pms_rebuild_reservation_stay recreated VERBATIM from 202607170004 (registration-lock/DRAFT/archive logic intact) + a final pass mirroring kind/age onto stay_guests (CHILD only with a known age → child-age constraint safe). Deterministic backfill (primary→adult-0, accompanying→ordered adult; child ages NEVER invented). Idempotent."
-- "STRICT PAYLOAD lib/front-office/occupant-payload.ts: rejects UNKNOWN keys (exact 8-key contract), leading-zero/negative slot indexes, kind mismatch, duplicate slot/guest, bad uuid/dob/age; validateOccupantSlots enforces the EXACT legal accompanying set for the declared occupancy (adults=3,children=2 → adult-1,adult-2,child-0,child-1); adult-0 (primary) rejected as accompanying. The client now submits EVERY active slot once (unnamed slot = null guest)."
-- "TYPED OCCUPANT ERRORS lib/front-office/occupant-errors.ts: occupant_guest_not_found / occupant_cross_hotel / occupant_duplicate / primary_as_additional / occupant_count_mismatch / occupant_slot_invalid / occupant_slot_missing / occupant_unknown_field / occupant_name_required / child_age_missing / occupant_context_invalid → safe TR/DE/EN messages (reference i18n occupantErrors group) naming the human slot (Adult 2 / Child 1); no UUID/SQL/table leak."
-- "SERVER server/actions/reception.ts: collectAdditionalGuests now strict-parses, exact-slot-validates, rejects primary-as-additional BEFORE the RPC, verifies each occupant guest exists in THIS hotel via the RLS-scoped client (not picker results), and maps each occupant to slot/kind/ordinal/child-age + stay nationality/dob. Primary nationality + optional contact ride p_guest as STAY context (never overwrites an existing profile). guest-lookup.ts GUEST_COLUMNS + ReceptionGuestRow gain date_of_birth; updateReceptionGuest PATCHes ONLY presented fields (nationality/dob optional). transactions.ts PmsAdditionalGuest gains slot_key/kind/ordinal/age_at_checkin; PmsGuestInput gains stay_phone/stay_email."
-- "CLIENT: guest-picker.tsx is CONTEXT-AWARE (GuestPickerContext {kind, showNationality, showDateOfBirth, showContact}) — child editor = name+nationality+DOB, accompanying adult = name+nationality (no phone/email), primary = required-field-aware create; pencil = explicit profile edit PATCHing only presented fields; date_of_birth prefilled from profile; imperative handle (focus/openCreate) + onCommitted + requiredFields. reservation-occupants.tsx = REAL pre-reduction confirmation state machine (committed vs requested occupancy; a lossy reduction keeps the count, keeps slots visible, names affected occupants, reverts the parent inputs; Cancel keeps all, Confirm commits + drops; NO window.confirm) and submits the all-slots strict payload with derived child age. PRIMARY CONVERGENCE: new primary-guest-picker.tsx (thin forwardRef wrapper over the SAME GuestPicker) — canonical primary_guest_id contract, early nationality (primary_nationality), optional collapsed contact (primary_phone/email, prefilled, clearable, preserved) — replaces reception-screen's GuestCombobox (removed) as Adult 1. SelectedGuest gains date_of_birth."
-- "RELOAD lib/front-office/occupant-reload.ts (read-only): reconstructOccupants sorts persisted rows into Adult 1 (primary)/Adult 2/Child 1 with role/kind/order/guest/age/nationality/dob — proof a saved reservation reloads from persisted context, not React state."
-scope_deferred_ok:
-- "editing occupants on an EXISTING reservation (load-into-form) — this PR persists on create; the reload helper + reservation_occupants make the loader a straightforward follow-up."
-- "full reservation/pricing-form rebuild + commercial pricing preview/contract integration."
-mobile: "Occupant fields/buttons use 44px targets (h-11/min-h-11); slots stack (grid, sm: breakpoints only); the reduction dialog is a custom in-flow alertdialog (no native confirm). GuestPicker editor Escape closes the editor first (stopPropagation) before the reservation dialog. jsdom cannot measure layout; class-level targets asserted, visual sheet polish is incremental."
-verify:
+st: unstable
+phase: active
+last: "PR #149: fixed CI fixture setup against the POS security guards; PostgreSQL CI verification pending."
+pr: "149, fix/ci-required-gate-hardening; do not merge or create another branch/PR."
+root_cause:
+- "Run 33967561425 step 8: 902 tests, 894 pass, 8 fail, 0 skip; exited 1 normally, no timeout."
+- "First failure: pms-reservation-integration.test.ts POS room settlement fixture had no auth.uid(), raising pos_forbidden."
+- "Other failures: missing POS fixture actors, non-hex UUIDs in two SQL fixtures, and security product fixture omitted canonical price_gross_cents."
+chg:
+- "Fixture actors are transaction-local; settled checks follow the real payment lifecycle; outlet rejection scenarios retain unavailable/cross-hotel state."
+- "UUID fixture guard and all existing assertions retained; ci.yml unchanged."
+vfy:
+- c: "npm ci"
+  r: pass
 - c: "npm run typecheck"
   r: pass
-- c: "npm run lint"
-  r: pass
-- c: "npm test"
-  r: pass
-  n: "730 pass / 0 fail / 72 skipped (DB suites skip without PMS_TEST_DATABASE_URL)"
-- c: "npm run build"
+- c: "node --import tsx --test tests/uuid-fixtures.test.ts"
   r: pass
 - c: "git diff --check"
   r: pass
-- c: "PMS_TEST_DATABASE_URL=… npm test (disposable PostgreSQL 16, run as unprivileged pguser)"
-  r: pass
-  n: "reservation_occupant_context.sql (O1–O7, O1 occupancy aligned to exact-slot rule) + reservation_occupant_hardening.sql (H1–H5) + direct-DML role-denial test + hardening-migration idempotency + every existing PMS/authz SQL suite green"
-migrations: "ADD 20260725140000_reservation_occupant_context_hardening.sql (forward-only, additive, idempotent, PG16/17-safe). Owner applies MANUALLY AFTER 20260725130000. 20260725130000 itself is UNCHANGED (merged/historical). Neither is applied to production by this branch."
-existing_migration_state:
-- "20260725130000_reservation_occupant_context.sql: merged to main in PR #139 but NOT applied to production by this work (owner applies migrations manually; a merge does not run them). Live prod-applied state is UNVERIFIABLE from this environment (manual SQL-editor applications are not tracked). NOT edited (historical). The corrective 20260725140000 applies the fixes safely whether or not 130000 has been run."
-- "20260725120000_reference_definitions_admin_rls.sql (merged PR #138): present locally; remote-applied state UNCERTAIN. Not applied or modified here."
-db_target:
-- "project ref kfyollhoxqgdbseptnjg (meinhotel, eu-west-1) — the ONLY project; backs the deployed app. This task did NOT touch prod; all DB proof ran on a disposable local PostgreSQL 16."
+- c: "Full PostgreSQL suite"
+  r: pending
+  n: "Local environment denies user mapping/ptrace/socket operations; use this PR's disposable PostgreSQL 16 Actions service for real DB verification."
 next:
-- "load an EXISTING reservation's occupants into the quick form (server reader over reservation_occupants + reconstructOccupantSlots; edit/persist through the same strict payload)."
-- "commercial pricing preview from persisted child ages (childPricingAges reconstructable from reservation_occupants)."
-- "mobile bottom-sheet polish for the guest search/editor when the keyboard is up (browser-verified)."
+- "Follow the new Actions run; inspect any failures and fix them until both required checks succeed."
 avoid:
-- "Do NOT edit merged/historical migrations (20260725130000 etc.) — add a forward-only corrective migration instead; a manual prod apply is untracked so an in-place edit can silently diverge prod."
-- "Do NOT rebase pms_rebuild_reservation_stay / create_pms_reservation on an OLDER body — recreate from the latest (202607170004 rebuild, 20260725130000 create) + additions."
-- "Do NOT change create_pms_reservation's 19-arg signature — extend the JSON interpretation."
-- "Do NOT allow direct authenticated DML on reservation_occupants — RLS has no write policy; writes go through the RPC."
-- "Do NOT carry one guest's stay contact/nationality into another guest; reset on selection change."
-- "Do NOT invent a child's age; unknown stays NULL and the occupant stays ACCOMPANYING."
-pr: "Branch claude/occupant-integrity-primary-mobile RESTARTED off origin/main (PR #139 merged). Follow-up hardening → a NEW PR (a merged PR cannot track new work). Not merged, not deployed, no migrations applied to prod."
+- "No skip/removal/relaxed assertions, timeout increase, gate weakening, production DB changes or merge."
