@@ -45,8 +45,9 @@ refresh while nights stayed `unposted` and no folio charge survived.
 
 ## Canonical catch-up range
 
-The repair was not just five pricing migrations. The full repository chain after
-`20260722130000` had to be reconciled in timestamp order:
+The repair was not just five pricing migrations. The production schema and
+history had to be reconciled through the complete repository chain after
+`20260722130000`:
 
 1. `20260722140000_pos_atomic_basket.sql`
 2. `202607230001_reservation_pricing_snapshot.sql`
@@ -60,10 +61,15 @@ The repair was not just five pricing migrations. The full repository chain after
 10. `20260730120000_reservation_commercial_pricing.sql`
 11. `20260731120000_reservation_pricing_trusted_commit.sql`
 12. `20260801120000_pricing_snapshot_append_only.sql`
-13. `20260801130000_verify_pricing_production_deployment.sql`
 
-Production migration history was reconciled to those canonical versions after
-the schema was brought to the same state.
+Production history is now canonical through `20260801120000`.
+
+The next migration, `20260801130000_verify_pricing_production_deployment.sql`, is
+part of this PR. Its SQL was executed directly against production and passed, but
+its migration-history row is intentionally **not** recorded before this PR is
+merged. That keeps the production migration ledger from getting ahead of the
+`main` branch. Normal deployment after merge will run the idempotent checkpoint
+and record `20260801130000` itself.
 
 ## Verification checkpoint
 
@@ -129,6 +135,8 @@ the reservation-pricing header function.
    deployment check for this incident class.
 6. Keep trusted financial/pricing RPCs inaccessible to `anon` and
    `authenticated` unless a migration explicitly documents otherwise.
+7. Never record a migration version in production before that migration exists on
+   the branch used for deployment.
 
 ## Regression coverage
 
