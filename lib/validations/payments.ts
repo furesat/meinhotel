@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { parseMoneyToCents } from "@/lib/invoices/money";
 
+// A payment amount is always positive: charge vs refund carries the direction.
 function displayToCents(value: unknown) {
-  if (typeof value !== "string") return undefined;
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : undefined;
+  if (typeof value !== "string" || !/\d/.test(value)) return undefined;
+  return parseMoneyToCents(value);
 }
 
 export const paymentSchema = z.object({

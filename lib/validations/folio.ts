@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseMoneyToCents } from "@/lib/invoices/money";
 
 const uuid = z.string().uuid("Invalid record id.");
 const optionalUuid = z.string().uuid().optional().or(z.literal("")).transform((v) => v || null);
@@ -17,11 +18,10 @@ export const idempotencyKey = z
 
 // Exported so the optimistic folio preview can show the same amount the server
 // will parse; the server-side schema below stays the source of truth.
+// Signed: a folio correction may legitimately be negative.
 export function displayToCents(value: unknown) {
-  if (typeof value !== "string") return undefined;
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : undefined;
+  if (typeof value !== "string" || !/\d/.test(value)) return undefined;
+  return parseMoneyToCents(value, { signed: true });
 }
 
 export const folioChargeSchema = z.object({

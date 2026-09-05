@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
 import { CreateHotelForm } from "@/components/create-hotel-form";
+import { DefinitionFilter } from "@/components/settings/definition-filter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -145,7 +146,7 @@ function Team({members,s}:any){return <Card><CardHeader><CardTitle>{s.sections.t
 function navCls(active: boolean) { return `flex min-h-11 items-center rounded-xl px-3 py-2 text-sm font-medium ${active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`; }
 function labelSection(key: string, s: any, hd?: any, hd2?: any) { const m: Record<string,string> = { "board-types": s.sections.boardTypes, "rate-types": s.sections.rateTypes, "department-groups": s.sections.departmentGroups, "revenue-codes": s.sections.revenueCodes, "pos-definitions": s.sections.posDefinitions, "segment-groups": s.sections.segmentGroups, "source-codes": s.sections.sourceCodes, "cancellation-rules": s.sections.cancellationRules, "payment-methods": s.sections.paymentMethods, einvoice: s.sections.einvoice, "system-health": "System Health", "booking-engine": "Booking Engine", "hotel-profile": hd?.profile.title, "hotel-defaults": hd?.defaults.title, "hotel-defaults-2": hd2?.title }; return m[key] ?? s.sections[key] ?? key; }
 function optionList(rows:any[], label=(r:any)=>[r.code,r.name].filter(Boolean).join(" · ")):[string,string][] { return [["", "—"], ...rows.map((r:any)=>[r.id,label(r)] as [string,string])]; }
-function DefCard({title, children}:{title:string;children:React.ReactNode}){return <Card><CardHeader><CardTitle>{title}</CardTitle><CardDescription><input className="h-10 w-full max-w-sm rounded-xl border px-3 text-sm" placeholder="Search / Ara / Suchen" /></CardDescription></CardHeader><CardContent className="space-y-3">{children}</CardContent></Card>}
+function DefCard({title, children}:{title:string;children:React.ReactNode}){return <Card><CardHeader><CardTitle>{title}</CardTitle></CardHeader><CardContent className="space-y-3"><DefinitionFilter placeholder="Ara / Search / Suchen" noMatchLabel="Eşleşen tanım yok.">{children}</DefinitionFilter></CardContent></Card>}
 function Hidden({id,hotelId}:{id?:string;hotelId:string}){return <>{id?<input type="hidden" name="id" value={id}/>:null}<input type="hidden" name="hotel_id" value={hotelId}/></>}
 function DeleteForm({id,hotelId,action,s}:{id:string;hotelId:string;action:(fd:FormData)=>void;s:any}){const fid=`del-${id}`;return <><form id={fid} action={action}><Hidden id={id} hotelId={hotelId}/></form><ConfirmSubmit formId={fid} variant="secondary" message={s.confirms.deleteDefinition}>{s.actions.remove}</ConfirmSubmit></>}
 function activeCheck(row:any,s:any){return <Check name="is_active" label={s.fields.active} defaultChecked={row?.is_active ?? true}/>}

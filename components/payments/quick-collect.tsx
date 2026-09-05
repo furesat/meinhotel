@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/submit-button";
-import { formatMoneyCents } from "@/lib/invoices/money";
+import { formatMoneyCents, parseMoneyToCents } from "@/lib/invoices/money";
 import { recordPayment } from "@/server/actions/payments";
 import type { PaymentStrings } from "@/lib/payments/i18n";
 
@@ -35,7 +35,7 @@ export function QuickCollect({
   idempotencyKey: string;
 }) {
   const [amount, setAmount] = useState(openBalanceCents > 0 ? (openBalanceCents / 100).toFixed(2) : "");
-  const amountCents = useMemo(() => parseCurrencyToCents(amount), [amount]);
+  const amountCents = useMemo(() => parseMoneyToCents(amount), [amount]);
 
   if (methods.length === 0) return null;
 
@@ -57,6 +57,11 @@ export function QuickCollect({
         placeholder={strings.amountPlaceholder}
         className="h-10 w-28 rounded-xl border bg-white px-3 text-sm tabular-nums"
       />
+      {/* One tap books this immediately, so the resolved amount is shown next
+          to the buttons rather than only after the fact. */}
+      <span aria-live="polite" className={`text-sm font-semibold tabular-nums ${amountCents > 0 ? "text-foreground" : "text-muted-foreground"}`}>
+        {amountCents > 0 ? formatMoneyCents(amountCents, currency) : "—"}
+      </span>
       {openBalanceCents > 0 && amountCents !== openBalanceCents ? (
         <button
           type="button"
@@ -90,10 +95,4 @@ function MethodButton({ method, label, disabled }: { method: QuickMethod; label:
       {label}
     </Button>
   );
-}
-
-function parseCurrencyToCents(value: string) {
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : 0;
 }

@@ -74,6 +74,66 @@ export function computeInvoiceTotals(lines: LineInput[]): InvoiceTotals {
   return { groups, subtotal_net_cents, tax_total_cents, total_gross_cents };
 }
 
+/**
+ * Parse an operator-typed money string into integer cents.
+ *
+ * Cash-desk input is messy: "1.234,56", "1234.56", "1,5", "€ 90". Every payment
+ * surface must read those identically, so this is the ONE parser — duplicating
+ * it per form is how a decimal point silently becomes a thousands separator.
+ *
+ * Separator resolution (deterministic, no locale guessing at the call site):
+ *   1. Both "." and "," present  -> the LAST one is the decimal separator.
+ *   2. One separator, repeated   -> grouping ("1.234.567").
+ *   3. One separator, once:
+ *        ","                     -> decimal (de-AT/tr-TR convention).
+ *        "."  1-2 digits after   -> decimal ("12.50").
+ *        "."  exactly 3 after    -> grouping ONLY if the leading group is a
+ *                                   plausible one (1-3 digits, not "0"), so
+ *                                   "1.500" is 1500 but "0.500" is 0,50.
+ *        "."  4+ digits after    -> decimal (cannot be a thousands group).
+ *
+ * Non-negative by default: for a payment the sign comes from its type
+ * (charge/refund), never from what the operator typed. Pass `signed` where a
+ * leading minus is meaningful — a folio correction or a negative invoice line.
+ * Returns 0 for anything that is not a usable number, so callers can treat 0 as
+ * "nothing entered".
+ */
+export function parseMoneyToCents(input: string, options?: { signed?: boolean }): number {
+  const raw = input ?? "";
+  const negative = options?.signed === true && /^\s*-/.test(raw);
+  const cleaned = raw.replace(/[^\d.,]/g, "");
+  if (!/\d/.test(cleaned)) return 0;
+
+  const lastDot = cleaned.lastIndexOf(".");
+  const lastComma = cleaned.lastIndexOf(",");
+  const dots = (cleaned.match(/\./g) ?? []).length;
+  const commas = (cleaned.match(/,/g) ?? []).length;
+
+  let decimalAt = -1;
+  if (lastDot >= 0 && lastComma >= 0) {
+    decimalAt = Math.max(lastDot, lastComma);
+  } else if (commas === 1) {
+    decimalAt = lastComma;
+  } else if (dots === 1) {
+    const after = cleaned.length - lastDot - 1;
+    const before = cleaned.slice(0, lastDot);
+    const groupingShaped = after === 3 && /^\d{1,3}$/.test(before) && before !== "0";
+    if (!groupingShaped) decimalAt = lastDot;
+  }
+
+  const whole = (decimalAt >= 0 ? cleaned.slice(0, decimalAt) : cleaned).replace(/[.,]/g, "");
+  const fraction = decimalAt >= 0 ? cleaned.slice(decimalAt + 1).replace(/[.,]/g, "") : "";
+
+  // Integer arithmetic only. Going through a float here is what makes "1,005"
+  // land on 1.00 instead of 1.01 (1.005 * 100 === 100.49999999999999).
+  const units = Number.parseInt(whole || "0", 10);
+  const centsDigits = Number.parseInt(fraction.slice(0, 2).padEnd(2, "0") || "0", 10);
+  const carry = Number.parseInt(fraction.charAt(2) || "0", 10) >= 5 ? 1 : 0;
+  if (!Number.isFinite(units) || !Number.isFinite(centsDigits)) return 0;
+  const magnitude = units * 100 + centsDigits + carry;
+  return negative ? -magnitude : magnitude;
+}
+
 /** Format integer cents as a localized money string (e.g. "1.234,50 €"). */
 export function formatMoneyCents(cents: number, currency: string, locale = "de-AT"): string {
   try {

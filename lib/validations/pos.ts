@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseMoneyToCents } from "@/lib/invoices/money";
 
 const uuid = z.string().uuid("Invalid record id.");
 const optionalUuid = z.string().uuid().optional().or(z.literal("")).transform((v) => v || null);
@@ -6,11 +7,10 @@ const optionalText = z.string().trim().max(300).optional().transform((v) => v ||
 const checkbox = z.union([z.literal("on"), z.literal("true"), z.literal("1"), z.literal(""), z.boolean()]).optional().transform((v) => v === "on" || v === "true" || v === "1" || v === true);
 const code = z.string().trim().min(1, "Code is required.").max(40).transform((v) => v.toUpperCase());
 
+// Signed: POS supports negative corrections on a check.
 function displayToCents(value: unknown): number | null {
-  if (typeof value !== "string" || value.trim() === "") return null;
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : null;
+  if (typeof value !== "string" || !/\d/.test(value)) return null;
+  return parseMoneyToCents(value, { signed: true });
 }
 
 export const posOutletSchema = z.object({

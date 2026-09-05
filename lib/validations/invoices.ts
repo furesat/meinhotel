@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseMoneyToCents } from "@/lib/invoices/money";
 
 export const uuid = z.string().uuid("Invalid record id.");
 const optionalText = z.string().trim().optional().transform((value) => value || null);
@@ -6,11 +7,10 @@ const optionalText = z.string().trim().optional().transform((value) => value || 
 export const invoiceItemKind = z.enum(["accommodation", "food", "extra", "city_tax"]);
 
 // Parse a localized money string ("150,00 €" / "150.00") into integer gross cents.
+// Signed: an invoice line may be a negative correction.
 function displayToCents(value: unknown): number | null {
-  if (typeof value !== "string" || value.trim() === "") return null;
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : null;
+  if (typeof value !== "string" || !/\d/.test(value)) return null;
+  return parseMoneyToCents(value, { signed: true });
 }
 
 // Drafts are created either from a reservation or standalone (reservation_id null).

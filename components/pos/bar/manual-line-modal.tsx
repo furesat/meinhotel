@@ -12,11 +12,11 @@ import { useState } from "react";
 import type { BarPosRevenueCode } from "@/lib/pos/bar-types";
 import type { BarPosStrings } from "@/lib/pos/bar-i18n";
 import { PosButton } from "@/components/pos/bar/primitives";
+import { parseMoneyToCents } from "@/lib/invoices/money";
 
 function toCents(value: string): number | null {
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : null;
+  if (!/\d/.test(value)) return null;
+  return parseMoneyToCents(value, { signed: true });
 }
 
 export function ManualLineModal({

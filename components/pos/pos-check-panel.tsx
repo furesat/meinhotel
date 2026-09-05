@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { formatMoneyCents } from "@/lib/invoices/money";
+import { formatMoneyCents, parseMoneyToCents } from "@/lib/invoices/money";
 import { posCheckTotals, posLineGross } from "@/lib/pos/totals";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/submit-button";
@@ -500,8 +500,6 @@ function normalizeItems(items: PosQuickItem[]): PosQuickItem[] {
 }
 
 function displayToCents(value: string): number | null {
-  if (value.trim() === "") return null;
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(parsed * 100) : null;
+  if (!/\d/.test(value)) return null;
+  return parseMoneyToCents(value, { signed: true });
 }
