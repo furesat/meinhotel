@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Typecheck and PostgreSQL regression tests
@@ -30,6 +34,7 @@ jobs:
           --health-retries=12
 
     env:
+      CI: true
       PMS_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/meinhotel_test
 
     steps:
@@ -58,4 +63,18 @@ jobs:
         run: npm run typecheck
 
       - name: Run full test suite against disposable PostgreSQL
-        run: npx tsx --test --test-concurrency=1 tests/*.test.ts
+        run: timeout --signal=TERM 20m npx tsx --test --test-concurrency=1 tests/*.test.ts
+
+  required:
+    name: CI required gate
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require regression suite success
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "Regression suite result: $TEST_RESULT"
+          test "$TEST_RESULT" = "success"
