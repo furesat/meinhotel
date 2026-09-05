@@ -105,6 +105,8 @@ run("BASKET-CONC: two concurrent identical baskets create ONE item set", async (
   const product = "a2000009-0000-0000-0000-000000000009";
   const check = "fc000099-0000-0000-0000-000000000099";
   psql(
+    // Fixture writes must carry the seeded owner through the POS guards.
+    `select set_config('request.jwt.claim.sub','${U1}',true);` +
     `insert into public.pos_outlets (id,hotel_id,code,name,active) values ('${outlet}','${HA}','BAR','Bar',true);` +
       `insert into public.products (id,hotel_id,code,name,kind,unit_price_gross_cents,price_gross_cents,is_active) values ('${product}','${HA}','BEER','Efes','extra',600,600,true);` +
       `insert into public.pos_checks (id,hotel_id,outlet_id,status) values ('${check}','${HA}','${outlet}','open');`,

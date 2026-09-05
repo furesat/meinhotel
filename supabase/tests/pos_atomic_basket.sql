@@ -50,6 +50,9 @@ insert into public.products (id, hotel_id, code, name, kind, unit_price_gross_ce
   ('a2000006-0000-0000-0000-000000000006','aaaaaaaa-0000-0000-0000-00000000000a','EXP','Pahalı','extra',20000,20000,'d1000001-0000-0000-0000-000000000001','c1000001-0000-0000-0000-000000000001', true);
 insert into public.pos_outlets (id, hotel_id, code, name, active) values
   ('0a000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','BAR','Bar A', true);
+-- Scope the owner identity to fixture creation; each scenario sets its own actor.
+begin;
+select set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001',true);
 insert into public.pos_checks (id, hotel_id, outlet_id, status) values
   ('fc000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- rejection matrix
   ('fc000002-0000-0000-0000-000000000002','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- catalog-only + replay
@@ -60,6 +63,7 @@ insert into public.pos_checks (id, hotel_id, outlet_id, status) values
   ('fc000008-0000-0000-0000-000000000008','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- check-note overflow
   ('fc000009-0000-0000-0000-000000000009','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'), -- full basket commit
   ('fc00000c-0000-0000-0000-00000000000c','aaaaaaaa-0000-0000-0000-00000000000a','0a000001-0000-0000-0000-000000000001','open'); -- manager allowed
+commit;
 
 -- Assert a call raises the given SQLSTATE and leaves BOTH the check items AND the
 -- check note unchanged (all-or-nothing across the whole basket).
@@ -144,9 +148,9 @@ do $$ begin
   -- 5 manual WITHOUT a revenue code
   perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900}]'::jsonb,'bsk-norc') $q$,'PT422','BASKET5 manual without revenue code');
   -- 6 cross-hotel revenue code
-  perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c100000b-0000-0000-0000-00000000000b"}]'::jsonb,'bsk-xrc') $q$,'PT403','BASKET6 cross-hotel revenue code');
+  perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c100000b-0000-0000-0000-00000000000b"}]'::jsonb,'bsk-xhotelrc') $q$,'PT403','BASKET6 cross-hotel revenue code');
   -- 7a inactive revenue code
-  perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c1000002-0000-0000-0000-000000000002"}]'::jsonb,'bsk-irc') $q$,'PT403','BASKET7a inactive revenue code');
+  perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c1000002-0000-0000-0000-000000000002"}]'::jsonb,'bsk-inactiverc') $q$,'PT403','BASKET7a inactive revenue code');
   -- 7b non-postable revenue code
   perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c1000003-0000-0000-0000-000000000003"}]'::jsonb,'bsk-nprc') $q$,'PT403','BASKET7b non-postable revenue code');
   -- 8 RC fallback department cross-hotel
@@ -169,7 +173,8 @@ begin
         '[{"kind":"manual","description":"Zero-rated","quantity":1,"unit_price_gross_cents":1000,"revenue_code_id":"c1000008-0000-0000-0000-000000000008"}]'::jsonb, 'bsk-zero');
   assert jsonb_array_length(r->'created_item_ids') = 1, 'BASKET12 zero-rated manual committed';
   assert (r->'items'->0->>'tax_rate_percent')::numeric = 0 and (r->>'batch_tax_total_cents')::int = 0, 'BASKET12 intentional 0% resolves to zero tax';
-  raise notice 'PASS BASKET12 intentional configured 0% rate accepted';
+  -- `%` is a RAISE placeholder; `%%` emits the literal sign the harness matches.
+  raise notice 'PASS BASKET12 intentional configured 0%% rate accepted';
 end $$;
 
 -- ── BASKET13: same key + changed override price → conflict ───────────────────
@@ -205,7 +210,7 @@ do $$ begin
   -- non-integer override price → typed pos_override_price_invalid.
   perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"catalog_override","product_id":"a2000001-0000-0000-0000-000000000001","quantity":1,"unit_price_gross_cents":"xx"}]'::jsonb,'bsk-badprice') $q$,'PT422','BASKET15c non-integer override price → typed error');
   -- forbidden authoritative field on a manual line (client-set tax) → pos_line_malformed.
-  perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c1000001-0000-0000-0000-000000000001","tax_rate_percent":10}]'::jsonb,'bsk-fld') $q$,'PT422','BASKET15d client tax field on a manual line rejected');
+  perform pg_temp.b_expect_on('fc000001-0000-0000-0000-000000000001', $q$ select public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc000001-0000-0000-0000-000000000001','[{"kind":"manual","description":"X","quantity":1,"unit_price_gross_cents":900,"revenue_code_id":"c1000001-0000-0000-0000-000000000001","tax_rate_percent":10}]'::jsonb,'bsk-badfield') $q$,'PT422','BASKET15d client tax field on a manual line rejected');
   raise notice 'PASS BASKET15 malformed casts + forbidden fields → typed errors (no raw 22P02)';
 end $$;
 
@@ -259,7 +264,7 @@ begin
   perform set_config('request.jwt.claim.sub','99999999-0000-0000-0000-000000000009', true); -- manager
   r := public.save_pos_basket('aaaaaaaa-0000-0000-0000-00000000000a','fc00000c-0000-0000-0000-00000000000c',
         '[{"kind":"catalog_override","product_id":"a2000001-0000-0000-0000-000000000001","quantity":1,"unit_price_gross_cents":550},
-          {"kind":"manual","description":"Manager comp","quantity":1,"unit_price_gross_cents":750,"revenue_code_id":"c1000001-0000-0000-0000-000000000001"}]'::jsonb,'bsk-mgr');
+          {"kind":"manual","description":"Manager comp","quantity":1,"unit_price_gross_cents":750,"revenue_code_id":"c1000001-0000-0000-0000-000000000001"}]'::jsonb,'bsk-manager');
   assert jsonb_array_length(r->'created_item_ids') = 2, 'BASKET19 manager override + manual committed';
   raise notice 'PASS BASKET19 manager allowed to post override + manual lines';
 end $$;

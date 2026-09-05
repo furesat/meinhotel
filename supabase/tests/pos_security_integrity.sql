@@ -15,8 +15,8 @@ on conflict do nothing;
 insert into public.pos_outlets(id,hotel_id,code,name,active) values
  ('a7000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','PSBAR','PS Bar',true)
 on conflict do nothing;
-insert into public.products(id,hotel_id,code,name,unit_price_gross_cents,is_active) values
- ('a8000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','PSP1','Secure Product',1000,true)
+insert into public.products(id,hotel_id,code,name,unit_price_gross_cents,price_gross_cents,is_active) values
+ ('a8000000-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','PSP1','Secure Product',1000,1000,true)
 on conflict do nothing;
 
 grant all on all tables in schema public to authenticated;
