@@ -1,11 +1,5 @@
 import { z } from "zod";
-
-function displayToCents(value: unknown) {
-  if (typeof value !== "string") return undefined;
-  const normalized = value.replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".");
-  const parsed = Number.parseFloat(normalized);
-  return Number.isFinite(parsed) ? Math.round(Math.abs(parsed) * 100) : undefined;
-}
+import { parseMoneyDisplayToCents } from "@/lib/money/display";
 
 export const paymentSchema = z.object({
   reservation_id: z.string().uuid().optional().or(z.literal("")).transform((v) => v || null),
@@ -17,7 +11,8 @@ export const paymentSchema = z.object({
   reference: z.string().trim().max(160).optional().transform((v) => v || null),
   notes: z.string().trim().max(1000).optional().transform((v) => v || null),
 }).transform((value, ctx) => {
-  const amount_cents = value.amount_cents ?? displayToCents(value.amount_display);
+  const parsedDisplay = parseMoneyDisplayToCents(value.amount_display);
+  const amount_cents = value.amount_cents ?? (parsedDisplay === undefined ? undefined : Math.abs(parsedDisplay));
   if (!amount_cents || amount_cents <= 0) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Enter a positive amount." });
     return z.NEVER;
