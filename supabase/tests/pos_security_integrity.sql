@@ -34,8 +34,8 @@ begin
   end;
 end $$;
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub','33333333-0000-0000-0000-000000000003',true);
+set role authenticated;
+select set_config('request.jwt.claim.sub','33333333-0000-0000-0000-000000000003',false);
 
 insert into public.pos_checks(id,hotel_id,outlet_id,table_label)
 values('a4000001-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a3000001-0000-0000-0000-000000000001','T1');
@@ -108,7 +108,7 @@ select pg_temp.expect_fail(
   'PT422','room settlement without reservation');
 
 -- Housekeeping can read as a hotel member, but cannot write POS.
-select set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004',true);
+select set_config('request.jwt.claim.sub','44444444-0000-0000-0000-000000000004',false);
 select pg_temp.expect_fail(
   $$insert into public.pos_checks(id,hotel_id,outlet_id,table_label)
     values('a4000001-0000-0000-0000-000000000004','aaaaaaaa-0000-0000-0000-00000000000a','a3000001-0000-0000-0000-000000000001','HK')$$,
