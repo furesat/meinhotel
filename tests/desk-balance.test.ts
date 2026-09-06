@@ -1,5 +1,8 @@
-// The desk headline figure. The bug this guards: an in-house guest with
-// unbilled consumption and no issued invoice read "0,00 €" at the front desk.
+// The desk headline figure. Two bugs are guarded here:
+//   1. an in-house guest with unbilled consumption and no issued invoice read
+//      "0,00 €" at the front desk;
+//   2. a stay posted to the folio AND then invoiced read double, because the
+//      room charge exists in both places and nothing links them.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -17,9 +20,53 @@ test("REGRESSION: unbilled consumption is no longer invisible", () => {
   assert.equal(view.differs, true);
 });
 
+test("REGRESSION: a posted-then-invoiced stay is not charged twice", () => {
+  // 3 × 100 € posted by post_full_reservation_stay, then invoiced from the
+  // pricing model. The folio rows carry no invoice_id — nothing sets one — so
+  // only `source` tells the desk they are the same money.
+  const nights = [1, 2, 3].map(() => ({
+    amount_cents: 10000,
+    invoice_id: null,
+    payment_id: null,
+    source: "accommodation",
+  }));
+  const view = deskBalanceView(30000, nights, { accommodationInvoiced: true });
+  assert.equal(view.currentDueCents, 30000, "300 €, not 600 €");
+  assert.equal(view.unbilledCents, 0);
+  assert.equal(view.accommodationOnInvoiceCents, 30000, "the suppression stays auditable");
+  assert.equal(view.differs, false);
+});
+
+test("posted accommodation still counts while no invoice is issued", () => {
+  // In-house guest, stay posted to the folio, invoice not created yet.
+  const view = deskBalanceView(0, [
+    { amount_cents: 10000, invoice_id: null, payment_id: null, source: "accommodation" },
+  ]);
+  assert.equal(view.currentDueCents, 10000);
+  assert.equal(view.accommodationOnInvoiceCents, 0);
+});
+
+test("an issued invoice hides only the room charge, never the minibar", () => {
+  const view = deskBalanceView(30000, [
+    { amount_cents: 30000, invoice_id: null, payment_id: null, source: "accommodation" },
+    { amount_cents: 1800, invoice_id: null, payment_id: null, source: "pos" },
+    { amount_cents: 700, invoice_id: null, payment_id: null, source: "front_desk" },
+  ], { accommodationInvoiced: true });
+  assert.equal(view.unbilledCents, 2500, "POS and desk charges are never on a reservation invoice");
+  assert.equal(view.currentDueCents, 32500);
+  assert.equal(view.differs, true);
+});
+
+test("cancelling the invoice brings the posted stay back into view", () => {
+  // A credit note cancels the original, so calculate_reservation_balance drops
+  // it — the folio twin has to reappear or the guest owes nothing on screen.
+  const entries = [
+    { amount_cents: 30000, invoice_id: null, payment_id: null, source: "accommodation" },
+  ];
+  assert.equal(deskBalanceView(0, entries, { accommodationInvoiced: false }).currentDueCents, 30000);
+});
+
 test("entries already on an invoice are not counted twice", () => {
-  // The invoiced balance already contains this charge; counting the folio row
-  // again is exactly the double count buildFolio can produce.
   const view = deskBalanceView(12000, [
     { amount_cents: 12000, invoice_id: "inv-1", payment_id: null },
   ]);
@@ -57,13 +104,17 @@ test("a capped entry page is reported as incomplete, never as a total", () => {
     invoice_id: null,
     payment_id: null,
   }));
-  const view = deskBalanceView(0, entries, 101);
+  const view = deskBalanceView(0, entries, { entryLimit: 101 });
   assert.equal(view.truncated, true, "caller must show this as a lower bound");
   assert.equal(view.unbilledCents, 10100);
 });
 
 test("an unfilled page is not truncated", () => {
-  const view = deskBalanceView(0, [{ amount_cents: 100, invoice_id: null, payment_id: null }], 101);
+  const view = deskBalanceView(
+    0,
+    [{ amount_cents: 100, invoice_id: null, payment_id: null }],
+    { entryLimit: 101 },
+  );
   assert.equal(view.truncated, false);
 });
 
