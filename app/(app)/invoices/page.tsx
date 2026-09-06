@@ -68,7 +68,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
 
     <div className="flex flex-wrap items-center gap-2">
       {filters.map((key) => <Link key={key} href={`/invoices?filter=${key}${q ? `&q=${encodeURIComponent(q)}` : ""}`} className={`rounded-xl px-3 py-1.5 text-sm font-medium ${filter === key ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:bg-muted/80"}`}>{s.filters[key]}</Link>)}
-      <form className="ml-auto flex gap-2" action="/invoices"><input type="hidden" name="filter" value={filter} /><Input name="q" defaultValue={q} placeholder={s.searchPlaceholder} className="h-9 w-56" /><Button size="sm" variant="secondary">{s.searchPlaceholder}</Button></form>
+      <form className="ml-auto flex gap-2" action="/invoices"><input type="hidden" name="filter" value={filter} /><Input name="q" defaultValue={q} placeholder={s.searchPlaceholder} className="h-9 w-56" /><Button size="sm" variant="secondary">{s.actions.search}</Button></form>
     </div>
 
     <Card><CardContent className="p-0">

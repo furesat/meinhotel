@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -108,9 +108,12 @@ export function PaymentForm({ action, strings, currency, methods, returnTo, idem
 }
 
 function SearchSelect({ name, label, help, emptyLabel, options }: { name: string; label: string; help: string; emptyLabel: string; options: { id: string; label: string }[] }) {
+  // Unique per instance: two payment forms on one page (folio + invoice) would
+  // otherwise share id="reservation_id" and the label would focus the wrong one.
+  const id = `${useId()}-${name}`;
   return <div>
-    <Label htmlFor={name}>{label}</Label>
-    <select id={name} name={name} className="min-h-11 w-full rounded-xl border bg-white px-3 text-sm">
+    <Label htmlFor={id}>{label}</Label>
+    <select id={id} name={name} className="min-h-11 w-full rounded-xl border bg-white px-3 text-sm">
       <option value="">{emptyLabel}</option>
       {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
     </select>

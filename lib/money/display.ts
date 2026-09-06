@@ -32,7 +32,14 @@ export function parseMoneyDisplayToCents(value: unknown): number | undefined {
     // One/two trailing digits are cents. Three trailing digits are treated as
     // a thousands group (e.g. 1.234 => 1234.00), which matches hotel cash-entry
     // expectations and avoids interpreting 3 decimal places as money cents.
-    if (tail.length > 0 && tail.length <= 2) {
+    //
+    // ...but only when the leading group could BE a thousands group. A grouped
+    // number never starts with a zero group, so "0,500" and "0.500" are 0,50 —
+    // reading them as 500,00 overcharged a guest by three orders of magnitude.
+    const firstGroup = cleaned.split(/[.,]/)[0] ?? "";
+    const groupingPlausible = /^[1-9]\d{0,2}$/.test(firstGroup);
+
+    if (tail.length > 0 && (tail.length <= 2 || !groupingPlausible)) {
       integerPart = before || "0";
       decimalPart = tail;
     } else {
