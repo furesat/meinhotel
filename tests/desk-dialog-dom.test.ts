@@ -1,0 +1,49 @@
+import { render, flush } from './helpers/dom';
+import { createElement as h } from 'react';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fireEvent } from '@testing-library/react';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { LanguageProvider } from '../components/i18n/language-context';
+import { DeskDialog } from '../components/front-office/desk-dialog';
+
+// jsdom has no browser top layer. Emulate opening only; native inert/focus trap
+// still needs the manual Chromium acceptance case documented in the audit.
+const prototype = window.HTMLDialogElement.prototype;
+prototype.showModal = function () { this.setAttribute('open',''); };
+prototype.close = function () { this.removeAttribute('open'); };
+HTMLElement.prototype.scrollIntoView = function () {};
+
+test('account F3/F4 focus contextual controls, Esc returns to the same queue', async () => {
+  const paths: string[] = [];
+  const router = { back(){}, forward(){}, refresh(){}, push(){}, replace(path:string){paths.push(path);}, prefetch:async()=>{} };
+  const ctx = render(h(AppRouterContext.Provider, {value:router}, h(LanguageProvider,{language:'en',children:
+    h(DeskDialog,{title:'201 · Test guest',returnTo:'/reception?filter=departures',reservationId:'test',children:[
+      h('section',{key:'p',id:'desk-payment'},h('input',{'aria-label':'Amount'})),
+      h('section',{key:'i',id:'desk-invoices'},h('a',{href:'/invoices/test'},'Invoice')),
+    ]})
+  })));
+  await flush();
+  const dialog = ctx.container.querySelector('dialog')!;
+  assert.equal(dialog.getAttribute('aria-labelledby'),'desk-account-title');
+  fireEvent.keyDown(dialog,{key:'F3'});
+  assert.equal(document.activeElement,ctx.container.querySelector('#desk-payment input'));
+  fireEvent.keyDown(dialog,{key:'F4'});
+  assert.equal(document.activeElement,ctx.container.querySelector('#desk-invoices a'));
+  fireEvent(dialog,new Event('cancel',{bubbles:false,cancelable:true}));
+  assert.deepEqual(paths,['/reception?filter=departures']);
+  ctx.unmount();
+});
+
+test('offline disables posting and restores the reservation opener on close', async () => {
+  const opener = document.createElement('button');opener.dataset.deskReservation='test';document.body.append(opener);
+  Object.defineProperty(navigator,'onLine',{value:false,configurable:true});
+  const router = {back(){},forward(){},refresh(){},push(){},replace(){},prefetch:async()=>{}};
+  const ctx = render(h(AppRouterContext.Provider,{value:router},h(DeskDialog,{title:'Test',returnTo:'/reception',reservationId:'test',children:h('button',null,'Record')})));
+  await flush();
+  assert.equal(ctx.container.querySelector('fieldset')?.disabled,true);
+  assert.ok(ctx.container.querySelector('[role=alert]'));
+  ctx.unmount();
+  assert.equal(document.activeElement,opener);
+  opener.remove();Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
+});

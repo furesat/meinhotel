@@ -224,7 +224,6 @@ export function ReceptionScreen({
   const [search, setSearch] = useState("");
   const searchQuery = search.trim();
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ctx, setCtx] = useState<ContextState>(null);
   const [newDraft, setNewDraft] = useState<NewReservationDraft>(null);
   const [offline, setOffline] = useState(false);
@@ -300,7 +299,7 @@ export function ReceptionScreen({
   function openReservation(id: string) {
     if (process.env.NODE_ENV === "development")
       performance.mark("pms-reservation-workspace-open");
-    setSelectedId(id);
+    router.push(`/reception?selected=${id}`, { scroll: false });
   }
 
   useEffect(() => {
@@ -322,12 +321,10 @@ export function ReceptionScreen({
       reservations.filter(
         (reservation) =>
           reservation.check_in < addDays(startDate, daysInView) &&
-          reservation.check_out > startDate,
+          reservation.check_out >= startDate,
       ),
     [reservations, startDate, daysInView],
   );
-  const selected =
-    reservations.find((reservation) => reservation.id === selectedId) ?? null;
   const operationalReservations = useMemo(
     () =>
       visibleReservations.filter((reservation) =>
@@ -439,7 +436,7 @@ export function ReceptionScreen({
 
   return (
     <div
-      className="h-[calc(100vh-8.5rem)] min-h-[720px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-bg)] text-[var(--pms-text)] shadow-[var(--pms-shadow)]"
+      className="h-[calc(100vh-8.5rem)] min-h-[420px] overflow-hidden rounded-2xl border border-[var(--pms-border)] bg-[var(--pms-bg)] text-[var(--pms-text)] shadow-[var(--pms-shadow)]"
       onClick={() => setCtx(null)}
     >
       <div className="flex h-full flex-col">
@@ -672,12 +669,6 @@ export function ReceptionScreen({
           </section>
         </div>
       </div>
-      {selected ? (
-        <ReservationDrawer
-          reservation={selected}
-          onClose={() => setSelectedId(null)}
-        />
-      ) : null}
       {newDraft ? (
         <NewReservationWorkspace
           draft={newDraft}
@@ -2060,64 +2051,6 @@ function cellValue(reservation: FrontOfficeReservation, column: ListColumn) {
   return "—";
 }
 
-function ReservationDrawer({
-  reservation,
-  onClose,
-}: {
-  reservation: FrontOfficeReservation;
-  onClose: () => void;
-}) {
-  return (
-    <aside className="fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto border-l border-[var(--pms-border)] bg-[var(--pms-panel)] p-5 shadow-[var(--pms-shadow)]">
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-            Rezervasyon
-          </p>
-          <h2 className="mt-1 text-xl font-bold">
-            {formatGuestName(reservation.guests)}
-          </h2>
-        </div>
-        <button
-          onClick={onClose}
-          className="rounded-lg border border-[var(--pms-border)] px-2 py-1"
-        >
-          ✕
-        </button>
-      </div>
-      <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
-        <Info label="Oda" value={reservation.rooms?.number ?? "—"} />
-        <Info label="Giriş" value={reservation.check_in} />
-        <Info label="Çıkış" value={reservation.check_out} />
-        <Info
-          label="Kişi"
-          value={`${reservation.adults} yetişkin${reservation.children ? ` · ${reservation.children} çocuk` : ""}`}
-        />
-        <Info label="Durum" value={statusLabels[reservation.status]} />
-        <Info label="Telefon" value={reservation.guests?.phone ?? "—"} />
-      </div>
-      <div className="mt-5 flex flex-wrap gap-2">
-        <Link
-          href={`/reservations?selected=${reservation.id}`}
-          className="rounded-lg bg-[var(--pms-accent)] px-3 py-2 text-sm font-semibold text-white"
-        >
-          Rezervasyonu Aç
-        </Link>
-        <Link
-          href={`/calendar?reservationId=${reservation.id}`}
-          className="rounded-lg border border-[var(--pms-border)] px-3 py-2 text-sm"
-        >
-          Takvimde Aç
-        </Link>
-      </div>
-      {reservation.notes ? (
-        <p className="mt-5 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3 text-sm text-[var(--pms-text-dim)]">
-          {reservation.notes}
-        </p>
-      ) : null}
-    </aside>
-  );
-}
 function ContextMenu({
   ctx,
   reservation,
@@ -2995,14 +2928,6 @@ function FreeRoomChips({
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3">
-      <div className="text-[11px] text-[var(--pms-text-dim)]">{label}</div>
-      <div className="mt-1 font-semibold">{value}</div>
-    </div>
-  );
-}
 function Segment<T extends string>({
   value,
   setValue,
@@ -3103,7 +3028,7 @@ function matchesFilter(
   if (filter === "week")
     return reservation.check_in >= today && reservation.check_in <= weekEnd;
   if (filter === "in_house") return reservation.status === "checked_in";
-  if (filter === "arrivals") return reservation.status === "confirmed";
+  if (filter === "arrivals") return reservation.status === "confirmed" && reservation.check_in === today;
   if (filter === "departures")
     return (
       blockingStatuses.includes(reservation.status) &&
