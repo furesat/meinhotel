@@ -155,3 +155,71 @@ Next five priorities:
 4. Guided settlement that explains invoice coverage of extras before checkout.
 5. Authenticated Windows acceptance at 1366×768 and 1920×1080, including interrupted
    payments, native-dialog focus, keyboard behavior and overlapping staff actions.
+
+## Completion pass after merged #154
+
+Baseline main: `58a0cd03559e03433a7448ba63e71208ff20572c` (tree
+`9207dc28e0909b282b79c722d2628dfda5565349`). No intervening feature changes were
+found. Existing money, accommodation-twin and contextual-charge work is retained.
+
+Implemented remaining engineering items:
+
+- The default typed desk search covers all dates, with 50-row server pages,
+  primary/accompanying guest names, telephone, room and reservation ID. Exact
+  room matches rank first. Search input is literal data, not SQL/LIKE syntax.
+  Delayed responses cannot replace newer results; changing hotel or refreshed
+  source data invalidates results. Loaded-stay search remains selectable.
+- A read-only stable PostgreSQL account function aggregates the complete signed
+  folio, invoice headers and linked-payment status from one snapshot. The five
+  displayed unbilled rows are a preview only. Negative corrections beyond the
+  old 101-row boundary no longer make the headline a misleading partial sum.
+  The canonical issued-invoice receivable is still calculated by the existing
+  function; no checkout/accounting definition changed.
+- Invoice draft creation, review, recipient editing and permitted issuance can
+  return to the same reception account. Role checks, confirmation and the existing
+  idempotent invoice transaction remain authoritative. Unsaved recipient edits
+  disable issuance. PDF opens separately. The full invoice editor remains available
+  for item changes, credits and exceptional cases.
+- The close-account checklist identifies billing review, payment/credit and final
+  checkout in sequence. Unbilled extras are explicitly described as not automatically
+  included in reservation invoices. This does not introduce a new ledger-to-invoice
+  posting mechanism or bypass billing blockers. Cancelling, corrections, VAT and
+  fiscalization remain governed by existing server operations.
+- The remaining raw-cent manual invoice-item fields use the shared major-unit money
+  editor, including signed correction values.
+
+| Operation, starting at reception | Before this completion pass | After |
+| --- | --- | --- |
+| Find an old/future guest not in loaded stays | Open reservations, invoke server search, select guest | Type in desk search, select account; 0 operational screen changes |
+| Read a long-stay signed current balance | Preview could omit older charges/corrections | 1 account open; complete SQL aggregate |
+| Create and review a draft from open account | Create, switch to invoice screen, return to reception | Create; review remains in the guest account |
+| Issue a reviewed draft, permitted role | Navigate to invoice, issue, confirm, return | Issue + confirm within the account |
+| Edit recipient and issue | Separate invoice screen; unsaved edits can be overlooked | Edit/save in account; issuance disabled while recipient edits are unsaved |
+| Guided settlement | Independent warnings and actions | Ordered billing/payment/checkout checklist; same financial blockers |
+
+Counts exclude typing individual characters, editing required invoice fields and
+exception resolution. These are code/DOM-derived estimates, not Windows operator
+performance measurements. Full end-to-end journeys are not all 1–3 interactions.
+
+### Deployment and acceptance
+
+Apply `supabase/migrations/202609070001_reception_read_models.sql` through the normal
+migration process **before deploying this application version**. It adds read-only,
+RLS/session-aware functions; it does not modify stored financial data. Public/anon/
+service-role execution of the new account and search RPCs is revoked. Authenticated
+members can search their hotel; financial account reading additionally requires
+owner/manager/front_office/accounting. Without the migration, all-date search and
+the account summary fail visibly rather than reporting invented zero balances.
+No production database was accessed or migrated in this task.
+
+New real-PostgreSQL regressions exercise pagination, Turkish normalized search,
+literal special characters, foreign-tenant denial, finance-role denial and a
+121-entry ledger whose signed total is negative. DOM tests exercise stale search
+responses, page/scope invalidation, money units, invoice focus and unsaved-recipient
+issuance prevention. PR checks hold the final actual execution results.
+
+Remaining acceptance limitation: this environment exposes no authenticated browser
+or Windows desktop. Verify the real signed-in flow at 1366×768 and 1920×1080,
+including native dialog focus and interrupted operations, before production use.
+This limitation is not recorded as a test pass. Automatic invoicing of previously
+posted extras is a separate accounting feature, not implied by the settlement guide.

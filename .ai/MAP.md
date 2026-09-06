@@ -15,3 +15,5 @@ assets:   `newdesign/` reference assets excluded from ESLint
 frontdesk: `app/(app)/reception/page.tsx` composes `reception-desk.tsx` (daily queue / planner), `desk-account.tsx` (session-scoped authoritative account), `desk-dialog.tsx` (native modal); `lib/front-office/desk.ts` / `desk-i18n.ts`; `components/payments/quick-collect-form.tsx` production action adapter in `quick-collect.tsx`. Audit: `docs/front-office-ux-audit.md`.
 
 - Reception product posting: `components/front-office/desk-product-charge.tsx` (server-action adapter), `desk-product-charge-form.tsx` (confirmed/retry intent UI); shared transaction implementation in `server/actions/folio.ts`.
+
+- Reception completion: `server/actions/desk-search.ts` + `lib/front-office/use-desk-search.ts`; read models in `202609070001_reception_read_models.sql`; `lib/front-office/account-snapshot.ts`; `components/front-office/desk-invoice-review.tsx` and `invoice-review-guard.tsx` reuse invoice actions.

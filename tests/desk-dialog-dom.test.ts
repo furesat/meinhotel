@@ -53,3 +53,9 @@ test('offline disables posting and restores the reservation opener on close', as
   assert.equal(document.activeElement,opener);
   opener.remove();Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
 });
+
+test('opening a contextual invoice focuses its review without closing the account',async()=>{
+ const router={back(){},forward(){},refresh(){},push(){},replace(){},prefetch:async()=>{}};
+ const ctx=render(h(AppRouterContext.Provider,{value:router},h(DeskDialog,{title:'Guest',returnTo:'/reception',reservationId:'test',reviewId:'invoice-a',children:h('section',{id:'desk-invoice-review',tabIndex:-1},'Invoice review')})));
+ await flush();assert.equal(document.activeElement,ctx.container.querySelector('#desk-invoice-review'));ctx.unmount();
+});

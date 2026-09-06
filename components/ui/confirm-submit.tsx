@@ -11,6 +11,7 @@ type ConfirmSubmitProps = {
   size?: "default" | "sm";
   className?: string;
   formId?: string;
+  disabled?: boolean;
 };
 
 /**
@@ -19,7 +20,7 @@ type ConfirmSubmitProps = {
  * If the user cancels, the default submit is prevented. While the action runs
  * the button is disabled and shows a spinner.
  */
-export function ConfirmSubmit({ message, children, variant = "secondary", size = "default", className, formId }: ConfirmSubmitProps) {
+export function ConfirmSubmit({ message, children, variant = "secondary", size = "default", className, formId, disabled = false }: ConfirmSubmitProps) {
   const { pending } = useFormStatus();
   return (
     <Button
@@ -28,7 +29,7 @@ export function ConfirmSubmit({ message, children, variant = "secondary", size =
       variant={variant}
       size={size}
       className={className}
-      disabled={pending}
+      disabled={pending || disabled}
       aria-busy={pending}
       onClick={(event) => {
         if (!window.confirm(message)) {

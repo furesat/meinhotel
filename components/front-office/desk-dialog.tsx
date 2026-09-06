@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useAppLanguage } from '@/components/i18n/language-context';
 import { deskStrings } from '@/lib/front-office/desk-i18n';
 
-export function DeskDialog({ children, title, returnTo, reservationId, sections = [] }: { children: ReactNode; title: string; returnTo: string; reservationId: string; sections?: ('charge' | 'payment' | 'invoices')[] }) {
+export function DeskDialog({ children, title, returnTo, reservationId, reviewId, sections = [] }: { children: ReactNode; title: string; returnTo: string; reservationId: string; reviewId?: string; sections?: ('charge' | 'payment' | 'invoices')[] }) {
   const ref = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const language = useAppLanguage();
@@ -29,6 +29,11 @@ export function DeskDialog({ children, title, returnTo, reservationId, sections 
     section?.scrollIntoView({block:'start'});
     section?.querySelector<HTMLElement>('input:not([type=hidden]):not(:disabled),button:not(:disabled),a')?.focus({preventScroll:true});
   };
+  useEffect(() => {
+    if (!reviewId) return;
+    const review=ref.current?.querySelector<HTMLElement>('#desk-invoice-review');
+    review?.scrollIntoView({block:'start'}); review?.focus({preventScroll:true});
+  },[reviewId]);
   const sectionLabels = {charge: `F2 · ${s.extra}`, payment: `F3 · ${s.payment}`, invoices: `F4 · ${s.invoices}`};
   return <dialog ref={ref} aria-labelledby="desk-account-title" onCancel={e => {e.preventDefault(); router.replace(returnTo, {scroll: false});}}
     onKeyDown={e => {

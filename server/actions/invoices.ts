@@ -27,6 +27,7 @@ import {
   actionError,
   describeDbError,
   formString,
+  safeRedirectPath,
 } from "@/server/actions/helpers";
 import {
   issueInvoiceTransaction,
@@ -78,6 +79,7 @@ function revalidateInvoices(id?: string) {
   revalidatePath(listPath);
   if (id) revalidatePath(detailPath(id));
   revalidatePath("/reservations");
+  revalidatePath("/reception");
 }
 
 type TaxRateRow = { kind: string; rate_percent: number; is_active: boolean };
@@ -400,13 +402,14 @@ function recipientFromGuest(guest: Record<string, unknown> | null | undefined) {
 }
 
 export async function createInvoiceFromReservation(formData: FormData) {
-  const hotel = await currentHotel();
-  await authorizeInvoice(hotel.id, "invoice.create_draft", "/reservations");
+  const returnTo = safeRedirectPath(formString(formData,"return_to"),"/reservations");
+  const hotel = await currentHotel(returnTo);
+  await authorizeInvoice(hotel.id, "invoice.create_draft", returnTo);
   const parsed = createInvoiceFromReservationSchema.safeParse({
     reservation_id: formString(formData, "reservation_id"),
     manual_unit_price: formString(formData, "manual_unit_price"),
   });
-  if (!parsed.success) actionError("/reservations", "Invalid reservation.");
+  if (!parsed.success) actionError(returnTo, "Invalid reservation.");
   const manualUnitCents = parsed.data.manual_unit_price_cents;
   const supabase = await createClient();
   const guestSelect =
@@ -429,8 +432,8 @@ export async function createInvoiceFromReservation(formData: FormData) {
       .eq("hotel_id", hotel.id)
       .maybeSingle());
   }
-  if (error) actionError("/reservations", error.message);
-  if (!reservation) actionError("/reservations", "Reservation not found.");
+  if (error) actionError(returnTo, error.message);
+  if (!reservation) actionError(returnTo, "Reservation not found.");
 
   const r = reservation as Record<string, unknown>;
   const room = (r.rooms ?? null) as {
@@ -467,7 +470,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
       // Unknown child ages / occupancy mismatch must stop rate-based generation
       // with a translated, actionable message — not underprice via static base.
       if (isCommercialPricingError(err)) {
-        actionError("/reservations", commercialPricingMessage(err.code, await getAppLanguage(), err.detail));
+        actionError(returnTo, commercialPricingMessage(err.code, await getAppLanguage(), err.detail));
       }
       throw err;
     }
@@ -628,11 +631,11 @@ export async function createInvoiceFromReservation(formData: FormData) {
     },
   );
   const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
-  if (rpcError || !invoiceId) actionError("/reservations", toSafeErrorMessage(rpcError));
+  if (rpcError || !invoiceId) actionError(returnTo, toSafeErrorMessage(rpcError));
 
   await recomputeDraftTotals(invoiceId as string, hotel.id);
   revalidateInvoices(invoiceId as string);
-  redirect(detailPath(invoiceId as string));
+  redirect(returnTo.startsWith("/reception?") ? `${returnTo}&invoice=${invoiceId}` : detailPath(invoiceId as string));
 }
 
 export async function createStandaloneInvoice(formData: FormData) {
@@ -669,8 +672,9 @@ export async function createStandaloneInvoice(formData: FormData) {
 }
 
 export async function updateInvoiceRecipient(formData: FormData) {
-  const hotel = await currentHotel();
-  await authorizeInvoice(hotel.id, "invoice.edit_draft");
+  const returnTo = safeRedirectPath(formString(formData,"return_to"),listPath);
+  const hotel = await currentHotel(returnTo);
+  await authorizeInvoice(hotel.id, "invoice.edit_draft",returnTo);
   const parsed = updateRecipientSchema.safeParse({
     invoice_id: formString(formData, "invoice_id"),
     bill_to_name: formString(formData, "bill_to_name"),
@@ -680,10 +684,10 @@ export async function updateInvoiceRecipient(formData: FormData) {
   });
   if (!parsed.success)
     actionError(
-      listPath,
+      returnTo,
       parsed.error.issues[0]?.message ?? "Invalid recipient.",
     );
-  const path = detailPath(parsed.data.invoice_id);
+  const path = safeRedirectPath(formString(formData,"return_to"),detailPath(parsed.data.invoice_id));
   await ensureDraft(parsed.data.invoice_id, hotel.id, path);
   const supabase = await createClient();
   const { error } = await supabase
@@ -892,13 +896,14 @@ export async function deleteInvoiceDraft(formData: FormData) {
 }
 
 export async function issueInvoice(formData: FormData) {
-  const hotel = await currentHotel();
-  await authorizeInvoice(hotel.id, "invoice.issue");
+  const returnTo = safeRedirectPath(formString(formData,"return_to"),listPath);
+  const hotel = await currentHotel(returnTo);
+  await authorizeInvoice(hotel.id, "invoice.issue",returnTo);
   const parsed = invoiceIdSchema.safeParse({
     invoice_id: formString(formData, "invoice_id"),
   });
   if (!parsed.success) actionError(listPath, "Invalid invoice.");
-  const path = detailPath(parsed.data.invoice_id);
+  const path = safeRedirectPath(formString(formData,"return_to"),detailPath(parsed.data.invoice_id));
   const supabase = await createClient();
   // Stable per-render idempotency key: a double click / retry replays the same
   // issuance (same invoice number) instead of consuming a second number.

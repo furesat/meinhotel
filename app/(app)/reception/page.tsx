@@ -24,7 +24,7 @@ export const metadata = {
   title: "Resepsiyon | MeinHotel",
 };
 
-export default async function ReceptionPage({ searchParams }: { searchParams: Promise<{selected?: string; filter?: string; error?: string}> }) {
+export default async function ReceptionPage({ searchParams }: { searchParams: Promise<{selected?: string; filter?: string; error?: string; invoice?: string}> }) {
   const params = await searchParams;
   const filter = deskFilters.includes(params.filter as DeskFilter) ? params.filter! : 'today';
   const selectedId = params.selected && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.selected) ? params.selected : null;
@@ -133,7 +133,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
         defaultAdults={readReservationDefaults((hotel as { settings?: unknown }).settings).adults ?? 1}
       />
       </ReceptionDesk>
-      {selectedId && <DeskAccount hotelId={hotel.id} currency={hotel.currency} settings={hotel.settings} timezone={hotel.timezone} selectedId={selectedId} filter={filter} errorMessage={params.error} />}
+      {selectedId && <DeskAccount hotelId={hotel.id} currency={hotel.currency} settings={hotel.settings} timezone={hotel.timezone} selectedId={selectedId} filter={filter} errorMessage={params.error} invoiceId={params.invoice && /^[0-9a-f-]{36}$/i.test(params.invoice) ? params.invoice : undefined} />}
     </div>
   );
 }
