@@ -76,3 +76,82 @@ Local test entrypoint uses `node --import tsx --test --test-concurrency=1 tests/
 3. Extend the account workspace with inline posting and invoice review/issuance via existing guarded actions, preserving immutable snapshots, VAT and fiscal requirements.
 4. Split desk/planner loaders and measure p50/p95 search/open/payment latency with realistic hotel data; replace unbounded history loads with aggregate/paginated reads.
 5. Run moderated Windows reception trials at 1366×768 and 1920×1080, then address cashier attribution/day boundaries, keyboard conflict cleanup and complete legacy localization.
+
+## Follow-up after PRs #152 and #153 (2026-09-06)
+
+Baseline: latest main `eac7c3420afb273a6441c479309902006c455243`, tree
+`599973204fbe41f5d1a551dfda1d0132df2a71ee`. PR #151 was merged; this is a
+fresh branch from the resulting main snapshot. PR #152 added major-unit
+settings inputs, definition search, and payment-label fixes. PR #153 separated
+draft/invoiced/current-due figures and reconciled accommodation twins in the
+screen and PDF folio. Those changes are retained, not reimplemented.
+
+### Remaining bottleneck selected
+
+The guest account exposes payment and invoice context, but its Add charge link
+still leaves reception for `/reservations?selected=…&tab=folio#add-charge`.
+After posting, the receptionist is on the reservation page and must return to
+reception, locate the guest and reopen the account to continue. This is a common
+interruption during minibar, parking and other catalog-product sales. Longer
+account summaries also push actions below the fold on a 768px-high desktop.
+
+### Implemented workflow
+
+A sticky contextual toolbar exposes F2 Add charge, F3 Payment and F4 Invoices.
+F2 opens the collapsed product form and focuses search. Search + Enter selects
+a product and focuses the explicit Post button; a second Enter confirms.
+Quantity and hotel-local posting date remain visible and editable before submit.
+Successful posting refreshes the existing account without leaving the queue.
+The product catalog is scoped to the authenticated hotel, active products only,
+and fetched alongside payment history; a 500-product cap has an explicit notice
+and a full-folio fallback. Catalog failure does not hide financial account data.
+
+The existing product-posting schema and `create_product_folio_charge` transaction
+are shared between the old redirect form and the new result-returning form.
+The server derives hotel, price, tax and routing. No SQL, VAT, permissions,
+invoice, fiscalization or checkout rules change. Preview prices are not receipts.
+While pending, all charge fields/buttons lock. The same exact payload and token
+survive an uncertain response and RSC refresh; retries never silently change the
+intent. A new operation is available only after confirmed success and an explicit
+"Add another charge" click. Closing/reloading the browser loses local intent;
+when a response is uncertain, staff must check the folio before starting again.
+
+### Before / after estimates
+
+Start with the guest account open; default quantity 1 and today's posting date;
+product visible in the initial grid. Counts are code-derived, not timed user-study
+results. A screen change means a switch to another operational screen; refreshing
+the same account is one server round trip but zero screen changes. Scrolling and
+search-text length vary and are stated separately.
+
+| Task | Main after #153 | This change |
+| --- | --- | --- |
+| Post catalog extra | Scroll to Add charge, follow link, select product, Post: 3 clicks + 1 screen change | F2/button, product, Post: 3 interactions + 0 screen changes |
+| Continue in same reception account after posting | Return to reception, locate guest, reopen: at least 2 additional clicks + 1 screen change | Account remains open: 0 additional interactions / screen changes |
+| Reach payment with mouse from a long account | Scroll to find payment | 1 sticky toolbar click |
+| Reach invoice list with mouse | Scroll to find invoices | 1 sticky toolbar click |
+| Keyboard product sale | No desk shortcut; navigate to folio and search | F2, type query, Enter to select, Enter to post; no screen change |
+| Guest lookup, debt, invoice creation, checkout | As established by #151–153 | Same domain workflow; no claimed click reduction |
+
+From the reception list, add one account-opening click to both posting counts.
+Thus this phase meets the three-interaction target within an open account, not
+for every complete journey from an arbitrary starting screen.
+
+### Verification and remaining priorities
+
+New DOM tests exercise payload authority, keyboard selection/focus, pending
+locking, double submission, returned/thrown failures, identical retries across
+refreshes and explicit token renewal. Dialog tests now cover F2 expansion and
+sticky toolbar focus as well as F3/F4, Esc and offline behavior. Existing real
+PostgreSQL tests cover the reused transaction's hotel/role/lock checks, product
+price derivation, idempotency and accounting invariants. Full execution results
+are recorded in the PR and continuation snapshot.
+
+Next five priorities:
+1. Paginated tenant-scoped search beyond the loaded reception date window.
+2. Contextual invoice review/issue with permissions and required fiscal fields.
+3. Complete signed folio aggregation for long stays, including corrections beyond
+   the current capped preview; do not describe incomplete signed sums as a lower bound.
+4. Guided settlement that explains invoice coverage of extras before checkout.
+5. Authenticated Windows acceptance at 1366×768 and 1920×1080, including interrupted
+   payments, native-dialog focus, keyboard behavior and overlapping staff actions.

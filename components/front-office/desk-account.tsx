@@ -1,3 +1,4 @@
+import { DeskProductCharge } from './desk-product-charge';
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
@@ -9,7 +10,7 @@ import { deskStrings } from '@/lib/front-office/desk-i18n';
 import { readDeskBalance, canCompleteDeskCheckout } from '@/lib/front-office/desk';
 import { deskBalanceView } from '@/lib/front-office/desk-balance';
 import { accommodationIsInvoiced, isAccommodationTwin } from '@/lib/payments/accommodation-twin';
-import { guestDisplayName, type FrontOfficeReservation } from '@/lib/front-office/metrics';
+import { guestDisplayName, hotelToday, type FrontOfficeReservation } from '@/lib/front-office/metrics';
 import { getPaymentStrings } from '@/lib/payments/i18n';
 import { formatMoneyCents } from '@/lib/invoices/money';
 import { QuickCollect } from '@/components/payments/quick-collect';
@@ -40,10 +41,16 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
     db.from('invoices').select('id, invoice_number, type, status, total_gross_cents, currency').eq('hotel_id',hotelId).eq('reservation_id',r.id).order('created_at',{ascending:false}),
     db.from('folio_entries' as never).select('id, description, amount_cents, invoice_id, payment_id, entry_type, posting_date, source').eq('hotel_id',hotelId).eq('reservation_id',r.id).order('posting_date',{ascending:false}).limit(101),
   ]) : null;
+  const canCharge = allowed && hasPermission(role, 'folio.add_charge') && !r.folio_locked;
   const invoiceIds = (results?.[1].data ?? []).map(i => i.id);
-  const paymentResult = allowed ? await db.from('payments').select('id, type, amount_cents, method, currency, paid_at, fiscal_status').eq('hotel_id',hotelId)
+  const [paymentResult, productsResult] = await Promise.all([
+    allowed ? db.from('payments').select('id, type, amount_cents, method, currency, paid_at, fiscal_status').eq('hotel_id',hotelId)
     .or(`reservation_id.eq.${r.id}${invoiceIds.length ? `,invoice_id.in.(${invoiceIds.join(',')})` : ''}`)
-    .order('paid_at',{ascending:false}).order('id',{ascending:false}).limit(101) : null;
+    .order('paid_at',{ascending:false}).order('id',{ascending:false}).limit(101) : null,
+    canCharge ? db.from('products')
+    .select('id, code, name, price_gross_cents, unit_price_gross_cents')
+    .eq('hotel_id', hotelId).eq('is_active', true).order('name').order('id').limit(501).returns<{id:string; code:string|null; name:string; price_gross_cents:number|null; unit_price_gross_cents:number|null}[]>() : null,
+  ]);
   const balance = results && !results.some(x => x.error) && !paymentResult?.error ? readDeskBalance(results[0].data) : null;
   const invoices = results?.[1].data ?? [];
   const last = paymentResult?.data?.[0];
@@ -64,7 +71,7 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
   const fiscalPending = (paymentResult?.data ?? []).some(p => ['pending','failed'].includes(p.fiscal_status ?? '')) || (paymentResult?.data?.length ?? 0) > 100;
   const needsBillingReview = unbilled.length > 0 || draft || entries.length > 100 || invoices.length >= 1000;
   const fmt = (v:number) => formatMoneyCents(v,currency,language);
-  return <DeskDialog title={`${r.rooms?.number ?? s.noRoom} · ${guestDisplayName(r.guests)}`} returnTo={returnTo} reservationId={r.id}>
+  return <DeskDialog title={`${r.rooms?.number ?? s.noRoom} · ${guestDisplayName(r.guests)}`} returnTo={returnTo} reservationId={r.id} sections={balance ? [...(canCharge ? ['charge' as const] : []), ...(!r.folio_locked && hasPermission(role,'payment.create') && !fiscalPending ? ['payment' as const] : []), 'invoices'] : []}>
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{s.states[r.status]}</span><span className="tabular-nums">{r.check_in} → {r.check_out}</span><span>{r.guests?.phone}</span></div>
     {(r.guests?.internal_warning || r.guests?.blacklist || r.notes) && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{s.warning}: {r.guests?.internal_warning || r.notes || s.review}</p>}
     {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{errorMessage}</p>}
@@ -81,8 +88,16 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
       </div>
       <div className="rounded-lg bg-[var(--pms-card2)] p-2 text-sm"><span className="font-semibold">{s.lastPayment}: </span>{last ? <><span>{last.type === 'refund' ? ps.refund + ' · ' : ''}{formatMoneyCents(last.amount_cents,last.currency,language)} · {ps.methods[last.method]} · {new Intl.DateTimeFormat(language, {dateStyle:'short', timeStyle:'short', timeZone:timezone}).format(new Date(last.paid_at))}</span> <Link className="underline" href={`/payments/${last.id}/receipt`}>{ps.receipt}</Link></> : s.noPayment}</div>
       {fiscalPending && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{s.paymentAttention} <Link className="underline" href={`/reservations?selected=${r.id}&tab=payments`}>{ps.history}</Link></p>}
-      {r.folio_locked ? <p className="text-sm">{s.locked}</p> : hasPermission(role,'payment.create') && !fiscalPending && <section id="desk-payment" aria-label={s.payment}><p className="mb-1 text-xs font-semibold">F3 · {s.payment}</p><QuickCollect preserveRequestKey key={r.id} accountVersion={`${balance.open_cents}:${last?.id ?? ''}`} accountChangedLabel={s.accountChanged} reservationId={r.id} currency={currency} openBalanceCents={balance.open_cents} methods={fiscalSettings(settings).cash_handling_enabled ? ['cash','card'] : ['card']} returnTo={accountUrl} strings={ps} idempotencyKey={randomUUID()}/></section>}
-      <section id="desk-invoices" className="space-y-2 rounded-xl border p-3"><h3 className="font-semibold">F4 · {s.invoices}</h3>
+      {r.folio_locked ? <p className="text-sm">{s.locked}</p> : hasPermission(role,'payment.create') && !fiscalPending && <section id="desk-payment" className="scroll-mt-28" aria-label={s.payment}><p className="mb-1 text-xs font-semibold">F3 · {s.payment}</p><QuickCollect preserveRequestKey key={r.id} accountVersion={`${balance.open_cents}:${last?.id ?? ''}`} accountChangedLabel={s.accountChanged} reservationId={r.id} currency={currency} openBalanceCents={balance.open_cents} methods={fiscalSettings(settings).cash_handling_enabled ? ['cash','card'] : ['card']} returnTo={accountUrl} strings={ps} idempotencyKey={randomUUID()}/></section>}
+      {canCharge && <details id="desk-charge" className="scroll-mt-28 rounded-xl border p-3"><summary className="cursor-pointer font-semibold focus-visible:outline focus-visible:outline-2">F2 · {s.extra}</summary>
+        <div className="mt-3 space-y-2">
+          {productsResult?.error ? <p role="alert">{s.catalogError}</p> : <DeskProductCharge key={r.id} reservationId={r.id} today={hotelToday(timezone)} currency={currency} language={language}
+            products={(productsResult?.data ?? []).slice(0,500).map(p => ({id:p.id, code:p.code, name:p.name, price_gross_cents:Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0)}))}/>}
+          {(productsResult?.data?.length ?? 0) > 500 && <p className="text-xs">{s.catalogLimited}</p>}
+          <Link className="text-sm underline" href={`/reservations?selected=${r.id}&tab=folio#add-charge`}>{s.folio}</Link>
+        </div>
+      </details>}
+      <section id="desk-invoices" className="scroll-mt-28 space-y-2 rounded-xl border p-3"><h3 className="font-semibold">F4 · {s.invoices}</h3>
         {invoices.map(i => <div key={i.id} className="flex items-center justify-between gap-2 text-sm"><span>{i.invoice_number ?? i.id.slice(0,8)} · {i.status === "draft" ? s.draftInvoice : i.status === "issued" ? s.issuedInvoice : s.cancelledInvoice} · {formatMoneyCents(i.total_gross_cents,i.currency,language)}</span><Link className={link} href={`/invoices/${i.id}`}>{s.invoiceReview}</Link></div>)}
         {!invoices.length && <p className="text-sm">{s.noInvoice}</p>}
         {hasPermission(role,'invoice.create_draft') && !draft && <form action={createInvoiceFromReservation}><input type="hidden" name="reservation_id" value={r.id}/><SubmitButton size="sm" variant="secondary">{s.createInvoice}</SubmitButton></form>}
@@ -90,7 +105,7 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
       <section className="space-y-2 rounded-xl border p-3"><h3 className="font-semibold">{s.folio}</h3>
         {needsBillingReview && <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">{s.billingReview}</p>}
         {unbilled.slice(0,5).map(e => <div key={e.id} className="flex justify-between gap-2 text-sm"><span>{e.description}</span><span className="whitespace-nowrap tabular-nums">{fmt(e.amount_cents)}</span></div>)}
-        <div className="flex flex-wrap gap-2"><Link className={link} href={`/reservations?selected=${r.id}&tab=folio`}>{s.folio}</Link>{hasPermission(role,'folio.add_charge') && !r.folio_locked && <Link className={link} href={`/reservations?selected=${r.id}&tab=folio#add-charge`}>{s.extra}</Link>}{hasPermission(role,'payment.refund') && <Link className={link + ' text-amber-800'} href={`/reservations?selected=${r.id}&tab=payments#payment-form`}>{s.refund}</Link>}</div>
+        <div className="flex flex-wrap gap-2"><Link className={link} href={`/reservations?selected=${r.id}&tab=folio`}>{s.folio}</Link>{hasPermission(role,'payment.refund') && <Link className={link + ' text-amber-800'} href={`/reservations?selected=${r.id}&tab=payments#payment-form`}>{s.refund}</Link>}</div>
       </section>
       {r.status === 'checked_in' && hasPermission(role,'reservation.check_out') && <form action={changeReservationStatus} className="space-y-2 rounded-xl border p-3"><p className="text-sm">{balance.open_cents < 0 ? s.credit : balance.open_cents === 0 && !needsBillingReview ? s.ready : s.review}</p><input type="hidden" name="id" value={r.id}/><input type="hidden" name="status" value="checked_out"/><input type="hidden" name="return_to" value={accountUrl}/><SubmitButton disabled={!canCompleteDeskCheckout({status:r.status,balance,billingReview:needsBillingReview,fiscalPending:Boolean(fiscalPending)})}>{s.checkOut}</SubmitButton></form>}
     </>}

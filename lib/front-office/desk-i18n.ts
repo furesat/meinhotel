@@ -1,5 +1,6 @@
 import type { AppLanguage } from '@/lib/i18n';
 const en = {
+  chargeSaved: 'Charge recorded.', anotherCharge: 'Add another charge', retryCharge: 'Retry same charge', chargeUncertain: 'Not confirmed. Check the folio before starting a new charge. Retrying sends the same operation.', catalogLimited: 'Only the first 500 active products are shown. Open the full folio for other products.', catalogError: 'Products could not be loaded. Refresh to try again.',
   accountChanged: 'Account updated. Reopen this account to start another payment.',
   draftInvoice: 'Draft', issuedInvoice: 'Issued', cancelledInvoice: 'Cancelled',
   title: 'Front desk', planner: 'Room plan', today: 'Today', arrivals: 'Arrivals today', departures: 'Due out / overdue', in_house: 'In house', all: 'Loaded stays',
@@ -23,6 +24,7 @@ const en = {
 };
 type Strings = { [K in keyof typeof en]: K extends 'states' ? Record<keyof typeof en.states, string> : string };
 const de: Strings = {
+  chargeSaved: 'Leistung gebucht.', anotherCharge: 'Weitere Leistung buchen', retryCharge: 'Dieselbe Buchung erneut versuchen', chargeUncertain: 'Nicht bestätigt. Vor einer neuen Buchung das Folio prüfen. Erneut versuchen sendet denselben Vorgang.', catalogLimited: 'Nur die ersten 500 aktiven Artikel werden angezeigt. Weitere Artikel im vollständigen Folio öffnen.', catalogError: 'Artikel konnten nicht geladen werden. Bitte aktualisieren.',
   accountChanged: 'Konto aktualisiert. Für eine weitere Zahlung das Konto erneut öffnen.',
   draftInvoice: 'Entwurf', issuedInvoice: 'Ausgestellt', cancelledInvoice: 'Storniert',
   title: 'Rezeption', planner: 'Zimmerplan', today: 'Heute', arrivals: 'Anreisen heute', departures: 'Abreisen / überfällig', in_house: 'Im Haus', all: 'Geladene Aufenthalte',
@@ -45,6 +47,7 @@ const de: Strings = {
   states: { inquiry: 'Anfrage', confirmed: 'Erwartet', checked_in: 'Im Haus', checked_out: 'Abgereist', cancelled: 'Storniert', no_show: 'No-show' },
 };
 const tr: Strings = {
+  chargeSaved: 'Harcama kaydedildi.', anotherCharge: 'Yeni harcama ekle', retryCharge: 'Aynı kaydı tekrar dene', chargeUncertain: 'Kayıt doğrulanamadı. Yeni harcamadan önce folyoyu kontrol edin. Tekrar denemek aynı işlemi gönderir.', catalogLimited: 'İlk 500 aktif ürün gösteriliyor. Diğer ürünler için tam folyoyu açın.', catalogError: 'Ürünler yüklenemedi. Yenileyip tekrar deneyin.',
   accountChanged: 'Hesap güncellendi. Yeni bir ödeme için hesabı yeniden açın.',
   draftInvoice: 'Taslak', issuedInvoice: 'Kesinleşti', cancelledInvoice: 'İptal',
   title: 'Resepsiyon', planner: 'Oda planı', today: 'Bugün', arrivals: 'Bugünkü girişler', departures: 'Çıkışlar / gecikenler', in_house: 'Konaklayanlar', all: 'Yüklenen konaklamalar',
