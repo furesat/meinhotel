@@ -13,3 +13,5 @@ docs:     `README.md`; `docs/`; `PMS-MVP-Architektur-Plan.md`; `Allproject.md`; 
 assets:   `newdesign/` reference assets excluded from ESLint
 
 frontdesk: `app/(app)/reception/page.tsx` composes `reception-desk.tsx` (daily queue / planner), `desk-account.tsx` (session-scoped authoritative account), `desk-dialog.tsx` (native modal); `lib/front-office/desk.ts` / `desk-i18n.ts`; `components/payments/quick-collect-form.tsx` production action adapter in `quick-collect.tsx`. Audit: `docs/front-office-ux-audit.md`.
+
+- Reception product posting: `components/front-office/desk-product-charge.tsx` (server-action adapter), `desk-product-charge-form.tsx` (confirmed/retry intent UI); shared transaction implementation in `server/actions/folio.ts`.

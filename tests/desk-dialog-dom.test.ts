@@ -18,7 +18,8 @@ test('account F3/F4 focus contextual controls, Esc returns to the same queue', a
   const paths: string[] = [];
   const router = { back(){}, forward(){}, refresh(){}, push(){}, replace(path:string){paths.push(path);}, prefetch:async()=>{} };
   const ctx = render(h(AppRouterContext.Provider, {value:router}, h(LanguageProvider,{language:'en',children:
-    h(DeskDialog,{title:'201 · Test guest',returnTo:'/reception?filter=departures',reservationId:'test',children:[
+    h(DeskDialog,{title:'201 · Test guest',returnTo:'/reception?filter=departures',reservationId:'test',sections:['charge','payment','invoices'],children:[
+      h('details',{key:'c',id:'desk-charge'},h('summary',null,'Charge'),h('input',{'aria-label':'Product'})),
       h('section',{key:'p',id:'desk-payment'},h('input',{'aria-label':'Amount'})),
       h('section',{key:'i',id:'desk-invoices'},h('a',{href:'/invoices/test'},'Invoice')),
     ]})
@@ -26,10 +27,15 @@ test('account F3/F4 focus contextual controls, Esc returns to the same queue', a
   await flush();
   const dialog = ctx.container.querySelector('dialog')!;
   assert.equal(dialog.getAttribute('aria-labelledby'),'desk-account-title');
+  fireEvent.keyDown(dialog,{key:'F2'});
+  assert.equal(ctx.container.querySelector<HTMLDetailsElement>('#desk-charge')?.open,true);
+  assert.equal(document.activeElement,ctx.container.querySelector('#desk-charge input'));
   fireEvent.keyDown(dialog,{key:'F3'});
   assert.equal(document.activeElement,ctx.container.querySelector('#desk-payment input'));
   fireEvent.keyDown(dialog,{key:'F4'});
   assert.equal(document.activeElement,ctx.container.querySelector('#desk-invoices a'));
+  fireEvent.click(ctx.getByRole('button',{name:'F2 · Add charge'}));
+  assert.equal(document.activeElement,ctx.container.querySelector('#desk-charge input'));
   fireEvent(dialog,new Event('cancel',{bubbles:false,cancelable:true}));
   assert.deepEqual(paths,['/reception?filter=departures']);
   ctx.unmount();

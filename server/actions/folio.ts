@@ -68,7 +68,7 @@ export async function postFolioCharge(formData: FormData) {
   redirect(returnTo);
 }
 
-export async function postFolioChargeFromProduct(formData: FormData) {
+async function productCharge(formData: FormData) {
   const returnTo = safeRedirectPath(formString(formData, "return_to"), "/reservations");
   const hotel = await currentHotel(returnTo);
   const parsed = folioChargeFromProductSchema.safeParse({
@@ -82,7 +82,7 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     external_ref: formString(formData, "external_ref"),
     idempotency_key: formString(formData, "idempotency_key"),
   });
-  if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid product charge.");
+  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Invalid product charge." };
   const supabase = await createClient();
   // Price, tax and revenue routing are derived from the product INSIDE the RPC
   // (the client only picks a product + quantity) so the folio cannot be tampered
@@ -98,9 +98,21 @@ export async function postFolioChargeFromProduct(formData: FormData) {
     p_external_ref: parsed.data.external_ref || null,
     p_idempotency_key: parsed.data.idempotency_key,
   });
-  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
+  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? "")) };
   revalidateOps();
+  return { ok: true as const };
+}
+
+// Both presentations use the same schema, authenticated hotel and transaction RPC.
+export async function postFolioChargeFromProduct(formData: FormData) {
+  const result = await productCharge(formData);
+  const returnTo = safeRedirectPath(formString(formData, "return_to"), "/reservations");
+  if (!result.ok) actionError(returnTo, result.error);
   redirect(returnTo);
+}
+
+export async function postDeskProductCharge(formData: FormData) {
+  return productCharge(formData);
 }
 
 export async function postFolioCorrection(formData: FormData) {

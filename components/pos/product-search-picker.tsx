@@ -75,6 +75,12 @@ export function ProductSearchPicker({
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (filtered[0]) onProductChange(filtered[0].id);
+          }
+        }}
         placeholder={searchPlaceholder}
         aria-label={searchPlaceholder}
         className="h-10 rounded-xl border px-3 text-sm"
