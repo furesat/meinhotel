@@ -8,6 +8,7 @@ import { fiscalSettings } from '@/lib/fiscalization';
 import { deskStrings } from '@/lib/front-office/desk-i18n';
 import { readDeskBalance, canCompleteDeskCheckout } from '@/lib/front-office/desk';
 import { deskBalanceView } from '@/lib/front-office/desk-balance';
+import { accommodationIsInvoiced, isAccommodationTwin } from '@/lib/payments/accommodation-twin';
 import { guestDisplayName, type FrontOfficeReservation } from '@/lib/front-office/metrics';
 import { getPaymentStrings } from '@/lib/payments/i18n';
 import { formatMoneyCents } from '@/lib/invoices/money';
@@ -50,8 +51,8 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
   // An issued reservation invoice always bills the accommodation (every branch
   // of createInvoiceFromReservation emits it), so its folio twin — posted by
   // post_full_reservation_stay and never linked back — is already counted.
-  const accommodationInvoiced = invoices.some(i => i.type === 'invoice' && i.status === 'issued');
-  const unbilled = entries.filter(e => !e.invoice_id && !e.payment_id && e.amount_cents !== 0 && !(accommodationInvoiced && e.source === 'accommodation'));
+  const accommodationInvoiced = accommodationIsInvoiced(invoices);
+  const unbilled = entries.filter(e => !e.invoice_id && !e.payment_id && e.amount_cents !== 0 && !isAccommodationTwin(e, accommodationInvoiced));
   // Headline what the guest owes NOW; checkout still acts on the invoiced
   // balance only. 101 = the folio page size fetched above.
   const view = balance ? deskBalanceView(balance.open_cents, entries, {entryLimit: 101, accommodationInvoiced}) : null;

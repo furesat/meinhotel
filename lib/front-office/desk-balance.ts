@@ -38,8 +38,7 @@
 // Non-accommodation folio charges are never pulled onto a reservation invoice
 // by any code path, so they always count as unbilled.
 
-/** folio_entries.source value written by the accommodation posting RPCs. */
-const ACCOMMODATION_SOURCE = "accommodation";
+import { isAccommodationTwin } from "@/lib/payments/accommodation-twin";
 
 export type DeskFolioEntry = {
   amount_cents: number;
@@ -98,7 +97,7 @@ export function deskBalanceView(
   for (const entry of entries) {
     // A row already on an invoice, or a payment row, is not an unbilled charge.
     if (entry.invoice_id || entry.payment_id) continue;
-    if (accommodationInvoiced && entry.source === ACCOMMODATION_SOURCE) {
+    if (isAccommodationTwin(entry, accommodationInvoiced)) {
       accommodationOnInvoiceCents += entry.amount_cents;
       continue;
     }

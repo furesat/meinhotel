@@ -1,11 +1,12 @@
 import { invoiceBalance, netPaidCents, paymentStatus, type PaymentStatus } from "@/lib/payments/balances";
+import { accommodationIsInvoiced, isAccommodationTwin } from "@/lib/payments/accommodation-twin";
 import type { Invoice, InvoiceItem, Payment } from "@/types/domain";
 
 export type FolioInvoice = Pick<Invoice, "id" | "invoice_number" | "type" | "status" | "total_gross_cents" | "currency" | "issued_at" | "created_at">;
 export type FolioInvoiceItem = Pick<InvoiceItem, "id" | "invoice_id" | "description" | "line_gross_cents">;
 export type FolioPayment = Pick<Payment, "id" | "type" | "method" | "amount_cents" | "currency" | "paid_at" | "reference" | "notes" | "invoice_id" | "reservation_id" | "fiscal_status">;
 
-export type FolioEntry = { id: string; entry_type: "charge" | "payment" | "refund" | "discount" | "transfer" | "split"; description: string; amount_cents: number; posting_date: string; invoice_id?: string | null; payment_id?: string | null; notes?: string | null; target_window?: string | null; stay_guest_id?: string | null };
+export type FolioEntry = { id: string; entry_type: "charge" | "payment" | "refund" | "discount" | "transfer" | "split"; description: string; amount_cents: number; posting_date: string; invoice_id?: string | null; payment_id?: string | null; notes?: string | null; target_window?: string | null; stay_guest_id?: string | null; source?: string | null };
 export type FolioRowType = "folio_charge" | "discount" | "transfer" | "split" | "invoice_charge" | "invoice_item" | "payment" | "deposit" | "refund" | "credit_note";
 export type FolioRow = {
   id: string;
@@ -34,7 +35,12 @@ export type FolioSummary = {
 export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries = [], currency }: { invoices: FolioInvoice[]; invoiceItems?: FolioInvoiceItem[]; payments: FolioPayment[]; folioEntries?: FolioEntry[]; currency: string }): FolioSummary {
   const rows: Omit<FolioRow, "balance_cents">[] = [];
 
-  for (const entry of folioEntries) {
+  // Once an issued invoice bills the accommodation, its unlinked folio twin is
+  // the same money — printing both charges the guest twice for the room.
+  const accommodationInvoiced = accommodationIsInvoiced(invoices);
+  const countedEntries = folioEntries.filter((entry) => !isAccommodationTwin(entry, accommodationInvoiced));
+
+  for (const entry of countedEntries) {
     const credit = entry.amount_cents < 0 || entry.entry_type === "discount" || entry.entry_type === "refund";
     rows.push({
       id: `folio-${entry.id}`,
@@ -96,7 +102,7 @@ export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries
   const totalPaymentsCents = payments.filter((p) => p.type === "charge").reduce((sum, p) => sum + p.amount_cents, 0);
   const totalRefundsCents = payments.filter((p) => p.type === "refund").reduce((sum, p) => sum + p.amount_cents, 0);
   const invoiceTotal = invoices.reduce((sum, invoice) => sum + (invoice.type === "credit_note" ? -Math.abs(invoice.total_gross_cents) : invoice.total_gross_cents), 0);
-  const folioTotal = folioEntries.reduce((sum, entry) => sum + entry.amount_cents, 0);
+  const folioTotal = countedEntries.reduce((sum, entry) => sum + entry.amount_cents, 0);
   const openBalanceCents = invoiceBalance(invoiceTotal + folioTotal, payments);
   return { rows: withBalance, totalChargesCents, totalPaymentsCents, totalRefundsCents, openBalanceCents, status: paymentStatus(invoiceTotal + folioTotal, payments), currency };
 }

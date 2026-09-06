@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { nightsBetween } from "@/lib/dates";
-import { buildFolio, type FolioInvoice, type FolioInvoiceItem, type FolioPayment } from "@/lib/payments/folio";
+import { buildFolio, type FolioEntry, type FolioInvoice, type FolioInvoiceItem, type FolioPayment } from "@/lib/payments/folio";
 import { renderFolioPdf, type FolioPdfLabels } from "@/lib/payments/folio-pdf";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     .maybeSingle();
   if (!reservation) return new NextResponse("Not found", { status: 404 });
 
-  const [{ data: invoicesData }, { data: paymentsData }] = await Promise.all([
+  const [{ data: invoicesData }, { data: paymentsData }, { data: entriesData }] = await Promise.all([
     supabase
       .from("invoices")
       .select("id, invoice_number, type, status, total_gross_cents, currency, issued_at, created_at")
@@ -37,6 +37,24 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       .eq("hotel_id", hotel.id)
       .eq("reservation_id", id)
       .order("paid_at", { ascending: true }),
+    // The guest's own statement used to be built from invoices and payments
+    // only, so every folio charge — minibar, restaurant, POS room posting,
+    // manually booked extras — was missing from the document handed over at
+    // check-out. buildFolio suppresses the already-invoiced accommodation twin,
+    // so adding these cannot double the room charge.
+    (supabase.from("folio_entries" as never) as unknown as {
+      select: (columns: string) => {
+        eq: (column: string, value: string) => {
+          eq: (column: string, value: string) => {
+            order: (column: string, options: { ascending: boolean }) => Promise<{ data: unknown }>;
+          };
+        };
+      };
+    })
+      .select("id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window, source")
+      .eq("hotel_id", hotel.id)
+      .eq("reservation_id", id)
+      .order("posting_date", { ascending: true }),
   ]);
 
   const invoices = (invoicesData ?? []) as FolioInvoice[];
@@ -54,7 +72,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   const payments = (paymentsData ?? []) as FolioPayment[];
 
-  const folio = buildFolio({ invoices, invoiceItems, payments, currency: hotel.currency });
+  const folioEntries = (entriesData ?? []) as FolioEntry[];
+  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency });
 
   const language = await getAppLanguage();
   const s = getPaymentStrings(language);
