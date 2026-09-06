@@ -56,6 +56,10 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
   // balance only. 101 = the folio page size fetched above.
   const view = balance ? deskBalanceView(balance.open_cents, entries, {entryLimit: 101, accommodationInvoiced}) : null;
   const draft = invoices.some(i => i.status === 'draft');
+  // A draft is not a receivable, so it is deliberately in NEITHER figure above.
+  // It was previously visible only as a row far down the invoice list, which is
+  // how a receptionist reads "0,00 €" over an unissued 300 € invoice.
+  const draftPendingCents = invoices.filter(i => i.status === 'draft').reduce((sum, i) => sum + Number(i.total_gross_cents ?? 0), 0);
   const fiscalPending = (paymentResult?.data ?? []).some(p => ['pending','failed'].includes(p.fiscal_status ?? '')) || (paymentResult?.data?.length ?? 0) > 100;
   const needsBillingReview = unbilled.length > 0 || draft || entries.length > 100 || invoices.length >= 1000;
   const fmt = (v:number) => formatMoneyCents(v,currency,language);
@@ -70,6 +74,7 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
           {view!.differs && <p className="text-xs text-amber-800">{view!.truncated ? `${s.unbilledAtLeast} ` : ''}{fmt(view!.unbilledCents)} {s.unbilledNote}</p>}
           <p className="text-xs text-[var(--pms-text-dim)]">{s.currentDueHelp}</p></div>
         <div className="col-span-3 border-b pb-2"><p className="text-xs">{s.balance}</p><p className={'text-lg font-semibold tabular-nums ' + (balance.open_cents > 0 ? 'text-amber-700' : balance.open_cents < 0 ? 'text-blue-700' : 'text-emerald-700')}>{fmt(balance.open_cents)}</p></div>
+        {draftPendingCents !== 0 && <div className="col-span-3 border-b pb-2"><p className="text-xs text-amber-800">{s.draftPending}</p><p className="text-lg font-semibold tabular-nums text-amber-800">{fmt(draftPendingCents)}</p><p className="text-xs text-[var(--pms-text-dim)]">{s.draftPendingHelp}</p></div>}
         <div><p className="text-xs">{s.charges}</p><p className="font-semibold tabular-nums">{fmt(balance.charges_cents)}</p></div><div className="col-span-2"><p className="text-xs">{s.paid}</p><p className="font-semibold tabular-nums">{fmt(balance.paid_cents)}</p></div>
         <p className="col-span-3 text-xs text-[var(--pms-text-dim)]">{s.balanceHelp}</p>
       </div>
