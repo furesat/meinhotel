@@ -7,6 +7,7 @@ import { getAppLanguage } from '@/lib/i18n';
 import { fiscalSettings } from '@/lib/fiscalization';
 import { deskStrings } from '@/lib/front-office/desk-i18n';
 import { readDeskBalance, canCompleteDeskCheckout } from '@/lib/front-office/desk';
+import { deskBalanceView } from '@/lib/front-office/desk-balance';
 import { guestDisplayName, type FrontOfficeReservation } from '@/lib/front-office/metrics';
 import { getPaymentStrings } from '@/lib/payments/i18n';
 import { formatMoneyCents } from '@/lib/invoices/money';
@@ -47,6 +48,9 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
   const last = paymentResult?.data?.[0];
   const entries = (results?.[2].data ?? []) as unknown as Entry[];
   const unbilled = entries.filter(e => !e.invoice_id && !e.payment_id && e.amount_cents !== 0);
+  // Headline what the guest owes NOW; checkout still acts on the invoiced
+  // balance only. 101 = the folio page size fetched above.
+  const view = balance ? deskBalanceView(balance.open_cents, entries, 101) : null;
   const draft = invoices.some(i => i.status === 'draft');
   const fiscalPending = (paymentResult?.data ?? []).some(p => ['pending','failed'].includes(p.fiscal_status ?? '')) || (paymentResult?.data?.length ?? 0) > 100;
   const needsBillingReview = unbilled.length > 0 || draft || entries.length > 100 || invoices.length >= 1000;
@@ -58,7 +62,10 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
     {r.status === 'confirmed' && hasPermission(role,'reservation.check_in') && <form action={changeReservationStatus}><input type="hidden" name="id" value={r.id}/><input type="hidden" name="status" value="checked_in"/><input type="hidden" name="return_to" value={accountUrl}/><SubmitButton disabled={!r.room_id}>{s.checkIn}</SubmitButton>{!r.room_id && <span className="ml-2 text-sm">{s.noRoom}</span>}</form>}
     {!allowed ? <p>{s.noAccess}</p> : !balance ? <p role="alert" className="bg-red-50 p-3 text-red-900">{s.loadError}</p> : <>
       <div className="grid grid-cols-3 gap-2 rounded-xl border p-3">
-        <div className="col-span-3 border-b pb-2"><p className="text-xs">{s.balance}</p><p className={'text-3xl font-bold tabular-nums ' + (balance.open_cents > 0 ? 'text-amber-700' : balance.open_cents < 0 ? 'text-blue-700' : 'text-emerald-700')}>{fmt(balance.open_cents)}</p></div>
+        <div className="col-span-3 border-b pb-2"><p className="text-xs">{s.currentDue}</p><p className={'text-3xl font-bold tabular-nums ' + (view!.currentDueCents > 0 ? 'text-amber-700' : view!.currentDueCents < 0 ? 'text-blue-700' : 'text-emerald-700')}>{fmt(view!.currentDueCents)}</p>
+          {view!.differs && <p className="text-xs text-amber-800">{view!.truncated ? `${s.unbilledAtLeast} ` : ''}{fmt(view!.unbilledCents)} {s.unbilledNote}</p>}
+          <p className="text-xs text-[var(--pms-text-dim)]">{s.currentDueHelp}</p></div>
+        <div className="col-span-3 border-b pb-2"><p className="text-xs">{s.balance}</p><p className={'text-lg font-semibold tabular-nums ' + (balance.open_cents > 0 ? 'text-amber-700' : balance.open_cents < 0 ? 'text-blue-700' : 'text-emerald-700')}>{fmt(balance.open_cents)}</p></div>
         <div><p className="text-xs">{s.charges}</p><p className="font-semibold tabular-nums">{fmt(balance.charges_cents)}</p></div><div className="col-span-2"><p className="text-xs">{s.paid}</p><p className="font-semibold tabular-nums">{fmt(balance.paid_cents)}</p></div>
         <p className="col-span-3 text-xs text-[var(--pms-text-dim)]">{s.balanceHelp}</p>
       </div>
