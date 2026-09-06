@@ -29,3 +29,17 @@ test("displayed EUR values always show two decimal places", () => {
   assert.match(formatMoneyCents(100, "EUR", "de-AT"), /1,00/);
   assert.match(formatMoneyCents(120, "EUR", "de-AT"), /1,20/);
 });
+
+test("REGRESSION: a zero leading group is a decimal, never a thousands group", () => {
+  // A grouped number never starts with a zero group, so these are 0,50 — the
+  // previous rule read them as 500,00 and overcharged by 1000x. "0,500" is
+  // unambiguous in de-AT/tr-TR, where the comma is always the decimal mark.
+  assert.equal(parseMoneyDisplayToCents("0,500"), 50);
+  assert.equal(parseMoneyDisplayToCents("0.500"), 50);
+  assert.equal(parseMoneyDisplayToCents("00,500"), 50);
+  // Plausible leading groups keep the documented thousands behaviour.
+  assert.equal(parseMoneyDisplayToCents("1,500"), 150000);
+  assert.equal(parseMoneyDisplayToCents("1.500"), 150000);
+  assert.equal(parseMoneyDisplayToCents("999.500"), 99950000);
+  assert.equal(parseMoneyDisplayToCents("1.234.567"), 123456700);
+});
