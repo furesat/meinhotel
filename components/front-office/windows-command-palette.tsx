@@ -51,7 +51,7 @@ export function WindowsCommandPalette() {
         label: "Check-in listesi",
         hint: "Bugünkü giriş bekleyenleri aç",
         glyph: "→",
-        href: "/reservations?filter=arrivals",
+        href: "/reception?filter=arrivals",
         shortcut: "F5",
         keywords: ["giris", "checkin", "arrival", "bugun"],
       },
@@ -60,7 +60,7 @@ export function WindowsCommandPalette() {
         label: "Check-out listesi",
         hint: "Bugünkü çıkış bekleyenleri aç",
         glyph: "←",
-        href: "/reservations?filter=departures",
+        href: "/reception?filter=departures",
         shortcut: "F6",
         keywords: ["cikis", "checkout", "departure", "bugun"],
       },
@@ -178,6 +178,8 @@ export function WindowsCommandPalette() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // A native account dialog owns focus and its contextual F3/F4 shortcuts.
+      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
       if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen((value) => !value);

@@ -103,7 +103,9 @@ describe("payments and fiscalization", () => {
   });
   it("payment forms receive a key before submit and do not generate one in useEffect", () => {
     const form = readFileSync("components/payments/payment-form.tsx", "utf8");
-    const quick = readFileSync("components/payments/quick-collect.tsx", "utf8");
+    const adapter = readFileSync("components/payments/quick-collect.tsx", "utf8");
+    const quick = readFileSync("components/payments/quick-collect-form.tsx", "utf8");
+    assert.match(adapter, /action=\{recordPayment\}/);
     assert.match(form, /idempotencyKey: string/);
     assert.match(quick, /idempotencyKey: string/);
     assert.doesNotMatch(form, /useEffect|randomUUID|makeIdempotencyKey/);

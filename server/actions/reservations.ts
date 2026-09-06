@@ -353,11 +353,12 @@ function mapDeleteError(error: { code?: string; message?: string }): AppErrorCod
 
 export async function changeReservationStatus(formData: FormData) {
   const hotelId = await currentHotelId();
+  const returnTo = safeRedirectPath(formString(formData, "return_to"), path);
   const parsed = reservationStatusChangeSchema.safeParse({
     id: formString(formData, "id"),
     status: formString(formData, "status"),
   });
-  if (!parsed.success) actionError(path, "Invalid status change.");
+  if (!parsed.success) actionError(returnTo, "Invalid status change.");
   const supabase = await createClient();
 
   // Checkout runs through the balance-gated wrapper so an open folio balance
@@ -372,12 +373,12 @@ export async function changeReservationStatus(formData: FormData) {
     const allowBalanceDue = formString(formData, "allow_balance_due") === "true";
     let overrideReason: string | null = null;
     if (allowBalanceDue) {
-      await authorize(hotelId, "checkout.override_balance");
+      await authorize(hotelId, "checkout.override_balance", returnTo);
       overrideReason = formString(formData, "override_reason").trim() || null;
       if (!overrideReason)
-        await actionErrorLogged(path, appErrorMessage("checkout_override_reason_required"), "Checkout override");
+        await actionErrorLogged(returnTo, appErrorMessage("checkout_override_reason_required"), "Checkout override");
     } else {
-      await authorize(hotelId, "reservation.check_out");
+      await authorize(hotelId, "reservation.check_out", returnTo);
     }
     const outcome = await checkoutReservationTransaction(supabase, {
       hotelId,
@@ -390,7 +391,7 @@ export async function changeReservationStatus(formData: FormData) {
         outcome.kind === "migration_unavailable"
           ? appErrorMessage("migration_unavailable")
           : invoiceOutcomeMessage(outcome);
-      await actionErrorLogged(path, message, "Checkout reservation");
+      await actionErrorLogged(returnTo, message, "Checkout reservation");
     }
     revalidateFrontOffice();
     return;
@@ -399,7 +400,7 @@ export async function changeReservationStatus(formData: FormData) {
   // Least-privileged gate for the remaining transitions (check-in, cancel,
   // no-show, confirm). The database still enforces valid-transition + reason
   // rules underneath — this only stops an unauthorized role.
-  await authorize(hotelId, permissionForStatus(parsed.data.status));
+  await authorize(hotelId, permissionForStatus(parsed.data.status), returnTo);
 
   const isCancellation = parsed.data.status === "cancelled" || parsed.data.status === "no_show";
   const outcome = await transitionPmsReservation(supabase, {
@@ -409,7 +410,7 @@ export async function changeReservationStatus(formData: FormData) {
     cancelReasonId: isCancellation ? formString(formData, "cancel_reason_id") || null : null,
     cancelNote: isCancellation ? formString(formData, "cancel_note").trim() || null : null,
   });
-  if (!outcome.ok) await failReservation(path, outcome, "Change reservation status");
+  if (!outcome.ok) await failReservation(returnTo, outcome, "Change reservation status");
   revalidateFrontOffice();
 }
 

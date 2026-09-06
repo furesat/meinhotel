@@ -16,7 +16,7 @@ test("folio posting forms add an optimistic pending row before the server action
 test("the optimistic layer wraps charges only — payments stay confirmation-first", () => {
   const pending = readFileSync("components/front-office/folio-pending.tsx", "utf8");
   assert.ok(pending.includes("useOptimistic"), "pending layer must build on useOptimistic so it reverts automatically");
-  const quickCollect = readFileSync("components/payments/quick-collect.tsx", "utf8");
+  const quickCollect = readFileSync("components/payments/quick-collect.tsx", "utf8") + readFileSync("components/payments/quick-collect-form.tsx", "utf8");
   assert.ok(!quickCollect.includes("usePendingFolio"), "payments must not post optimistically");
   const paymentForm = readFileSync("components/payments/payment-form.tsx", "utf8");
   assert.ok(!paymentForm.includes("usePendingFolio"), "payments must not post optimistically");

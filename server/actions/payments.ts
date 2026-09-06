@@ -27,7 +27,7 @@ async function authorizePayment(hotelId: string, permission: HotelPermission, er
     throw error;
   }
 }
-function revalidatePayments() { ["/payments", "/invoices", "/reservations", "/dashboard", "/room-rack"].forEach((p) => revalidatePath(p)); }
+function revalidatePayments() { ["/payments", "/invoices", "/reservations", "/reception", "/front-cash", "/dashboard", "/room-rack"].forEach((p) => revalidatePath(p)); }
 
 type FiscalPaymentRow = { id: string; hotel_id: string; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; fiscal_status: string | null; fiscal_provider_request_key: string | null };
 type ServiceRpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }> };

@@ -1,3 +1,6 @@
+import { ReceptionDesk } from "@/components/front-office/reception-desk";
+import { DeskAccount } from "@/components/front-office/desk-account";
+import { deskFilters, type DeskFilter } from "@/lib/front-office/desk";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { ReceptionScreen } from "@/components/front-office/reception-screen";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -21,7 +24,10 @@ export const metadata = {
   title: "Resepsiyon | MeinHotel",
 };
 
-export default async function ReceptionPage() {
+export default async function ReceptionPage({ searchParams }: { searchParams: Promise<{selected?: string; filter?: string; error?: string}> }) {
+  const params = await searchParams;
+  const filter = deskFilters.includes(params.filter as DeskFilter) ? params.filter! : 'today';
+  const selectedId = params.selected && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.selected) ? params.selected : null;
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) return <NoHotelState />;
@@ -47,7 +53,7 @@ export default async function ReceptionPage() {
       )
       .eq("hotel_id", hotel.id)
       .lt("check_in", visibleEnd)
-      .gt("check_out", today)
+      .or(`check_out.gte.${today},status.eq.checked_in`)
       .order("check_in", { ascending: true }),
     supabase
       .from("guests")
@@ -114,6 +120,7 @@ export default async function ReceptionPage() {
           Resepsiyon verileri yüklenemedi: {queryError.message}
         </p>
       ) : null}
+      <ReceptionDesk reservations={reservations} today={today} hotelId={hotel.id}>
       <ReceptionScreen
         today={today}
         hotelId={hotel.id}
@@ -125,6 +132,8 @@ export default async function ReceptionPage() {
         guestReq={readGuestRequirements((hotel as { settings?: unknown }).settings)}
         defaultAdults={readReservationDefaults((hotel as { settings?: unknown }).settings).adults ?? 1}
       />
+      </ReceptionDesk>
+      {selectedId && <DeskAccount hotelId={hotel.id} currency={hotel.currency} settings={hotel.settings} timezone={hotel.timezone} selectedId={selectedId} filter={filter} errorMessage={params.error} />}
     </div>
   );
 }
