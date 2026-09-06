@@ -20,6 +20,8 @@ export function QuickCollectForm({
   strings,
   idempotencyKey,
   preserveRequestKey = false,
+  accountVersion,
+  accountChangedLabel,
 }: {
   action: (formData: FormData) => Promise<void>;
   reservationId: string;
@@ -30,10 +32,14 @@ export function QuickCollectForm({
   strings: PaymentStrings;
   idempotencyKey: string;
   preserveRequestKey?: boolean;
+  accountVersion?: string;
+  accountChangedLabel?: string;
 }) {
-  // A desk account remounts this form only after an authoritative payment or
-  // balance change. A refresh/error must retain the same request identity.
+  // A refresh or concurrent account change must never rotate a payment key.
+  // Changed accounts freeze this intent until the operator reopens the account.
   const [stableRequestKey] = useState(idempotencyKey);
+  const [initialAccountVersion] = useState(accountVersion);
+  const accountChanged = preserveRequestKey && accountVersion !== initialAccountVersion;
   const [amount, setAmount] = useState(openBalanceCents > 0 ? formatCentsForMoneyInput(openBalanceCents) : "");
   const amountCents = useMemo(() => Math.abs(parseMoneyDisplayToCents(amount) ?? 0), [amount]);
 
@@ -41,7 +47,8 @@ export function QuickCollectForm({
 
   return (
     <form action={action} className="flex flex-wrap items-center gap-2 rounded-xl border bg-emerald-50/50 p-3">
-      <PendingFields>
+      {accountChanged && <p role="status" className="w-full text-xs">{accountChangedLabel}</p>}
+      <PendingFields disabled={accountChanged}>
       <input type="hidden" name="reservation_id" value={reservationId} />
       <input type="hidden" name="type" value="charge" />
       <input type="hidden" name="currency" value={currency} />
@@ -98,7 +105,7 @@ function MethodButton({ method, label, disabled }: { method: QuickMethod; label:
   );
 }
 
-function PendingFields({ children }: {children: ReactNode}) {
+function PendingFields({ children, disabled }: {children: ReactNode; disabled: boolean}) {
   const {pending} = useFormStatus();
-  return <fieldset disabled={pending} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</fieldset>;
+  return <fieldset disabled={pending || disabled} className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</fieldset>;
 }

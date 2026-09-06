@@ -1,5 +1,6 @@
 import type { AppLanguage } from '@/lib/i18n';
 const en = {
+  accountChanged: 'Account updated. Reopen this account to start another payment.',
   draftInvoice: 'Draft', issuedInvoice: 'Issued', cancelledInvoice: 'Cancelled',
   title: 'Front desk', planner: 'Room plan', today: 'Today', arrivals: 'Arrivals today', departures: 'Due out / overdue', in_house: 'In house', all: 'Loaded stays',
   search: 'Guest, room, phone or reservation ID', scope: 'Search covers loaded stays: in-house, overdue and the next 14 days.', directory: 'All reservations',
@@ -19,6 +20,7 @@ const en = {
 };
 type Strings = { [K in keyof typeof en]: K extends 'states' ? Record<keyof typeof en.states, string> : string };
 const de: Strings = {
+  accountChanged: 'Konto aktualisiert. Für eine weitere Zahlung das Konto erneut öffnen.',
   draftInvoice: 'Entwurf', issuedInvoice: 'Ausgestellt', cancelledInvoice: 'Storniert',
   title: 'Rezeption', planner: 'Zimmerplan', today: 'Heute', arrivals: 'Anreisen heute', departures: 'Abreisen / überfällig', in_house: 'Im Haus', all: 'Geladene Aufenthalte',
   search: 'Gast, Zimmer, Telefon oder Reservierungs-ID', scope: 'Suche: geladene Aufenthalte, Gäste im Haus, überfällige und nächste 14 Tage.', directory: 'Alle Reservierungen',
@@ -37,6 +39,7 @@ const de: Strings = {
   states: { inquiry: 'Anfrage', confirmed: 'Erwartet', checked_in: 'Im Haus', checked_out: 'Abgereist', cancelled: 'Storniert', no_show: 'No-show' },
 };
 const tr: Strings = {
+  accountChanged: 'Hesap güncellendi. Yeni bir ödeme için hesabı yeniden açın.',
   draftInvoice: 'Taslak', issuedInvoice: 'Kesinleşti', cancelledInvoice: 'İptal',
   title: 'Resepsiyon', planner: 'Oda planı', today: 'Bugün', arrivals: 'Bugünkü girişler', departures: 'Çıkışlar / gecikenler', in_house: 'Konaklayanlar', all: 'Yüklenen konaklamalar',
   search: 'Misafir, oda, telefon veya rezervasyon no', scope: 'Arama: yüklenen konaklamalar, içerideki misafirler, gecikenler ve gelecek 14 gün.', directory: 'Tüm rezervasyonlar',

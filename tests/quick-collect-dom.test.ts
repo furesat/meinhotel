@@ -31,3 +31,13 @@ test('refresh preserves request identity and amount; pending prevents a second m
   for(const b of ctx.getAllByRole('button')) assert.equal(b.matches(':disabled'),true);
   finish();await flush();ctx.unmount();
 });
+
+test('a concurrent account refresh freezes the intent without rotating its idempotency key', async () => {
+  const action = async () => {};
+  const ctx = render(h(QuickCollectForm,{...props,accountVersion:'120:old',accountChangedLabel:'Account updated',action}));
+  ctx.rerender(h(QuickCollectForm,{...props,openBalanceCents:20,accountVersion:'20:new',idempotencyKey:'new-render-key',accountChangedLabel:'Account updated',action}));
+  assert.equal(ctx.container.querySelector<HTMLInputElement>('[name=idempotency_key]')?.value,'initial-request-key');
+  for(const b of ctx.getAllByRole('button')) assert.equal(b.matches(':disabled'),true);
+  assert.equal(ctx.getByRole('status').textContent,'Account updated');
+  ctx.unmount();
+});
