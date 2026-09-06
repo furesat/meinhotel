@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
+import { MoneyInput } from "@/components/ui/money-input";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -159,7 +160,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
                 <Input name="description" defaultValue={item.description} aria-label={s.items.description} />
                 <select name="kind" defaultValue={item.kind} aria-label={s.items.kind} className="h-10 rounded-xl border bg-white px-2 text-sm">{itemKinds.map((k) => <option key={k} value={k}>{s.kinds[k]}</option>)}</select>
                 <Input name="quantity" type="number" step="any" defaultValue={Number(item.quantity)} aria-label={s.items.quantity} className="text-right" />
-                <Input name="unit_price_gross_cents" type="number" step="1" defaultValue={item.unit_price_gross_cents} aria-label={s.items.unitGross} className="text-right" />
+                <MoneyInput name="unit_price_gross_cents" label={s.items.unitGross} currency={currency} defaultCents={item.unit_price_gross_cents} required allowNegative/>
                 <span className="px-1 text-right text-xs text-muted-foreground">{Number(item.tax_rate_percent)}%</span>
                 <Button size="sm" variant="secondary">{s.items.save}</Button>
               </form>
@@ -184,7 +185,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
         <div><Label htmlFor="new-desc">{s.items.description}</Label><Input id="new-desc" name="description" required /></div>
         <div><Label htmlFor="new-kind">{s.items.kind}</Label><select id="new-kind" name="kind" className="h-10 w-full rounded-xl border bg-white px-2 text-sm">{itemKinds.map((k) => <option key={k} value={k}>{s.kinds[k]}</option>)}</select></div>
         <div><Label htmlFor="new-qty">{s.items.quantity}</Label><Input id="new-qty" name="quantity" type="number" step="any" defaultValue="1" required className="text-right" /></div>
-        <div><Label htmlFor="new-unit">{s.items.unitGross}</Label><Input id="new-unit" name="unit_price_gross_cents" type="number" step="1" defaultValue="0" required className="text-right" /></div>
+        <div><MoneyInput name="unit_price_gross_cents" label={s.items.unitGross} currency={currency} required allowNegative/></div>
         <Button size="sm">{s.items.add}</Button>
       </form> : null}
     </CardContent></Card>

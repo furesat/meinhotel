@@ -1907,3 +1907,35 @@ run("source allocation migration: prerequisite fail-fast + idempotent re-run", (
   assert.equal(psql(`select count(*) from public.application_capabilities;`).trim(), rows0, "no duplicate capability rows");
   assert.equal(psql(`select capability_version from public.application_capabilities where capability_key='financial_transaction_hardening';`).trim(), "4", "version stays 4 on re-run");
 });
+
+run('reception read models: all-date paged search, literal tokens, tenant and finance role boundaries', async () => {
+  applyHarness();seedRoleMembers();
+  const rid=createAs(U_FRONT,R101,'2080-01-01','2080-01-03');
+  psql(`update public.guests set first_name='İpek',last_name='Çağrı',phone='5559988' where id='${GA1}';`);
+  asUser(U_FRONT,`select public.create_pms_reservation('${HA}',null,'confirmed','2081-01-01','2081-01-03',1,0,null,'overnight',null,null,null,null,null,null,null,'${GA1}',null,null) from generate_series(1,53)`);
+  const search=(q:string,offset=0)=>jparse(asUser(U_FRONT,`select public.search_reception_stays('${HA}','${q}',${offset})`)) as {rows:{id:string}[];hasMore:boolean};
+  const room=search('101');assert.equal(room.rows[0].id,rid);
+  const first=search('ipek cagri');assert.equal(first.rows.length,50);assert.equal(first.hasMore,true);
+  const second=search('5559988',50);assert.equal(second.rows.length,4);assert.equal(second.hasMore,false);
+  assert.equal(new Set([...first.rows,...second.rows].map((r:{id:string})=>r.id)).size,54);
+  assert.equal(search('%').rows.length,0,'input is literal, never LIKE or SQL syntax');
+  assert.notEqual((await asUserExpectFail(U1,`select public.search_reception_stays('bbbbbbbb-0000-0000-0000-00000000000b','Grace',0)`)).code,0);
+  assert.notEqual((await asUserExpectFail(U_HOUSE,`select public.read_reception_account('${HA}','${rid}')`)).code,0);
+  assert.notEqual((await asUserExpectFail(U_STAFF,`select public.read_reception_account('${HA}','${rid}')`)).code,0);
+  for (const role of ['anon','service_role']) assert.equal(psql(`select has_function_privilege('${role}','public.read_reception_account(uuid,uuid)','EXECUTE')`).trim(),'f');
+});
+
+run('reception account: complete signed folio aggregation independent of the five-row preview', async()=>{
+  applyHarness();seedRoleMembers();
+  const rid=createAs(U_FRONT,R101,'2082-01-01','2082-01-03');
+  asUser(U_FRONT,`select public.create_folio_charge('${HA}','${rid}','extra',1,100,0,null,null,null,null,null,null,null,'desk-long-'||g) from generate_series(1,120) g`);
+  asUser(U_ACCT,`select public.create_folio_correction('${HA}','${rid}',null,'discount',13000,'adjustment',null,null,null,null,'approved adjustment','desk-long-correction')`);
+  const snapshot=jparse(asUser(U_FRONT,`select public.read_reception_account('${HA}','${rid}')`)) as {entry_count:number;unbilled_count:number;entries:unknown[];unbilled_cents:number;balance:{open_cents:number};fiscal_pending:boolean};
+  assert.equal(snapshot.entry_count,121);
+  assert.equal(snapshot.unbilled_count,121);
+  assert.equal(snapshot.entries.length,5);
+  assert.equal(snapshot.unbilled_cents,-1000,'full signed sum, not a lower bound from a truncated page');
+  assert.equal(snapshot.balance.open_cents,0,'unbilled entries never redefine the canonical invoice receivable');
+  assert.equal(snapshot.fiscal_pending,false);
+  assert.notEqual((await asUserExpectFail('22222222-0000-0000-0000-000000000002',`select public.read_reception_account('${HA}','${rid}')`)).code,0);
+});

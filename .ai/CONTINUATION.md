@@ -1,27 +1,29 @@
 st: stable
-phase: done
-last: "Contextual reception product charges based on latest main eac7c342 after merged PRs #151–153. Draft PR #154 open; never merge."
+phase: active
+last: "Completion pass from main 58a0cd0 after merged #154: all-date search, complete account snapshot, contextual invoices and guided settlement. Draft PR/checks pending; never merge."
 prior_merged: "Branch RESTARTED off origin/main after PR #139 MERGED (occupant context persistence + primary GuestPicker convergence; migration 20260725130000_reservation_occupant_context.sql). The earlier commercial work — merged PR #137 'feat(pricing): add agency-contract commercial pricing foundation', last additive migration 20260724120000_commercial_pricing_core.sql — is untouched."
 chg:
-- "Sticky F2 charge / F3 payment / F4 invoice controls in guest account; native details expansion and focus."
-- "Same-context product posting reuses authenticated schema and transaction RPC, with exact-payload retries and pending lock."
-- "Five new DOM tests; dialog coverage extended; audit follow-up preserves Claude's money/folio changes."
+- "Read-only reception search/account RPCs with RLS/session and finance-role checks. Migration must precede app deployment."
+- "All-date paged search with response/scope invalidation; complete signed folio aggregation separate from preview."
+- "Inline invoice review/recipient save/authorized issue, unsaved-recipient guard, safe reception return paths."
+- "Guided account closure and major-unit invoice line editors; existing financial transactions unchanged."
 vfy:
 - c: "npm run typecheck"
   r: pass
 - c: "npm run lint"
   r: pass
-  n: "0 errors; existing command-palette dependency warning."
+  n: "Existing command-palette dependency warning only."
 - c: "npm run build"
   r: pass
-- c: "node --import tsx --test --test-concurrency=1 tests/*.test.ts"
+- c: "full local test suite"
   r: pass
-  n: "945 tests: 862 passed, 83 DB-dependent skipped locally. Real PostgreSQL CI pending."
+  n: "Final counts and real PostgreSQL outcome recorded in Draft PR checks; DB-dependent cases skipped locally."
+db:
+- "202609070001_reception_read_models.sql adds read-only RPCs; apply through normal migration process before app deployment. No production DB mutation performed."
 risk:
-- "Authenticated Windows/native-dialog visual acceptance remains manual."
-- "Closing/reloading loses the local operation intent; check folio before a new charge after an uncertain response."
-- "Existing capped signed folio sum is not a complete total; see audit next priorities."
+- "Authenticated Windows/native-dialog visual acceptance unavailable in this environment; remains manual."
+- "Settlement explains unbilled extras; it does not add an automatic ledger-to-invoice posting mechanism."
 next:
-- "Verify required PostgreSQL CI on Draft PR #154; do not merge."
+- "Verify required PostgreSQL CI on the Draft PR and update its results. Do not merge."
 avoid:
-- "No production mutation, new SQL, weakened authorization, accounting, idempotency or test gates."
+- "No weakening of RLS, permissions, invoice/VAT/fiscalization/idempotency or reservation state rules."
