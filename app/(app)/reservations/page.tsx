@@ -223,7 +223,9 @@ export default async function ReservationsPage({
             .order("created_at", { ascending: false }),
           (supabase.from("folio_entries" as never) as any)
             .select(
-              "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window",
+              // `source` lets buildFolio suppress the accommodation twin of an
+              // already-issued invoice instead of charging the room twice.
+              "id, entry_type, description, amount_cents, posting_date, invoice_id, payment_id, notes, target_window, source",
             )
             .eq("hotel_id", hotel.id)
             .eq("reservation_id", selectedId)
