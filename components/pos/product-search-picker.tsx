@@ -19,6 +19,7 @@ export type PickerProduct = {
 export function ProductSearchPicker({
   products,
   currency,
+  locale,
   productId,
   quantity,
   onProductChange,
@@ -29,6 +30,7 @@ export function ProductSearchPicker({
 }: {
   products: PickerProduct[];
   currency: string;
+  locale?: string;
   productId: string;
   quantity: number;
   onProductChange: (id: string) => void;
@@ -53,7 +55,7 @@ export function ProductSearchPicker({
       <div className="flex items-center justify-between gap-2 rounded-xl border bg-blue-50 px-3 py-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{[selected.code, selected.name].filter(Boolean).join(" · ")}</p>
-          <p className="text-xs text-muted-foreground">{formatMoneyCents(selected.price_gross_cents, currency)}</p>
+          <p className="text-xs text-muted-foreground">{formatMoneyCents(selected.price_gross_cents, currency, locale)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <QuantityStepper value={quantity} onChange={onQuantityChange} />
@@ -97,7 +99,7 @@ export function ProductSearchPicker({
               className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm hover:border-blue-400 hover:bg-blue-50"
             >
               <span className="truncate">{[p.code, p.name].filter(Boolean).join(" · ")}</span>
-              <span className="shrink-0 font-medium tabular-nums">{formatMoneyCents(p.price_gross_cents, currency)}</span>
+              <span className="shrink-0 font-medium tabular-nums">{formatMoneyCents(p.price_gross_cents, currency, locale)}</span>
             </button>
           ))
         )}

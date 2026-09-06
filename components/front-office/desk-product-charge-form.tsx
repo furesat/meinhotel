@@ -64,7 +64,7 @@ export function DeskProductChargeForm({ reservationId, today, currency, language
 
   return <form action={submit} className="space-y-2"><PendingCharge label={ff.posting}>
     <fieldset hidden={state === 'done'} disabled={state !== 'editing'} className="min-w-0 space-y-2">
-      <ProductSearchPicker products={intent.current ? [intent.current.product] : products} currency={currency} productId={productId} quantity={quantity}
+      <ProductSearchPicker products={intent.current ? [intent.current.product] : products} currency={currency} locale={language} productId={productId} quantity={quantity}
         onProductChange={setProductId} onQuantityChange={setQuantity} searchPlaceholder={ff.selectProduct}
         emptyLabel={ff.noProducts} changeProductLabel={ff.changeProduct} />
       <div className="flex flex-wrap items-center justify-between gap-2">

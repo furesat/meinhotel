@@ -14,6 +14,7 @@ const view = (action: Parameters<typeof DeskProductChargeForm>[0]['action'], ext
 test('desk product keyboard selection previews major units and posts only product intent', async () => {
   const calls: FormData[] = [];
   const ctx = render(view(async data => {calls.push(data);return {ok:true};}));
+  assert.match(ctx.getByRole('button',{name:/Water/}).textContent ?? '',/1\.20/);
   const search = ctx.getByRole('searchbox');
   typeInto(search,'Water');fireEvent.keyDown(search,{key:'Enter'});
   assert.match(ctx.getByRole('status').textContent ?? '',/1[,.]20/);
