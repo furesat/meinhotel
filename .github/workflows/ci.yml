@@ -4,13 +4,15 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Never cancel a main release while SQL is running. PR checks remain cancellable.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -65,16 +67,99 @@ jobs:
       - name: Run full test suite against disposable PostgreSQL
         run: timeout --signal=TERM 20m npx tsx --test --test-concurrency=1 tests/*.test.ts
 
+  release-tools:
+    name: Verify pinned release tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.116.0
+      - run: npm install --global vercel@58.4.4
+      - name: Verify release CLI availability without credentials
+        run: |
+          supabase --version
+          supabase --help
+          supabase link --help
+          supabase db --help
+          supabase db push --help
+          supabase migration --help
+          supabase migration list --help
+          vercel --version
+          vercel pull --help
+          vercel build --help
+          vercel deploy --help
+
   required:
     name: CI required gate
     if: always()
-    needs: [test]
+    needs: [test, release-tools]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require regression suite success
         env:
           TEST_RESULT: ${{ needs.test.result }}
+          RELEASE_TOOLS_RESULT: ${{ needs.release-tools.result }}
         run: |
           echo "Regression suite result: $TEST_RESULT"
           test "$TEST_RESULT" = "success"
+          test "$RELEASE_TOOLS_RESULT" = "success"
+
+  production:
+    name: Migrate SQL and deploy production
+    needs: [required]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    concurrency:
+      group: meinhotel-production-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install application dependencies
+        run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.116.0
+      - name: Install pinned deployment CLI
+        run: npm install --global vercel@58.4.4
+      - name: Verify CLI contracts
+        run: |
+          supabase --version
+          supabase --help
+          supabase link --help
+          supabase db --help
+          supabase db push --help
+          supabase migration --help
+          supabase migration list --help
+          vercel --version
+      - name: Build, migrate, then publish the tested commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: node --import tsx scripts/run-production-release.ts
+      - name: Record release result
+        if: always()
+        env:
+          RELEASE_RESULT: ${{ job.status }}
+        run: |
+          echo "Production release: $RELEASE_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "On failure, inspect the failed step. Re-run CI on current main; never repair history blindly." >> "$GITHUB_STEP_SUMMARY"

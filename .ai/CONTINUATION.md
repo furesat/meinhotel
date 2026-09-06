@@ -1,27 +1,19 @@
 st: stable
-phase: done
-last: "Contextual reception product charges based on latest main eac7c342 after merged PRs #151–153. Draft PR #154 open; never merge."
+phase: active
+last: "Automatic production SQL release from latest main 58a0cd0. Separate branch from unmerged reception PR #155. Draft PR and CI verification pending; never merge."
 prior_merged: "Branch RESTARTED off origin/main after PR #139 MERGED (occupant context persistence + primary GuestPicker convergence; migration 20260725130000_reservation_occupant_context.sql). The earlier commercial work — merged PR #137 'feat(pricing): add agency-contract commercial pricing foundation', last additive migration 20260724120000_commercial_pricing_core.sql — is untouched."
 chg:
-- "Sticky F2 charge / F3 payment / F4 invoice controls in guest account; native details expansion and focus."
-- "Same-context product posting reuses authenticated schema and transaction RPC, with exact-payload retries and pending lock."
-- "Five new DOM tests; dialog coverage extended; audit follow-up preserves Claude's money/folio changes."
+- "CI test gate plus pinned release-tool check; serialized trusted-main production build, strict migration push, then Vercel prebuilt publish."
+- "Disable independent Vercel Git deployment for main; keep previews. Guard production target, missing secrets and superseded commits."
+- "Rename only ledger migration version to match read-only inspected live history 20260905191951; SQL unchanged."
+- "Ten release behavior/entry-point tests; one-time setup and recovery guide."
 vfy:
-- c: "npm run typecheck"
-  r: pass
-- c: "npm run lint"
-  r: pass
-  n: "0 errors; existing command-palette dependency warning."
-- c: "npm run build"
-  r: pass
-- c: "node --import tsx --test --test-concurrency=1 tests/*.test.ts"
-  r: pass
-  n: "945 tests: 862 passed, 83 DB-dependent skipped locally. Real PostgreSQL CI pending."
+- "Final TypeScript, lint, local/full PostgreSQL CI results recorded in Draft PR."
 risk:
-- "Authenticated Windows/native-dialog visual acceptance remains manual."
-- "Closing/reloading loses the local operation intent; check folio before a new charge after an uncertain response."
-- "Existing capped signed folio sum is not a complete total; see audit next priorities."
+- "GitHub environment/secrets administration is unavailable through this connection. Three secrets and three vars require one-time owner setup before merge."
+- "No production SQL or deployment performed. First actual production release is unverified."
+- "Migration changes must stay backward-compatible; no automatic history repair or rollback."
 next:
-- "Verify required PostgreSQL CI on Draft PR #154; do not merge."
+- "Verify Draft PR CI, configure production environment, then owner may merge automation before #155."
 avoid:
-- "No production mutation, new SQL, weakened authorization, accounting, idempotency or test gates."
+- "Do not merge, reapply historical SQL, reset production, expose credentials or bypass finance/RLS."

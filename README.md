@@ -51,7 +51,7 @@ NEXT_PUBLIC_SITE_URL="https://your-production-domain.example"
 
 Use only the anon key in the app. Never use the service-role key in user-facing code paths.
 
-4. Run the SQL migrations in Supabase SQL Editor or via Supabase CLI:
+4. For a new development database, link the Supabase CLI and apply migrations:
 
 ```bash
 supabase db push
@@ -99,4 +99,10 @@ Add these environment variables in Vercel:
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `NEXT_PUBLIC_SITE_URL` (optional but recommended for canonical sitemap URLs)
 
-Then deploy normally.
+Production releases run automatically from `main` through GitHub Actions:
+PostgreSQL regression tests → production build → pending SQL migrations → Vercel deployment.
+The release stops on any failure. Direct Vercel Git deployments from `main` are disabled
+to prevent the application going live before its database changes.
+
+Complete the one-time [production release setup](docs/automatic-production-release.md)
+before merging the automation change. PR previews continue normally and never migrate production.

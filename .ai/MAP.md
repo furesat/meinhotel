@@ -9,6 +9,7 @@ ui:       `components/`; `components/ui/`; `app/globals.css`; `components/window
 i18n:     `lib/i18n.ts`; `lib/*-i18n.ts`; domain dictionaries/helpers — FRAGILE
 pdf:      `lib/pdf/`; `lib/invoices/pdf.ts`; `lib/payments/folio-pdf.ts`; PDF route handlers under `app/(app)/` — FRAGILE
 tests:    `tests/*.test.ts`
+release:  `.github/workflows/ci.yml` tests then serialized production; `scripts/release-production.ts` build/migrate/publish; `vercel.json` main Git-deploy gate; `docs/automatic-production-release.md` setup/recovery — FRAGILE
 docs:     `README.md`; `docs/`; `PMS-MVP-Architektur-Plan.md`; `Allproject.md`; `AGENTS.md`; `.ai/CONTINUATION.md`; `.ai/MAP.md`
 assets:   `newdesign/` reference assets excluded from ESLint
 

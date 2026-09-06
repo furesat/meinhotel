@@ -59,7 +59,7 @@ run("POS security migrations are idempotent", () => {
     // Re-applied last, exactly as the ordered migration run does: it is the
     // forward correction that moves the settlement ledger insert out of the
     // caller-privileged BEFORE guard.
-    "20260905160000_pos_settlement_ledger_trusted_writer.sql",
+    "20260905191951_pos_settlement_ledger_trusted_writer.sql",
   ]) {
     psqlFile(path.join(MIGRATIONS, f));
   }
