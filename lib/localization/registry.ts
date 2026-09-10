@@ -45,6 +45,7 @@ export const LOCALE_ROLLOUT_QUEUE = [
 
 export const LOCALIZATION_SURFACES = [
   "lib/i18n.ts",
+  "lib/app-errors.ts",
   "lib/settings-i18n.ts",
   "lib/hotel-definition-i18n.ts",
   "lib/reports-i18n.ts",
