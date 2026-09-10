@@ -46,11 +46,13 @@ describe("payment outcome classification", () => {
     }
   });
 
-  it("idempotency_key_required carries an explicit detail message, not a generic one", () => {
+  it("idempotency_key_required carries a stable detail and localizes it", () => {
     const outcome = classifyPaymentError({ code: "PT400", message: "payment_idempotency_key_required" });
     assert.equal(outcome.kind, "invalid_payment_target");
-    // `"message" in outcome` narrows away the "ok" member without a literal compare.
-    assert.ok("message" in outcome && /request key/i.test(paymentOutcomeMessage(outcome)));
+    assert.equal(outcome.detail, "idempotency_key_required");
+    assert.match(paymentOutcomeMessage(outcome, "en"), /request key/i);
+    assert.match(paymentOutcomeMessage(outcome, "de"), /Vorgangsschlüssel/i);
+    assert.match(paymentOutcomeMessage(outcome, "tr"), /işlem anahtarı/i);
   });
 
   it("falls back to SQLSTATE when no controlled token is present", () => {
@@ -64,14 +66,18 @@ describe("payment outcome classification", () => {
     assert.equal(classifyPaymentError({ message: "Could not find create_pms_payment in the schema cache" }).kind, "migration_unavailable");
   });
 
-  it("never maps a raw 23505 unique_violation to a success or a swallowed outcome", () => {
-    // The RPC catches 23505 internally; if it ever leaked it must not be silently ok.
-    const outcome = classifyPaymentError({ code: "23505", message: "duplicate key value violates unique constraint" });
+  it("never exposes a raw driver error through an outcome message", () => {
+    const raw = "duplicate key value violates unique constraint payments_secret_idx";
+    const outcome = classifyPaymentError({ code: "23505", message: raw });
     assert.equal(outcome.kind, "error");
+    for (const locale of ["de", "tr", "en"] as const) {
+      const rendered = paymentOutcomeMessage(outcome, locale);
+      assert.ok(!rendered.includes("payments_secret_idx"));
+      assert.ok(!rendered.includes("duplicate key"));
+    }
   });
 
   it("does not parse arbitrary human sentences into business outcomes", () => {
-    // A message that merely contains a token word must not be treated as that token.
     assert.equal(classifyPaymentError({ code: "PT409", message: "the cash_disabled setting is off" }).kind, "invalid_fiscal_transition");
     assert.equal(classifyPaymentError({ code: "PT500", message: "unexpected: invalid_payment_target happened somewhere" }).kind, "error");
   });
@@ -102,16 +108,11 @@ describe("payment outcome classification", () => {
   });
 });
 
-// Item 8: fiscal-replay recovery policy. A payment recorded as `pending` whose
-// server crashed before the provider call must resume fiscalization when the
-// browser retries and receives an idempotent replay — not be stranded, and not
-// create a second payment (the RPC already guaranteed one row).
 describe("fiscal-replay recovery policy", () => {
   it("resumes fiscalization for a freshly created pending payment", () => {
     assert.equal(shouldResumeFiscalization({ created: true, needsFiscalization: true }), true);
   });
   it("resumes fiscalization for an idempotent replay of a still-pending payment", () => {
-    // created=false (replay) but the row is still pending → MUST resume.
     assert.equal(shouldResumeFiscalization({ created: false, needsFiscalization: true }), true);
   });
   it("does not resume when the payment does not need fiscalization", () => {

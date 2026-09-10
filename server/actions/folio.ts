@@ -8,11 +8,33 @@ import { createClient } from "@/lib/supabase/server";
 import { folioChargeSchema, folioChargeFromProductSchema, folioCorrectionSchema } from "@/lib/validations/folio";
 import { actionError, formString, safeRedirectPath } from "@/server/actions/helpers";
 import { toSafeErrorMessage } from "@/lib/app-errors";
+import { getAppLanguage, type AppLanguage } from "@/lib/i18n";
 
-async function currentHotel(errorPath: string) {
+const ui = {
+  de: {
+    noHotel: "Legen Sie zuerst ein Hotel an.",
+    invalidCharge: "Die Foliobuchung ist ungültig. Prüfen Sie die Angaben und versuchen Sie es erneut.",
+    invalidProductCharge: "Die Produktbuchung ist ungültig. Prüfen Sie Produkt und Menge.",
+    invalidCorrection: "Die Foliokorrektur ist ungültig. Prüfen Sie Betrag, Quelle und Begründung.",
+  },
+  tr: {
+    noHotel: "Önce bir otel oluşturun.",
+    invalidCharge: "Folyo hareketi geçersiz. Bilgileri kontrol edip tekrar deneyin.",
+    invalidProductCharge: "Ürün folyo hareketi geçersiz. Ürün ve miktarı kontrol edin.",
+    invalidCorrection: "Folyo düzeltmesi geçersiz. Tutarı, kaynağı ve gerekçeyi kontrol edin.",
+  },
+  en: {
+    noHotel: "Create a hotel first.",
+    invalidCharge: "The folio charge is invalid. Check the details and try again.",
+    invalidProductCharge: "The product charge is invalid. Check the product and quantity.",
+    invalidCorrection: "The folio correction is invalid. Check the amount, source and reason.",
+  },
+} satisfies Record<AppLanguage, Record<string, string>>;
+
+async function currentHotel(errorPath: string, lang: AppLanguage) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
-  if (!hotel) actionError(errorPath, "Create a hotel first.");
+  if (!hotel) actionError(errorPath, ui[lang].noHotel);
   return hotel;
 }
 
@@ -21,8 +43,9 @@ function revalidateOps() {
 }
 
 export async function postFolioCharge(formData: FormData) {
+  const lang = await getAppLanguage();
   const returnTo = safeRedirectPath(formString(formData, "return_to"), "/reservations");
-  const hotel = await currentHotel(returnTo);
+  const hotel = await currentHotel(returnTo, lang);
   const parsed = folioChargeSchema.safeParse({
     reservation_id: formString(formData, "reservation_id"),
     department_id: formString(formData, "department_id"),
@@ -39,12 +62,10 @@ export async function postFolioCharge(formData: FormData) {
     notes: formString(formData, "notes"),
     idempotency_key: formString(formData, "idempotency_key"),
   });
-  if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid charge.");
+  if (!parsed.success) actionError(returnTo, ui[lang].invalidCharge);
   const { unit_price_display: _unitPriceDisplay, idempotency_key, ...data } = parsed.data;
   void _unitPriceDisplay;
   const supabase = await createClient();
-  // Folio postings flow ONLY through the scoped transaction RPC (direct inserts
-  // are denied). The RPC re-checks role, hotel scope and folio lock server-side.
   const { error } = await (supabase as any).rpc("create_folio_charge", {
     p_hotel_id: hotel.id,
     p_reservation_id: data.reservation_id,
@@ -59,18 +80,17 @@ export async function postFolioCharge(formData: FormData) {
     p_target_window: data.target_window || null,
     p_target_guest_id: data.target_guest_id || null,
     p_notes: data.notes || null,
-    // Stable per-operation token from the form (created once, reused on retry) —
-    // NOT a fresh UUID per invocation, so a lost-response retry is de-duplicated.
     p_idempotency_key: idempotency_key,
   });
-  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
+  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? ""), lang));
   revalidateOps();
   redirect(returnTo);
 }
 
 async function productCharge(formData: FormData) {
+  const lang = await getAppLanguage();
   const returnTo = safeRedirectPath(formString(formData, "return_to"), "/reservations");
-  const hotel = await currentHotel(returnTo);
+  const hotel = await currentHotel(returnTo, lang);
   const parsed = folioChargeFromProductSchema.safeParse({
     reservation_id: formString(formData, "reservation_id"),
     product_id: formString(formData, "product_id"),
@@ -82,11 +102,8 @@ async function productCharge(formData: FormData) {
     external_ref: formString(formData, "external_ref"),
     idempotency_key: formString(formData, "idempotency_key"),
   });
-  if (!parsed.success) return { ok: false as const, error: parsed.error.issues[0]?.message ?? "Invalid product charge." };
+  if (!parsed.success) return { ok: false as const, error: ui[lang].invalidProductCharge };
   const supabase = await createClient();
-  // Price, tax and revenue routing are derived from the product INSIDE the RPC
-  // (the client only picks a product + quantity) so the folio cannot be tampered
-  // with. The RPC also re-checks role, hotel scope and folio lock.
   const { error } = await (supabase as any).rpc("create_product_folio_charge", {
     p_hotel_id: hotel.id,
     p_reservation_id: parsed.data.reservation_id,
@@ -98,12 +115,11 @@ async function productCharge(formData: FormData) {
     p_external_ref: parsed.data.external_ref || null,
     p_idempotency_key: parsed.data.idempotency_key,
   });
-  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? "")) };
+  if (error) return { ok: false as const, error: toSafeErrorMessage(new Error(error.message ?? ""), lang) };
   revalidateOps();
   return { ok: true as const };
 }
 
-// Both presentations use the same schema, authenticated hotel and transaction RPC.
 export async function postFolioChargeFromProduct(formData: FormData) {
   const result = await productCharge(formData);
   const returnTo = safeRedirectPath(formString(formData, "return_to"), "/reservations");
@@ -116,8 +132,9 @@ export async function postDeskProductCharge(formData: FormData) {
 }
 
 export async function postFolioCorrection(formData: FormData) {
+  const lang = await getAppLanguage();
   const returnTo = safeRedirectPath(formString(formData, "return_to"), "/reservations");
-  const hotel = await currentHotel(returnTo);
+  const hotel = await currentHotel(returnTo, lang);
   const parsed = folioCorrectionSchema.safeParse({
     reservation_id: formString(formData, "reservation_id"),
     source_entry_id: formString(formData, "source_entry_id"),
@@ -132,13 +149,10 @@ export async function postFolioCorrection(formData: FormData) {
     reason: formString(formData, "reason"),
     idempotency_key: formString(formData, "idempotency_key"),
   });
-  if (!parsed.success) actionError(returnTo, parsed.error.issues[0]?.message ?? "Invalid correction.");
+  if (!parsed.success) actionError(returnTo, ui[lang].invalidCorrection);
   const { amount_display: _amountDisplay, idempotency_key, reason, ...data } = parsed.data;
   void _amountDisplay;
   const supabase = await createClient();
-  // Corrections are accounting-grade and flow only through the scoped RPC, which
-  // applies the sign, requires a reason and writes an append-only compensating
-  // entry (never mutating the source).
   const { error } = await (supabase as any).rpc("create_folio_correction", {
     p_hotel_id: hotel.id,
     p_reservation_id: data.reservation_id,
@@ -150,12 +164,10 @@ export async function postFolioCorrection(formData: FormData) {
     p_target_window: data.target_window || null,
     p_target_guest_id: data.target_guest_id || null,
     p_notes: data.notes || null,
-    // The exact user-entered reason — NO synthesized fallback. The DB independently
-    // rejects a blank/short reason (folio_correction_reason_required).
     p_reason: reason,
     p_idempotency_key: idempotency_key,
   });
-  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? "")));
+  if (error) actionError(returnTo, toSafeErrorMessage(new Error(error.message ?? ""), lang));
   revalidateOps();
   redirect(returnTo);
 }

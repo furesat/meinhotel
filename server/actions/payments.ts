@@ -14,16 +14,56 @@ import { formString } from "@/server/actions/helpers";
 import { buildErrorRedirect } from "@/lib/url/error-redirect";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError } from "@/lib/app-errors";
+import { getAppLanguage, type AppLanguage } from "@/lib/i18n";
 import type { HotelPermission } from "@/lib/auth/permissions";
 
 function fail(path: string, msg: string): never { redirect(buildErrorRedirect(path, msg)); }
 
-/** Role gate for payment actions; converts a denial into a safe redirect. */
-async function authorizePayment(hotelId: string, permission: HotelPermission, errorPath: string) {
+const ui = {
+  de: {
+    noHotel: "Legen Sie zuerst ein Hotel an.",
+    requestKey: "Für die Zahlung fehlt der Vorgangsschlüssel. Laden Sie das Formular neu.",
+    invalidPayment: "Die Zahlungsdaten sind ungültig.",
+    fiscalAccess: "Die Zahlung wurde erfasst, aber die Fiskalisierung konnte wegen fehlendem Serverzugriff nicht ausgeführt werden. Die Zahlung muss geprüft oder erneut verarbeitet werden.",
+    fiscalClaim: "Die Zahlung wurde erfasst, aber die Fiskalisierung konnte nicht reserviert werden. Die Zahlung muss geprüft oder erneut verarbeitet werden.",
+    fiscalFinalize: "Die Zahlung wurde erfasst, aber die Fiskalisierung konnte nicht abgeschlossen werden. Die Zahlung muss geprüft oder erneut verarbeitet werden.",
+    fiscalFailed: "Die Zahlung wurde erfasst, aber die Fiskalisierung ist fehlgeschlagen. Die Zahlung muss geprüft oder erneut verarbeitet werden.",
+    fiscalPersist: "Die Zahlung wurde erfasst, aber der Fiskalisierungsfehler konnte nicht gespeichert werden. Die Zahlung muss geprüft oder erneut verarbeitet werden.",
+    fiscalLoad: "Die Zahlung wurde erfasst, aber ihr unveränderlicher Datensatz konnte für die Fiskalisierung nicht geladen werden. Die Zahlung muss geprüft oder erneut verarbeitet werden.",
+    cannotRetry: "Diese Zahlung kann nicht erneut fiskalisiert werden.",
+  },
+  tr: {
+    noHotel: "Önce bir otel oluşturun.",
+    requestKey: "Ödeme için işlem anahtarı eksik. Formu yenileyip tekrar deneyin.",
+    invalidPayment: "Ödeme bilgileri geçersiz.",
+    fiscalAccess: "Ödeme kaydedildi ancak sunucu fiskalizasyon erişimi olmadığı için fiskalizasyon çalıştırılamadı. Ödeme kontrol edilmeli veya tekrar denenmelidir.",
+    fiscalClaim: "Ödeme kaydedildi ancak fiskalizasyon işlemi rezerve edilemedi. Ödeme kontrol edilmeli veya tekrar denenmelidir.",
+    fiscalFinalize: "Ödeme kaydedildi ancak fiskalizasyon tamamlanamadı. Ödeme kontrol edilmeli veya tekrar denenmelidir.",
+    fiscalFailed: "Ödeme kaydedildi ancak fiskalizasyon başarısız oldu. Ödeme kontrol edilmeli veya tekrar denenmelidir.",
+    fiscalPersist: "Ödeme kaydedildi ancak fiskalizasyon hatası kaydedilemedi. Ödeme kontrol edilmeli veya tekrar denenmelidir.",
+    fiscalLoad: "Ödeme kaydedildi ancak fiskalizasyon için değişmez ödeme kaydı yüklenemedi. Ödeme kontrol edilmeli veya tekrar denenmelidir.",
+    cannotRetry: "Bu ödeme için fiskalizasyon yeniden çalıştırılamaz.",
+  },
+  en: {
+    noHotel: "Create a hotel first.",
+    requestKey: "The payment request key is missing. Reload the form before submitting.",
+    invalidPayment: "The payment details are invalid.",
+    fiscalAccess: "The payment was recorded, but fiscalization could not run because server fiscalization access is unavailable. The payment requires attention or retry.",
+    fiscalClaim: "The payment was recorded, but fiscalization could not be claimed. The payment requires attention or retry.",
+    fiscalFinalize: "The payment was recorded, but fiscalization could not be finalized. The payment requires attention or retry.",
+    fiscalFailed: "The payment was recorded, but fiscalization failed. The payment requires attention or retry.",
+    fiscalPersist: "The payment was recorded, but the fiscalization failure could not be persisted. The payment requires attention or retry.",
+    fiscalLoad: "The payment was recorded, but its immutable record could not be loaded for fiscalization. The payment requires attention or retry.",
+    cannotRetry: "This payment cannot be fiscalized again.",
+  },
+} satisfies Record<AppLanguage, Record<string, string>>;
+
+/** Role gate for payment actions; converts a denial into a locale-safe redirect. */
+async function authorizePayment(hotelId: string, permission: HotelPermission, errorPath: string, lang: AppLanguage) {
   try {
     await requireHotelPermission(hotelId, permission);
   } catch (error) {
-    if (isAppError(error)) fail(errorPath, appErrorMessage(error.code));
+    if (isAppError(error)) fail(errorPath, appErrorMessage(error.code, lang));
     throw error;
   }
 }
@@ -32,12 +72,6 @@ function revalidatePayments() { ["/payments", "/invoices", "/reservations", "/re
 type FiscalPaymentRow = { id: string; hotel_id: string; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; fiscal_status: string | null; fiscal_provider_request_key: string | null };
 type ServiceRpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }> };
 
-// SINGLE isolated cast for the payment fiscal-metadata read. The
-// fiscal_provider_request_key / fiscal_status columns were added by migration
-// 202607170005; the checked-in generated types (types/database.ts) still predate
-// it, so a fully-typed `.select(...)` would not compile. Keeping the cast in one
-// place means removing it is a one-line change once the owner runs
-// `npm run supabase:types` to regenerate the types. Do NOT scatter this cast.
 async function loadFiscalPaymentRow(
   supabase: Awaited<ReturnType<typeof createClient>>,
   paymentId: string,
@@ -52,11 +86,12 @@ async function loadFiscalPaymentRow(
   return (data as FiscalPaymentRow | null) ?? null;
 }
 
-async function finalizeFiscalization(payment: FiscalPaymentRow, mode: "none" | "provider") {
+async function finalizeFiscalization(payment: FiscalPaymentRow, mode: "none" | "provider", lang: AppLanguage) {
+  const t = ui[lang];
   const service = createServiceClient() as unknown as ServiceRpc | null;
-  if (!service) return { ok: false, message: "Payment was recorded, but fiscalization could not run because server fiscalization access is unavailable. The payment requires attention/retry." };
+  if (!service) return { ok: false, message: t.fiscalAccess };
   const claim = await service.rpc("claim_pms_payment_fiscalization", { p_payment_id: payment.id });
-  if (claim.error) return { ok: false, message: "Payment was recorded, but fiscalization could not be claimed. The payment requires attention/retry." };
+  if (claim.error) return { ok: false, message: t.fiscalClaim };
   const claimed = claim.data as { claimed?: boolean } | null;
   if (!claimed?.claimed) return { ok: true };
   const provider = getFiscalizationProvider(mode);
@@ -71,54 +106,51 @@ async function finalizeFiscalization(payment: FiscalPaymentRow, mode: "none" | "
       p_payment_id: payment.id, p_status: result.status, p_receipt_id: result.receiptId,
       p_signature: result.signature, p_qr: result.qr, p_error: null,
     });
-    if (final.error) return { ok: false, message: "Payment was recorded, but fiscalization could not be finalized. The payment requires attention/retry." };
-    return { ok: result.status !== "failed", message: result.status === "failed" ? "Payment was recorded, but fiscalization failed. The payment requires attention/retry." : undefined };
+    if (final.error) return { ok: false, message: t.fiscalFinalize };
+    return { ok: result.status !== "failed", message: result.status === "failed" ? t.fiscalFailed : undefined };
   } catch (error) {
     const failed = await service.rpc("finalize_pms_payment_fiscalization", {
       p_payment_id: payment.id, p_status: "failed", p_receipt_id: null, p_signature: null, p_qr: null,
       p_error: error instanceof Error ? error.message : "Provider operation failed",
     });
-    return { ok: false, message: failed.error ? "Payment was recorded, but fiscalization failed and could not be persisted. The payment requires attention/retry." : "Payment was recorded, but fiscalization failed. The payment requires attention/retry." };
+    return { ok: false, message: failed.error ? t.fiscalPersist : t.fiscalFailed };
   }
 }
 
 export async function recordPayment(formData: FormData) {
-  const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", "Create a hotel first.");
+  const lang = await getAppLanguage();
+  const t = ui[lang];
+  const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", t.noHotel);
   const returnTo = formString(formData, "return_to") || "/payments";
   const idempotencyKey = formString(formData, "idempotency_key");
   const parsed = paymentSchema.safeParse({ reservation_id: formString(formData, "reservation_id"), invoice_id: formString(formData, "invoice_id"), type: formString(formData, "type") || "charge", method: formString(formData, "method"), amount_cents: formString(formData, "amount_cents"), amount_display: formString(formData, "amount_display"), reference: formString(formData, "reference"), notes: formString(formData, "notes") });
-  if (!idempotencyKey) fail(returnTo, "Payment request key is missing. Reload the form before submitting.");
-  if (!parsed.success) fail(returnTo, parsed.error.issues[0]?.message ?? "Invalid payment.");
-  // A refund is a payment of type "refund" — it needs payment.refund, which is
-  // never granted to front_office. A normal charge needs payment.create.
-  await authorizePayment(hotel.id, parsed.data.type === "refund" ? "payment.refund" : "payment.create", returnTo);
+  if (!idempotencyKey) fail(returnTo, t.requestKey);
+  if (!parsed.success) fail(returnTo, t.invalidPayment);
+  await authorizePayment(hotel.id, parsed.data.type === "refund" ? "payment.refund" : "payment.create", returnTo, lang);
   const supabase = await createClient();
   const outcome = await createPaymentTransaction(supabase, { hotelId: hotel.id, reservationId: parsed.data.reservation_id, invoiceId: parsed.data.invoice_id, type: parsed.data.type, method: parsed.data.method, amountCents: parsed.data.amount_cents, reference: parsed.data.reference, notes: parsed.data.notes, idempotencyKey });
-  if (outcome.kind !== "ok") fail(returnTo, paymentOutcomeMessage(outcome));
-  // Resume provider orchestration whenever the payment still needs fiscalization
-  // — including an idempotent replay of a payment left `pending` by a crash
-  // between recording and the provider call. finalizeFiscalization always uses
-  // the row's stable provider request key, so provider-side idempotency prevents
-  // a duplicate legal transaction on retry. See shouldResumeFiscalization().
+  if (outcome.kind !== "ok") fail(returnTo, paymentOutcomeMessage(outcome, lang));
   if (shouldResumeFiscalization(outcome)) {
     const data = await loadFiscalPaymentRow(supabase, outcome.paymentId, hotel.id);
-    if (!data) fail(returnTo, "Payment was recorded, but fiscalization could not load its immutable record. The payment requires attention/retry.");
-    const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode);
+    if (!data) fail(returnTo, t.fiscalLoad);
+    const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode, lang);
     revalidatePayments();
-    if (!fiscal.ok) fail(returnTo, fiscal.message ?? "Payment was recorded, but fiscalization failed. The payment requires attention/retry.");
+    if (!fiscal.ok) fail(returnTo, fiscal.message ?? t.fiscalFailed);
   }
   revalidatePayments(); redirect(returnTo);
 }
 
 export async function retryPaymentFiscalization(formData: FormData) {
-  const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", "Create a hotel first.");
+  const lang = await getAppLanguage();
+  const t = ui[lang];
+  const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail("/payments", t.noHotel);
   const returnTo = formString(formData, "return_to") || "/payments"; const paymentId = formString(formData, "payment_id");
-  await authorizePayment(hotel.id, "payment.create", returnTo);
+  await authorizePayment(hotel.id, "payment.create", returnTo, lang);
   const supabase = await createClient();
   const data = await loadFiscalPaymentRow(supabase, paymentId, hotel.id);
-  if (!data || data.method !== "cash" || !["pending", "failed"].includes(data.fiscal_status ?? "")) fail(returnTo, "This payment cannot be fiscalized again.");
-  const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode);
+  if (!data || data.method !== "cash" || !["pending", "failed"].includes(data.fiscal_status ?? "")) fail(returnTo, t.cannotRetry);
+  const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode, lang);
   revalidatePayments();
-  if (!fiscal.ok) fail(returnTo, fiscal.message ?? "Payment was recorded, but fiscalization failed. The payment requires attention/retry.");
+  if (!fiscal.ok) fail(returnTo, fiscal.message ?? t.fiscalFailed);
   redirect(returnTo);
 }
