@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { buildErrorRedirect, buildNoticeRedirect } from "@/lib/url/error-redirect";
 import { createClient } from "@/lib/supabase/server";
+import type { SupportedLocale } from "@/lib/localization/registry";
 
 export function formString(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -19,18 +20,43 @@ export function actionNotice(path: string, message: string): never {
   redirect(buildNoticeRedirect(path, message));
 }
 
+const DB_ERROR_MESSAGES: Record<SupportedLocale, { referenced: string; duplicate: string; generic: string }> = {
+  de: {
+    referenced: "Dieser Datensatz wird noch von anderen Daten verwendet, zum Beispiel von Reservierungen, und kann nicht gelöscht werden. Stornieren Sie die abhängigen Datensätze oder ordnen Sie sie zuerst neu zu.",
+    duplicate: "Ein Datensatz mit diesen Werten ist bereits vorhanden.",
+    generic: "Die Aktion konnte wegen eines Datenbankfehlers nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+  },
+  tr: {
+    referenced: "Bu kayıt hâlâ başka veriler, örneğin rezervasyonlar, tarafından kullanılıyor ve silinemez. Önce bağlı kayıtları iptal edin veya yeniden atayın.",
+    duplicate: "Bu değerlere sahip bir kayıt zaten mevcut.",
+    generic: "Veritabanı hatası nedeniyle işlem tamamlanamadı. Lütfen tekrar deneyin.",
+  },
+  en: {
+    referenced: "This record is still referenced by other data, for example reservations, and cannot be deleted. Cancel or reassign those records first.",
+    duplicate: "A record with these values already exists.",
+    generic: "The action could not be completed because of a database error. Please try again.",
+  },
+};
+
 /**
- * Turn a raw Postgres/Supabase error into a message a receptionist can act on.
- * Falls back to the original message for anything we do not specifically handle.
+ * Turn a raw Postgres/Supabase error into a safe message a receptionist can act on.
+ * Raw database text is never echoed. A caller-supplied fallback is used only when
+ * it matches the selected language; non-English call sites should pass a localized
+ * fallback or omit it to receive the localized generic message.
  */
-export function describeDbError(error: { code?: string; message: string }, fallback?: string) {
+export function describeDbError(
+  error: { code?: string; message: string },
+  fallback?: string,
+  locale: SupportedLocale = "en",
+) {
+  const messages = DB_ERROR_MESSAGES[locale];
   if (error.code === "23503" || /foreign key constraint/i.test(error.message)) {
-    return "This record is still referenced by other data (for example reservations) and cannot be deleted. Cancel or reassign those records first.";
+    return messages.referenced;
   }
   if (error.code === "23505" || /duplicate key|unique constraint/i.test(error.message)) {
-    return "A record with these values already exists.";
+    return messages.duplicate;
   }
-  return fallback ?? error.message;
+  return fallback ?? messages.generic;
 }
 
 /**
@@ -44,7 +70,6 @@ export function safeRedirectPath(value: string, fallback: string) {
   }
   return fallback;
 }
-
 
 export async function logServerActionError(input: {
   errorType?: string;
