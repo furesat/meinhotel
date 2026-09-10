@@ -49,7 +49,6 @@ describe("payment outcome classification", () => {
   it("idempotency_key_required carries a stable detail and localizes it", () => {
     const outcome = classifyPaymentError({ code: "PT400", message: "payment_idempotency_key_required" });
     assert.equal(outcome.kind, "invalid_payment_target");
-    if (outcome.kind === "ok") assert.fail("expected error outcome");
     assert.equal(outcome.detail, "idempotency_key_required");
     assert.match(paymentOutcomeMessage(outcome, "en"), /request key/i);
     assert.match(paymentOutcomeMessage(outcome, "de"), /Vorgangsschlüssel/i);
@@ -71,7 +70,6 @@ describe("payment outcome classification", () => {
     const raw = "duplicate key value violates unique constraint payments_secret_idx";
     const outcome = classifyPaymentError({ code: "23505", message: raw });
     assert.equal(outcome.kind, "error");
-    if (outcome.kind === "ok") assert.fail("expected error outcome");
     for (const locale of ["de", "tr", "en"] as const) {
       const rendered = paymentOutcomeMessage(outcome, locale);
       assert.ok(!rendered.includes("payments_secret_idx"));
