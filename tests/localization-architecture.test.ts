@@ -22,12 +22,12 @@ test("central locale registry matches the runtime language list", () => {
   assert.ok(SUPPORTED_LOCALES.includes(DEFAULT_LOCALE));
 });
 
-test("every declared localization surface exists and is wired to AppLanguage", () => {
+test("every declared localization surface exists and is wired to the shared locale type", () => {
   for (const path of LOCALIZATION_SURFACES) {
     const text = source(path);
     assert.ok(text.length > 0, `${path} is empty`);
     if (path !== "lib/i18n.ts") {
-      assert.match(text, /AppLanguage/, `${path} is not wired to the shared app language type`);
+      assert.match(text, /AppLanguage|SupportedLocale/, `${path} is not wired to the shared locale type`);
     }
   }
 });
