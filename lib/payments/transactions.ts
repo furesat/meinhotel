@@ -1,20 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupportedLocale } from "@/lib/localization/registry";
 
 export type PaymentTransactionOutcome =
   | { kind: "ok"; paymentId: string; created: boolean; idempotentReplay: boolean; fiscalStatus: string; needsFiscalization: boolean }
-  | { kind: "not_found" | "forbidden" | "folio_locked" | "cash_disabled" | "invalid_payment_target" | "invoice_reservation_mismatch" | "idempotency_conflict" | "invalid_fiscal_transition" | "migration_unavailable" | "error"; message?: string };
+  | { kind: "not_found" | "forbidden" | "folio_locked" | "cash_disabled" | "invalid_payment_target" | "invoice_reservation_mismatch" | "idempotency_conflict" | "invalid_fiscal_transition" | "migration_unavailable" | "error"; detail?: "idempotency_key_required" };
 
 type ErrorOutcome = Exclude<PaymentTransactionOutcome, { kind: "ok" }>;
 type RpcClient = Pick<SupabaseClient, "rpc">;
 type RpcError = { code?: string; message?: string } | null;
 
-// The RPCs raise a stable, controlled machine token as the error message and a
-// SQLSTATE as the errcode. Several tokens deliberately share a SQLSTATE
-// (PT422 => invalid_payment_target AND cash_disabled; PT409 =>
-// invoice_reservation_mismatch AND invalid_fiscal_transition), so the token is
-// the *more specific* discriminator and MUST be consulted before the SQLSTATE.
+// The RPCs raise stable controlled machine tokens. Never carry arbitrary driver
+// messages into PaymentTransactionOutcome because outcomes are rendered to PMS users.
 const TOKEN_OUTCOMES: Record<string, ErrorOutcome> = {
-  payment_idempotency_key_required: { kind: "invalid_payment_target", message: "Payment request key is required." },
+  payment_idempotency_key_required: { kind: "invalid_payment_target", detail: "idempotency_key_required" },
   payment_forbidden: { kind: "forbidden" },
   payment_not_found: { kind: "not_found" },
   folio_locked: { kind: "folio_locked" },
@@ -25,10 +23,8 @@ const TOKEN_OUTCOMES: Record<string, ErrorOutcome> = {
   invalid_fiscal_transition: { kind: "invalid_fiscal_transition" },
 };
 
-// Coarser SQLSTATE fallback for when a controlled token is not present (a raw
-// driver error, a lower-level failure). Still typed, never a parsed sentence.
 const SQLSTATE_OUTCOMES: Record<string, ErrorOutcome> = {
-  PT400: { kind: "invalid_payment_target", message: "Payment request key is required." },
+  PT400: { kind: "invalid_payment_target", detail: "idempotency_key_required" },
   PT401: { kind: "forbidden" },
   PT404: { kind: "not_found" },
   PT409: { kind: "invalid_fiscal_transition" },
@@ -37,8 +33,6 @@ const SQLSTATE_OUTCOMES: Record<string, ErrorOutcome> = {
   PT431: { kind: "idempotency_conflict" },
 };
 
-// Accept ONLY an exact, controlled token — never parse an arbitrary human
-// sentence. The RPCs raise the token as the entire message text.
 function controlledToken(message: string | undefined): keyof typeof TOKEN_OUTCOMES | null {
   if (!message) return null;
   const trimmed = message.trim();
@@ -46,16 +40,13 @@ function controlledToken(message: string | undefined): keyof typeof TOKEN_OUTCOM
 }
 
 function outcomeFromError(error: RpcError): PaymentTransactionOutcome {
-  // 1. Stable controlled message token (most specific).
   const token = controlledToken(error?.message);
   if (token) return TOKEN_OUTCOMES[token];
-  // 2. SQLSTATE fallback.
   const code = error?.code;
   if (code && Object.prototype.hasOwnProperty.call(SQLSTATE_OUTCOMES, code)) return SQLSTATE_OUTCOMES[code];
-  // 3. Migration-unavailable detection (function/schema not deployed yet).
   if (code === "42883" || /create_pms_payment|schema cache/i.test(error?.message ?? "")) return { kind: "migration_unavailable" };
-  // 4. Generic error fallback.
-  return { kind: "error", message: error?.message };
+  // Fail closed. Raw Postgres/PostgREST/provider text is never returned to UI code.
+  return { kind: "error" };
 }
 
 export async function createPaymentTransaction(
@@ -72,41 +63,57 @@ export async function createPaymentTransaction(
   return { kind: "ok", paymentId: data.payment_id, created: data.created === true, idempotentReplay: data.idempotent_replay === true, fiscalStatus: String(data.fiscal_status), needsFiscalization: data.needs_fiscalization === true };
 }
 
-// Exposed for unit tests that prove tokens sharing one SQLSTATE map differently.
 export function classifyPaymentError(error: RpcError): PaymentTransactionOutcome {
   return outcomeFromError(error);
 }
 
-// Fiscal-replay recovery policy (see server/actions/payments.ts).
-//
-// A cash payment under provider mode is recorded as `pending` inside the atomic
-// RPC; the external provider is called AFTERWARDS. If the server crashes between
-// recording and the provider call, the browser's retry hits create_pms_payment
-// again with the same idempotency key and receives an *idempotent replay*
-// (created=false) of the still-`pending` row — NOT a new payment.
-//
-// We must therefore resume provider orchestration whenever the payment still
-// needs fiscalization, regardless of whether THIS call created it. Resuming is
-// safe because the provider is always called with the row's stable
-// fiscal_provider_request_key, so provider-side idempotency collapses duplicate
-// attempts into one legal transaction. Keying only on `created` (the previous
-// behavior) would strand a crashed-mid-fiscalization payment as permanently
-// pending with no provider call.
 export function shouldResumeFiscalization(outcome: { created: boolean; needsFiscalization: boolean }): boolean {
   return outcome.needsFiscalization;
 }
 
-export function paymentOutcomeMessage(outcome: ErrorOutcome) {
-  switch (outcome.kind) {
-    case "not_found": return "Payment target was not found.";
-    case "forbidden": return "You are not allowed to record a payment for this hotel.";
-    case "folio_locked": return "Folio is locked. Unlock it before recording payments.";
-    case "cash_disabled": return "Cash is disabled.";
-    case "invalid_payment_target": return outcome.message || "This payment cannot be recorded against the given target.";
-    case "invoice_reservation_mismatch": return "Invoice and reservation do not belong to the same account.";
-    case "idempotency_conflict": return "This payment request key was already used with different details.";
-    case "invalid_fiscal_transition": return "This fiscalization step is not valid for the payment's current state.";
-    case "migration_unavailable": return "Payment recording is temporarily unavailable. No payment was created.";
-    default: return outcome.message || "Payment could not be recorded.";
-  }
+const messages: Record<SupportedLocale, Record<ErrorOutcome["kind"] | "idempotency_key_required", string>> = {
+  de: {
+    not_found: "Das Zahlungsziel wurde nicht gefunden.",
+    forbidden: "Sie dürfen für dieses Hotel keine Zahlung erfassen.",
+    folio_locked: "Das Folio ist gesperrt. Entsperren Sie es vor der Zahlungserfassung.",
+    cash_disabled: "Barzahlung ist deaktiviert.",
+    invalid_payment_target: "Die Zahlung kann nicht auf das angegebene Ziel gebucht werden.",
+    invoice_reservation_mismatch: "Rechnung und Reservierung gehören nicht zum selben Konto.",
+    idempotency_conflict: "Dieser Zahlungsschlüssel wurde bereits mit anderen Angaben verwendet.",
+    invalid_fiscal_transition: "Dieser Fiskalisierungsschritt ist im aktuellen Zahlungsstatus nicht zulässig.",
+    migration_unavailable: "Zahlungserfassung ist vorübergehend nicht verfügbar. Es wurde keine Zahlung angelegt.",
+    error: "Die Zahlung konnte nicht erfasst werden.",
+    idempotency_key_required: "Für die Zahlung ist ein Vorgangsschlüssel erforderlich. Laden Sie das Formular neu.",
+  },
+  tr: {
+    not_found: "Ödeme hedefi bulunamadı.",
+    forbidden: "Bu otel için ödeme kaydetme yetkiniz yok.",
+    folio_locked: "Folyo kilitli. Ödeme kaydetmeden önce kilidi açın.",
+    cash_disabled: "Nakit ödeme devre dışı.",
+    invalid_payment_target: "Ödeme belirtilen hedefe kaydedilemiyor.",
+    invoice_reservation_mismatch: "Fatura ve rezervasyon aynı hesaba ait değil.",
+    idempotency_conflict: "Bu ödeme işlem anahtarı daha önce farklı bilgilerle kullanılmış.",
+    invalid_fiscal_transition: "Bu fiskalizasyon adımı ödemenin mevcut durumu için geçerli değil.",
+    migration_unavailable: "Ödeme kaydı geçici olarak kullanılamıyor. Ödeme oluşturulmadı.",
+    error: "Ödeme kaydedilemedi.",
+    idempotency_key_required: "Ödeme için işlem anahtarı gerekiyor. Formu yenileyip tekrar deneyin.",
+  },
+  en: {
+    not_found: "The payment target was not found.",
+    forbidden: "You are not allowed to record a payment for this hotel.",
+    folio_locked: "The folio is locked. Unlock it before recording a payment.",
+    cash_disabled: "Cash payments are disabled.",
+    invalid_payment_target: "This payment cannot be recorded against the specified target.",
+    invoice_reservation_mismatch: "The invoice and reservation do not belong to the same account.",
+    idempotency_conflict: "This payment request key was already used with different details.",
+    invalid_fiscal_transition: "This fiscalization step is not valid for the payment's current state.",
+    migration_unavailable: "Payment recording is temporarily unavailable. No payment was created.",
+    error: "The payment could not be recorded.",
+    idempotency_key_required: "A payment request key is required. Reload the form and try again.",
+  },
+};
+
+export function paymentOutcomeMessage(outcome: ErrorOutcome, locale: SupportedLocale = "en") {
+  if (outcome.detail === "idempotency_key_required") return messages[locale].idempotency_key_required;
+  return messages[locale][outcome.kind];
 }
