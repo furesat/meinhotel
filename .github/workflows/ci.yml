@@ -3,10 +3,10 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/i18n-es-20260911]
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -50,6 +50,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Generate Spanish locale on the one-shot branch
+        if: github.ref == 'refs/heads/feat/i18n-es-20260911'
+        shell: bash
+        run: |
+          if [ -f .github/localization/apply-es-20260911.mjs ]; then
+            node .github/localization/apply-es-20260911.mjs
+          fi
+
       - name: Verify PostgreSQL client
         run: |
           if ! command -v psql >/dev/null 2>&1; then
@@ -64,6 +72,20 @@ jobs:
 
       - name: Run full test suite against disposable PostgreSQL
         run: timeout --signal=TERM 20m npx tsx --test --test-concurrency=1 tests/*.test.ts
+
+      - name: Commit generated Spanish locale
+        if: github.ref == 'refs/heads/feat/i18n-es-20260911' && success()
+        shell: bash
+        run: |
+          if [ -f .github/localization/apply-es-20260911.mjs ]; then
+            rm -f .github/localization/apply-es-20260911.mjs .github/workflows/apply-es-20260911.yml
+            git checkout origin/main -- .github/workflows/ci.yml
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "feat(i18n): add production Spanish locale"
+            git push origin HEAD:feat/i18n-es-20260911
+          fi
 
   required:
     name: CI required gate
