@@ -23,114 +23,48 @@ const SURFACES = [
 ];
 
 const EXACT = new Map(Object.entries({
-  'Save': 'Guardar',
-  'Save changes': 'Guardar cambios',
-  'Delete': 'Eliminar',
-  'Cancel': 'Cancelar',
-  'Close': 'Cerrar',
-  'Create': 'Crear',
-  'Edit': 'Editar',
-  'Open': 'Abrir',
-  'Search': 'Buscar',
-  'Apply filters': 'Aplicar filtros',
-  'Previous': 'Anterior',
-  'Next': 'Siguiente',
-  'Today': 'Hoy',
-  'Try again': 'Intentar de nuevo',
-  'Yes': 'Sí',
-  'No': 'No',
-  'Payment status': 'Estado del pago',
-  'Filter': 'Filtro',
-  'Dashboard': 'Panel',
-  'Reservations': 'Reservas',
-  'Calendar': 'Calendario',
-  'Room Rack': 'Panel de habitaciones',
-  'Rooms': 'Habitaciones',
-  'Guests': 'Huéspedes',
-  'Housekeeping': 'Limpieza',
-  'Invoices': 'Facturas',
-  'Payments': 'Pagos',
-  'Reports': 'Informes',
-  'Settings': 'Configuración',
-  'Reception': 'Recepción',
-  'Front Office': 'Recepción',
-  'Front Cash': 'Caja de recepción',
-  'Revenue report': 'Informe de ingresos',
-  'Folio': 'Folio',
-  'Folio operations': 'Operaciones de folio',
-  'Balance': 'Saldo',
-  'Outstanding balance': 'Saldo pendiente',
-  'Invoice': 'Factura',
-  'Credit note': 'Nota de crédito',
-  'Refund': 'Reembolso',
-  'Payment method': 'Método de pago',
-  'Room move': 'Cambio de habitación',
-  'Check-in': 'Entrada',
-  'Check-out': 'Salida',
-  'No-show': 'No-show',
-  'No show': 'No-show',
-  'Cancellation': 'Cancelación',
-  'Posting': 'Cargo',
-  'Quick Posting': 'Cargo rápido',
-  'Cash': 'Efectivo',
-  'Card': 'Tarjeta',
-  'Bank transfer': 'Transferencia bancaria',
-  'Arrival': 'Llegada',
-  'Departure': 'Salida',
-  'Arrivals': 'Llegadas',
-  'Departures': 'Salidas',
-  'In house': 'Alojados',
-  'In-house': 'Alojados',
-  'Available rooms': 'Habitaciones disponibles',
-  'Room status': 'Estado de la habitación',
-  'Dirty': 'Sucia',
-  'Clean': 'Limpia',
-  'Inspected': 'Revisada',
-  'Out of order': 'Fuera de servicio',
-  'Occupied': 'Ocupada',
-  'Vacant': 'Libre',
-  'Guest': 'Huésped',
-  'Room': 'Habitación',
-  'Date': 'Fecha',
-  'Reference': 'Referencia',
-  'Description': 'Descripción',
-  'Debit': 'Debe',
-  'Credit': 'Haber',
-  'Amount': 'Importe',
-  'Quantity': 'Cantidad',
-  'Price': 'Precio',
-  'Total': 'Total',
-  'Status': 'Estado',
-  'Notes': 'Notas',
-  'Name': 'Nombre',
-  'Email': 'Correo electrónico',
-  'Phone': 'Teléfono',
-  'Address': 'Dirección',
-  'Country': 'País',
-  'Nationality': 'Nacionalidad',
-  'Document': 'Documento',
-  'Company': 'Empresa',
-  'Open reservation': 'Abrir reserva',
-  'New reservation': 'Nueva reserva',
-  'Create reservation': 'Crear reserva',
-  'Save reservation': 'Guardar reserva',
-  'Reservation details': 'Detalles de la reserva',
-  'Guest information': 'Información del huésped',
-  'Special requests': 'Solicitudes especiales',
-  'Direct booking': 'Reserva directa',
-  'Current room': 'Habitación actual',
-  'Assign room': 'Asignar habitación',
-  'Unassign room': 'Quitar asignación de habitación',
-  'Move room': 'Cambiar de habitación',
-  'Record payment': 'Registrar pago',
-  'Record refund': 'Registrar reembolso',
-  'Create invoice': 'Crear factura',
-  'Open folio': 'Abrir folio',
-  'Open guest': 'Abrir huésped',
-  'Cancel reservation': 'Cancelar reserva',
-  'Minimize': 'Minimizar',
-  'Maximize': 'Maximizar',
-  'Restore': 'Restaurar',
+  'Save': 'Guardar', 'Save changes': 'Guardar cambios', 'Delete': 'Eliminar',
+  'Cancel': 'Cancelar', 'Close': 'Cerrar', 'Create': 'Crear', 'Edit': 'Editar',
+  'Open': 'Abrir', 'Search': 'Buscar', 'Apply filters': 'Aplicar filtros',
+  'Previous': 'Anterior', 'Next': 'Siguiente', 'Today': 'Hoy',
+  'Try again': 'Intentar de nuevo', 'Yes': 'Sí', 'No': 'No',
+  'Payment status': 'Estado del pago', 'Filter': 'Filtro', 'Dashboard': 'Panel',
+  'Reservations': 'Reservas', 'Calendar': 'Calendario', 'Room Rack': 'Panel de habitaciones',
+  'Rooms': 'Habitaciones', 'Guests': 'Huéspedes', 'Housekeeping': 'Limpieza',
+  'Invoices': 'Facturas', 'Payments': 'Pagos', 'Reports': 'Informes',
+  'Settings': 'Configuración', 'Reception': 'Recepción', 'Front Office': 'Recepción',
+  'Front Cash': 'Caja de recepción', 'Revenue report': 'Informe de ingresos',
+  'Folio': 'Folio', 'Folio operations': 'Operaciones de folio', 'Balance': 'Saldo',
+  'Outstanding balance': 'Saldo pendiente', 'Invoice': 'Factura',
+  'Credit note': 'Nota de crédito', 'Refund': 'Reembolso',
+  'Payment method': 'Método de pago', 'Room move': 'Cambio de habitación',
+  'Check-in': 'Entrada', 'Check-out': 'Salida', 'No-show': 'No-show',
+  'No show': 'No-show', 'Cancellation': 'Cancelación', 'Posting': 'Cargo',
+  'Quick Posting': 'Cargo rápido', 'Cash': 'Efectivo', 'Card': 'Tarjeta',
+  'Bank transfer': 'Transferencia bancaria', 'Arrival': 'Llegada', 'Departure': 'Salida',
+  'Arrivals': 'Llegadas', 'Departures': 'Salidas', 'In house': 'Alojados',
+  'In-house': 'Alojados', 'Available rooms': 'Habitaciones disponibles',
+  'Room status': 'Estado de la habitación', 'Dirty': 'Sucia', 'Clean': 'Limpia',
+  'Inspected': 'Revisada', 'Out of order': 'Fuera de servicio', 'Occupied': 'Ocupada',
+  'Vacant': 'Libre', 'Guest': 'Huésped', 'Room': 'Habitación', 'Date': 'Fecha',
+  'Reference': 'Referencia', 'Description': 'Descripción', 'Debit': 'Debe',
+  'Credit': 'Haber', 'Amount': 'Importe', 'Quantity': 'Cantidad', 'Price': 'Precio',
+  'Total': 'Total', 'Status': 'Estado', 'Notes': 'Notas', 'Name': 'Nombre',
+  'Email': 'Correo electrónico', 'Phone': 'Teléfono', 'Address': 'Dirección',
+  'Country': 'País', 'Nationality': 'Nacionalidad', 'Document': 'Documento',
+  'Company': 'Empresa', 'Open reservation': 'Abrir reserva',
+  'New reservation': 'Nueva reserva', 'Create reservation': 'Crear reserva',
+  'Save reservation': 'Guardar reserva', 'Reservation details': 'Detalles de la reserva',
+  'Guest information': 'Información del huésped', 'Special requests': 'Solicitudes especiales',
+  'Direct booking': 'Reserva directa', 'Current room': 'Habitación actual',
+  'Assign room': 'Asignar habitación', 'Unassign room': 'Quitar asignación de habitación',
+  'Move room': 'Cambiar de habitación', 'Record payment': 'Registrar pago',
+  'Record refund': 'Registrar reembolso', 'Create invoice': 'Crear factura',
+  'Open folio': 'Abrir folio', 'Open guest': 'Abrir huésped',
+  'Cancel reservation': 'Cancelar reserva', 'Minimize': 'Minimizar',
+  'Maximize': 'Maximizar', 'Restore': 'Restaurar', 'Point of sale': 'Punto de venta',
+  'Sample data': 'Datos de ejemplo', 'Back to PMS': 'Volver al PMS', 'New': 'Nuevo',
+  'Action failed': 'La acción ha fallado',
 }));
 
 const KEEP = new Set([
@@ -138,55 +72,50 @@ const KEEP = new Set([
   'BAR', 'RESTAURANT', 'MINIBAR', 'YYYY-MM-DD', 'DE', 'TR', 'EN', 'ES',
 ]);
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function looksLikeCode(text) {
-  const t = text.trim();
-  if (!t || KEEP.has(t)) return true;
-  if (/^https?:\/\//i.test(t)) return true;
-  if (/^[A-Z0-9_./:-]{2,}$/.test(t) && !/[a-z]/.test(t)) return true;
-  if (/^[a-z0-9_.:-]+$/.test(t) && !/[A-ZÁÉÍÓÚÜÑ\s]/.test(t)) return true;
-  if (/^#[0-9a-f]{3,8}$/i.test(t)) return true;
-  if (/^\d+(?:[.,]\d+)?$/.test(t)) return true;
+  const value = text.trim();
+  if (!value || KEEP.has(value)) return true;
+  if (/^https?:\/\//i.test(value)) return true;
+  if (/^[A-Z0-9_./:-]{2,}$/.test(value) && !/[a-z]/.test(value)) return true;
+  if (/^[a-z0-9_.:-]+$/.test(value) && !/\s/.test(value)) return true;
+  if (/^#[0-9a-f]{3,8}$/i.test(value)) return true;
+  if (/^\d+(?:[.,]\d+)?$/.test(value)) return true;
   return false;
 }
 
 function protectTokens(text) {
   const tokens = [];
-  const protectedText = text.replace(/\{\{[^}]+\}\}|\{[A-Za-z0-9_.-]+\}|%[sdif]|\b(?:EUR|USD|GBP|CHF|TRY)\b/g, (m) => {
+  const protectedText = text.replace(/\{\{[^}]+\}\}|\{[A-Za-z0-9_.-]+\}|%[sdif]|\b(?:EUR|USD|GBP|CHF|TRY)\b/g, (match) => {
     const marker = `ZXQTK${tokens.length}QXZ`;
-    tokens.push(m);
+    tokens.push(match);
     return marker;
   });
   return { protectedText, tokens };
 }
 
 function restoreTokens(text, tokens) {
-  let out = text;
-  tokens.forEach((token, i) => {
-    out = out.replaceAll(`ZXQTK${i}QXZ`, token);
+  let output = text;
+  tokens.forEach((token, index) => {
+    output = output.replaceAll(`ZXQTK${index}QXZ`, token);
   });
-  return out;
+  return output;
 }
 
 function polish(source, translated) {
-  let out = translated.trim();
   if (EXACT.has(source)) return EXACT.get(source);
+  let output = translated.trim();
   const replacements = [
-    [/\bcheck-in\b/gi, 'entrada'],
-    [/\bcheck-out\b/gi, 'salida'],
-    [/\bfront desk\b/gi, 'recepción'],
-    [/\bfront office\b/gi, 'recepción'],
-    [/\bhousekeeping\b/gi, 'limpieza'],
-    [/\boutstanding balance\b/gi, 'saldo pendiente'],
-    [/\bcredit note\b/gi, 'nota de crédito'],
-    [/\broom move\b/gi, 'cambio de habitación'],
-    [/\bpayment method\b/gi, 'método de pago'],
-    [/\bfolio\b/gi, 'folio'],
+    [/\bcheck-in\b/gi, 'entrada'], [/\bcheck-out\b/gi, 'salida'],
+    [/\bfront desk\b/gi, 'recepción'], [/\bfront office\b/gi, 'recepción'],
+    [/\bhousekeeping\b/gi, 'limpieza'], [/\boutstanding balance\b/gi, 'saldo pendiente'],
+    [/\bcredit note\b/gi, 'nota de crédito'], [/\broom move\b/gi, 'cambio de habitación'],
+    [/\bpayment method\b/gi, 'método de pago'], [/\bfolio\b/gi, 'folio'],
     [/\bno-show\b/gi, 'no-show'],
   ];
-  for (const [re, value] of replacements) out = out.replace(re, value);
-  return out;
+  for (const [pattern, replacement] of replacements) output = output.replace(pattern, replacement);
+  return output;
 }
 
 async function googleTranslate(text) {
@@ -200,17 +129,17 @@ async function googleTranslate(text) {
   url.searchParams.set('dt', 't');
   url.searchParams.set('q', protectedText);
   let lastError;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 MeinHotel-localization' } });
-      if (!res.ok) throw new Error(`translate HTTP ${res.status}`);
-      const data = await res.json();
+      const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 MeinHotel-localization' } });
+      if (!response.ok) throw new Error(`translate HTTP ${response.status}`);
+      const data = await response.json();
       const translated = (data?.[0] ?? []).map((part) => part?.[0] ?? '').join('');
       if (!translated) throw new Error('empty translation');
       return polish(text, restoreTokens(translated, tokens));
     } catch (error) {
       lastError = error;
-      await sleep(400 * (attempt + 1));
+      await sleep(350 * (attempt + 1));
     }
   }
   throw lastError;
@@ -218,29 +147,12 @@ async function googleTranslate(text) {
 
 const cache = new Map();
 async function translate(text) {
-  if (cache.has(text)) return cache.get(text);
-  const promise = googleTranslate(text);
-  cache.set(text, promise);
-  return promise;
+  if (!cache.has(text)) cache.set(text, googleTranslate(text));
+  return cache.get(text);
 }
 
-function isPropertyNameLiteral(node) {
+function isPropertyName(node) {
   return (ts.isPropertyAssignment(node.parent) || ts.isMethodDeclaration(node.parent)) && node.parent.name === node;
-}
-
-function collectSegments(code) {
-  const sf = ts.createSourceFile('snippet.ts', `const __x = ${code};`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const segments = [];
-  const visit = (node) => {
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      if (!isPropertyNameLiteral(node) && !looksLikeCode(node.text)) segments.push(node.text);
-    } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-      if (node.text && !looksLikeCode(node.text)) segments.push(node.text);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  return segments;
 }
 
 function escapeTemplatePart(text) {
@@ -248,123 +160,119 @@ function escapeTemplatePart(text) {
 }
 
 async function translateInitializer(code) {
-  const wrapper = `const __x = ${code};`;
+  const prefix = 'const __x = ';
+  const wrapper = `${prefix}${code};`;
   const sf = ts.createSourceFile('snippet.ts', wrapper, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const replacements = [];
-  const visit = async (node) => {
+
+  async function visit(node) {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      if (!isPropertyNameLiteral(node) && !looksLikeCode(node.text)) {
-        const out = await translate(node.text);
-        replacements.push({ start: node.getStart(sf), end: node.getEnd(), text: JSON.stringify(out) });
+      if (!isPropertyName(node) && !looksLikeCode(node.text)) {
+        const translated = await translate(node.text);
+        replacements.push({ start: node.getStart(sf), end: node.getEnd(), text: JSON.stringify(translated) });
       }
     } else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
       if (node.text && !looksLikeCode(node.text)) {
-        const out = escapeTemplatePart(await translate(node.text));
+        const translated = escapeTemplatePart(await translate(node.text));
         let start = node.getStart(sf);
         let end = node.getEnd();
         if (ts.isTemplateHead(node)) { start += 1; end -= 2; }
         else if (ts.isTemplateMiddle(node)) { start += 1; end -= 2; }
         else { start += 1; end -= 1; }
-        replacements.push({ start, end, text: out });
+        replacements.push({ start, end, text: translated });
       }
     }
     const children = [];
-    ts.forEachChild(node, (c) => children.push(c));
+    ts.forEachChild(node, (child) => children.push(child));
     for (const child of children) await visit(child);
-  };
+  }
+
   await visit(sf);
-  let out = wrapper;
+  let output = wrapper;
   replacements.sort((a, b) => b.start - a.start);
-  for (const r of replacements) out = out.slice(0, r.start) + r.text + out.slice(r.end);
-  return out.slice('const __x = '.length, -1);
+  for (const replacement of replacements) {
+    output = output.slice(0, replacement.start) + replacement.text + output.slice(replacement.end);
+  }
+  return output.slice(prefix.length, -1);
 }
 
-function topLevelEnDeclarations(source, fileName) {
+function getTopLevelEn(source, fileName) {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const found = [];
+  const declarations = [];
   for (const statement of sf.statements) {
     if (!ts.isVariableStatement(statement)) continue;
-    for (const decl of statement.declarationList.declarations) {
-      if (!ts.isIdentifier(decl.name) || decl.name.text !== 'en' || !decl.initializer || !ts.isObjectLiteralExpression(decl.initializer)) continue;
-      found.push({ statement, decl, sf });
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== 'en' || !declaration.initializer) continue;
+      let initializer = declaration.initializer;
+      while (ts.isAsExpression(initializer) || ts.isSatisfiesExpression(initializer) || ts.isParenthesizedExpression(initializer)) initializer = initializer.expression;
+      if (!ts.isObjectLiteralExpression(initializer)) continue;
+      declarations.push({ statement, declaration, initializer, sf });
     }
   }
-  return found;
+  return declarations;
 }
 
-async function cloneTopLevelEn(source, fileName) {
+async function cloneEnglishDictionary(source, fileName) {
   if (/\bconst\s+es\b/.test(source)) return source;
-  const declarations = topLevelEnDeclarations(source, fileName);
+  const declarations = getTopLevelEn(source, fileName);
   if (!declarations.length) return source;
   const insertions = [];
-  for (const { statement, decl, sf } of declarations) {
-    const initText = source.slice(decl.initializer.getStart(sf), decl.initializer.getEnd());
-    const translated = await translateInitializer(initText);
-    const typeText = decl.type ? `: ${source.slice(decl.type.getStart(sf), decl.type.getEnd())}` : '';
-    insertions.push({
-      pos: statement.getEnd(),
-      text: `\n\nconst es${typeText} = ${translated};`,
-    });
+  for (const { statement, declaration, initializer, sf } of declarations) {
+    const initializerText = source.slice(initializer.getStart(sf), initializer.getEnd());
+    const translated = await translateInitializer(initializerText);
+    const typeText = declaration.type ? `: ${source.slice(declaration.type.getStart(sf), declaration.type.getEnd())}` : '';
+    insertions.push({ pos: statement.getEnd(), text: `\n\nconst es${typeText} = ${translated};` });
   }
-  let out = source;
+  let output = source;
   insertions.sort((a, b) => b.pos - a.pos);
-  for (const ins of insertions) out = out.slice(0, ins.pos) + ins.text + out.slice(ins.pos);
-  return out;
+  for (const insertion of insertions) output = output.slice(0, insertion.pos) + insertion.text + output.slice(insertion.pos);
+  return output;
 }
 
-async function addEsLocaleProperties(source, fileName) {
-  let out = source;
-  for (let pass = 0; pass < 3; pass++) {
-    const sf = ts.createSourceFile(fileName, out, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+function addSpanishToDictionaryMaps(source) {
+  return source
+    .replace(/\{\s*de\s*,\s*en\s*,\s*tr\s*\}/g, '{ de, en, es, tr }')
+    .replace(/\{\s*de\s*,\s*tr\s*,\s*en\s*\}/g, '{ de, tr, en, es }')
+    .replace(/\{\s*tr\s*,\s*de\s*,\s*en\s*\}/g, '{ tr, de, en, es }')
+    .replace(/\{\s*en\s*,\s*de\s*,\s*tr\s*\}/g, '{ en, es, de, tr }')
+    .replace(/\{\s*en\s*,\s*tr\s*,\s*de\s*\}/g, '{ en, es, tr, de }');
+}
+
+async function addSpanishToInlineLocaleObjects(source, fileName) {
+  let output = source;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const sf = ts.createSourceFile(fileName, output, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const edits = [];
-    const visit = (node) => {
+    function visit(node) {
       if (ts.isObjectLiteralExpression(node)) {
-        const names = new Map();
+        const props = new Map();
         for (const prop of node.properties) {
-          if (ts.isShorthandPropertyAssignment(prop)) names.set(prop.name.text, prop);
-          else if (ts.isPropertyAssignment(prop)) {
-            const n = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
-            if (n) names.set(n, prop);
-          }
+          if (ts.isShorthandPropertyAssignment(prop)) props.set(prop.name.text, prop);
+          if (ts.isPropertyAssignment(prop) && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))) props.set(prop.name.text, prop);
         }
-        if (names.has('de') && names.has('tr') && names.has('en') && !names.has('es')) {
-          const enProp = names.get('en');
-          if (ts.isShorthandPropertyAssignment(enProp)) {
+        if (props.has('de') && props.has('tr') && props.has('en') && !props.has('es')) {
+          const en = props.get('en');
+          if (ts.isShorthandPropertyAssignment(en)) {
             edits.push({ pos: node.getEnd() - 1, text: `${node.properties.length ? ',' : ''} es ` });
-          } else if (ts.isPropertyAssignment(enProp)) {
-            edits.push({ pos: node.getEnd() - 1, text: `${node.properties.length ? ',' : ''} es: ${out.slice(enProp.initializer.getStart(sf), enProp.initializer.getEnd())} `, translate: true });
+          } else if (ts.isPropertyAssignment(en)) {
+            edits.push({ pos: node.getEnd() - 1, raw: output.slice(en.initializer.getStart(sf), en.initializer.getEnd()), comma: node.properties.length ? ',' : '' });
           }
         }
       }
       ts.forEachChild(node, visit);
-    };
+    }
     visit(sf);
     if (!edits.length) break;
     for (const edit of edits) {
-      if (edit.translate) {
-        const raw = edit.text.match(/es:\s*([\s\S]*)\s$/)?.[1] ?? '';
-        const translated = raw ? await translateInitializer(raw) : raw;
-        edit.text = `${nodeComma(edit.text)} es: ${translated} `;
-      }
+      if (edit.raw !== undefined) edit.text = `${edit.comma} es: ${await translateInitializer(edit.raw)} `;
     }
     edits.sort((a, b) => b.pos - a.pos);
-    for (const edit of edits) out = out.slice(0, edit.pos) + edit.text + out.slice(edit.pos);
+    for (const edit of edits) output = output.slice(0, edit.pos) + edit.text + output.slice(edit.pos);
   }
-  return out;
+  return output;
 }
 
-function nodeComma(text) {
-  return text.trimStart().startsWith(',') ? ',' : '';
-}
-
-function patchDictionaryShorthands(source) {
-  return source
-    .replace(/\{\s*de\s*,\s*en\s*,\s*tr\s*\}/g, '{ de, en, es, tr }')
-    .replace(/\{\s*de\s*,\s*tr\s*,\s*en\s*\}/g, '{ de, tr, en, es }')
-    .replace(/\{\s*tr\s*,\s*de\s*,\s*en\s*\}/g, '{ tr, de, en, es }');
-}
-
-function patchKnownLocaleLogic(source) {
+function patchLocaleBranches(source) {
   return source
     .replace(/language === "en" \? en : de/g, 'language === "en" ? en : language === "es" ? es : de')
     .replace(/language === 'en' \? en : de/g, "language === 'en' ? en : language === 'es' ? es : de")
@@ -372,48 +280,48 @@ function patchKnownLocaleLogic(source) {
     .replace(/locale === 'en' \? en : de/g, "locale === 'en' ? en : locale === 'es' ? es : de");
 }
 
-async function transformSurface(rel) {
-  const abs = path.join(ROOT, rel);
-  let source = await fs.readFile(abs, 'utf8');
-  if (rel === 'lib/i18n.ts') {
-    source = source.replace('export const languages = ["de", "tr", "en"] as const;', 'export const languages = ["de", "tr", "en", "es"] as const;');
-  }
-  source = await cloneTopLevelEn(source, rel);
-  source = patchDictionaryShorthands(source);
-  source = await addEsLocaleProperties(source, rel);
-  source = patchDictionaryShorthands(source);
-  source = patchKnownLocaleLogic(source);
-  await fs.writeFile(abs, source);
-}
-
 async function patchRegistry() {
-  const rel = 'lib/localization/registry.ts';
-  const abs = path.join(ROOT, rel);
-  let source = await fs.readFile(abs, 'utf8');
+  const file = path.join(ROOT, 'lib/localization/registry.ts');
+  let source = await fs.readFile(file, 'utf8');
   source = source.replace('export const SUPPORTED_LOCALES = ["de", "tr", "en"] as const;', 'export const SUPPORTED_LOCALES = ["de", "tr", "en", "es"] as const;');
   source = source.replace('  en: "English",\n};', '  en: "English",\n  es: "Español",\n};');
-  source = source.replace(/\n  "es",\n/, '\n');
+  source = source.replace(/\n\s*"es",\n/, '\n');
   source = source.replace('    case "en":\n      return "en-GB";\n', '    case "en":\n      return "en-GB";\n    case "es":\n      return "es-ES";\n');
-  await fs.writeFile(abs, source);
+  await fs.writeFile(file, source);
+}
+
+async function transformSurface(relativePath) {
+  const file = path.join(ROOT, relativePath);
+  let source = await fs.readFile(file, 'utf8');
+  if (relativePath === 'lib/i18n.ts') {
+    source = source.replace('export const languages = ["de", "tr", "en"] as const;', 'export const languages = ["de", "tr", "en", "es"] as const;');
+  }
+  source = await cloneEnglishDictionary(source, relativePath);
+  source = addSpanishToDictionaryMaps(source);
+  source = await addSpanishToInlineLocaleObjects(source, relativePath);
+  source = addSpanishToDictionaryMaps(source);
+  source = patchLocaleBranches(source);
+  await fs.writeFile(file, source);
 }
 
 async function main() {
   await patchRegistry();
-  for (const rel of SURFACES) {
-    process.stdout.write(`localizing ${rel}...\n`);
-    await transformSurface(rel);
+  for (const relativePath of SURFACES) {
+    console.log(`localizing ${relativePath}...`);
+    await transformSurface(relativePath);
   }
 
-  // Strong static guards: Spanish must be explicitly wired into every required surface,
-  // and the runtime must no longer advertise Spanish as queued.
-  for (const rel of SURFACES) {
-    const text = await fs.readFile(path.join(ROOT, rel), 'utf8');
-    if (!/\bes\b/.test(text)) throw new Error(`${rel}: Spanish is not wired`);
-  }
   const registry = await fs.readFile(path.join(ROOT, 'lib/localization/registry.ts'), 'utf8');
-  if (/LOCALE_ROLLOUT_QUEUE[\s\S]*?"es"/.test(registry)) throw new Error('es remains in rollout queue');
+  const queueBody = registry.match(/LOCALE_ROLLOUT_QUEUE\s*=\s*\[([\s\S]*?)\]\s*as const/)?.[1] ?? '';
+  if (/"es"/.test(queueBody)) throw new Error('es remains in rollout queue');
+  if (!/SUPPORTED_LOCALES\s*=\s*\[[^\]]*"es"/.test(registry)) throw new Error('es not registered as supported');
 
-  console.log(`Spanish localization generated with ${cache.size} translated source strings.`);
+  for (const relativePath of SURFACES) {
+    const source = await fs.readFile(path.join(ROOT, relativePath), 'utf8');
+    if (!/\bes\b/.test(source)) throw new Error(`${relativePath}: Spanish is not wired`);
+  }
+
+  console.log(`Spanish localization generated from ${cache.size} distinct English source strings.`);
 }
 
 await main();
