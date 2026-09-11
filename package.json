@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node .github/localization/apply-es-20260911.mjs && git diff -- lib tests | cat && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "supabase:types": "supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.ts"
   },
