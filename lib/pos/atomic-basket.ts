@@ -234,7 +234,41 @@ const en: Record<BasketErrorCode, string> = {
   failed: "Could not complete the action. Please try again.",
 };
 
-const dictionaries: Record<AppLanguage, Record<BasketErrorCode, string>> = { de, en, tr };
+const es: Record<BasketErrorCode, string> = {
+  check_invalid: "POS check invalid.",
+  check_not_open: "This check is not open; no items can be added.",
+  outlet_invalid: "Outlet is invalid or inactive.",
+  items_empty: "The cart is empty.",
+  too_many_lines: "Too many lines in one request.",
+  item_malformed: "Malformed line data.",
+  product_invalid: "Invalid product.",
+  product_inactive: "Inactive product.",
+  product_zero_price: "Product has no price.",
+  revenue_code_unavailable: "The product's revenue code is inactive or cannot post to a folio.",
+  department_invalid: "The product's department is invalid or inactive.",
+  tax_rate_invalid: "The product's tax rate is invalid or inactive.",
+  quantity_invalid: "Invalid quantity.",
+  amount_overflow: "Amount out of range.",
+  note_too_long: "Note is too long.",
+  check_note_too_long: "The check note exceeds the supported length.",
+  override_price_invalid: "The custom price is invalid.",
+  manual_permission_denied: "Manual/custom pricing is limited to owners or managers.",
+  manual_malformed: "Malformed manual line data.",
+  manual_price_invalid: "The manually entered price is invalid.",
+  manual_revenue_required: "A manual line requires a revenue code.",
+  manual_tax_rate_invalid: "The revenue code's tax rate is invalid or inactive.",
+  manual_department_invalid: "The revenue code's department is invalid or inactive.",
+  manual_revenue_code_invalid: "The selected revenue code is invalid or cannot post to a folio.",
+  permission_denied: "You don't have permission for this action.",
+  idempotency_conflict: "This operation token was already used with a different basket.",
+  idempotency_key_invalid: "Invalid operation token.",
+  mixed_basket_requires_update: "The database update for baskets with manual pricing or notes is not applied yet.",
+  demo_not_postable: "Demo/sample items can't post to a real folio; define your menu first.",
+  atomic_unavailable: "The database update for atomic basket posting is not applied yet.",
+  failed: "Could not complete the action. Please try again.",
+};
+
+const dictionaries: Record<AppLanguage, Record<BasketErrorCode, string>> = { de, en, es, tr };
 
 export function basketMessage(language: AppLanguage, code: BasketErrorCode): string {
   return (dictionaries[language] ?? tr)[code];

@@ -52,6 +52,31 @@ const en: ReportStrings = {
   },
 };
 
+const es: ReportStrings = {
+  revenue: {
+    eyebrow: "Reports",
+    title: "Revenue by department",
+    subtitle:
+      "Folio charges grouped by department and revenue code (bar, restaurant, lodging, extras …) for the selected period.",
+    from: "From",
+    to: "To",
+    filter: "Filter",
+    department: "Department",
+    revenueCode: "Revenue code",
+    gross: "Gross",
+    net: "Net",
+    tax: "Tax",
+    count: "Postings",
+    total: "Total revenue",
+    bySource: "By source",
+    source: { front_desk: "Front desk", pos: "POS / till", channel: "Channel", import: "Import" },
+    noData: "No revenue in this period.",
+    unassigned: "No department",
+    posHint:
+      "POS ready: bar/restaurant tills can later post through the same folio seam (source “POS”); this report already splits the sources.",
+  },
+};
+
 const tr: ReportStrings = {
   revenue: {
     eyebrow: "Raporlar",
@@ -77,7 +102,7 @@ const tr: ReportStrings = {
   },
 };
 
-const dictionaries: Record<AppLanguage, ReportStrings> = { de, en, tr };
+const dictionaries: Record<AppLanguage, ReportStrings> = { de, en, es, tr };
 
 export function getReportStrings(language: AppLanguage): ReportStrings {
   return dictionaries[language] ?? de;

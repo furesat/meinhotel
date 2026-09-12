@@ -1,12 +1,13 @@
 export const DEFAULT_LOCALE = "de" as const;
 
-export const SUPPORTED_LOCALES = ["de", "tr", "en"] as const;
+export const SUPPORTED_LOCALES = ["de", "tr", "en", "es"] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
 export const LOCALE_LABELS: Record<SupportedLocale, string> = {
   de: "Deutsch",
   tr: "Türkçe",
   en: "English",
+  es: "Español",
 };
 
 /**
@@ -16,7 +17,6 @@ export const LOCALE_LABELS: Record<SupportedLocale, string> = {
  * is green.
  */
 export const LOCALE_ROLLOUT_QUEUE = [
-  "es",
   "fr",
   "it",
   "pt",
@@ -70,5 +70,7 @@ export const localeToIntlTag = (locale: SupportedLocale): string => {
       return "tr-TR";
     case "en":
       return "en-GB";
+    case "es":
+      return "es-ES";
   }
 };

@@ -94,28 +94,30 @@ const MESSAGES: Record<ReservationPostingErrorCode, Record<AppLanguage, Builder>
     de: (d) =>
       `Das Preis-/Folio-Schema fehlt auf dieser Datenbank oder ist unvollständig; die Übernachtung konnte nicht gebucht werden. Bitte die offenen Supabase-Migrationen in Zeitstempel-Reihenfolge anwenden.${suffix(d)}`,
     en: (d) =>
-      `The pricing/folio schema is missing or half-applied on this database, so the accommodation could not be posted. Apply the pending Supabase migrations in timestamp order.${suffix(d)}`,
-  },
+      `The pricing/folio schema is missing or half-applied on this database, so the accommodation could not be posted. Apply the pending Supabase migrations in timestamp order.${suffix(d)}`, es: (d) =>
+      `The pricing/folio schema is missing or half-applied on this database, so the accommodation could not be posted. Apply the pending Supabase migrations in timestamp order.${suffix(d)}` ,
+  , es: (d) =>
+      `The pricing/folio schema is missing or half-applied on this database, so the accommodation could not be posted. Apply the pending Supabase migrations in timestamp order.${suffix(d)}` },
   accommodation_posting_failed: {
     tr: (d) => `Konaklama gecesi folyoya işlenemedi. Hiçbir folyo kaydı oluşturulmadı; tekrar deneyin.${suffix(d)}`,
     de: (d) => `Die Übernachtung konnte nicht auf das Folio gebucht werden. Es wurde keine Folio-Buchung erstellt; bitte erneut versuchen.${suffix(d)}`,
     en: (d) => `The accommodation night could not be posted to the folio. No folio entry was created; please try again.${suffix(d)}`,
-  },
+  , es: (d) => `The accommodation night could not be posted to the folio. No folio entry was created; please try again.${suffix(d)}` },
   full_stay_posting_failed: {
     tr: (d) => `Tüm konaklama folyoya işlenemedi. Hiçbir gece işlenmedi (işlem geri alındı); tekrar deneyin.${suffix(d)}`,
     de: (d) => `Der gesamte Aufenthalt konnte nicht gebucht werden. Keine Nacht wurde gebucht (alles zurückgerollt); bitte erneut versuchen.${suffix(d)}`,
     en: (d) => `The full stay could not be posted. No night was posted (everything was rolled back); please try again.${suffix(d)}`,
-  },
+  , es: (d) => `The full stay could not be posted. No night was posted (everything was rolled back); please try again.${suffix(d)}` },
   folio_locked: {
     tr: () => "Bu rezervasyonun folyosu kilitli (çıkış yapılmış veya faturalanmış). Önce folyoyu açın, sonra işleyin.",
     de: () => "Das Folio dieser Reservierung ist gesperrt (ausgecheckt oder fakturiert). Bitte zuerst das Folio öffnen und dann buchen.",
     en: () => "This reservation's folio is locked (checked out or invoiced). Reopen the folio before posting.",
-  },
+  , es: () => "This reservation's folio is locked (checked out or invoiced). Reopen the folio before posting." },
   already_posted: {
     tr: () => "Bu geceler zaten folyoya işlenmiş. Yeni bir folyo kaydı oluşturulmadı.",
     de: () => "Diese Nächte sind bereits auf das Folio gebucht. Es wurde keine neue Folio-Buchung erstellt.",
     en: () => "These nights are already posted to the folio. No new folio entry was created.",
-  },
+  , es: () => "These nights are already posted to the folio. No new folio entry was created." },
 };
 
 export function reservationPostingMessage(
@@ -148,7 +150,9 @@ const SUCCESS: Record<AppLanguage, (s: PostingSuccessSummary, money: string) => 
   en: (s, money) =>
     `${s.nightsPosted} night(s) posted · total ${money}` +
     (s.zeroPriceSkipped > 0 ? ` · ${s.zeroPriceSkipped} zero-price night(s) skipped` : ""),
-};
+, es: (s, money) =>
+    `${s.nightsPosted} night(s) posted · total ${money}` +
+    (s.zeroPriceSkipped > 0 ? ` · ${s.zeroPriceSkipped} zero-price night(s) skipped` : "") };
 
 /**
  * "3 gece folyoya işlendi · toplam 300,00 € · 1 sıfır tutarlı gece atlandı."

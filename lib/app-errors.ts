@@ -272,15 +272,79 @@ const en: Record<AppErrorCode, string> = {
   folio_source_allocation_exceeded: "This operation exceeds the source charge's remaining allocatable amount.",
 };
 
-export const APP_ERROR_MESSAGES_BY_LOCALE: Record<SupportedLocale, Record<AppErrorCode, string>> = { de, tr, en };
+const es: Record<AppErrorCode, string> = {
+  permission_denied: "You do not have permission for this action.",
+  role_not_allowed: "Your role does not have sufficient permission for this action.",
+  rpc_role_forbidden: "This action is not allowed for your role.",
+  direct_update_forbidden: "These fields cannot be changed directly. Use the designated action.",
+  room_field_update_forbidden: "Room data cannot be changed directly. Use the room-status action.",
+  membership_hierarchy_violation: "This member-role change is not allowed at your permission level.",
+  last_owner_required: "At least one owner must remain assigned to the hotel.",
+  owner_transfer_required: "Ownership can only be changed through the ownership-transfer action.",
+  reservation_not_pristine: "This reservation cannot be permanently deleted. Use Cancel instead.",
+  reservation_has_financial_history: "This reservation has financial history and cannot be permanently deleted. Use Cancel instead.",
+  reservation_has_stay_history: "This reservation has stay history and cannot be permanently deleted. Use Cancel instead.",
+  reservation_has_pos_history: "This reservation contains POS or financial history and cannot be permanently deleted.",
+  reservation_has_statutory_history: "This reservation contains statutory registration records and cannot be permanently deleted.",
+  cancellation_reason_required: "Please select a cancellation reason.",
+  invalid_status_transition: "This status change is not allowed.",
+  invalid_delete_confirmation: "The delete confirmation is incorrect. Enter the requested text exactly.",
+  checkout_balance_due: "Check-out is blocked by an outstanding balance. Record payment first.",
+  checkout_override_forbidden: "Checking out with an outstanding balance requires manager or accounting permission.",
+  checkout_override_reason_required: "A reason is required to check out with an outstanding balance.",
+  migration_unavailable: "The database update required for this feature has not been applied yet.",
+  capability_version_too_old: "The database version required for this feature is not current enough.",
+  capability_unavailable: "The database capability required for this feature is unavailable.",
+  profile_persistence_unavailable: "The database update for view profiles has not been applied; the profile could not be saved.",
+  reservation_create_forbidden: "You cannot create reservations. Front-office permission is required.",
+  reservation_direct_insert_forbidden: "Reservations cannot be created directly. Use New Reservation.",
+  checkout_must_use_checkout_rpc: "Check-out must use the secure check-out workflow.",
+  folio_direct_insert_forbidden: "Folio entries cannot be added directly.",
+  invoice_draft_forbidden: "You do not have permission for this invoice action.",
+  invoice_item_forbidden: "You do not have permission to change invoice items.",
+  invoice_payload_invalid: "The invoice items are invalid. Check amounts, quantities and item types, then try again.",
+  invoice_reservation_invalid: "The selected reservation does not belong to this hotel or could not be found.",
+  batch_housekeeping_failed: "The bulk room-status update failed; no rooms were changed.",
+  migration_prerequisite_missing: "Required base migrations must be applied before this database update.",
+  capability_version_regression: "The database security version is older than expected. Apply the latest migrations.",
+  folio_rpc_required: "Folio entries can only be added through the secure folio workflow.",
+  folio_locked: "This folio is locked. An authorized user must unlock it before a new entry can be posted.",
+  folio_idempotency_key_required: "A transaction key is required for this folio operation.",
+  folio_idempotency_conflict: "This folio operation was already recorded with different content.",
+  folio_source_invalid: "The folio-entry details are invalid.",
+  invoice_issue_rpc_required: "An invoice can only be finalized through Issue Invoice.",
+  credit_note_rpc_required: "A credit note can only be created through the secure credit-note workflow.",
+  invoice_fiscal_field_forbidden: "Fiscal invoice fields cannot be changed directly. Use the designated invoice action.",
+  payment_rpc_required: "Payments cannot be recorded directly. Use Record Payment.",
+  capability_version_downgrade: "A newer database capability version cannot be replaced by an older version.",
+  financial_transaction_forbidden: "You do not have permission for this financial transaction.",
+  folio_target_guest_invalid: "The selected guest does not belong to this reservation. Only reservation guests can be targeted.",
+  folio_correction_reason_required: "A valid reason is required for a folio correction.",
+  pos_idempotency_key_required: "A stable transaction key is required for the POS sale.",
+  pos_idempotency_key_mismatch: "externalRef and Idempotency-Key do not match. Use one stable key for the same transaction.",
+  pos_item_invalid: "The POS line item is invalid. Check the product details.",
+  pos_quantity_invalid: "The POS quantity is invalid. Quantity must be greater than zero.",
+  folio_transfer_invalid: "The folio-transfer details are invalid.",
+  folio_transfer_same_target: "Transfer source and destination cannot be the same. Choose a different window or guest.",
+  folio_transfer_exceeds_remaining: "The transfer amount exceeds the remaining transferable amount of the source entry.",
+  folio_correction_exceeds_remaining: "The correction amount exceeds the remaining correctable amount of the source entry.",
+  guest_relation_probe_forbidden: "This internal operation cannot be called directly.",
+  financial_capability_v3_required: "The database security update (v3) required for this financial action has not been applied yet.",
+  financial_capability_v4_required: "The database security update (v4) required for this financial action has not been applied yet.",
+  folio_source_not_allocatable: "This folio entry cannot be used as a correction or transfer source. Only genuine charge entries are eligible.",
+  folio_transfer_source_mismatch: "The transfer source does not match the window or guest of the original charge.",
+  folio_source_allocation_exceeded: "This operation exceeds the source charge's remaining allocatable amount.",
+};
+
+export const APP_ERROR_MESSAGES_BY_LOCALE: Record<SupportedLocale, Record<AppErrorCode, string>> = { de, tr, en, es };
 /** Backward-compatible Turkish dictionary for older callers/tests. */
 export const APP_ERROR_MESSAGES = tr;
 
 const FALLBACK_MESSAGES: Record<SupportedLocale, string> = {
   de: "Die Aktion konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
   tr: "İşlem tamamlanamadı. Tekrar deneyin.",
-  en: "The action could not be completed. Please try again.",
-};
+  en: "The action could not be completed. Please try again.", es: "The action could not be completed. Please try again." ,
+, es: "The action could not be completed. Please try again." };
 
 export function appErrorMessage(code: AppErrorCode, locale: SupportedLocale = "tr"): string {
   return APP_ERROR_MESSAGES_BY_LOCALE[locale][code] ?? FALLBACK_MESSAGES[locale];

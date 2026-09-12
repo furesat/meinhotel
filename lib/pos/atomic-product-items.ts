@@ -148,7 +148,29 @@ const en: Record<AtomicItemsErrorCode, string> = {
   failed: "Could not complete the action. Please try again.",
 };
 
-const dictionaries: Record<AppLanguage, Record<AtomicItemsErrorCode, string>> = { de, en, tr };
+const es: Record<AtomicItemsErrorCode, string> = {
+  check_invalid: "POS check invalid.",
+  check_not_open: "This check is not open; no items can be added.",
+  items_empty: "The cart is empty.",
+  too_many_lines: "Too many lines in one request.",
+  item_malformed: "Malformed line data.",
+  product_invalid: "Invalid product.",
+  product_inactive: "Inactive product.",
+  product_zero_price: "Product has no price.",
+  revenue_code_unavailable: "The product's revenue code is inactive or cannot post to a folio.",
+  department_invalid: "The product's department is invalid or inactive.",
+  tax_rate_invalid: "The product's tax rate is invalid or inactive.",
+  outlet_invalid: "Outlet is invalid or inactive.",
+  quantity_invalid: "Invalid quantity.",
+  amount_overflow: "Amount out of range.",
+  permission_denied: "You don't have permission for this action.",
+  idempotency_conflict: "This operation token was already used with different content.",
+  idempotency_key_invalid: "Invalid operation token.",
+  atomic_unavailable: "The database update for atomic item posting is not applied yet.",
+  failed: "Could not complete the action. Please try again.",
+};
+
+const dictionaries: Record<AppLanguage, Record<AtomicItemsErrorCode, string>> = { de, en, es, tr };
 
 export function atomicItemsMessage(language: AppLanguage, code: AtomicItemsErrorCode): string {
   return (dictionaries[language] ?? tr)[code];

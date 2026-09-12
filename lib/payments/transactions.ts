@@ -110,8 +110,32 @@ const messages: Record<SupportedLocale, Record<ErrorOutcome["kind"] | "idempoten
     migration_unavailable: "Payment recording is temporarily unavailable. No payment was created.",
     error: "The payment could not be recorded.",
     idempotency_key_required: "A payment request key is required. Reload the form and try again.",
-  },
-};
+  }, es: {
+    not_found: "The payment target was not found.",
+    forbidden: "You are not allowed to record a payment for this hotel.",
+    folio_locked: "The folio is locked. Unlock it before recording a payment.",
+    cash_disabled: "Cash payments are disabled.",
+    invalid_payment_target: "This payment cannot be recorded against the specified target.",
+    invoice_reservation_mismatch: "The invoice and reservation do not belong to the same account.",
+    idempotency_conflict: "This payment request key was already used with different details.",
+    invalid_fiscal_transition: "This fiscalization step is not valid for the payment's current state.",
+    migration_unavailable: "Payment recording is temporarily unavailable. No payment was created.",
+    error: "The payment could not be recorded.",
+    idempotency_key_required: "A payment request key is required. Reload the form and try again.",
+  } ,
+, es: {
+    not_found: "The payment target was not found.",
+    forbidden: "You are not allowed to record a payment for this hotel.",
+    folio_locked: "The folio is locked. Unlock it before recording a payment.",
+    cash_disabled: "Cash payments are disabled.",
+    invalid_payment_target: "This payment cannot be recorded against the specified target.",
+    invoice_reservation_mismatch: "The invoice and reservation do not belong to the same account.",
+    idempotency_conflict: "This payment request key was already used with different details.",
+    invalid_fiscal_transition: "This fiscalization step is not valid for the payment's current state.",
+    migration_unavailable: "Payment recording is temporarily unavailable. No payment was created.",
+    error: "The payment could not be recorded.",
+    idempotency_key_required: "A payment request key is required. Reload the form and try again.",
+  } };
 
 export function paymentOutcomeMessage(outcome: ErrorOutcome, locale: SupportedLocale = "en") {
   if (outcome.detail === "idempotency_key_required") return messages[locale].idempotency_key_required;

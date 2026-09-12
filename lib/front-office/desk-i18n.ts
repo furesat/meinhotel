@@ -23,6 +23,31 @@ const en = {
   locked: 'Folio locked: posting is unavailable.', offline: 'Offline. Reconnect before recording an operation.',
   states: { inquiry: 'Inquiry', confirmed: 'Expected', checked_in: 'In house', checked_out: 'Departed', cancelled: 'Cancelled', no_show: 'No-show' },
 };
+
+const es = {
+  allDates: 'Search all dates', searchFailed: 'Search failed. Retry or return to loaded stays.', searching: 'Searching all stays…', previous: 'Previous', next: 'Next', settlement: 'Close guest account', settlementBilling: 'Review unbilled charges and draft invoices. Reservation invoices do not automatically include extras.', settlementBillingDone: 'Billing reviewed: no unbilled charges or drafts.', settlementPayment: 'Collect the invoiced balance, or review guest credit.', settlementPaymentDone: 'Invoiced balance settled.', settlementCheckout: 'Review documents, then use Complete checkout below.',
+  chargeSaved: 'Charge recorded.', anotherCharge: 'Add another charge', retryCharge: 'Retry same charge', chargeUncertain: 'Not confirmed. Check the folio before starting a new charge. Retrying sends the same operation.', catalogLimited: 'Only the first 500 active products are shown. Open the full folio for other products.', catalogError: 'Products could not be loaded. Refresh to try again.',
+  accountChanged: 'Account updated. Reopen this account to start another payment.',
+  draftInvoice: 'Draft', issuedInvoice: 'Issued', cancelledInvoice: 'Cancelled',
+  title: 'Front desk', planner: 'Room plan', today: 'Today', arrivals: 'Arrivals today', departures: 'Due out / overdue', in_house: 'In house', all: 'Loaded stays',
+  search: 'Guest, room, phone or reservation ID', scope: 'Search covers loaded stays: in-house, overdue and the next 14 days.', directory: 'All reservations',
+  guest: 'Guest / reservation', room: 'Room', stay: 'Stay', status: 'Status', account: 'Guest account', open: 'Open account', empty: 'No matching stays.',
+  close: 'Close', refresh: 'Refresh', newReservation: 'New reservation', cash: 'Front cash', warning: 'Attention', noRoom: 'Unassigned',
+  checkIn: 'Check in', checkOut: 'Complete checkout', balance: 'Invoiced balance', charges: 'Issued invoices', paid: 'Net paid',
+  currentDue: 'Owed now', currentDueHelp: 'Includes folio charges not yet invoiced. Checkout uses the invoiced balance below.',
+  unbilledNote: 'not invoiced yet', unbilledAtLeast: 'at least',
+  draftPending: 'Draft invoice not issued yet', draftPendingHelp: 'Shown separately: a draft is not a receivable and is not part of the figures above.',
+  balanceHelp: 'Legal receivable and the only figure checkout acts on.',
+  unbilled: 'Unbilled folio entries', billingReview: 'Review unbilled entries and draft invoices before checkout.',
+  credit: 'Guest credit: review refund or allocation before departure.', lastPayment: 'Last payment', noPayment: 'No payment recorded.',
+  payment: 'Take payment', invoices: 'Invoices', createInvoice: 'Create draft invoice', noInvoice: 'No invoice yet.',
+  folio: 'Folio / charges', extra: 'Add charge', refund: 'Refund / correction', details: 'Reservation details / change room',
+  loadError: 'Account could not be loaded. Refresh before taking payment or checking out.', noAccess: 'Financial access is unavailable for your role.',
+  invoiceReview: 'Open / review', review: 'Review account', ready: 'Balance settled. Review documents, then complete checkout.',
+  paymentAttention: 'Payment needs fiscalization review. Open payment history before retrying.',
+  locked: 'Folio locked: posting is unavailable.', offline: 'Offline. Reconnect before recording an operation.',
+  states: { inquiry: 'Inquiry', confirmed: 'Expected', checked_in: 'In house', checked_out: 'Departed', cancelled: 'Cancelled', no_show: 'No-show' },
+};
 type Strings = { [K in keyof typeof en]: K extends 'states' ? Record<keyof typeof en.states, string> : string };
 const de: Strings = {
   allDates: 'Alle Zeiträume durchsuchen', searchFailed: 'Suche fehlgeschlagen. Erneut versuchen oder geladene Aufenthalte öffnen.', searching: 'Alle Aufenthalte werden durchsucht…', previous: 'Zurück', next: 'Weiter', settlement: 'Gastkonto abschließen', settlementBilling: 'Offene Leistungen und Rechnungsentwürfe prüfen. Reservierungsrechnungen enthalten Extras nicht automatisch.', settlementBillingDone: 'Abrechnung geprüft: keine offenen Leistungen oder Entwürfe.', settlementPayment: 'Fakturierten Saldo kassieren oder Gastguthaben prüfen.', settlementPaymentDone: 'Fakturierter Saldo ausgeglichen.', settlementCheckout: 'Belege prüfen, dann unten Check-out abschließen.',
@@ -72,4 +97,4 @@ const tr: Strings = {
   locked: 'Folyo kilitli: kayıt eklenemez.', offline: 'Çevrimdışı. İşlem kaydetmeden önce yeniden bağlanın.',
   states: { inquiry: 'Ön rezervasyon', confirmed: 'Giriş bekliyor', checked_in: 'Konaklıyor', checked_out: 'Çıkış yaptı', cancelled: 'İptal', no_show: 'No-show' },
 };
-export const deskStrings: Record<AppLanguage, Strings> = { en, de, tr };
+export const deskStrings: Record<AppLanguage, Strings> = { en, es, de, tr };

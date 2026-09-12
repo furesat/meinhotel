@@ -28,6 +28,19 @@ const en: WindowStrings = {
     "Window manager foundation: windows can be opened, focused, moved, minimized and maximized. Multiple at once on desktop, full-screen on mobile.",
 };
 
+const es: WindowStrings = {
+  minimize: "Minimize",
+  maximize: "Maximize",
+  restore: "Restore",
+  close: "Close",
+  closeAll: "Close all",
+  windows: "Windows",
+  newWindow: "New window",
+  demoTitle: "Workspace window",
+  demoBody:
+    "Window manager foundation: windows can be opened, focused, moved, minimized and maximized. Multiple at once on desktop, full-screen on mobile.",
+};
+
 const tr: WindowStrings = {
   minimize: "Küçült",
   maximize: "Büyüt",
@@ -41,7 +54,7 @@ const tr: WindowStrings = {
     "Pencere yöneticisi temeli: pencereler açılabilir, öne alınabilir, taşınabilir, küçültülüp büyütülebilir. Masaüstünde çoklu, mobilde tam ekran.",
 };
 
-const dictionaries: Record<AppLanguage, WindowStrings> = { de, en, tr };
+const dictionaries: Record<AppLanguage, WindowStrings> = { de, en, es, tr };
 
 export function getWindowStrings(language: AppLanguage): WindowStrings {
   return dictionaries[language] ?? de;
