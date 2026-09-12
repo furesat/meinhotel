@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   localize:
-    if: github.event.head_commit.message != 'feat(i18n): generate Spanish locale for QA'
+    if: "!contains(github.event.head_commit.message, 'generate Spanish locale for QA')"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
