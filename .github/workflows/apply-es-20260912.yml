@@ -1,0 +1,33 @@
+name: Apply Spanish localization 2026-09-12
+
+on:
+  push:
+    branches:
+      - feat/i18n-es-20260912
+
+permissions:
+  contents: write
+
+jobs:
+  localize:
+    if: github.event.head_commit.message != 'feat(i18n): generate Spanish locale for QA'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generate Spanish dictionaries
+        run: node .github/localization/apply-es-20260912.mjs
+      - name: Commit generated localization for CI QA
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lib
+          git commit -m "feat(i18n): generate Spanish locale for QA"
+          git push origin HEAD:feat/i18n-es-20260912
