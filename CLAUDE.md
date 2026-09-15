@@ -27,7 +27,7 @@ Read this before working — it captures the flow, conventions and roadmap.
 - Ops screens: `app/(app)/…` (reception timeline = `components/front-office/reception-screen.tsx`, ~2600 lines).
 - Server actions: `server/actions/*` (reservations, reception quick form, guests, booking, rates, settings…). Reservation create/update enforce: guest required fields, guest duplicates, market/segment/source requirements, duplicate-stay catch, cancellation reasons — all settings-driven.
 - Pricing: rate engine `lib/rate-engine/*` (rate_plans / rate_calendar / age_bands / child_pricing_rules / board supplements). Bridges: `room_categories.room_type_id`, `rate_plans.board_type_id/rate_type_id`. UI: `/dashboard/rates/*`.
-- Booking engine (public, no auth): `/book/[subdomain-or-hotel-id]` + `server/actions/booking.ts` + `lib/booking/*`. ALL behaviour read live from PMS settings each request. Uses the service-role client (`lib/supabase/service.ts`).
+- Hotel websites + booking engine (public, no auth): multi-tenant. `middleware.ts` resolves the tenant from a custom domain, a platform subdomain or `/hotel/<slug>` (rules in `lib/website/hostname.ts`) and rewrites to `app/site/[tenant]/[locale]/*`. Config layer `lib/website/config.ts` (website_sites + hotels.settings fallback), content in `server/website/service.ts`, engine in `server/actions/website-booking.ts` + `components/website/booking-wizard.tsx`, pricing/availability still from `lib/booking/search.ts`. Reservations are written ONLY by the `create_website_booking` RPC, which calls the existing atomic `create_public_booking`. Legacy `/book/[slug]` redirects into this engine. Uses the service-role client (`lib/supabase/service.ts`). See `docs/hotel-website-platform.md`.
 - Google Hotels: `lib/google-hotels/ari.ts` (pure ARI snapshot builder) + feed `GET /api/google/ari?hotel=…` (Bearer `GOOGLE_ARI_TOKEN`). Goal: prices/availability on Google Hotel listings.
 - Mail: `lib/mail/send.ts` (Resend REST, no deps) + `lib/mail/booking-confirmation.ts`; booking sends guest confirmation + hotel notification (recipient = `general.reservationEmail` setting → `contact_email` fallback). Unconfigured mail = silent skip, booking never fails.
 - Readiness panel: Settings → Booking Engine (`components/settings/booking-engine.tsx`) shows the live booking URL + env/config checklist. Extend it whenever a new env/config dependency is added.
@@ -38,7 +38,7 @@ Read this before working — it captures the flow, conventions and roadmap.
 
 ## Roadmap (owner-approved direction)
 
-Done: definitions (Setup 01–06 + classification + reasons/cancellation rules) all enforced; pricing (plans, calendar, board/child pricing); booking engine MVP + ARI feed + booking e-mails; mobile touch/zoom fixes; perf pass.
+Done: definitions (Setup 01–06 + classification + reasons/cancellation rules) all enforced; pricing (plans, calendar, board/child pricing); booking engine MVP + ARI feed + booking e-mails; mobile touch/zoom fixes; perf pass; hotel website platform (per-tenant website, domains/subdomain routing, marketing content, extras, multi-step booking engine, confirmation, SEO/sitemap, analytics hooks, payment-mode architecture).
 
 Next candidates (ask the owner which):
 1. Room photos on the booking page (Supabase storage upload per room category).

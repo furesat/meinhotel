@@ -1,0 +1,191 @@
+"use client";
+
+// The booking bar: the website's primary conversion element.
+//
+// Whatever the visitor picks here is carried into the booking engine as query
+// parameters, so the dates and party are NEVER asked twice. Availability is not
+// queried here — that happens in the engine, against live PMS data.
+
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import type { WebsiteDictionary } from "@/lib/website/i18n";
+import type { WebsiteLocale } from "@/lib/website/locale";
+import { addDays, type WebsiteStay } from "@/lib/website/stay";
+import { trackWebsiteEvent } from "@/lib/website/analytics";
+
+export type BookingBarLimits = {
+  maxAdults: number | null;
+  maxChildren: number | null;
+  couplesOnly: boolean;
+  maxRooms: number;
+};
+
+const FIELD =
+  "h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-[var(--w-primary)] focus:ring-2 focus:ring-[var(--w-primary)]/15";
+const LABEL = "text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500";
+
+export function BookingBar({
+  bookHref,
+  dict,
+  locale,
+  hotelId,
+  today,
+  initial,
+  limits,
+  variant = "inline",
+}: {
+  bookHref: string;
+  dict: WebsiteDictionary;
+  locale: WebsiteLocale;
+  hotelId: string;
+  today: string;
+  initial: WebsiteStay;
+  limits: BookingBarLimits;
+  variant?: "inline" | "hero";
+}) {
+  const router = useRouter();
+  const [checkIn, setCheckIn] = useState(initial.checkIn);
+  const [checkOut, setCheckOut] = useState(initial.checkOut);
+  const [adults, setAdults] = useState(initial.adults);
+  const [childAges, setChildAges] = useState<number[]>(initial.childAges);
+  const [rooms, setRooms] = useState(initial.rooms);
+
+  const maxAdults = limits.maxAdults && limits.maxAdults > 0 ? limits.maxAdults : 6;
+  const maxChildren = limits.couplesOnly ? 0 : limits.maxChildren != null && limits.maxChildren >= 0 ? limits.maxChildren : 4;
+
+  const minCheckOut = useMemo(() => addDays(checkIn || today, 1), [checkIn, today]);
+
+  function onCheckInChange(value: string) {
+    setCheckIn(value);
+    if (value && checkOut <= value) setCheckOut(addDays(value, 1));
+  }
+
+  function setChildCount(count: number) {
+    setChildAges((current) => {
+      const next = current.slice(0, count);
+      while (next.length < count) next.push(8);
+      return next;
+    });
+  }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const params = new URLSearchParams({ check_in: checkIn, check_out: checkOut, adults: String(adults) });
+    if (childAges.length) params.set("children", childAges.join(","));
+    if (rooms > 1) params.set("rooms", String(rooms));
+    trackWebsiteEvent("booking_search", {
+      hotelId,
+      locale,
+      checkIn,
+      checkOut,
+      adults,
+      children: childAges.length,
+      rooms,
+    });
+    router.push(`${bookHref}?${params.toString()}`);
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className={`w-full rounded-2xl bg-white p-4 text-slate-900 shadow-[0_24px_60px_-28px_rgba(15,23,42,0.45)] sm:p-5 ${
+        variant === "hero" ? "sm:rounded-3xl" : "border border-slate-200"
+      }`}
+    >
+      {variant === "hero" ? (
+        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--w-accent)]">{dict.bookingBar.title}</p>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto_auto_auto]">
+        <label className="block">
+          <span className={LABEL}>{dict.bookingBar.checkIn}</span>
+          <input
+            type="date"
+            required
+            min={today}
+            value={checkIn}
+            onChange={(event) => onCheckInChange(event.target.value)}
+            className={`${FIELD} mt-1`}
+          />
+        </label>
+        <label className="block">
+          <span className={LABEL}>{dict.bookingBar.checkOut}</span>
+          <input
+            type="date"
+            required
+            min={minCheckOut}
+            value={checkOut}
+            onChange={(event) => setCheckOut(event.target.value)}
+            className={`${FIELD} mt-1`}
+          />
+        </label>
+        <label className="block">
+          <span className={LABEL}>{dict.common.adults}</span>
+          <select value={adults} onChange={(event) => setAdults(Number(event.target.value))} className={`${FIELD} mt-1 lg:w-24`}>
+            {Array.from({ length: maxAdults }, (_, index) => index + 1).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+        {maxChildren > 0 ? (
+          <label className="block">
+            <span className={LABEL}>{dict.common.children}</span>
+            <select
+              value={childAges.length}
+              onChange={(event) => setChildCount(Number(event.target.value))}
+              className={`${FIELD} mt-1 lg:w-24`}
+            >
+              {Array.from({ length: maxChildren + 1 }, (_, index) => index).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <label className="block">
+          <span className={LABEL}>{dict.bookingBar.rooms}</span>
+          <select value={rooms} onChange={(event) => setRooms(Number(event.target.value))} className={`${FIELD} mt-1 lg:w-24`}>
+            {Array.from({ length: limits.maxRooms }, (_, index) => index + 1).map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="submit"
+          className="mt-1 inline-flex h-12 items-center justify-center rounded-xl bg-[var(--w-primary)] px-6 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:opacity-90"
+        >
+          {dict.bookingBar.search}
+        </button>
+      </div>
+
+      {childAges.length ? (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <span className={LABEL}>{dict.bookingBar.childrenAges}</span>
+          {childAges.map((age, index) => (
+            <label key={index} className="block">
+              <span className="sr-only">{`${dict.common.child} ${index + 1}`}</span>
+              <select
+                value={age}
+                onChange={(event) =>
+                  setChildAges((current) => current.map((value, position) => (position === index ? Number(event.target.value) : value)))
+                }
+                className="h-10 rounded-lg border border-slate-200 bg-white px-2 text-sm"
+              >
+                {Array.from({ length: 18 }, (_, value) => value).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {variant === "hero" ? <p className="mt-3 text-xs text-slate-500">{dict.bookingBar.bestPrice}</p> : null}
+    </form>
+  );
+}

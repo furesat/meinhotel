@@ -46,6 +46,8 @@ export type BookingOption = {
   currency: string;
   taxCents: number;
   refundable: boolean;
+  /** Free-text policy of the rate plan, shown before the guest pays. */
+  cancellationPolicy: string | null;
 };
 
 export async function searchBookingOptions(
@@ -162,6 +164,7 @@ export async function searchBookingOptions(
         currency: quote.currency || hotel.currency,
         taxCents: quote.taxCents,
         refundable: Boolean(plan.is_refundable),
+        cancellationPolicy: (plan.cancellation_policy as string | null) ?? null,
       });
     }
   }

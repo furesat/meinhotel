@@ -60,6 +60,8 @@ export const LOCALIZATION_SURFACES = [
   "lib/payments/transactions.ts",
   "lib/commercial-pricing/errors.ts",
   "lib/reservation-pricing/posting-messages.ts",
+  // Guest-facing surface: the public hotel websites + direct booking engine.
+  "lib/website/i18n.ts",
 ] as const;
 
 export const localeToIntlTag = (locale: SupportedLocale): string => {
