@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CopyField } from "@/components/settings/copy-field";
 import { createClient } from "@/lib/supabase/server";
 import { readBookingBrand, readOnlineBookingSettings } from "@/lib/booking/settings";
+import { buildWebsiteConfig } from "@/lib/website/config";
 import { planAvailableForAgency } from "@/lib/booking/search";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { mailConfigured } from "@/lib/mail/send";
@@ -19,9 +20,30 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
   const proto = headerList.get("x-forwarded-proto") ?? "https";
   const brand = readBookingBrand(hotel.settings);
   const online = readOnlineBookingSettings(hotel.settings);
-  const slug = brand.subdomain ?? hotel.id;
-  const bookingPath = `/book/${slug}`;
+  const supabaseForSite = await createClient();
+  const siteDb = supabaseForSite as any;
+  // The website tables are applied manually by the owner — until then the panel
+  // falls back to the PMS-derived website configuration instead of failing.
+  const [siteRes, domainRes] = await Promise.all([
+    siteDb.from("website_sites").select("*").eq("hotel_id", hotel.id).maybeSingle().then(
+      (res: any) => res,
+      () => ({ data: null }),
+    ),
+    siteDb.from("website_domains").select("hostname, is_primary, verified").eq("hotel_id", hotel.id).then(
+      (res: any) => res,
+      () => ({ data: [] }),
+    ),
+  ]);
+  const websiteConfig = buildWebsiteConfig({
+    hotel: { id: hotel.id, name: String(hotel.name ?? ""), settings: hotel.settings },
+    site: siteRes?.data ?? null,
+    domains: domainRes?.data ?? [],
+  });
+  const slug = websiteConfig.slug;
+  const websiteBase = `/hotel/${slug}`;
+  const bookingPath = `${websiteBase}/${websiteConfig.defaultLocale}/book`;
   const bookingUrl = host ? `${proto}://${host}${bookingPath}` : bookingPath;
+  const websiteUrlValue = host ? `${proto}://${host}${websiteBase}/${websiteConfig.defaultLocale}` : websiteBase;
 
   const supabase = await createClient();
   const db = supabase as any;
@@ -96,11 +118,17 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
       fix: { href: "/dashboard/rates/calendar", label: "Fiyat takvimi" },
     },
     {
-      ok: Boolean(brand.subdomain),
-      label: brand.subdomain
-        ? `Kısa adres tanımlı: /book/${brand.subdomain}`
-        : "Kısa adres (subdomain) tanımlı değil — link otel kimliğiyle çalışır, isterseniz profilde belirleyin",
+      ok: Boolean(siteRes?.data?.slug ?? brand.subdomain),
+      label: (siteRes?.data?.slug ?? brand.subdomain)
+        ? `Kısa adres tanımlı: ${websiteBase}`
+        : "Kısa adres (subdomain) tanımlı değil — site otel kimliğiyle çalışır, isterseniz profilde belirleyin",
       fix: { href: "/settings?section=hotel-profile", label: "Otel profili" },
+    },
+    {
+      ok: websiteConfig.domains.some((domain) => domain.verified),
+      label: websiteConfig.domains.length
+        ? `Alan adları: ${websiteConfig.domains.map((domain) => `${domain.hostname}${domain.verified ? "" : " (doğrulanmadı)"}`).join(", ")}`
+        : "Kendi alan adı bağlanmamış — site şimdilik bu adres üzerinden yayında (website_domains kaydı ekleyip DNS yönlendirin)",
     },
     {
       ok: ariTokenConfigured,
@@ -157,6 +185,45 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
               Sayfa şu anda misafirlere kapalı — aşağıdaki kritik maddeleri tamamlayın.
             </p>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Otel Web Sitesi</CardTitle>
+          <CardDescription>
+            Her otelin kendi web sitesi ve rezervasyon motoru vardır. İçerik, marka ve diller otelin kendi
+            ayarlarından okunur; oda, fiyat ve müsaitlik doğrudan PMS&apos;ten gelir.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <CopyField value={websiteUrlValue} />
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={`${websiteBase}/${websiteConfig.defaultLocale}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Web sitesini aç ↗
+            </a>
+            {websiteConfig.locales.map((locale) => (
+              <a
+                key={locale}
+                href={`${websiteBase}/${locale}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-xl border bg-white px-3 py-2 text-xs font-semibold uppercase hover:bg-slate-50"
+              >
+                {locale}
+              </a>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">
+            {siteRes?.data
+              ? `Web sitesi kaydı mevcut · diller: ${websiteConfig.locales.join(", ")} · para birimi: ${websiteConfig.currency}`
+              : "Henüz website_sites kaydı yok — site, otel tanımı ve tema ayarlarından türetilmiş varsayılanlarla yayında."}
+          </p>
         </CardContent>
       </Card>
 

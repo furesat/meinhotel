@@ -1,15 +1,75 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import {
+  DEFAULT_APP_HOSTS,
+  internalWebsitePath,
+  normalizeHostname,
+  parseHostList,
+  resolveTenantRoute,
+  type HostRoutingConfig,
+} from "@/lib/website/hostname";
+import { isWebsiteLocale } from "@/lib/website/locale";
+
+// Multi-tenant routing for the public hotel websites.
+//
+//   www.hotel-a.com/rooms          → tenant by custom domain
+//   hotel-a.meinhotel.app/rooms    → tenant by platform subdomain
+//   <app-host>/hotel/hotel-a/rooms → tenant by slug (development / same domain)
+//
+// All three are rewritten to the SAME internal route (/site/<key>/<locale>/…),
+// so there is one website implementation for every tenant. The tenant is
+// resolved from the request, never from anything the visitor can send in a body.
+// The database is deliberately not touched here (middleware runs on every
+// request): the resolved key is handed to the page, which does the lookup.
+const ROUTING: HostRoutingConfig = {
+  rootDomains: parseHostList(process.env.NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN ?? "meinhotel.app"),
+  appHosts: [
+    ...DEFAULT_APP_HOSTS,
+    ...parseHostList(process.env.NEXT_PUBLIC_APP_HOST),
+    ...parseHostList(process.env.NEXT_PUBLIC_SITE_URL?.replace(/^https?:\/\//, "")),
+  ],
+  appSuffixes: [".vercel.app"],
+};
+
+function websiteRewrite(request: NextRequest, target: Extract<ReturnType<typeof resolveTenantRoute>, { kind: "website" }>) {
+  const [firstSegment] = target.pathname.split("/").filter(Boolean);
+  const internalPath =
+    firstSegment === "sitemap.xml" || firstSegment === "robots.txt"
+      ? internalWebsitePath(target.tenantKey, `/${firstSegment}`)
+      : isWebsiteLocale(firstSegment)
+        ? internalWebsitePath(target.tenantKey, target.pathname)
+        : // No locale in the URL: one redirect decides it from the tenant's
+          // published languages and the visitor's Accept-Language.
+          internalWebsitePath(target.tenantKey, `/locale-redirect${target.pathname === "/" ? "" : target.pathname}`);
+
+  const url = request.nextUrl.clone();
+  url.pathname = internalPath;
+
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-website-tenant", target.tenantKey);
+  requestHeaders.set("x-website-base", target.basePath);
+  requestHeaders.set("x-website-mode", target.mode);
+  requestHeaders.set("x-website-path", target.pathname);
+
+  return NextResponse.rewrite(url, { request: { headers: requestHeaders } });
+}
 
 export async function middleware(request: NextRequest) {
-  const { supabaseResponse, user } = await updateSession(request);
   const pathname = request.nextUrl.pathname;
+  const hostname = normalizeHostname(request.headers.get("x-forwarded-host") ?? request.headers.get("host"));
+
+  // Public tenant websites resolve before anything else and never touch auth.
+  const target = resolveTenantRoute({ hostname, pathname }, ROUTING);
+  if (target.kind === "website") return websiteRewrite(request, target);
+
+  const { supabaseResponse, user } = await updateSession(request);
 
   const isLogin = pathname.startsWith("/login");
   const isAuthCallback = pathname.startsWith("/auth/confirm");
-  // Guest-facing booking engine + Google ARI feed are public by design.
+  // Guest-facing surfaces are public by design: the rewritten website routes,
+  // the legacy booking link and the Google ARI feed.
   const isPublic =
-    pathname.startsWith("/book") || pathname.startsWith("/api/google/ari");
+    pathname.startsWith("/site") || pathname.startsWith("/book") || pathname.startsWith("/api/google/ari");
 
   if (isPublic) return supabaseResponse;
 

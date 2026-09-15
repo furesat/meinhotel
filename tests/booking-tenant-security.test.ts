@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { publicBookingSchema } from "../lib/booking/booking-input";
+import { websiteBookingInput } from "../lib/website/booking-input";
 import { resolveBookingHotel } from "../lib/booking/resolve-hotel";
 import { searchBookingOptions } from "../lib/booking/search";
 import { readOnlineBookingSettings } from "../lib/booking/settings";
@@ -59,12 +59,13 @@ function makeDb(tables: Record<string, Row[]>) {
   return { from: (t: string) => builder(t), hotelIdsSeen };
 }
 
-// ── 1) The form never carries a hotel id; a smuggled one is dropped by Zod.
-test("public booking schema has no hotel_id and drops a smuggled one", () => {
-  assert.equal("hotel_id" in publicBookingSchema.shape, false);
-  const parsed = publicBookingSchema.parse({
+// ── 1) The booking payload never carries a hotel id; a smuggled one is dropped.
+test("website booking schema has no hotel_id and drops a smuggled one", () => {
+  assert.equal("hotel_id" in websiteBookingInput.shape, false);
+  const parsed = websiteBookingInput.parse({
     hotel_id: "22222222-2222-2222-2222-222222222222", // attacker-supplied tenant id
-    slug: "hotel-a",
+    tenant: "hotel-a",
+    locale: "de",
     room_type_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     rate_plan_id: "bbbbbbbb-bbbb-4bbb-9bbb-bbbbbbbbbbbb",
     check_in: "2026-08-10",
@@ -74,16 +75,39 @@ test("public booking schema has no hotel_id and drops a smuggled one", () => {
     last_name: "Lovelace",
     email: "ada@example.com",
     phone: "+90 555 111 22 33",
+    idempotency_key: "abcdefgh-1234",
   });
   assert.equal((parsed as Record<string, unknown>).hotel_id, undefined);
-  assert.equal(parsed.slug, "hotel-a");
+  assert.equal(parsed.tenant, "hotel-a");
 });
 
-// ── 2) The rendered form only sends the slug, not a hotel id.
-test("the booking form markup sends slug, never hotel_id", () => {
-  const page = readFileSync(fileURLToPath(new URL("../app/book/[slug]/page.tsx", import.meta.url)), "utf8");
-  assert.equal(/name="hotel_id"/.test(page), false);
-  assert.match(page, /name="slug"/);
+// ── 2) No guest-facing booking surface accepts a tenant identifier, and none of
+//       them can carry a price: the server recomputes both from the routing key.
+test("the public booking surfaces never take a hotel id or a client price", () => {
+  const surfaces = [
+    "../server/actions/website-booking.ts",
+    "../components/website/booking-wizard.tsx",
+    "../components/website/booking-bar.tsx",
+    "../app/site/[tenant]/[locale]/book/page.tsx",
+  ];
+  for (const surface of surfaces) {
+    const source = readFileSync(fileURLToPath(new URL(surface, import.meta.url)), "utf8");
+    // A tenant id may only ever be DERIVED server-side (tenant.hotel.id); it is
+    // never read from the request payload.
+    assert.equal(
+      /(input|raw|body|query|params|props)\.hotel_?[iI]d/.test(source),
+      false,
+      `${surface} must not read a hotel id from the request`,
+    );
+    assert.equal(
+      /(total|price|amount)_cents\s*:\s*(input|raw|body|query)\./.test(source),
+      false,
+      `${surface} must not trust a client price`,
+    );
+  }
+  // The tenant reaches the server as an opaque routing key only.
+  const action = readFileSync(fileURLToPath(new URL("../server/actions/website-booking.ts", import.meta.url)), "utf8");
+  assert.match(action, /loadWebsiteTenant\(input\.tenant\)/);
 });
 
 // ── 3) The hotel is resolved only from the slug (uuid or subdomain).
