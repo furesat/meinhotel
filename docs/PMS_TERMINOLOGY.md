@@ -38,3 +38,23 @@ such as OPERA/Fidelio, protel, Casablanca and Elektra, while keeping MeinHotel's
 - Guest financial activity is described as a folio and folio postings; accounting/bank accounts remain accounts.
 - POS terminology remains POS-specific. A service charge, check/adisyon, or accounting account is not renamed to a folio term.
 - New user-facing terminology changes must be applied in DE, EN, and TR together.
+
+
+## POS vocabulary
+
+POS terminology deliberately differs from Front Office terminology where hospitality operations do.
+
+| Concept | Deutsch | English | Türkçe |
+| --- | --- | --- | --- |
+| Open check | Offener Bon | Open Check | Açık Adisyon |
+| Room charge | Zimmerkonto / aufs Zimmer buchen | Room Charge / Charge to Room | Oda Hesabı / Odaya İşle |
+| Service charge | Servicegebühr | Service Charge | Servis Ücreti |
+| Settlement | Abschluss / Zahlungsart | Settlement / Payment Method | Kapanış / Ödeme Yöntemi |
+| Receipt | Beleg | Receipt | Fiş |
+| Quick folio posting | Schnellbuchung | Quick Posting | Hızlı Folyo İşlemi |
+
+- In POS, **Room Charge / Zimmerkonto / Oda Hesabı** is the operator-facing workflow name. The accounting destination is the room folio.
+- German POS uses **Bon** for an open/settled restaurant check. Turkish POS uses **adisyon**. English uses **check**.
+- Do not translate POS check as Turkish “çek”; that means a banking cheque and is wrong in this context.
+- Service charge remains a service charge; it is not renamed to a folio posting.
+- Turkish operator strings should not contain English filler such as “posting”, “in-house”, “Soft Drink”, or “Bar Guest” when a natural Turkish term exists.
