@@ -10,6 +10,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import {
+  reservationCenterEnumLabel,
+  reservationCenterOperatorLabel,
+  reservationsCenterStrings,
+} from "@/lib/front-office/reservations-center-i18n";
 import { useRealtimeSync } from "@/lib/supabase/use-realtime-sync";
 import {
   commandsForContext,
@@ -41,7 +47,6 @@ import {
   isFilterGroup,
   LIST_OPERATORS,
   nextFilterId,
-  operatorLabelFor,
   operatorsForField,
   RANGE_OPERATORS,
   RESERVATION_FILTER_FIELDS,
@@ -70,7 +75,6 @@ import { searchReservations } from "@/server/actions/reservation-search";
 import {
   escapeRegExp,
   parseReservationQuery,
-  reservationStatusLabel,
 } from "@/lib/front-office/reservation-query";
 
 // ---- types ------------------------------------------------------------------
@@ -106,20 +110,26 @@ type Tone = "accent" | "green" | "amber" | "red" | "purple" | "blue" | "gray";
 const v = (t: Tone) => `var(--pms-${t})`;
 const soft = (t: Tone) => `var(--pms-${t}-soft)`;
 
-function statusMeta(status: string): { label: string; tok: Tone } {
+function statusMeta(
+  status: string,
+  ui: (typeof reservationsCenterStrings)["de"],
+): { label: string; tok: Tone } {
   const tok: Tone =
     status === "confirmed" || status === "checked_in" ? "blue"
     : status === "cancelled" || status === "no_show" ? "red"
     : "gray";
-  return { label: reservationStatusLabel(status), tok };
+  return { label: ui.statuses[status as keyof typeof ui.statuses] ?? status, tok };
 }
-function hkMeta(s: string | null): { label: string; tok: Tone } {
+function hkMeta(
+  s: string | null,
+  ui: (typeof reservationsCenterStrings)["de"],
+): { label: string; tok: Tone } {
   switch (s) {
-    case "clean": return { label: "Temiz", tok: "green" };
-    case "dirty": return { label: "Kirli", tok: "amber" };
-    case "inspected": return { label: "Kontrol", tok: "blue" };
-    case "out_of_order": return { label: "Arıza", tok: "red" };
-    default: return { label: "—", tok: "gray" };
+    case "clean": return { label: ui.housekeeping.clean, tok: "green" };
+    case "dirty": return { label: ui.housekeeping.dirty, tok: "amber" };
+    case "inspected": return { label: ui.housekeeping.inspected, tok: "blue" };
+    case "out_of_order": return { label: ui.housekeeping.out_of_order, tok: "red" };
+    default: return { label: ui.housekeeping.none, tok: "gray" };
   }
 }
 
@@ -186,6 +196,8 @@ export function ReservationsCenter({
   currentUserRole?: string;
 }) {
   const router = useRouter();
+  const language = useAppLanguage();
+  const ui = reservationsCenterStrings[language];
   useRealtimeSync({
     hotelId: hotelId ?? "",
     enabled: Boolean(hotelId),
@@ -201,7 +213,14 @@ export function ReservationsCenter({
   const [baseline, setBaseline] = useState<ReservationViewProfileConfig>(() => defaultViewProfileConfig());
   const [activeProfileId, setActiveProfileId] = useState<string>("sys-front-desk");
   const [storedProfiles, setStoredProfiles] = useState<StoredViewProfile[]>([]);
-  const sysProfiles = useMemo(() => systemProfiles(today), [today]);
+  const sysProfiles = useMemo(
+    () =>
+      systemProfiles(today).map((profile) => ({
+        ...profile,
+        name: ui.systemProfiles[profile.id] ?? profile.name,
+      })),
+    [today, ui],
+  );
   const configLoadedRef = useRef(false);
   const autosaveTimer = useRef<number | null>(null);
 
@@ -325,7 +344,7 @@ export function ReservationsCenter({
           checkIn: r.checkIn,
           checkOut: r.checkOut,
           nights: r.nights,
-          status: statusMeta(r.status).label,
+          status: statusMeta(r.status, ui).label,
           channel: r.channel,
           balanceCents: r.balanceCents,
         })),
@@ -401,8 +420,8 @@ export function ReservationsCenter({
   const groups = useMemo(() => {
     if (groupBy === "none") return [{ key: "_", showHeader: false, label: "", tok: "gray" as Tone, items: list }];
     const keyOf = (r: ReservationRow): { key: string; label: string; tok: Tone } => {
-      if (groupBy === "status") { const m = statusMeta(r.status); return { key: r.status, label: m.label, tok: m.tok }; }
-      if (groupBy === "floor") { const f = r.floor ?? (r.roomNumber ? Math.floor(Number(r.roomNumber) / 100) : 0); return { key: "f" + f, label: f ? `${f}. Kat` : "Oda atanmamış", tok: "accent" }; }
+      if (groupBy === "status") { const m = statusMeta(r.status, ui); return { key: r.status, label: m.label, tok: m.tok }; }
+      if (groupBy === "floor") { const f = r.floor ?? (r.roomNumber ? Math.floor(Number(r.roomNumber) / 100) : 0); return { key: "f" + f, label: f ? ui.floor(f) : ui.noRoomAssigned, tok: "accent" }; }
       if (groupBy === "channel") return { key: r.channel || "—", label: r.channel || "—", tok: "blue" };
       return { key: "d" + r.checkIn, label: r.checkIn, tok: "accent" };
     };
@@ -413,7 +432,7 @@ export function ReservationsCenter({
       map.get(g.key)!.items.push(r);
     }
     return Array.from(map.values()).map((g) => ({ ...g, showHeader: true }));
-  }, [list, groupBy]);
+  }, [list, groupBy, ui]);
 
   const ordered = useMemo(() => {
     const out: ReservationRow[] = [];
@@ -439,7 +458,8 @@ export function ReservationsCenter({
     const finalCols = [...left, ...middle, ...right];
     let leftOffset = 0;
     const meta = finalCols.map((c) => {
-      const def = RESERVATION_COLUMNS.find((d) => d.id === c.id)!;
+      const sourceDef = RESERVATION_COLUMNS.find((d) => d.id === c.id)!;
+      const def = { ...sourceDef, label: ui.columnsMap[sourceDef.id] ?? sourceDef.label };
       const width = c.width ?? def.width;
       const entry = { state: byId.get(c.id)!, def, width, left: c.pin === "left" ? leftOffset : null, right: null as number | null };
       if (c.pin === "left") leftOffset += width;
@@ -453,7 +473,7 @@ export function ReservationsCenter({
       }
     }
     return meta;
-  }, [config.columns]);
+  }, [config.columns, ui]);
 
   const colTpl = visibleColumns
     .map((c) => (c.def.id === "misafir" ? `minmax(${c.width}px,1.6fr)` : `${c.width}px`))
