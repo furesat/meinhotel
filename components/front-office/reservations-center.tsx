@@ -603,8 +603,8 @@ export function ReservationsCenter({
       });
       showToast(
         result.exactTotal
-          ? `Sunucu araması: ${result.total} eşleşme.`
-          : `Sunucu araması: en az ${result.total} eşleşme (arama sınırına ulaşıldı).`,
+          ? ui.serverSearchResult(result.total)
+          : ui.serverSearchCapped(result.total),
         "blue",
       );
     } finally {
@@ -619,13 +619,13 @@ export function ReservationsCenter({
     const depToday = rows.filter((r) => r.checkOut === today).length;
     const openBal = rows.filter((r) => r.balanceCents > 0 && r.status !== "cancelled").length;
     return [
-      { label: "Toplam", value: rows.length, tok: "accent" as Tone, view: "all" },
-      { label: "Bugün Giriş", value: arrToday, tok: "green" as Tone, view: "arrivals-today" },
-      { label: "Bugün Çıkış", value: depToday, tok: "amber" as Tone, view: "departures-today" },
-      { label: "Konaklayan", value: inHouse, tok: "blue" as Tone, view: "in-house" },
-      { label: "Açık Bakiye", value: openBal, tok: "red" as Tone, view: "open-balances" },
+      { label: ui.total, value: rows.length, tok: "accent" as Tone, view: "all" },
+      { label: ui.arrivalsToday, value: arrToday, tok: "green" as Tone, view: "arrivals-today" },
+      { label: ui.departuresToday, value: depToday, tok: "amber" as Tone, view: "departures-today" },
+      { label: ui.inHouse, value: inHouse, tok: "blue" as Tone, view: "in-house" },
+      { label: ui.openBalance, value: openBal, tok: "red" as Tone, view: "open-balances" },
     ];
-  }, [rows, today]);
+  }, [rows, today, ui]);
 
   function applyQuickView(id: string) {
     setActiveQuickView(id);
@@ -639,7 +639,7 @@ export function ReservationsCenter({
   const bulkCommands = selection.selected.length > 1 && selectedCtx ? commandsForContext(selectedCtx) : [];
   const rowpad = DENSITY_PAD[density] ?? DENSITY_PAD.comfortable;
   const rowfs = DENSITY_FS[density] ?? DENSITY_FS.comfortable;
-  const resultText = `${list.length} / ${workingRows.length} rezervasyon`;
+  const resultText = `${list.length} / ${workingRows.length} ${ui.reservationsUnit}`;
   const arrow = (k: string) => (sort.field === k ? (sort.direction === "asc" ? "▲" : "▼") : "↕");
   const setSortKey = (k: string) =>
     patchConfig({ sort: [{ field: k, direction: sort.field === k && sort.direction === "asc" ? "desc" : "asc" }] });
@@ -660,7 +660,7 @@ export function ReservationsCenter({
           </div>
         );
       case "durum": {
-        const sm = statusMeta(r.status);
+        const sm = statusMeta(r.status, ui);
         return <div key={colId} className="flex items-center" style={base}><span className="whitespace-nowrap rounded-[20px] px-2.5 py-1 text-[11px] font-semibold" style={{ background: soft(sm.tok), color: v(sm.tok) }}>{sm.label}</span></div>;
       }
       case "giris": return <div key={colId} className="flex items-center tabular-nums text-[var(--pms-text-dim)]" style={base}>{r.checkIn}</div>;
@@ -669,8 +669,8 @@ export function ReservationsCenter({
       case "misafir": {
         const flags: { t: Tone; title: string }[] = [];
         if (r.vip) flags.push({ t: "purple", title: "VIP" });
-        if (r.hasNote) flags.push({ t: "red", title: "Not / Uyarı" });
-        if (r.blacklist) flags.push({ t: "gray", title: "Kara Liste" });
+        if (r.hasNote) flags.push({ t: "red", title: ui.noteWarning });
+        if (r.blacklist) flags.push({ t: "gray", title: ui.blacklist });
         const subIcon = r.email ? "✉" : r.phone ? "✆" : "#";
         const sub = r.email || r.phone || `ID ${r.id.slice(0, 8)}`;
         return (
@@ -689,7 +689,7 @@ export function ReservationsCenter({
       case "kanal": return <div key={colId} className="flex items-center truncate text-xs text-[var(--pms-text-dim)]" style={base}>{r.channel}</div>;
       case "bakiye": return <div key={colId} className="flex items-center justify-end font-semibold tabular-nums" style={{ ...base, color: r.balanceCents > 0 ? "var(--pms-red)" : "var(--pms-text-faint)" }}>{r.balanceCents > 0 ? money(r.balanceCents) : "—"}</div>;
       case "hk": {
-        const hk = hkMeta(r.hkStatus);
+        const hk = hkMeta(r.hkStatus, ui);
         return <div key={colId} className="flex items-center justify-end" style={base}><span className="whitespace-nowrap rounded-[7px] px-2.5 py-1 text-[11px] font-semibold" style={{ background: soft(hk.tok), color: v(hk.tok) }}>{hk.label}</span></div>;
       }
       case "kat": return <div key={colId} className="flex items-center justify-center tabular-nums text-[var(--pms-text-dim)]" style={base}>{r.floor ?? "—"}</div>;
@@ -702,8 +702,8 @@ export function ReservationsCenter({
       case "islem":
         return (
           <div key={colId} className="flex items-center justify-end gap-1 pr-3" style={{ ...sticky }}>
-            <button onMouseDown={(e) => { e.stopPropagation(); }} onClick={(e) => { e.stopPropagation(); open(r.id); }} title="Aç" className="h-7 w-7 rounded-[7px] border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[13px] text-[var(--pms-text-dim)]">▤</button>
-            <button onMouseDown={(e) => { e.stopPropagation(); }} onClick={(e) => { e.stopPropagation(); open(r.id, "folio"); }} title="Folyo" className="h-7 w-7 rounded-[7px] border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[13px] text-[var(--pms-text-dim)]">≣</button>
+            <button onMouseDown={(e) => { e.stopPropagation(); }} onClick={(e) => { e.stopPropagation(); open(r.id); }} title={ui.open} className="h-7 w-7 rounded-[7px] border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[13px] text-[var(--pms-text-dim)]">▤</button>
+            <button onMouseDown={(e) => { e.stopPropagation(); }} onClick={(e) => { e.stopPropagation(); open(r.id, "folio"); }} title={ui.folio} className="h-7 w-7 rounded-[7px] border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[13px] text-[var(--pms-text-dim)]">≣</button>
             <button
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -713,7 +713,7 @@ export function ReservationsCenter({
                 setSelection(state);
                 setCtxMenu({ x: rect.left - 200, y: rect.bottom + 4, targetIds });
               }}
-              title="Daha fazla işlem"
+              title={ui.moreActions}
               className="h-7 w-7 rounded-[7px] border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[13px] text-[var(--pms-text-dim)]"
             >⋯</button>
           </div>
@@ -728,8 +728,8 @@ export function ReservationsCenter({
       {/* title */}
       <div className="flex items-end justify-between">
         <div>
-          <div className="text-[11px] font-bold uppercase tracking-[1.4px] text-[var(--pms-accent)]">Ön Büro</div>
-          <div className="mt-0.5 text-[26px] font-bold tracking-[0.2px]">Rezervasyon Merkezi</div>
+          <div className="text-[11px] font-bold uppercase tracking-[1.4px] text-[var(--pms-accent)]">{ui.frontOffice}</div>
+          <div className="mt-0.5 text-[26px] font-bold tracking-[0.2px]">{ui.title}</div>
         </div>
         <div className="text-xs text-[var(--pms-text-dim)]">{resultText}</div>
       </div>
@@ -761,7 +761,7 @@ export function ReservationsCenter({
             ref={searchRef}
             value={search}
             onChange={(e) => { setSearch(e.target.value); setCursor(-1); }}
-            placeholder="Doğal dille ara — örn. “bugün giriş yapan VIP”, “açık bakiyeli suite”…"
+            placeholder={ui.searchPlaceholder}
             className="flex-1 border-none bg-transparent text-sm outline-none placeholder:text-[var(--pms-text-faint)]"
           />
           <span className="rounded-md border border-[var(--pms-border-strong)] px-1.5 py-0.5 text-[10px] text-[var(--pms-text-dim)]">/</span>
@@ -771,7 +771,7 @@ export function ReservationsCenter({
         </div>
         {parsed.tokens.length ? (
           <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pt-0.5">
-            <span className="text-[11px] text-[var(--pms-text-faint)]">Anlaşıldı:</span>
+            <span className="text-[11px] text-[var(--pms-text-faint)]">{ui.understood}</span>
             {parsed.tokens.map((tk) => (
               <span key={tk.label} className="flex items-center gap-1.5 rounded-[7px] bg-[var(--pms-accent-soft)] py-0.5 pl-2.5 pr-1 text-xs font-semibold text-[var(--pms-accent)]">
                 {tk.label}
@@ -789,11 +789,11 @@ export function ReservationsCenter({
       <div className="sticky top-0 z-30 rounded-[14px] border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 shadow-sm">
         {!selection.selected.length ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={() => open("new")} className="flex h-[34px] items-center gap-1.5 rounded-[9px] bg-[var(--pms-accent)] px-3.5 text-[12.5px] font-bold text-white">＋ Yeni Rezervasyon</button>
+            <button type="button" onClick={() => open("new")} className="flex h-[34px] items-center gap-1.5 rounded-[9px] bg-[var(--pms-accent)] px-3.5 text-[12.5px] font-bold text-white">＋ {ui.newReservation}</button>
             <div className="relative">
               <button type="button" onClick={() => { setProfilesOpen((o) => !o); setColsOpen(false); setMoreOpen(false); }} className="flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold">
-                ▧ {sysProfiles.find((p) => p.id === activeProfileId)?.name ?? storedProfiles.find((p) => p.id === activeProfileId)?.name ?? "Görünüm"}
-                {dirty ? <span title="Kaydedilmemiş değişiklik" className="h-1.5 w-1.5 rounded-full bg-[var(--pms-amber)]" /> : null}
+                ▧ {sysProfiles.find((p) => p.id === activeProfileId)?.name ?? storedProfiles.find((p) => p.id === activeProfileId)?.name ?? ui.view}
+                {dirty ? <span title={ui.unsavedChanges} className="h-1.5 w-1.5 rounded-full bg-[var(--pms-amber)]" /> : null}
                 ⌄
               </button>
               {profilesOpen ? (
@@ -807,20 +807,20 @@ export function ReservationsCenter({
                   onSave={handleSaveActive}
                   onSaveAs={handleSaveAs}
                   onRename={async (p) => {
-                    const name = window.prompt("Yeni ad:", p.name);
+                    const name = window.prompt(ui.renamePrompt, p.name);
                     if (!name) return;
                     const res = await renameViewProfile(p.id, name);
-                    if (!res.ok) showToast(res.error ?? "Yeniden adlandırılamadı.", "red");
+                    if (!res.ok) showToast(res.error ?? ui.profileRenameFailed, "red");
                     await refreshProfiles();
                   }}
                   onDuplicate={async (p) => {
-                    const res = await saveViewProfile({ name: `${p.name} (kopya)`, scope: "personal", config: p.config });
+                    const res = await saveViewProfile({ name: ui.copyName(p.name), scope: "personal", config: p.config });
                     if (!res.ok) showToast(res.error, "red");
                     await refreshProfiles();
                   }}
                   onSetDefault={async (p, def) => { await setDefaultViewProfile(p.id, def); await refreshProfiles(); }}
                   onDelete={async (p) => {
-                    if (!window.confirm(`“${p.name}” profili silinsin mi?`)) return;
+                    if (!window.confirm(ui.deleteProfileConfirm(p.name))) return;
                     await deleteViewProfile(p.id);
                     if (activeProfileId === p.id) applyProfile("sys-front-desk", sysProfiles[0].config);
                     await refreshProfiles();
@@ -832,28 +832,28 @@ export function ReservationsCenter({
               ) : null}
             </div>
             <button type="button" onClick={() => setFiltersOpen((o) => !o)} className="flex h-[34px] items-center gap-1.5 rounded-[9px] border px-3 text-[12.5px] font-semibold" style={{ borderColor: activeConditionCount ? "var(--pms-accent)" : "var(--pms-border-strong)", background: "var(--pms-card2)", color: activeConditionCount ? "var(--pms-accent)" : undefined }}>
-              ⚙ Filtreler{activeConditionCount ? ` (${activeConditionCount})` : ""}
+              ⚙ {ui.filters}{activeConditionCount ? ` (${activeConditionCount})` : ""}
             </button>
-            <button type="button" onClick={() => { setColsOpen((o) => !o); setProfilesOpen(false); }} className="flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold">⚏ Sütunlar</button>
+            <button type="button" onClick={() => { setColsOpen((o) => !o); setProfilesOpen(false); }} className="flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold">⚏ {ui.columns}</button>
             <select
               value={groupBy}
               onChange={(e) => patchConfig({ groupBy: e.target.value })}
               className="h-[34px] rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 text-[12.5px] font-semibold outline-none"
             >
-              <option value="none">Gruplama yok</option>
-              <option value="status">Duruma göre</option>
-              <option value="floor">Kata göre</option>
-              <option value="channel">Kanala göre</option>
-              <option value="date">Giriş gününe göre</option>
+              <option value="none">{ui.groupNone}</option>
+              <option value="status">{ui.groupStatus}</option>
+              <option value="floor">{ui.groupFloor}</option>
+              <option value="channel">{ui.groupChannel}</option>
+              <option value="date">{ui.groupDate}</option>
             </select>
-            <button type="button" title="Yoğunluk" onClick={() => patchConfig({ density: density === "comfortable" ? "standard" : density === "standard" ? "compact" : "comfortable" })} className="h-[34px] w-9 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{density === "comfortable" ? "▤" : density === "standard" ? "▥" : "▦"}</button>
-            <button type="button" title="Yenile" onClick={() => { setServerResult(null); router.refresh(); }} className="h-[34px] w-9 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">⟳</button>
+            <button type="button" title={ui.density} onClick={() => patchConfig({ density: density === "comfortable" ? "standard" : density === "standard" ? "compact" : "comfortable" })} className="h-[34px] w-9 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">{density === "comfortable" ? "▤" : density === "standard" ? "▥" : "▦"}</button>
+            <button type="button" title={ui.refresh} onClick={() => { setServerResult(null); router.refresh(); }} className="h-[34px] w-9 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm">⟳</button>
             <div className="relative ml-auto">
-              <button type="button" onClick={() => { setMoreOpen((o) => !o); }} className="flex h-[34px] items-center gap-1 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold">⋯ Daha</button>
+              <button type="button" onClick={() => { setMoreOpen((o) => !o); }} className="flex h-[34px] items-center gap-1 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold">⋯ {ui.more}</button>
               {moreOpen ? (
                 <div className="absolute right-0 top-10 z-40 w-56 rounded-[11px] border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-1.5 shadow-[var(--pms-shadow)]">
                   {RESERVATION_QUICK_VIEWS.filter((q) => q.id !== "all").map((q) => (
-                    <button key={q.id} type="button" onClick={() => { applyQuickView(q.id); setMoreOpen(false); }} className="flex w-full items-center rounded-md px-2.5 py-2 text-left text-[12.5px] hover:bg-[var(--pms-card)]">{q.label}</button>
+                    <button key={q.id} type="button" onClick={() => { applyQuickView(q.id); setMoreOpen(false); }} className="flex w-full items-center rounded-md px-2.5 py-2 text-left text-[12.5px] hover:bg-[var(--pms-card)]">{ui.quickViews[q.id] ?? q.label}</button>
                   ))}
                 </div>
               ) : null}
@@ -864,7 +864,7 @@ export function ReservationsCenter({
             <div className="mr-1 min-w-0 max-w-[34ch]">
               <div className="truncate text-[13px] font-bold">{singleSelected.guest}</div>
               <div className="truncate text-[11px] text-[var(--pms-text-dim)]">
-                #{singleSelected.id.slice(0, 8)} · Oda {singleSelected.roomNumber ?? "—"} · {singleSelected.checkIn} → {singleSelected.checkOut} · {statusMeta(singleSelected.status).label}
+                #{singleSelected.id.slice(0, 8)} · {ui.room} {singleSelected.roomNumber ?? "—"} · {singleSelected.checkIn} → {singleSelected.checkOut} · {statusMeta(singleSelected.status, ui).label}
               </div>
             </div>
             {selectedCtx
@@ -894,13 +894,13 @@ export function ReservationsCenter({
                   setCtxMenu({ x: rect.left, y: rect.bottom + 4, targetIds: [...selection.selected] });
                 }}
                 className="flex h-[34px] items-center gap-1 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold"
-              >⋯ Daha</button>
+              >⋯ {ui.more}</button>
             </div>
-            <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} title="Seçimi temizle" className="ml-auto h-[34px] w-[34px] rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm text-[var(--pms-text-dim)]">✕</button>
+            <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} title={ui.clearSelection} className="ml-auto h-[34px] w-[34px] rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm text-[var(--pms-text-dim)]">✕</button>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[13px] font-bold">{selection.selected.length} rezervasyon seçildi</span>
+            <span className="mr-1 text-[13px] font-bold">{ui.selectedReservations(selection.selected.length)}</span>
             {bulkCommands.map(({ command, enabled, disabledReason }) => (
               <button
                 key={command.id}
@@ -914,7 +914,7 @@ export function ReservationsCenter({
                 {command.glyph} {command.shortLabel ?? command.label}
               </button>
             ))}
-            <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} title="Seçimi temizle" className="ml-auto h-[34px] w-[34px] rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm text-[var(--pms-text-dim)]">✕</button>
+            <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} title={ui.clearSelection} className="ml-auto h-[34px] w-[34px] rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm text-[var(--pms-text-dim)]">✕</button>
           </div>
         )}
       </div>
@@ -930,7 +930,7 @@ export function ReservationsCenter({
               onClick={() => applyQuickView(q.id)}
               className="rounded-[20px] border px-3.5 py-1.5 text-[12.5px] font-semibold"
               style={{ background: on ? "var(--pms-accent)" : "var(--pms-card2)", color: on ? "#fff" : "var(--pms-text-dim)", borderColor: on ? "var(--pms-accent)" : "var(--pms-border)" }}
-            >{q.label}</button>
+            >{ui.quickViews[q.id] ?? q.label}</button>
           );
         })}
         {filters
@@ -946,19 +946,19 @@ export function ReservationsCenter({
           : null}
         {rows.length >= LOAD_CAP && !serverResult ? (
           <span className="ml-auto flex items-center gap-2 rounded-[9px] border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--pms-amber)]">
-            İlk {LOAD_CAP} kayıt yüklü — filtreler bu kümede arar.
+            {ui.loadedLimit(LOAD_CAP)}
             <button type="button" disabled={serverPending} onClick={() => void runServerSearch()} className="rounded-md border border-[var(--pms-amber)] px-2 py-0.5 text-[11px] font-bold disabled:opacity-50">
-              {serverPending ? "Aranıyor…" : "Sunucuda ara"}
+              {serverPending ? ui.searching : ui.searchServer}
             </button>
           </span>
         ) : null}
         {serverResult ? (
           <span className="ml-auto flex items-center gap-2 rounded-[9px] border border-[var(--pms-blue)] bg-[var(--pms-blue-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--pms-blue)]">
             {serverResult.exactTotal
-              ? `Sunucu sonucu: ${serverResult.total} eşleşme`
-              : `En az ${serverResult.total} eşleşme — arama sınırına ulaşıldı`}
-            {serverResult.hasMore ? ` (ilk ${serverResult.rows.length} gösteriliyor)` : ""}
-            <button type="button" onClick={() => setServerResult(null)} className="rounded-md border border-[var(--pms-blue)] px-2 py-0.5 text-[11px] font-bold">Yüklü listeye dön</button>
+              ? ui.serverResult(serverResult.total)
+              : ui.serverResultCapped(serverResult.total)}
+            {serverResult.hasMore ? ui.firstShown(serverResult.rows.length) : ""}
+            <button type="button" onClick={() => setServerResult(null)} className="rounded-md border border-[var(--pms-blue)] px-2 py-0.5 text-[11px] font-bold">{ui.backLoaded}</button>
           </span>
         ) : null}
       </div>
@@ -1016,14 +1016,22 @@ export function ReservationsCenter({
                 return (
                   <div key={c.def.id} className="p-2" style={stickyStyle(c, "var(--pms-card2)")}>
                     <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className="h-8 w-full rounded-lg border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-2 text-xs outline-none">
-                      {[["all", "Tüm Durumlar"], ["inquiry", "Bekleyen"], ["confirmed", "Onaylı"], ["checked_in", "Konaklayan"], ["checked_out", "Çıkış Yapıldı"], ["cancelled", "İptal"], ["no_show", "No-Show"]].map(([val, lab]) => <option key={val} value={val}>{lab}</option>)}
+                      {[
+                        ["all", ui.allStatuses],
+                        ["inquiry", ui.statuses.inquiry],
+                        ["confirmed", ui.statuses.confirmed],
+                        ["checked_in", ui.statuses.checked_in],
+                        ["checked_out", ui.statuses.checked_out],
+                        ["cancelled", ui.statuses.cancelled],
+                        ["no_show", ui.statuses.no_show],
+                      ].map(([val, lab]) => <option key={val} value={val}>{lab}</option>)}
                     </select>
                   </div>
                 );
               if (c.def.id === "oda")
-                return <div key={c.def.id} className="p-2" style={stickyStyle(c, "var(--pms-card2)")}><input value={fRoom} onChange={(e) => setFRoom(e.target.value)} placeholder="Oda" className="h-8 w-full rounded-lg border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-2 text-xs outline-none" /></div>;
+                return <div key={c.def.id} className="p-2" style={stickyStyle(c, "var(--pms-card2)")}><input value={fRoom} onChange={(e) => setFRoom(e.target.value)} placeholder={ui.roomPlaceholder} className="h-8 w-full rounded-lg border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-2 text-xs outline-none" /></div>;
               if (c.def.id === "misafir")
-                return <div key={c.def.id} className="p-2" style={stickyStyle(c, "var(--pms-card2)")}><input value={fGuest} onChange={(e) => setFGuest(e.target.value)} placeholder="Misafir adı…" className="h-8 w-full rounded-lg border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-2 text-xs outline-none" /></div>;
+                return <div key={c.def.id} className="p-2" style={stickyStyle(c, "var(--pms-card2)")}><input value={fGuest} onChange={(e) => setFGuest(e.target.value)} placeholder={ui.guestPlaceholder} className="h-8 w-full rounded-lg border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-2 text-xs outline-none" /></div>;
               return <div key={c.def.id} style={stickyStyle(c, "var(--pms-card2)")} />;
             })}
           </div>
@@ -1074,8 +1082,8 @@ export function ReservationsCenter({
           ))}
           {list.length === 0 ? (
             <div className="p-14 text-center text-sm text-[var(--pms-text-dim)]">
-              Bu filtrelere uygun rezervasyon bulunamadı.
-              <div className="mt-2.5"><button type="button" onClick={() => { setSearch(""); setFStatus("all"); setFRoom(""); setFGuest(""); patchConfig({ filters: null }); setActiveQuickView("all"); }} className="rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-4 py-2 text-[12.5px] font-semibold">Filtreleri Temizle</button></div>
+              {ui.noReservations}
+              <div className="mt-2.5"><button type="button" onClick={() => { setSearch(""); setFStatus("all"); setFRoom(""); setFGuest(""); patchConfig({ filters: null }); setActiveQuickView("all"); }} className="rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-4 py-2 text-[12.5px] font-semibold">{ui.clearFilters}</button></div>
             </div>
           ) : null}
         </div>
