@@ -1,6 +1,7 @@
 # MAP
 entry:    `app/page.tsx` redirects to `/dashboard`; `app/layout.tsx` root metadata/html shell; `middleware.ts` Supabase session middleware
 routes:   `app/(auth)/` public auth; `app/auth/confirm/` auth callback; `app/(app)/` protected PMS routes — FRAGILE; `app/api/` app API routes; `app/sitemap.ts`; `app/robots.ts`
+public-demo: `app/demo/page.tsx` + `components/demo/demo-tour.tsx` are an isolated, fictional, view-only public product tour; `middleware.ts` allows only exact `/demo` without session. No tenant DB or PMS Server Actions. `app/(auth)/login/page.tsx` links to it; protected PMS routes unchanged.
 auth:     `app/(app)/layout.tsx`; `lib/auth.ts`; `lib/supabase/`; `server/actions/auth.ts`; `middleware.ts` — FRAGILE
 db:       `supabase/migrations/`; `supabase/config.toml`; `types/database.ts`; `types/domain.ts` — FRAGILE
 logic:    `server/actions/` write layer — FRAGILE; `lib/front-office/`; `lib/rate-engine/`; `lib/payments/`; `lib/pos/`; `lib/invoices/`; `lib/housekeeping/`; `lib/room-occupants/`; `lib/reports/` — FRAGILE

@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { loginAction, signUpAction } from "@/server/actions/auth";
 import { LoginActions } from "@/components/system/login-actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
 
 type LoginPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -19,6 +20,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const error = getParam(params, "error");
   const message = getParam(params, "message");
   const t = await getTranslations();
+  const language = await getAppLanguage();
+  const demo = {
+    de: { title: "Demo ohne Anmeldung öffnen", detail: "Beispieldaten ansehen · nur Lesemodus" },
+    en: { title: "Explore demo without signing in", detail: "Fictional example data · view only" },
+    tr: { title: "Şifresiz demoyu incele", detail: "Örnek veriler · sadece görüntüleme" },
+  }[language];
 
   return (
     <Card className="w-full max-w-md shadow-soft">
@@ -52,6 +59,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
           <LoginActions loginAction={loginAction} signUpAction={signUpAction} loginLabel={t.auth.login} signUpLabel={t.auth.createAccount} />
         </form>
+        <Link href="/demo" className="mt-5 flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border border-indigo-400/50 bg-indigo-500/10 px-4 py-3 text-center transition hover:bg-indigo-500/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500">
+          <span className="text-sm font-bold text-indigo-600 dark:text-indigo-300">{demo.title} →</span>
+          <span className="text-xs text-muted-foreground">{demo.detail}</span>
+        </Link>
       </CardContent>
     </Card>
   );

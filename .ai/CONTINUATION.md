@@ -1,42 +1,39 @@
 st: stable
-phase: blocked
-last: "Netlify connection recovered: created dedicated meinhotel-fures project (ID 2152b01e-1436-4ca9-a033-4b5dcfb00d8f) and upserted public Supabase URL/anon key and app.fures.tech host/site URL. Code is merged, but new site has no deploy or connected repository; DNS/Auth cutover not performed."
+phase: active
+last: "Added /demo passwordless fictional read-only product tour with DE/EN/TR navigation and sample reservations, reception, room rack, housekeeping, finance and prices. Login now links to tour. Normal Supabase-backed PMS remains authenticated."
 chg:
-- f: lib/website/hostname.ts
-  a: fix
-  n: "Reserve app.fures.tech as app host so it never resolves as a hotel website."
+- f: app/demo/page.tsx
+  a: add
+  n: "Public noindex product tour entry; app language from existing locale cookie."
+- f: components/demo/demo-tour.tsx
+  a: add
+  n: "Isolated view-only client tour with fictional in-memory example data. No PMS data/API/actions."
 - f: middleware.ts
   a: fix
-  n: "Treat *.netlify.app as app deployment hosts."
-- f: tests/website-routing.test.ts
-  a: test
-  n: "Assert new domain and Netlify hosts route to the protected PMS."
-- f: netlify.toml
-  a: cfg
-  n: "Use Netlify OpenNext auto runtime with npm run build and .next."
+  n: "Allow only exact /demo before session lookup; all existing live PMS routes still require auth."
+- f: app/(auth)/login/page.tsx
+  a: edit
+  n: "Visible passwordless demonstration link in German, English and Turkish."
+- f: tests/public-demo.test.ts
+  a: add
+  n: "Regression coverage for exact public route, fake-data isolation and login CTA."
+- f: .ai/MAP.md
+  a: docs
+  n: "Map public tour and auth boundary."
 - f: README.md
   a: docs
-  n: "Record Netlify separate-site, public env, DNS and Supabase Auth cutover steps."
+  n: "State tour limitations; no live data, user accounts or RLS changes."
 vfy:
-- c: "GitHub source inspection and pure host routing test coverage"
+- c: "Repository-level static isolation checks"
   r: pass
-- c: "npm run typecheck && npm run lint && npm test && npm run build"
+- c: "GitHub CI (typecheck and PostgreSQL regression)"
   r: skip
-  n: "Private repository is available through connector only; no runnable checkout available in this session. Verify via CI before production cutover."
-- c: "Netlify project/DNS/deploy"
-  r: fail
-  n: "Netlify project now exists and env upserts were accepted, but deploy-site action returned a local source-directory CLI instruction; GitHub checkout is unavailable in this runtime, and domain settings/repo linking are not exposed by the connector."
-db:
-- "Existing Supabase MeinHotel project ACTIVE_HEALTHY, 69 public tables with RLS. Do not create a second Supabase project for hostname switch."
-- "Applied reviewed read-only 202609070001_reception_read_models.sql to production via Supabase migration API under generated version 20260919112730 (reception_read_models_for_current_pms). Both RPCs exist; authenticated execute granted, anon denied; 69 public tables have RLS. Local migration file has an older version name, so reconcile migration history with Supabase CLI before a future full db push."
-- "Auth Site URL / allowed redirect domains must be changed with Supabase Auth management settings after Netlify site is reachable, not by SQL."
+  n: "Pending PR checks; do not claim a live Netlify demo before published deploy."
 risk:
-- "app.fures.tech DNS and HTTPS not verified; leave old Vercel instance and portfolio link unchanged until smoke tests pass."
-- "Supabase advisor warnings exist; do not alter financial RPC grants or RLS without a separate audited migration."
+- "This is a view-only fictional tour, not access to live PMS modules or a complete writable sandbox. Keep this distinction visible to visitors."
+- "No changes to the Supabase project, live reservations, business rules, service-role keys or RLS."
 next:
-- "Existing dedicated Netlify project: meinhotel-fures (2152b01e-1436-4ca9-a033-4b5dcfb00d8f). Link GitHub furesat/meinhotel main to THIS site, run its first deploy, verify public env vars were persisted, add app.fures.tech and DNS."
-- "Run CI and check build/deploy logs; check login, sign-up callback, tenant isolation and app routes on both hosts."
-- "Set Supabase Auth Site URL/redirect allowlist; after successful live tests switch Fures portfolio MeinHotel link to app.fures.tech."
+- "Check PR CI and resolve failures, merge after verified tests, inspect Netlify deploy, then test /demo logged out over HTTPS on the active domain."
+- "If the owner needs a fully interactive PMS demo, create a separate seeded demo tenant with dedicated limited credentials and a reset strategy in a later phase; never share a real hotel membership or production customer data."
 avoid:
-- "Do not merge unrelated draft reception PRs or change database schema for a domain cutover."
-- "Do not set service role key in NEXT_PUBLIC_* or move the Fures marketing site onto the PMS Netlify project."
+- "Never bypass /dashboard, /reception, /reservations or other real PMS auth to implement a demo."
