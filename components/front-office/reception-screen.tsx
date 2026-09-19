@@ -1785,9 +1785,10 @@ function RoomGrid({
   onContext: (ctx: ContextState) => void;
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const byFloor = new Map<string, FrontOfficeRoom[]>();
   rooms.forEach((room) => {
-    const key = room.floor == null ? "Ohne Etage" : `${room.floor}. Kat`;
+    const key = room.floor == null ? ui.noFloor : ui.floor(room.floor);
     byFloor.set(key, [...(byFloor.get(key) ?? []), room]);
   });
   return (
@@ -1844,15 +1845,15 @@ function RoomGrid({
                     </span>
                   </div>
                   <div className="mt-2 truncate text-sm">
-                    {current ? formatGuestName(current.guests) : "Boş"}
+                    {current ? formatGuestName(current.guests) : ui.empty}
                   </div>
                   <div
                     className="text-[11px] font-semibold"
                     style={{ color: `var(--pms-${tone})` }}
                   >
                     {current
-                      ? statusLabels[current.status]
-                      : housekeepingLabels[room.housekeeping_status]}
+                      ? ui.statusLabels[current.status]
+                      : ui.housekeepingLabels[room.housekeeping_status]}
                   </div>
                 </button>
               );
@@ -1912,6 +1913,26 @@ function ReservationList({
   onSelect: (id: string) => void;
   onContext: (ctx: ContextState) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
+  const localizedColumnLabels: Record<ListColumn, string> = {
+    room: ui.room,
+    guest: ui.guest,
+    arrival: ui.arrival,
+    departure: ui.departure,
+    nights: ui.nights,
+    status: ui.status,
+    agency: ui.agency,
+    board: ui.board,
+    rate: ui.rate,
+    adults: ui.adultsShort,
+    children: ui.childrenShort,
+    balance: ui.balance,
+    payment: ui.payment,
+    housekeeping: ui.housekeepingShort,
+    source: ui.source,
+    created: ui.created,
+    notes: ui.notes,
+  };
   const [managerOpen, setManagerOpen] = useState(false);
   const [visible, setVisible] = useState<ListColumn[]>(() => {
     try {
@@ -1956,7 +1977,7 @@ function ReservationList({
           onClick={() => setManagerOpen((value) => !value)}
           className="rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 py-1.5 text-sm"
         >
-          Sütunlar
+          {ui.columns}
         </button>
       </div>
       {managerOpen ? (
@@ -1968,7 +1989,7 @@ function ReservationList({
                 checked={visible.includes(column)}
                 onChange={() => toggleColumn(column)}
               />
-              {columnLabels[column]}
+              {localizedColumnLabels[column]}
             </label>
           ))}
         </div>
@@ -1981,9 +2002,9 @@ function ReservationList({
           >
             {visible.map((column) => (
               <div key={column} className="group relative p-3">
-                {columnLabels[column]}
+                {localizedColumnLabels[column]}
                 <input
-                  aria-label={`${columnLabels[column]} width`}
+                  aria-label={`${localizedColumnLabels[column]} width`}
                   type="range"
                   min={70}
                   max={260}
@@ -2017,7 +2038,7 @@ function ReservationList({
             >
               {visible.map((column) => (
                 <div key={column} className="truncate p-3">
-                  {cellValue(reservation, column)}
+                  {cellValue(reservation, column, ui)}
                 </div>
               ))}
             </button>
@@ -2034,7 +2055,11 @@ function defaultWidth(column: ListColumn) {
       ? 130
       : 105;
 }
-function cellValue(reservation: FrontOfficeReservation, column: ListColumn) {
+function cellValue(
+  reservation: FrontOfficeReservation,
+  column: ListColumn,
+  ui: (typeof receptionStrings)["de"],
+) {
   if (column === "room") return reservation.rooms?.number ?? "—";
   if (column === "guest") return formatGuestName(reservation.guests);
   if (column === "arrival") return reservation.check_in;
@@ -2043,12 +2068,12 @@ function cellValue(reservation: FrontOfficeReservation, column: ListColumn) {
     return String(
       Math.max(1, diffDays(reservation.check_in, reservation.check_out)),
     );
-  if (column === "status") return statusLabels[reservation.status];
+  if (column === "status") return ui.statusLabels[reservation.status];
   if (column === "adults") return String(reservation.adults);
   if (column === "children") return String(reservation.children);
   if (column === "housekeeping")
     return reservation.rooms?.housekeeping_status
-      ? housekeepingLabels[reservation.rooms.housekeeping_status]
+      ? ui.housekeepingLabels[reservation.rooms.housekeeping_status]
       : "—";
   if (column === "notes") return reservation.notes ?? "—";
   return "—";
