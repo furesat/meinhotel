@@ -129,6 +129,11 @@ export function DashboardScreen({
         year: "numeric",
         weekday: "short",
       }).format(d),
+      operationDateStr: new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(d),
       greeting:
         hr < 12
           ? ui.greetingMorning
@@ -241,7 +246,7 @@ export function DashboardScreen({
           <div className="mb-3.5 flex items-center justify-between">
             <span className="text-sm font-semibold">{ui.todayOperations}</span>
             <span className="text-[11px] text-[var(--pms-text-dim)]">
-              {header ? header.dateStr.split(",")[0] : " "}
+              {header ? header.operationDateStr : " "}
             </span>
           </div>
           <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -309,7 +314,7 @@ export function DashboardScreen({
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-sm font-semibold">{ui.occupancyTrend}</span>
             <span className="text-[12px] font-semibold text-[var(--pms-green)]">
-              %{data.occupancyAvg} {ui.averageShort}
+              {new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(data.occupancyAvg / 100)} {ui.averageShort}
             </span>
           </div>
           <div className="mb-4 text-[11.5px] text-[var(--pms-text-dim)]">
@@ -324,7 +329,7 @@ export function DashboardScreen({
                   className="flex h-full flex-1 flex-col items-center justify-end gap-2"
                 >
                   <div className="text-[11px] font-bold tabular-nums">
-                    %{t.pct}
+                    {new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(t.pct / 100)}
                   </div>
                   <div
                     className="w-full rounded-[7px_7px_3px_3px]"
