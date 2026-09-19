@@ -124,3 +124,35 @@ export function websiteIntlTag(locale: WebsiteLocale): string {
       return "de-DE";
   }
 }
+
+/**
+ * Resolve a localized LIST. Two shapes occur in the wild and both are accepted:
+ *   { de: ["…", "…"], en: [...] }   — one translated list per locale
+ *   [{ de: "…" }, { de: "…" }]      — a list of translated items
+ * Returns [] rather than throwing on anything else, so a hand-edited JSONB
+ * value can never break a page render.
+ */
+export function pickLocalizedStrings(
+  value: unknown,
+  locale: WebsiteLocale,
+  options: { defaultLocale?: WebsiteLocale } = {},
+): string[] {
+  if (Array.isArray(value)) return pickLocalizedList(value, locale, options);
+  if (!value || typeof value !== "object") return [];
+  const record = value as Record<string, unknown>;
+  const order = [locale, options.defaultLocale ?? WEBSITE_DEFAULT_LOCALE, ...WEBSITE_LOCALES];
+  for (const key of order) {
+    const candidate = record[key];
+    if (Array.isArray(candidate)) {
+      const list = candidate.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
+      if (list.length) return list.map((entry) => entry.trim());
+    }
+  }
+  for (const candidate of Object.values(record)) {
+    if (Array.isArray(candidate)) {
+      const list = candidate.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0);
+      if (list.length) return list.map((entry) => entry.trim());
+    }
+  }
+  return [];
+}

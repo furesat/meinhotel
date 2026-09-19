@@ -82,11 +82,13 @@ test("navigation is precomputed data, with a language switch per published local
     dict: getWebsiteDictionary("de"),
     pathname: "/rooms",
   });
-  assert.equal(nav.bookHref, "/hotel/ninetales/de/book");
+  assert.equal(nav.bookHref, "/hotel/ninetales/de/buchen");
   assert.ok(nav.items.every((item) => item.href.startsWith("/hotel/ninetales/de/")));
+  // The language switch keeps the guest on the SAME page, spelled in the other
+  // language — not back at the home page.
   assert.deepEqual(nav.localeLinks, [
-    { locale: "de", href: "/hotel/ninetales/de/rooms", active: true },
-    { locale: "en", href: "/hotel/ninetales/en/rooms", active: false },
+    { locale: "de", href: "/hotel/ninetales/de/zimmer-suiten", active: true },
+    { locale: "en", href: "/hotel/ninetales/en/rooms-suites", active: false },
   ]);
 });
 

@@ -533,41 +533,174 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root textarea {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Public hotel websites (app/site/[tenant]/…).
-   Brand values arrive as inline CSS variables from the tenant's website
-   configuration, so one stylesheet serves every tenant without a rebuild.
+   Public hotel websites (app/site/[tenant]/…) — "Modern Alpine Minimalism".
+
+   The palette is a natural-materials system (charcoal, cream, stone, forest,
+   wood, copper) rather than a UI palette: it is meant to sit under photography
+   without competing with it. Tenants override the four brand values inline from
+   their website configuration, so one stylesheet serves every hotel without a
+   rebuild; everything derived from them is computed here.
    ───────────────────────────────────────────────────────────────────────────── */
 .hotel-site {
-  --w-primary: #1c3f39;
-  --w-accent: #c2a25a;
-  --w-surface: #faf7f2;
-  --w-heading-font: Georgia, "Times New Roman", serif;
+  /* Tenant-overridable brand values (set inline by the site layout). */
+  --w-primary: #1d2522;
+  --w-accent: #a37a52;
+  --w-surface: #f4f0e8;
+  --w-heading-font: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --w-body-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Fixed material tones — the identity that photography sits on. */
+  --w-ink: #1c1c1c;
+  --w-stone: #d6d0c4;
+  --w-forest: #344a3a;
+  --w-wood: #876b4f;
+  --w-paper: #fffdfa;
+
+  /* Derived neutrals, so components never hardcode a grey. */
+  --w-muted: color-mix(in srgb, var(--w-ink) 62%, transparent);
+  --w-faint: color-mix(in srgb, var(--w-ink) 42%, transparent);
+  --w-hairline: color-mix(in srgb, var(--w-ink) 12%, transparent);
+
+  /* Spacing rhythm: 8 / 16 / 24 / 32 / 48 / 64 / 96 / 128. */
+  --w-s1: 0.5rem;
+  --w-s2: 1rem;
+  --w-s3: 1.5rem;
+  --w-s4: 2rem;
+  --w-s5: 3rem;
+  --w-s6: 4rem;
+  --w-s7: 6rem;
+  --w-s8: 8rem;
+
   font-family: var(--w-body-font);
-  color: #0f172a;
-  background: #ffffff;
+  color: var(--w-ink);
+  background: var(--w-paper);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
+
+/* ── Typography ──────────────────────────────────────────────────────────── */
 
 .hotel-site .website-heading {
   font-family: var(--w-heading-font);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  line-height: 1.08;
+  text-wrap: balance;
 }
 
-.hotel-site ::selection {
-  background: var(--w-accent);
-  color: #1b1b1b;
+/* Cinematic display sizes. Fluid so the mobile design is its own design and
+   not a squeezed desktop one. */
+.hotel-site .w-display {
+  font-size: clamp(2.75rem, 1.6rem + 5.2vw, 5.75rem);
+}
+.hotel-site .w-h1 {
+  font-size: clamp(2.25rem, 1.4rem + 3.6vw, 4rem);
+}
+.hotel-site .w-h2 {
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+}
+.hotel-site .w-h3 {
+  font-size: clamp(1.35rem, 1.1rem + 1vw, 1.75rem);
+}
+
+/* Small caps label used above every section headline. */
+.hotel-site .w-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.hotel-site .w-lead {
+  font-size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem);
+  line-height: 1.7;
 }
 
 /* Editorial copy blocks (hotel description, page bodies). */
 .hotel-site .website-prose p + p {
-  margin-top: 1rem;
+  margin-top: var(--w-s3);
+}
+.hotel-site .website-prose {
+  line-height: 1.75;
+  max-width: 62ch;
+}
+
+.hotel-site ::selection {
+  background: var(--w-accent);
+  color: #fff;
+}
+
+/* ── Focus: always visible, never a browser default on a dark photo ──────── */
+.hotel-site :focus-visible {
+  outline: 2px solid var(--w-accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* ── Scroll reveal ───────────────────────────────────────────────────────── */
+/* Elements start slightly low and transparent; an IntersectionObserver adds
+   [data-revealed] once they enter the viewport. Without JS (or with reduced
+   motion) they are simply visible — the content never depends on the effect. */
+.hotel-site [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 700ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition-delay: var(--w-reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+.hotel-site [data-reveal][data-revealed="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Image treatments ────────────────────────────────────────────────────── */
+.hotel-site .w-zoom img {
+  transition: transform 700ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.hotel-site .w-zoom:hover img,
+.hotel-site .w-zoom:focus-within img {
+  transform: scale(1.03);
+}
+
+/* A slow drift on the full-bleed break images: parallax without a scroll
+   handler, so it costs nothing on the main thread. */
+.hotel-site .w-parallax {
+  background-attachment: fixed;
+  background-position: center;
+  background-size: cover;
+}
+
+/* Horizontal editorial rails on touch devices. */
+.hotel-site .w-rail {
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.hotel-site .w-rail::-webkit-scrollbar {
+  display: none;
+}
+.hotel-site .w-rail > * {
+  scroll-snap-align: start;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .hotel-site * {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
+  }
+  .hotel-site [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+  .hotel-site .w-parallax {
+    background-attachment: scroll;
+  }
+}
+
+/* iOS cannot composite background-attachment: fixed; it causes jumping. */
+@media (pointer: coarse) {
+  .hotel-site .w-parallax {
+    background-attachment: scroll;
   }
 }

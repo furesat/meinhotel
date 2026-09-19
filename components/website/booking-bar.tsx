@@ -20,9 +20,12 @@ export type BookingBarLimits = {
   maxRooms: number;
 };
 
+// Editorial, not Booking.com: no rounded pills, no coloured chrome — a thin
+// cream panel that belongs to the photograph it sits on, with the fields
+// separated by hairlines instead of boxes.
 const FIELD =
-  "h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-[var(--w-primary)] focus:ring-2 focus:ring-[var(--w-primary)]/15";
-const LABEL = "text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500";
+  "h-11 w-full rounded-[2px] border border-[var(--w-hairline)] bg-transparent px-3 text-sm text-[var(--w-ink)] outline-none transition focus:border-[var(--w-accent)]";
+const LABEL = "text-[0.625rem] uppercase tracking-[0.2em] text-[var(--w-faint)]";
 
 export function BookingBar({
   bookHref,
@@ -88,12 +91,12 @@ export function BookingBar({
   return (
     <form
       onSubmit={submit}
-      className={`w-full rounded-2xl bg-white p-4 text-slate-900 shadow-[0_24px_60px_-28px_rgba(15,23,42,0.45)] sm:p-5 ${
-        variant === "hero" ? "sm:rounded-3xl" : "border border-slate-200"
+      className={`w-full bg-[var(--w-surface)]/95 p-5 text-[var(--w-ink)] backdrop-blur-sm sm:p-7 ${
+        variant === "hero" ? "" : "border border-[var(--w-hairline)]"
       }`}
     >
       {variant === "hero" ? (
-        <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--w-accent)]">{dict.bookingBar.title}</p>
+        <p className="w-eyebrow mb-5 text-[var(--w-accent)]">{dict.bookingBar.title}</p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto_auto_auto]">
         <label className="block">
@@ -156,14 +159,14 @@ export function BookingBar({
         </label>
         <button
           type="submit"
-          className="mt-1 inline-flex h-12 items-center justify-center rounded-xl bg-[var(--w-primary)] px-6 text-sm font-semibold uppercase tracking-[0.12em] text-white transition hover:opacity-90"
+          className="mt-[1.375rem] inline-flex h-11 items-center justify-center rounded-[2px] bg-[var(--w-primary)] px-7 text-[0.6875rem] uppercase tracking-[0.18em] text-[var(--w-surface)] transition duration-300 hover:bg-[var(--w-forest)]"
         >
           {dict.bookingBar.search}
         </button>
       </div>
 
       {childAges.length ? (
-        <div className="mt-3 flex flex-wrap items-end gap-3">
+        <div className="mt-5 flex flex-wrap items-end gap-3 border-t border-[var(--w-hairline)] pt-5">
           <span className={LABEL}>{dict.bookingBar.childrenAges}</span>
           {childAges.map((age, index) => (
             <label key={index} className="block">
@@ -173,7 +176,7 @@ export function BookingBar({
                 onChange={(event) =>
                   setChildAges((current) => current.map((value, position) => (position === index ? Number(event.target.value) : value)))
                 }
-                className="h-10 rounded-lg border border-slate-200 bg-white px-2 text-sm"
+                className="h-10 rounded-[2px] border border-[var(--w-hairline)] bg-transparent px-2 text-sm"
               >
                 {Array.from({ length: 18 }, (_, value) => value).map((value) => (
                   <option key={value} value={value}>
@@ -185,7 +188,9 @@ export function BookingBar({
           ))}
         </div>
       ) : null}
-      {variant === "hero" ? <p className="mt-3 text-xs text-slate-500">{dict.bookingBar.bestPrice}</p> : null}
+      {variant === "hero" ? (
+        <p className="mt-5 text-[0.6875rem] uppercase tracking-[0.16em] text-[var(--w-faint)]">{dict.bookingBar.bestPrice}</p>
+      ) : null}
     </form>
   );
 }

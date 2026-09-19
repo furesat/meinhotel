@@ -1,44 +1,53 @@
 st: stable
 phase: active
-last: "Merged the hotel website platform onto the migrated production environment: rebased the website/CMS work onto main, pinned the Netlify Next.js runtime (a deploy without it published .next as static files and every route answered 'Page not found'), and made a missing SUPABASE_SERVICE_ROLE_KEY say so instead of 404."
+last: "Rebuilt the tenant websites as an editorial 'Modern Alpine Minimalism' design: new palette/typography tokens, a transparent-over-hero navigation with a full-screen mobile menu, a 14-chapter home page, a generic editorial content model (website_stories) with new Wellness/Kulinarik/Sommer/Winter/Erlebnisse/Anreise/FAQ pages, localized URL slugs, real 'ab €' prices from the rate calendar, and a working newsletter sign-up. HALF DONE — see next."
 chg:
-- f: netlify.toml
-  a: fix
-  n: "Pin @netlify/plugin-nextjs and keep publish=.next; a runtime-less deploy has no server, middleware or Server Actions."
-- f: package.json
-  a: fix
-  n: "Install the Next.js runtime as an exact devDependency so the build cannot skip it."
-- f: app/site/[tenant]/[locale]/layout.tsx
-  a: fix
-  n: "Unconfigured deployment (no service-role key) renders an explanation instead of a bare 404."
-- f: components/settings/website.tsx
+- f: app/globals.css
   a: feat
-  n: "Settings → Website warns when the public site cannot read data."
-- f: tests/website-demo-seed.test.ts
-  a: test
-  n: "Regression guard: runtime pinned in netlify.toml AND package.json, no SPA catch-all."
-- f: tests/docs-consistency.test.ts
-  a: fix
-  n: "The rolling snapshot is checked for shape, not for one past PR's title."
+  n: "Website design tokens: charcoal/cream/stone/forest/wood/copper, 8→128 spacing rhythm, fluid display type, scroll-reveal, parallax with iOS and reduced-motion guards."
+- f: lib/website/routes.ts
+  a: feat
+  n: "Localized URL segments (de /zimmer-suiten, en /rooms-suites, tr /odalar-suitler). websiteHref localizes, middleware canonicalizes; booking-token and /p/ URLs never translate."
+- f: lib/website/stories.ts
+  a: feat
+  n: "ONE model for every editorial block (experience/testimonial/season/wellness/culinary/journey/faq/highlight) instead of eight tables."
+- f: lib/website/config.ts
+  a: feat
+  n: "content.sections.<key> per-section copy + content.stats; brand defaults switched to the Alpine palette and Cormorant/Inter."
+- f: components/website/artwork.tsx
+  a: feat
+  n: "Generated Alpine scene in the tenant's own colours for any photo slot the hotel has not filled — nothing is fetched or invented from the network."
+- f: components/website/sections.tsx
+  a: feat
+  n: "Hero, Intro+stats, PanoramaBreak, SplitChapter, Seasons, ExperienceGrid, Location, Testimonials, Moments, ClosingCta, Faq — each renders null when the hotel has no content for it."
+- f: components/website/site-header.tsx
+  a: feat
+  n: "Transparent over a hero, solid cream after 80px, centred menu, DE/EN/TR, Anfragen + Jetzt buchen, full-screen mobile menu with Escape and scroll lock."
+- f: server/actions/website-newsletter.ts
+  a: feat
+  n: "Real sign-up: tenant resolved server-side, zod + honeypot + rate limit, stored PENDING (no confirmation mail is claimed)."
+- f: supabase/migrations/20260920090000_website_stories.sql
+  a: feat
+  n: "website_stories + website_subscribers (RLS, same-hotel unique) and website_from_prices() for the 'ab €' figure."
 db:
-- "No schema change in this step. Already applied earlier: 20260915120000 (website platform), 20260919120000 (demo hotel website seed), 20260919140000 (website-media storage bucket + policies)."
+- "APPLIED to production: website_stories, website_subscribers (+ unique (hotel_id,email)), function website_from_prices(uuid,date,date). File: supabase/migrations/20260920090000_website_stories.sql."
+- "Earlier and already applied: 20260915120000 (platform), 20260919120000 (demo seed), 20260919140000 (website-media bucket)."
 env:
-- "Netlify site fureshotel (app.fures.tech): Supabase URL/anon key, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_APP_HOST, NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN=fures.tech, DEMO_USER_EMAIL, DEMO_HOTEL_ID."
-- "OPEN: SUPABASE_SERVICE_ROLE_KEY is stored as a NON-secret variable. The Netlify API silently ignores the is_secret flag, so it must be re-entered once in the UI with Contains secret values + Functions/Runtime scope."
-- "OPEN: wildcard *.fures.tech domain + registrar DNS before any website_domains row is marked verified."
+- "No new variable. OPEN: SUPABASE_SERVICE_ROLE_KEY must be re-entered ONCE in the Netlify UI as 'Contains secret values' (the API silently ignores the flag)."
+- "OPEN: wildcard *.fures.tech + registrar DNS before any website_domains row is marked verified. fures.tech NS = registrar-servers.com (Namecheap), apex belongs to the separate 'furestech' Netlify project, and Namecheap e-mail forwarding (MX eforward1-5) would break if the zone moved to Netlify DNS."
 vfy:
-- c: "typecheck, lint, unit tests, next build"
+- c: "typecheck, lint, 980 unit tests, next build"
   r: pass
-- c: "Netlify production deploy serves functions again"
+- c: "website_from_prices against the demo hotel"
   r: pass
-  n: "Deploy 6aaef7af (commit ba9a36e): plugin_state success, 1 function + 1 edge function, git build."
-- c: "Demo hotel sellable window"
-  r: pass
-  n: "rate_calendar extended to 2027-09-30 (source demo_extension)."
+  n: "STD 145.20 … PAN 519.20 EUR, straight from the same rate_calendar the engine sells from."
 risk:
-- "The live site stays 404 until a deploy runs WITH the runtime; a zip/API deploy of .next reproduces the failure."
+- "The demo hotel has ZERO photographs (website_media is empty), so every image slot currently renders the generated artwork. The design is built for photography and will only look finished once the owner uploads some in Settings → Website."
 next:
-- "After the deploy: set SUPABASE_SERVICE_ROLE_KEY, then open /hotel/alpin-panorama/de."
-- "Add the wildcard *.fures.tech domain and flip website_domains.verified when DNS is live."
+- "UNFINISHED: rooms / hotel / offers / gallery / facilities / contact still use the OLD card layout. They get a solid header for now (layout.tsx onHeroPage); rebuild them on Hero + the new sections."
+- "UNFINISHED: seed the demo hotel's website_stories with the Alpine copy (hero headline, stats, 6 wellness areas, culinary courses, both seasons + highlights, 6 signature experiences, 3 testimonials, journey legs, FAQ) and write content.sections.* — until then the new pages 404 and the home page falls back to dictionary headlines."
+- "UNFINISHED: room detail page (quick facts, grouped amenities, gallery, related rooms), Settings → Website editor for stories, sitemap entries for the new routes, DOM tests for the header/newsletter."
+- "Check origin/main before merging — the owner is editing main in parallel."
 avoid:
-- "Never expose the service-role key as a NEXT_PUBLIC_ variable, never add a SPA catch-all redirect, never deploy .next without the Next.js runtime."
+- "Never expose the service-role key as NEXT_PUBLIC_, never add a SPA catch-all redirect, never deploy .next without the Next.js runtime."
+- "Never write an unverified third-party image URL into a hotel's production page — use the artwork fallback and let the hotel upload."

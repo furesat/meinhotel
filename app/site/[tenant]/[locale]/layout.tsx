@@ -7,6 +7,7 @@ import { websiteServiceConfigured } from "@/server/website/service";
 import { SiteHeader } from "@/components/website/site-header";
 import { SiteFooter } from "@/components/website/site-footer";
 import { StickyBookCta } from "@/components/website/sticky-cta";
+import { RevealObserver } from "@/components/website/reveal";
 import { configText } from "@/lib/website/config";
 
 // Tenant websites are rendered per request: prices, availability and the hotel's
@@ -49,6 +50,14 @@ export default async function TenantWebsiteLayout({
   const headerList = await headers();
   const path = headerList.get("x-website-path") ?? "";
   const onBookingFlow = /\/(book|booking)(\/|$)/.test(path);
+  // Which pages open on a full-bleed photograph. Only those may let the header
+  // float transparently over their first screen; anywhere else it would sit as
+  // white type on white paper.
+  const onHeroPage =
+    path === "" ||
+    path === "/" ||
+    /^\/(wellness|culinary|summer|winter|experiences|journey|faq)(\/|$)/.test(path) ||
+    /^\/rooms\/[^/]+$/.test(path);
 
   const brandStyle = {
     "--w-primary": config.brand.primaryColor,
@@ -60,18 +69,39 @@ export default async function TenantWebsiteLayout({
 
   return (
     <div lang={ctx.locale} className="hotel-site min-h-screen" style={brandStyle}>
+      {/* The editorial serif + neutral sans of the default theme. Loaded as a
+          stylesheet rather than through next/font so the build never depends on
+          reaching Google — a tenant that configured its own fonts simply never
+          uses these families, and the CSS fallback chain covers a blocked or
+          slow request. */}
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+      {/* eslint-disable-next-line @next/next/no-page-custom-font --
+          the rule assumes one global font set; these belong to the tenant
+          websites only and must not load in the PMS shell. */}
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap"
+      />
+
       <SiteHeader
         nav={ctx.nav}
         brandName={config.name}
         logoUrl={config.brand.logoUrl}
         phone={config.contact.phone}
         dict={ctx.dict}
+        // Content pages open on a full-bleed hero, so the bar floats over the
+        // photograph; the booking engine has no hero and needs a solid bar.
+        transparent={onHeroPage}
       />
-      <main>{children}</main>
+      <main id="content" className={onHeroPage ? "" : "pt-16 sm:pt-[72px]"}>
+        {children}
+      </main>
       <SiteFooter config={config} nav={ctx.nav} dict={ctx.dict} />
       {onBookingFlow ? null : (
         <StickyBookCta bookHref={ctx.nav.bookHref} label={ctx.dict.common.bookNow} phone={config.contact.phone} />
       )}
+      <RevealObserver />
     </div>
   );
 }

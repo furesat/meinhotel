@@ -1,11 +1,23 @@
-// Website footer: contact, policies and legal data — all from the tenant's
-// website configuration, never hardcoded.
+// Website footer: the last thing a guest reads, so it is given room.
+//
+// Four columns — where to go next, service, legal, and the house itself — plus
+// the one CTA that matters. Everything comes from the tenant's website
+// configuration; nothing about a hotel is hardcoded here.
 
 import Link from "next/link";
 import type { TenantWebsiteConfig } from "@/lib/website/config";
 import type { WebsiteDictionary } from "@/lib/website/i18n";
 import { formatText } from "@/lib/website/i18n";
 import type { WebsiteNav } from "@/lib/website/nav";
+import { LOCALE_LABELS } from "@/lib/localization/registry";
+
+const SOCIAL_LABELS: Record<string, string> = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  x: "X",
+  tripadvisor: "Tripadvisor",
+  youtube: "YouTube",
+};
 
 export function SiteFooter({
   config,
@@ -17,90 +29,146 @@ export function SiteFooter({
   dict: WebsiteDictionary;
 }) {
   const social = Object.entries(config.contact.social).filter(([, href]) => Boolean(href)) as [string, string][];
-  const address = [config.contact.addressLine, [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "), config.contact.country]
-    .filter(Boolean)
-    .join(", ");
+  const addressLines = [
+    config.contact.addressLine,
+    [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "),
+    config.contact.country,
+  ].filter((line): line is string => Boolean(line && line.trim()));
 
   return (
-    <footer className="bg-[var(--w-primary)] px-5 py-14 text-white sm:px-8">
-      <div className="mx-auto grid w-full max-w-6xl gap-10 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
-          <p className="website-heading text-xl">{config.name}</p>
-          {address ? <p className="mt-3 text-sm leading-relaxed text-white/75">{address}</p> : null}
-          {config.policies.checkInTime || config.policies.checkOutTime ? (
-            <p className="mt-3 text-sm text-white/75">
-              {config.policies.checkInTime ? formatText(dict.contact.checkInFrom, { time: config.policies.checkInTime }) : ""}
-              {config.policies.checkInTime && config.policies.checkOutTime ? " · " : ""}
-              {config.policies.checkOutTime ? formatText(dict.contact.checkOutUntil, { time: config.policies.checkOutTime }) : ""}
-            </p>
-          ) : null}
+    <footer className="bg-[var(--w-primary)] text-[var(--w-surface)]">
+      <div className="mx-auto w-full max-w-[1440px] px-6 py-20 sm:px-10 sm:py-28">
+        {/* Closing call to action */}
+        <div className="flex flex-col gap-8 border-b border-white/10 pb-16 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-xl">
+            <p className="website-heading w-h2">{config.name}</p>
+            {addressLines.length ? (
+              <p className="mt-4 text-sm leading-relaxed text-[var(--w-surface)]/70">{addressLines.join(" · ")}</p>
+            ) : null}
+          </div>
+          <Link
+            href={nav.bookHref}
+            className="inline-flex h-12 w-fit items-center justify-center rounded-[2px] bg-[var(--w-accent)] px-8 text-[0.6875rem] uppercase tracking-[0.18em] text-white transition hover:brightness-110"
+          >
+            {dict.footer.directBooking}
+          </Link>
         </div>
 
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--w-accent)]">{dict.common.phone}</p>
-          <ul className="mt-3 space-y-2 text-sm text-white/85">
+        {/* Columns */}
+        <div className="grid gap-12 py-16 sm:grid-cols-2 lg:grid-cols-4">
+          <FooterColumn title={dict.nav.menu}>
+            {nav.items.map((item) => (
+              <li key={item.key}>
+                <FooterLink href={item.href}>{item.label}</FooterLink>
+              </li>
+            ))}
+          </FooterColumn>
+
+          <FooterColumn title={dict.footer.service}>
+            {nav.secondary.map((item) => (
+              <li key={item.key}>
+                <FooterLink href={item.href}>{item.label}</FooterLink>
+              </li>
+            ))}
+          </FooterColumn>
+
+          <FooterColumn title={dict.common.phone}>
             {config.contact.phone ? (
               <li>
-                <a href={`tel:${config.contact.phone.replace(/[^+\d]/g, "")}`}>{config.contact.phone}</a>
+                <a className="transition hover:text-[var(--w-accent)]" href={`tel:${config.contact.phone.replace(/[^+\d]/g, "")}`}>
+                  {config.contact.phone}
+                </a>
               </li>
             ) : null}
             {config.contact.email ? (
               <li>
-                <a href={`mailto:${config.contact.email}`}>{config.contact.email}</a>
+                <a className="transition hover:text-[var(--w-accent)]" href={`mailto:${config.contact.email}`}>
+                  {config.contact.email}
+                </a>
               </li>
             ) : null}
             {config.contact.whatsapp ? (
               <li>
-                <a href={`https://wa.me/${config.contact.whatsapp.replace(/\D/g, "")}`} rel="noopener noreferrer" target="_blank">
+                <a
+                  className="transition hover:text-[var(--w-accent)]"
+                  href={`https://wa.me/${config.contact.whatsapp.replace(/\D/g, "")}`}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
                   {dict.contact.whatsapp}
                 </a>
               </li>
             ) : null}
-          </ul>
-        </div>
-
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--w-accent)]">{dict.nav.menu}</p>
-          <ul className="mt-3 space-y-2 text-sm text-white/85">
-            {nav.items.map((item) => (
-              <li key={item.key}>
-                <Link href={item.href}>{item.label}</Link>
+            {config.policies.checkInTime ? (
+              <li className="pt-2 text-[var(--w-surface)]/55">
+                {formatText(dict.contact.checkInFrom, { time: config.policies.checkInTime })}
               </li>
-            ))}
-          </ul>
-        </div>
+            ) : null}
+            {config.policies.checkOutTime ? (
+              <li className="text-[var(--w-surface)]/55">
+                {formatText(dict.contact.checkOutUntil, { time: config.policies.checkOutTime })}
+              </li>
+            ) : null}
+          </FooterColumn>
 
-        <div className="flex flex-col gap-4">
-          <Link
-            href={nav.bookHref}
-            className="inline-flex h-12 items-center justify-center rounded-full bg-[var(--w-accent)] px-6 text-sm font-semibold uppercase tracking-[0.12em] text-[#1b1b1b]"
-          >
-            {dict.footer.directBooking}
-          </Link>
-          {social.length ? (
-            <ul className="flex flex-wrap gap-3 text-sm text-white/85">
-              {social.map(([key, href]) => (
+          <FooterColumn title={dict.footer.follow}>
+            {social.length ? (
+              social.map(([key, href]) => (
                 <li key={key}>
-                  <a href={href} rel="noopener noreferrer" target="_blank" className="capitalize underline-offset-4 hover:underline">
-                    {key}
+                  <a className="transition hover:text-[var(--w-accent)]" href={href} rel="noopener noreferrer" target="_blank">
+                    {SOCIAL_LABELS[key] ?? key}
                   </a>
                 </li>
-              ))}
-            </ul>
+              ))
+            ) : (
+              <li className="text-[var(--w-surface)]/45">—</li>
+            )}
+            {nav.localeLinks.length > 1 ? (
+              <li className="flex items-center gap-3 pt-4 text-[0.6875rem] uppercase tracking-[0.18em]">
+                {nav.localeLinks.map((link) => (
+                  <Link
+                    key={link.locale}
+                    href={link.href}
+                    hrefLang={link.locale}
+                    title={LOCALE_LABELS[link.locale]}
+                    className={link.active ? "text-[var(--w-accent)]" : "text-[var(--w-surface)]/60 hover:text-[var(--w-surface)]"}
+                  >
+                    {link.locale}
+                  </Link>
+                ))}
+              </li>
+            ) : null}
+          </FooterColumn>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-white/10 pt-8 text-xs text-[var(--w-surface)]/50 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            © {new Date().getFullYear()} {config.legalName ?? config.name}. {dict.footer.rights}
+          </p>
+          {config.policies.taxId ? (
+            <p>
+              {dict.footer.taxId}: {config.policies.taxId}
+            </p>
           ) : null}
         </div>
       </div>
-
-      <div className="mx-auto mt-10 flex w-full max-w-6xl flex-col gap-2 border-t border-white/15 pt-6 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between">
-        <p>
-          © {new Date().getFullYear()} {config.legalName ?? config.name}. {dict.footer.rights}
-        </p>
-        {config.policies.taxId ? (
-          <p>
-            {dict.footer.taxId}: {config.policies.taxId}
-          </p>
-        ) : null}
-      </div>
     </footer>
+  );
+}
+
+function FooterColumn({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="w-eyebrow text-[var(--w-accent)]">{title}</p>
+      <ul className="mt-6 space-y-3 text-sm text-[var(--w-surface)]/80">{children}</ul>
+    </div>
+  );
+}
+
+function FooterLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="transition hover:text-[var(--w-accent)]">
+      {children}
+    </Link>
   );
 }

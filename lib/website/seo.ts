@@ -140,3 +140,42 @@ export function buildBreadcrumbJsonLd(items: { name: string; url: string | null 
     })),
   };
 }
+
+/**
+ * FAQPage data. Google shows answered questions directly in the result, which
+ * is worth the markup on an arrival/policies page. Entries without both a
+ * question and an answer are dropped — an empty acceptedAnswer is invalid.
+ */
+export function buildFaqJsonLd(entries: { question: string; answer: string }[]): JsonLd {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: entries
+      .filter((entry) => entry.question.trim() && entry.answer.trim())
+      .map((entry) => ({
+        "@type": "Question",
+        name: entry.question.trim(),
+        acceptedAnswer: { "@type": "Answer", text: entry.answer.trim() },
+      })),
+  };
+}
+
+/**
+ * Aggregate guest rating for the hotel's structured data. Returns undefined
+ * below a review count Google would ignore anyway, so the markup never claims
+ * a rating built from a single voice.
+ */
+export function buildAggregateRatingJsonLd(
+  average: number | null,
+  reviewCount: number,
+  minimumReviews = 2,
+): JsonLd | undefined {
+  if (average == null || reviewCount < minimumReviews) return undefined;
+  return {
+    "@type": "AggregateRating",
+    ratingValue: average,
+    reviewCount,
+    bestRating: 5,
+    worstRating: 1,
+  };
+}

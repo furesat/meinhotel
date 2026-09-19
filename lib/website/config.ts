@@ -33,6 +33,21 @@ export type WebsiteFacility = {
   description?: LocalizedText;
 };
 
+/**
+ * Copy for ONE editorial section (hero, wellness, culinary, seasons …). Stored
+ * as `website_sites.content.sections.<key>` so a hotel can rewrite any headline
+ * on its site without a schema change, and so a section the hotel has not
+ * written simply falls back to the dictionary instead of rendering empty.
+ */
+export type WebsiteSectionCopy = {
+  eyebrow: LocalizedText;
+  headline: LocalizedText;
+  body: LocalizedText;
+};
+
+/** A small proof point next to the introduction, e.g. "1.200 m" / "Höhe". */
+export type WebsiteStat = { value: LocalizedText; label: LocalizedText };
+
 export type WebsiteSocialLinks = {
   instagram: string | null;
   facebook: string | null;
@@ -71,6 +86,9 @@ export type TenantWebsiteConfig = {
     locationIntro: LocalizedText;
     galleryIntro: LocalizedText;
     offersIntro: LocalizedText;
+    /** Per-section headlines, keyed by section id (see WEBSITE_SECTION_KEYS). */
+    sections: Record<string, WebsiteSectionCopy>;
+    stats: WebsiteStat[];
   };
   contact: {
     addressLine: string | null;
@@ -110,11 +128,18 @@ export type TenantWebsiteConfig = {
   primaryDomain: string | null;
 };
 
+/**
+ * Modern Alpine Minimalism: a natural-materials palette (deep charcoal, warm
+ * cream, muted copper) that sits UNDER photography instead of competing with
+ * it, paired with an editorial serif and a neutral sans. A hotel that has never
+ * opened the website settings already looks designed; every value is still
+ * overridable per tenant.
+ */
 export const WEBSITE_BRAND_DEFAULTS = {
-  primaryColor: "#1c3f39",
-  accentColor: "#c2a25a",
-  surfaceColor: "#faf7f2",
-  headingFont: "'Georgia', 'Times New Roman', serif",
+  primaryColor: "#1d2522",
+  accentColor: "#a37a52",
+  surfaceColor: "#f4f0e8",
+  headingFont: "'Cormorant Garamond', Georgia, 'Times New Roman', serif",
   bodyFont: "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
 } as const;
 
@@ -195,6 +220,61 @@ export function toWebsiteImages(value: unknown): WebsiteImage[] {
       };
     })
     .filter((image): image is WebsiteImage => image !== null);
+}
+
+/**
+ * The sections a website can carry copy for. Listed explicitly so the CMS, the
+ * seed and the pages agree on one vocabulary — an unknown key is kept (a hotel
+ * may run ahead of the code) but nothing renders it.
+ */
+export const WEBSITE_SECTION_KEYS = [
+  "hero",
+  "intro",
+  "rooms",
+  "break",
+  "wellness",
+  "culinary",
+  "seasons",
+  "experiences",
+  "location",
+  "offers",
+  "testimonials",
+  "moments",
+  "newsletter",
+  "finalCta",
+  "journey",
+  "faq",
+] as const;
+
+export type WebsiteSectionKey = (typeof WEBSITE_SECTION_KEYS)[number];
+
+const EMPTY_SECTION_COPY: WebsiteSectionCopy = { eyebrow: null, headline: null, body: null };
+
+function toSectionCopy(value: unknown): Record<string, WebsiteSectionCopy> {
+  const source = obj(value);
+  const sections: Record<string, WebsiteSectionCopy> = {};
+  for (const [key, raw] of Object.entries(source)) {
+    const entry = obj(raw);
+    const copy: WebsiteSectionCopy = {
+      eyebrow: localized(entry.eyebrow),
+      headline: localized(entry.headline),
+      body: localized(entry.body) ?? localized(entry.text),
+    };
+    if (copy.eyebrow || copy.headline || copy.body) sections[key] = copy;
+  }
+  return sections;
+}
+
+function toStats(value: unknown): WebsiteStat[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry): WebsiteStat | null => {
+      const record = obj(entry);
+      const statValue = localized(record.value);
+      const label = localized(record.label);
+      return statValue || label ? { value: statValue, label } : null;
+    })
+    .filter((stat): stat is WebsiteStat => stat !== null);
 }
 
 function toFacilities(value: unknown): WebsiteFacility[] {
@@ -296,6 +376,8 @@ export function buildWebsiteConfig({
       locationIntro: localized(siteContent.locationIntro),
       galleryIntro: localized(siteContent.galleryIntro),
       offersIntro: localized(siteContent.offersIntro),
+      sections: toSectionCopy(siteContent.sections),
+      stats: toStats(siteContent.stats),
     },
     contact: {
       addressLine: str(siteContact.addressLine) ?? str(hotel.legal_address),
@@ -354,4 +436,28 @@ export function configText(
   fallback = "",
 ): string {
   return pickLocalized(value, locale, { defaultLocale: config.defaultLocale, fallback });
+}
+
+/** Copy the hotel wrote for one section, or empty copy when it wrote none. */
+export function sectionCopy(config: Pick<TenantWebsiteConfig, "content">, key: string): WebsiteSectionCopy {
+  return config.content.sections[key] ?? EMPTY_SECTION_COPY;
+}
+
+/**
+ * Resolve a section's headline/eyebrow/body in one call, each falling back to
+ * the dictionary wording. A section is only worth rendering when it ends up
+ * with a headline, so the caller can test `.headline` and skip it otherwise.
+ */
+export function sectionText(
+  config: Pick<TenantWebsiteConfig, "content" | "defaultLocale">,
+  key: string,
+  locale: WebsiteLocale,
+  fallback: { eyebrow?: string; headline?: string; body?: string } = {},
+): { eyebrow: string; headline: string; body: string } {
+  const copy = sectionCopy(config, key);
+  return {
+    eyebrow: configText(copy.eyebrow, locale, config) || (fallback.eyebrow ?? ""),
+    headline: configText(copy.headline, locale, config) || (fallback.headline ?? ""),
+    body: configText(copy.body, locale, config) || (fallback.body ?? ""),
+  };
 }

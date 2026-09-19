@@ -7,7 +7,7 @@
 
 import { headers } from "next/headers";
 import type { Metadata } from "next";
-import { loadWebsiteTenant, type WebsiteTenant } from "@/server/website/service";
+import { loadWebsiteSections, loadWebsiteTenant, type WebsiteTenant } from "@/server/website/service";
 import { getWebsiteDictionary, type WebsiteDictionary } from "@/lib/website/i18n";
 import { negotiateLocale, resolveLocale, type WebsiteLocale } from "@/lib/website/locale";
 import { buildNav, type WebsiteNav } from "@/lib/website/nav";
@@ -21,6 +21,8 @@ export type WebsitePageContext = {
   locale: WebsiteLocale;
   dict: WebsiteDictionary;
   routing: WebsiteRouting;
+  /** Route keys the hotel has content for (navigation + section gating). */
+  sections: string[];
   nav: WebsiteNav;
 };
 
@@ -52,18 +54,22 @@ export async function websitePageContext(
   const locale = resolveLocale(localeParam, tenant.config.locales, tenant.config.defaultLocale);
   const dict = getWebsiteDictionary(locale);
   const routing = await routingFor(tenantKey, tenant.config.primaryDomain);
+  // The menu only offers pages this hotel has content for — see buildNav.
+  const sections = await loadWebsiteSections(tenant.config.hotelId);
   return {
     tenantKey,
     tenant,
     locale,
     dict,
     routing,
+    sections,
     nav: buildNav({
       routing,
       locale,
       locales: tenant.config.locales,
       dict,
       pathname,
+      sections,
     }),
   };
 }

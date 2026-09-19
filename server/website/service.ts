@@ -24,6 +24,7 @@ import {
 } from "@/lib/website/config";
 import { buildWebsiteRooms, type WebsiteRoom } from "@/lib/website/rooms";
 import { toWebsiteExtra, type WebsiteExtra } from "@/lib/website/extras";
+import { toWebsiteStories, type WebsiteStory } from "@/lib/website/stories";
 import { pickLocalized, type LocalizedText, type WebsiteLocale } from "@/lib/website/locale";
 
 const HOTEL_COLUMNS =
@@ -203,6 +204,88 @@ export const loadWebsiteRooms = cache(
       ),
     ]);
     return buildWebsiteRooms({ roomTypes, content, media, locale, defaultLocale });
+  },
+);
+
+/**
+ * Every editorial block the hotel has written (experiences, guest voices, the
+ * seasons, spa areas, courses, journey legs, FAQ). One query per request — the
+ * rows are short and every page needs a different slice of them, so filtering in
+ * memory beats a query per section.
+ */
+export const loadWebsiteStories = cache(async (hotelId: string): Promise<WebsiteStory[]> => {
+  const client = db();
+  if (!client) return [];
+  const rows = await safeRows(
+    client
+      .from("website_stories")
+      .select("id, kind, slug, sort_order, published, title, subtitle, body, bullets, image_url, image_alt, link_url, meta")
+      .eq("hotel_id", hotelId)
+      .eq("published", true)
+      .order("sort_order"),
+  );
+  return toWebsiteStories(rows);
+});
+
+/**
+ * Which sections this hotel actually has something to show in — the navigation
+ * must never link a page that would render an empty state. Three head queries,
+ * deduplicated per request by cache().
+ */
+export const loadWebsiteSections = cache(async (hotelId: string): Promise<string[]> => {
+  const client = db();
+  if (!client) return [];
+  const [stories, offers, gallery] = await Promise.all([
+    loadWebsiteStories(hotelId),
+    safeRows(client.from("website_offers").select("id").eq("hotel_id", hotelId).eq("active", true).limit(1)),
+    safeRows(
+      client.from("website_media").select("id").eq("hotel_id", hotelId).eq("collection", "gallery").limit(1),
+    ),
+  ]);
+
+  const sections = new Set<string>();
+  for (const story of stories) {
+    if (story.kind === "wellness") sections.add("wellness");
+    if (story.kind === "culinary") sections.add("culinary");
+    if (story.kind === "experience") sections.add("experiences");
+    if (story.kind === "journey") sections.add("journey");
+    if (story.kind === "faq") sections.add("faq");
+    if (story.kind === "season") {
+      if (story.slug === "winter") sections.add("winter");
+      else sections.add("summer");
+    }
+  }
+  if (offers.length) sections.add("offers");
+  if (gallery.length) sections.add("gallery");
+  return [...sections];
+});
+
+/**
+ * The lowest published nightly rate per room type, for the "ab € …" on a
+ * marketing page. It reads the SAME rate calendar the booking engine sells
+ * from (through the website_from_prices function), so the site can never
+ * advertise a price the engine will not honour. Missing function / no rates →
+ * empty map, and the card simply shows no price rather than a wrong one.
+ */
+export const loadWebsiteFromPrices = cache(
+  async (hotelId: string, from: string, days = 180): Promise<Record<string, { cents: number; currency: string }>> => {
+    const client = db();
+    if (!client) return {};
+    const to = new Date(`${from}T00:00:00Z`);
+    to.setUTCDate(to.getUTCDate() + Math.max(1, days));
+    const { data, error } = await client.rpc("website_from_prices", {
+      p_hotel_id: hotelId,
+      p_from: from,
+      p_to: to.toISOString().slice(0, 10),
+    });
+    if (error || !Array.isArray(data)) return {};
+    const prices: Record<string, { cents: number; currency: string }> = {};
+    for (const row of data as any[]) {
+      const cents = Number(row?.min_price_cents);
+      if (!row?.room_type_id || !Number.isFinite(cents) || cents <= 0) continue;
+      prices[String(row.room_type_id)] = { cents: Math.round(cents), currency: String(row.currency ?? "EUR") };
+    }
+    return prices;
   },
 );
 

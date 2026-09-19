@@ -9,6 +9,7 @@ import {
   type HostRoutingConfig,
 } from "@/lib/website/hostname";
 import { isWebsiteLocale } from "@/lib/website/locale";
+import { canonicalizePath } from "@/lib/website/routes";
 
 // Multi-tenant routing for the public hotel websites.
 //
@@ -36,11 +37,20 @@ const ROUTING: HostRoutingConfig = {
 
 function websiteRewrite(request: NextRequest, target: Extract<ReturnType<typeof resolveTenantRoute>, { kind: "website" }>) {
   const [firstSegment] = target.pathname.split("/").filter(Boolean);
+
+  // The guest's URL is written in their language (/de/zimmer-suiten); the app
+  // router folders are not. Translate the segment back before rewriting, and
+  // keep the canonical form in the header so page logic never has to know how a
+  // route is spelled in fourteen places.
+  const canonicalPath = isWebsiteLocale(firstSegment)
+    ? canonicalizePath(target.pathname.slice(firstSegment.length + 1) || "/", firstSegment)
+    : target.pathname;
+
   const internalPath =
     firstSegment === "sitemap.xml" || firstSegment === "robots.txt"
       ? internalWebsitePath(target.tenantKey, `/${firstSegment}`)
       : isWebsiteLocale(firstSegment)
-        ? internalWebsitePath(target.tenantKey, target.pathname)
+        ? internalWebsitePath(target.tenantKey, `/${firstSegment}${canonicalPath === "/" ? "" : canonicalPath}`)
         : // No locale in the URL: one redirect decides it from the tenant's
           // published languages and the visitor's Accept-Language.
           internalWebsitePath(target.tenantKey, `/locale-redirect${target.pathname === "/" ? "" : target.pathname}`);
@@ -52,7 +62,7 @@ function websiteRewrite(request: NextRequest, target: Extract<ReturnType<typeof 
   requestHeaders.set("x-website-tenant", target.tenantKey);
   requestHeaders.set("x-website-base", target.basePath);
   requestHeaders.set("x-website-mode", target.mode);
-  requestHeaders.set("x-website-path", target.pathname);
+  requestHeaders.set("x-website-path", canonicalPath);
 
   return NextResponse.rewrite(url, { request: { headers: requestHeaders } });
 }
