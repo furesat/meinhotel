@@ -52,6 +52,7 @@ import { buildQuickCreatePreviewIntent } from "@/lib/reservation-pricing/quick-c
 import { defaultGuestPickerAdapters } from "@/components/front-office/guest-picker-adapters";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
+import { receptionStrings } from "@/lib/front-office/reception-i18n";
 
 type ReceptionScreenProps = {
   today: string;
@@ -177,6 +178,8 @@ export function ReceptionScreen({
   defaultAdults = 1,
 }: ReceptionScreenProps) {
   const router = useRouter();
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   // Optimistic overlay: reservations confirmed by the server but not yet in the
   // refetched server props. mergeReservations dedupes by id (server row wins),
   // so a refetch can never show the same reservation twice.
@@ -333,8 +336,8 @@ export function ReceptionScreen({
     [visibleReservations, filter, today, tomorrow, weekEnd],
   );
   const filteredReservations = useMemo(
-    () => operationalReservations.filter((reservation) => matchesSearch(reservation, search)),
-    [operationalReservations, search],
+    () => operationalReservations.filter((reservation) => matchesSearch(reservation, search, ui.locale)),
+    [operationalReservations, search, ui.locale],
   );
   const reservationsByRoom = useMemo(
     () => groupByRoom(operationalReservations),
@@ -360,37 +363,37 @@ export function ReceptionScreen({
   const filters = [
     [
       "all",
-      "Tümü",
+      ui.filters.all,
       filteredCount(visibleReservations, "all", today, tomorrow, weekEnd),
     ],
     [
       "today",
-      "Bugün",
+      ui.filters.today,
       filteredCount(visibleReservations, "today", today, tomorrow, weekEnd),
     ],
     [
       "tomorrow",
-      "Yarın",
+      ui.filters.tomorrow,
       filteredCount(visibleReservations, "tomorrow", today, tomorrow, weekEnd),
     ],
     [
       "week",
-      "Bu Hafta",
+      ui.filters.week,
       filteredCount(visibleReservations, "week", today, tomorrow, weekEnd),
     ],
     [
       "in_house",
-      "Konaklayan",
+      ui.filters.in_house,
       filteredCount(visibleReservations, "in_house", today, tomorrow, weekEnd),
     ],
     [
       "arrivals",
-      "Girişler",
+      ui.filters.arrivals,
       filteredCount(visibleReservations, "arrivals", today, tomorrow, weekEnd),
     ],
     [
       "departures",
-      "Çıkışlar",
+      ui.filters.departures,
       filteredCount(
         visibleReservations,
         "departures",
@@ -404,26 +407,26 @@ export function ReceptionScreen({
       "VIP",
       filteredCount(visibleReservations, "vip", today, tomorrow, weekEnd),
     ],
-    ["free", "Boş Oda", freeRooms.length],
+    ["free", ui.filters.free, freeRooms.length],
     [
       "dirty",
-      "Kirli Oda",
+      ui.filters.dirty,
       rooms.filter((room) => room.housekeeping_status === "dirty").length,
     ],
-    ["out_of_order", "Kullanım dışı", outOfOrder.length],
+    ["out_of_order", ui.filters.out_of_order, outOfOrder.length],
     [
       "cancelled",
-      "İptaller",
+      ui.filters.cancelled,
       filteredCount(visibleReservations, "cancelled", today, tomorrow, weekEnd),
     ],
     [
       "no_show",
-      "No-show",
+      ui.filters.no_show,
       filteredCount(visibleReservations, "no_show", today, tomorrow, weekEnd),
     ],
     [
       "checked_out",
-      "Çıkış yapanlar",
+      ui.filters.checked_out,
       filteredCount(
         visibleReservations,
         "checked_out",
@@ -442,8 +445,7 @@ export function ReceptionScreen({
       <div className="flex h-full flex-col">
         {offline ? (
           <div className="shrink-0 bg-[var(--pms-red)] px-4 py-2 text-sm font-semibold text-white">
-            Offline mode — last data shown. Writes are disabled until connection
-            returns.
+            {ui.offline}
           </div>
         ) : null}
         <div className="shrink-0 border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
@@ -456,7 +458,7 @@ export function ReceptionScreen({
                     performance.mark("pms-reception-list-filter");
                   setSearch(event.target.value);
                 }}
-                placeholder="Rezervasyon ara: misafir, oda, durum…"
+                placeholder={ui.searchPlaceholder}
                 className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-9 text-sm outline-none"
               />
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--pms-text-faint)]">
@@ -482,7 +484,7 @@ export function ReceptionScreen({
               className="mb-2 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)] hover:bg-[var(--pms-card)]"
               aria-expanded={operationsOpen}
             >
-              <span className={operationsOpen ? "" : "sr-only"}>Operasyon</span>
+              <span className={operationsOpen ? "" : "sr-only"}>{ui.operation}</span>
               <span aria-hidden="true">{operationsOpen ? "‹" : "›"}</span>
             </button>
             {operationsOpen ? (
@@ -510,15 +512,15 @@ export function ReceptionScreen({
             ))}
             <div className="my-3 h-px bg-[var(--pms-border)]" />
             <div className="mb-2 flex items-center justify-between px-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-              <span>Lejant</span>
+              <span>{ui.legend}</span>
               <span className="normal-case tracking-normal">{colorMode}</span>
             </div>
             {[
-              "Konaklayan",
-              "Bekleyen Giriş",
-              "Bekleyen Çıkış",
+              ui.statusLabels.checked_in,
+              ui.statusLabels.confirmed,
+              ui.filters.departures,
               "VIP",
-              "Kullanım dışı",
+              ui.housekeepingLabels.out_of_order,
             ].map((label, idx) => (
               <Legend
                 key={label}
@@ -528,12 +530,12 @@ export function ReceptionScreen({
             ))}
             <div className="mt-4 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3">
               <div className="mb-2 text-[11px] text-[var(--pms-text-dim)]">
-                Housekeeping
+                {ui.housekeeping}
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-                <HkCount status="clean" rooms={rooms} />
-                <HkCount status="dirty" rooms={rooms} />
-                <HkCount status="inspected" rooms={rooms} />
+                <HkCount status="clean" rooms={rooms} label={ui.housekeepingLabels.clean} />
+                <HkCount status="dirty" rooms={rooms} label={ui.housekeepingLabels.dirty} />
+                <HkCount status="inspected" rooms={rooms} label={ui.housekeepingLabels.inspected} />
               </div>
             </div>
               </>
@@ -557,7 +559,7 @@ export function ReceptionScreen({
                 onClick={() => setStartDate(addMonths(startDate, -1))}
                 className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold sm:inline-block"
               >
-                −1 ay
+                {ui.previousMonth}
               </button>
               <PmsDatePicker value={startDate} onChange={setStartDate} />
               <span className="hidden text-xs text-[var(--pms-text-dim)] sm:inline">→</span>
@@ -574,7 +576,7 @@ export function ReceptionScreen({
                 onClick={() => setStartDate(addMonths(startDate, 1))}
                 className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold sm:inline-block"
               >
-                +1 ay
+                {ui.nextMonth}
               </button>
               <button
                 type="button"
@@ -597,7 +599,7 @@ export function ReceptionScreen({
                       : "border border-[var(--pms-border)] text-[var(--pms-text-dim)]",
                   )}
                 >
-                  {period}g
+                  {period}{ui.daySuffix}
                 </button>
               ))}
               <button
@@ -619,9 +621,9 @@ export function ReceptionScreen({
                   value={view}
                   setValue={setView}
                   options={[
-                    ["timeline", "Zaman Çizelgesi"],
-                    ["grid", "Yoğunluk Izgarası"],
-                    ["list", "Liste"],
+                    ["timeline", ui.timeline],
+                    ["grid", ui.densityGrid],
+                    ["list", ui.list],
                   ]}
                 />
               </div>
@@ -700,13 +702,13 @@ export function ReceptionScreen({
       ) : null}
       {syncStale ? (
         <div className="fixed bottom-16 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] px-4 py-2.5 text-sm text-[var(--pms-amber)] shadow-[var(--pms-shadow)]">
-          Rezervasyon kaydedildi; takvim henüz eşitlenmedi.
+          {ui.syncPending}
           <button
             type="button"
             onClick={() => router.refresh()}
             className="rounded-lg border border-[var(--pms-amber)] px-2 py-1 text-xs font-bold"
           >
-            Yenile
+            {ui.refresh}
           </button>
         </div>
       ) : null}
