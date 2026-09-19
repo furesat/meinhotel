@@ -62,6 +62,8 @@ export const LOCALIZATION_SURFACES = [
   "lib/reservation-pricing/posting-messages.ts",
   // Guest-facing surface: the public hotel websites + direct booking engine.
   "lib/website/i18n.ts",
+  // Staff-facing surface: the website CMS inside PMS settings.
+  "lib/website-settings-i18n.ts",
 ] as const;
 
 export const localeToIntlTag = (locale: SupportedLocale): string => {

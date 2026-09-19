@@ -211,3 +211,27 @@ placeholder (gradient + monogram) instead of a broken frame. Adding one:
 insert into public.website_media (hotel_id, collection, url, alt, sort_order)
 values ('<hotel-id>', 'hero', 'https://…/hero.jpg', '{"de":"Außenansicht"}'::jsonb, 1);
 ```
+
+## 12. Managing a website from the PMS (Settings → Website)
+
+No SQL is needed to run a tenant website. `Settings → Website` edits everything
+through the normal authenticated, RLS-aware client — the hotel comes from the
+signed-in user's membership, never from the form:
+
+| Panel | Writes |
+| --- | --- |
+| Website & languages | `website_sites` columns (slug, published, locales, default locale, currency, payment modes) |
+| Brand, Copy, Contact, Conditions, SEO | the matching JSONB column, merged over what is stored (so fields the form does not render survive) |
+| Room content | `website_room_content` for an EXISTING PMS room type — capacity and prices stay in the PMS |
+| Extras | `website_extras` (price entered in major units, stored as cents) |
+| Photos | uploads to the public `website-media` bucket under `<hotel_id>/<collection>/…`, then a `website_media` row |
+| Domains | `website_domains`; a hostname is stored unverified and only routes once it is marked verified |
+
+Localized fields render one input per published language. List fields
+(highlights, amenities) are **translated line by line**: the first line of each
+language belongs to the same item.
+
+Photo storage (`20260919140000_website_media_storage.sql`) is a single public
+bucket; isolation is by path and enforced by storage policies through
+`public.owns_website_media_path()`, so a member can only ever write inside their
+own hotel's folder. Deleting a photo removes the row and the file.
