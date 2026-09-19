@@ -31,6 +31,7 @@ function initials(name: string): string {
 export default async function DashboardPage() {
   const language = await getAppLanguage();
   const t = getDictionary(language).dashboard;
+  const locale = language === "tr" ? "tr-TR" : language === "en" ? "en-US" : "de-DE";
   const hotel = await getCurrentHotel();
   if (!hotel) return <NoHotelState />;
   const today = hotelToday(hotel.timezone);
@@ -202,7 +203,7 @@ export default async function DashboardPage() {
       {
         label: t.occupancy,
         glyph: "▦",
-        value: `%${metrics.occupancyPercent}`,
+        value: new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(metrics.occupancyPercent / 100),
         sub: `${metrics.occupiedTonight.length}/${metrics.sellableRooms} ${t.roomsUnit}`,
         tone: "blue",
         href: "/room-rack",
