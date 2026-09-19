@@ -117,6 +117,12 @@ const de = {
   reservationUpdated: "Reservierung aktualisiert",
   updateFailed: "Aktualisierung fehlgeschlagen",
   reservationSearch: "Reservierung suchen",
+  paymentPending: "Zahlung offen",
+  specialNote: "Besondere Notiz",
+  groupBooking: "Gruppenbuchung",
+  partialPaymentOpen: "Teilzahlung offen",
+  openBalanceLabel: "Offen",
+  frontDeskSource: "Rezeption",
 };
 
 type ReceptionStrings = typeof de;
@@ -237,6 +243,12 @@ const en: ReceptionStrings = {
   reservationUpdated: "Reservation updated",
   updateFailed: "Update failed",
   reservationSearch: "Search reservation",
+  paymentPending: "Payment pending",
+  specialNote: "Special note",
+  groupBooking: "Group booking",
+  partialPaymentOpen: "Partial payment open",
+  openBalanceLabel: "Open",
+  frontDeskSource: "Front desk",
 };
 
 const tr: ReceptionStrings = {
@@ -355,6 +367,12 @@ const tr: ReceptionStrings = {
   reservationUpdated: "Rezervasyon güncellendi",
   updateFailed: "Güncelleme başarısız",
   reservationSearch: "Rezervasyon ara",
+  paymentPending: "Ödeme bekliyor",
+  specialNote: "Özel not",
+  groupBooking: "Grup rezervasyonu",
+  partialPaymentOpen: "Kısmi ödeme açık",
+  openBalanceLabel: "Açık",
+  frontDeskSource: "Resepsiyon",
 };
 
 export const receptionStrings: Record<AppLanguage, ReceptionStrings> = { de, en, tr };
