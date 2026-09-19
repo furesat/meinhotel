@@ -66,7 +66,7 @@ const de = {
   markOutOfOrder: "Außer Betrieb setzen",
   roomDetails: "Zimmerdetails",
   availability: "Verfügbarkeit",
-  openRoomRack: "Zimmerstatus öffnen",
+  openRoomRack: "Zimmerplan öffnen",
   cancel: "Abbrechen",
   apply: "Anwenden",
   guest: "Gast",
@@ -125,9 +125,9 @@ const de = {
   frontDeskSource: "Rezeption",
 };
 
-type Front DeskStrings = typeof de;
+type ReceptionStrings = typeof de;
 
-const en: Front DeskStrings = {
+const en: ReceptionStrings = {
   locale: "en-US",
   statusLabels: {
     inquiry: "Inquiry",
@@ -222,7 +222,7 @@ const en: Front DeskStrings = {
   offlineWritesDisabled: "Offline mode: Saving is disabled.",
   capacity: (count: number) => `Capacity: ${count} people`,
   manualDailyRate: "Manual daily rate (optional)",
-  manualDailyRatePlaceholder: "Saved to notes when there is no rate plan",
+  manualDailyRatePlaceholder: "Saved to notes when there is no rate code",
   note: "Note",
   noFreeRooms: "No free room is shown for these dates. Change the dates.",
   freeRooms: "Available rooms:",
@@ -251,12 +251,12 @@ const en: Front DeskStrings = {
   frontDeskSource: "Front desk",
 };
 
-const tr: Front DeskStrings = {
+const tr: ReceptionStrings = {
   locale: "tr-TR",
   statusLabels: {
     inquiry: "Ön rezervasyon",
-    confirmed: "Bekleyen giriş",
-    checked_in: "Konaklayan",
+    confirmed: "Onaylı",
+    checked_in: "Check-in",
     checked_out: "Check-out",
     cancelled: "İptal",
     no_show: "No-show",
@@ -346,7 +346,7 @@ const tr: Front DeskStrings = {
   offlineWritesDisabled: "Çevrimdışı mod: Kayıt kapalı.",
   capacity: (count: number) => `Kapasite: ${count} kişi`,
   manualDailyRate: "Manuel günlük fiyat (opsiyonel)",
-  manualDailyRatePlaceholder: "Rate Codeı yoksa nota kaydedilir",
+  manualDailyRatePlaceholder: "Fiyat kodu yoksa nota kaydedilir",
   note: "Not",
   noFreeRooms: "Bu tarihlerde boş oda görünmüyor. Tarihleri değiştirin.",
   freeRooms: "Müsait odalar:",
@@ -375,4 +375,4 @@ const tr: Front DeskStrings = {
   frontDeskSource: "Resepsiyon",
 };
 
-export const receptionStrings: Record<AppLanguage, Front DeskStrings> = { de, en, tr };
+export const receptionStrings: Record<AppLanguage, ReceptionStrings> = { de, en, tr };
