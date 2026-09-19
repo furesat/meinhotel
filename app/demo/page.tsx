@@ -13,10 +13,10 @@ const dictionary = {
   de: {
     heading: "Das echte MeinHotel PMS testen",
     body: "Dieser Zugang öffnet die echte Anwendung mit einem separaten Musterhotel. Die vollständigen PMS-Module stehen zum Ausprobieren bereit.",
-    code: "Demo-Zugangscode",
+    code: "Demo-Passwort",
     submit: "Echtes PMS öffnen",
     warning: "Nur Demo-Daten verwenden: Änderungen an diesem gemeinsamen Musterhotel können für andere Besucher sichtbar sein.",
-    invalid: "Der Demo-Zugangscode ist nicht korrekt.",
+    invalid: "Das Demo-Passwort ist nicht korrekt.",
     unavailable: "Der Demo-Zugang wird noch eingerichtet. Bitte versuchen Sie es später erneut.",
     back: "Zur Anmeldung",
     setup: "Der Zugang zum Musterhotel wird derzeit eingerichtet.",
@@ -24,10 +24,10 @@ const dictionary = {
   en: {
     heading: "Try the real MeinHotel PMS",
     body: "This sign-in opens the actual application with a separate sample hotel. Explore the complete PMS modules.",
-    code: "Demo access code",
+    code: "Demo password",
     submit: "Open the real PMS",
     warning: "Use sample data only: changes to this shared demo hotel may be visible to other visitors.",
-    invalid: "The demo access code is incorrect.",
+    invalid: "The demo password is incorrect.",
     unavailable: "The demo account is being set up. Please try again later.",
     back: "Back to sign-in",
     setup: "The sample hotel access is currently being configured.",
@@ -52,10 +52,7 @@ export default async function DemoPage({ searchParams }: Props) {
   const t = dictionary[lang];
   const error = (await searchParams)?.error;
   const configured = Boolean(
-    process.env.DEMO_USER_EMAIL &&
-      process.env.DEMO_USER_PASSWORD &&
-      process.env.DEMO_HOTEL_ID &&
-      process.env.DEMO_ACCESS_CODE,
+    process.env.DEMO_USER_EMAIL && process.env.DEMO_HOTEL_ID,
   );
 
   return (
