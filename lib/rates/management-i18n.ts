@@ -4,16 +4,16 @@ const de = {
   plans: {
     title: "Ratencodes",
     subtitle: "Verkaufspläne mit Verpflegungs- und Preistypen. Die Pläne können später im Buchungssystem und bei Google Hotel veröffentlicht werden.",
-    sync: (count: number) => `Zimmerkategorien synchronisieren${count ? ` (${count} nicht verknüpft)` : " ✓"}`,
+    sync: (count: number) => `Zimmertypen synchronisieren${count ? ` (${count} nicht verknüpft)` : " ✓"}`,
     name: "Name", code: "Code", mealCodeGoogle: "Verpflegungscode (Google)",
     boardType: "Verpflegungsart", rateType: "Preistyp", agency: "Agentur",
     agencySpecial: "Agentur (agenturspezifischer Tarif)", allChannels: "Allgemein – alle Kanäle",
     adultMeal: "Verpflegungszuschlag Erwachsene (€/Nacht)", childMeal: "Verpflegungszuschlag Kinder (€/Nacht)",
     adultExtra: "Erwachsenenzuschlag (€)", childExtra: "Kinderzuschlag (€)",
-    refundable: "Erstattbar", create: "Preisplan anlegen", general: "Allgemein",
+    refundable: "Erstattbar", create: "Ratencode anlegen", general: "Allgemein",
     board: "Verpflegung", rate: "Preistyp", inactive: "Inaktiv", mealCode: "Verpflegungscode",
     refund: "Erstattung", active: "Aktiv", save: "Speichern",
-    empty: "Noch keine Preispläne vorhanden. Erstellen Sie oben einen Plan (z. B. BAR).",
+    empty: "Noch keine Ratencodes vorhanden. Erstellen Sie oben einen Plan (z. B. BAR).",
     mealLabels: {
       RO: "RO · Nur Zimmer", BB: "BB · Frühstück", HB: "HB · Halbpension",
       FB: "FB · Vollpension", AI: "AI · All-inclusive",
@@ -21,9 +21,9 @@ const de = {
   },
   calendar: {
     title: "Ratenkalender",
-    subtitle: "Saison- und Zeitraumpreise: Übernachtungspreise und Verkaufsbeschränkungen pro Zimmertyp und Preisplan. Diese Werte können später für Buchungssystem und Google Hotel verwendet werden.",
-    createRoomTypes: "Erstellen Sie zuerst Zimmertypen über „Zimmerkategorien synchronisieren“ unter Preispläne. ",
-    createPlan: "Erstellen Sie mindestens einen Preisplan (z. B. BAR).",
+    subtitle: "Saison- und Zeitraumpreise: Übernachtungspreise und Verkaufsbeschränkungen pro Zimmertyp und Ratencode. Diese Werte können später für Buchungssystem und Google Hotel verwendet werden.",
+    createRoomTypes: "Erstellen Sie zuerst Zimmertypen über „Zimmertypen synchronisieren“ unter Ratencodes. ",
+    createPlan: "Erstellen Sie mindestens einen Ratencode (z. B. BAR).",
     roomType: "Zimmertyp", plan: "Ratencode", start: "Beginn", end: "Ende (einschließlich)",
     nightlyPrice: "Preis pro Nacht", minStay: "Mindestaufenthalt (Nächte)",
     maxStay: "Maximalaufenthalt (Nächte)", closedArrival: "Anreise gesperrt",
@@ -52,16 +52,16 @@ type RateManagementStrings = typeof de;
 const en: RateManagementStrings = {
   plans: {
     title: "Rate Codes", subtitle: "Sellable plans linked to meal plans and rate types. The plans can later be published in the booking engine and Google Hotel.",
-    sync: (count) => `Sync room categories${count ? ` (${count} unlinked)` : " ✓"}`,
+    sync: (count) => `Sync room types${count ? ` (${count} unlinked)` : " ✓"}`,
     name: "Name", code: "Code", mealCodeGoogle: "Meal plan code (Google)",
     boardType: "Board type", rateType: "Rate type", agency: "Agency",
     agencySpecial: "Agency (agency-specific rates)", allChannels: "General – all channels",
     adultMeal: "Adult meal supplement (€/night)", childMeal: "Child meal supplement (€/night)",
     adultExtra: "Adult supplement (€)", childExtra: "Child supplement (€)",
-    refundable: "Refundable", create: "Create rate plan", general: "General",
+    refundable: "Refundable", create: "Create rate code", general: "General",
     board: "Board", rate: "Rate type", inactive: "Inactive", mealCode: "Meal plan code",
     refund: "Refundable", active: "Active", save: "Save",
-    empty: "No rate plans yet. Create a plan above (e.g. BAR).",
+    empty: "No rate codes yet. Create a plan above (e.g. BAR).",
     mealLabels: {
       RO: "RO · Room only", BB: "BB · Breakfast", HB: "HB · Half board",
       FB: "FB · Full board", AI: "AI · All-inclusive",
@@ -69,9 +69,9 @@ const en: RateManagementStrings = {
   },
   calendar: {
     title: "Rate calendar",
-    subtitle: "Seasonal and period pricing: nightly rates and sales restrictions by room type and rate plan. These values may later feed the booking engine and Google Hotel.",
-    createRoomTypes: "First create room types using “Sync room categories” under Rate plans. ",
-    createPlan: "Create at least one rate plan (e.g. BAR).",
+    subtitle: "Seasonal and period pricing: nightly rates and sales restrictions by room type and rate code. These values may later feed the booking engine and Google Hotel.",
+    createRoomTypes: "First create room types using “Sync room types” under Rate Codes. ",
+    createPlan: "Create at least one rate code (e.g. BAR).",
     roomType: "Room type", plan: "Plan", start: "Start", end: "End (inclusive)",
     nightlyPrice: "Nightly rate", minStay: "Minimum stay (nights)",
     maxStay: "Maximum stay (nights)", closedArrival: "Closed to arrival",
@@ -98,8 +98,8 @@ const en: RateManagementStrings = {
 };
 const tr: RateManagementStrings = {
   plans: {
-    title: "Fiyat Planları", subtitle: "Pansiyon ve fiyat tipi tanımlarına bağlı satış planları. Planlar ileride rezervasyon motorunda ve Google Hotel'de yayınlanabilir.",
-    sync: (count) => `Oda kategorilerini eşitle${count ? ` (${count} bağlantısız)` : " ✓"}`,
+    title: "Fiyat Kodları", subtitle: "Pansiyon ve fiyat tipi tanımlarına bağlı satış planları. Planlar ileride rezervasyon motorunda ve Google Hotel'de yayınlanabilir.",
+    sync: (count) => `Oda tiplerini eşitle${count ? ` (${count} bağlantısız)` : " ✓"}`,
     name: "Ad", code: "Kod", mealCodeGoogle: "Pansiyon kodu (Google)",
     boardType: "Pansiyon tanımı", rateType: "Fiyat tipi", agency: "Acente",
     agencySpecial: "Acente (acenteye özel fiyatlar)", allChannels: "Genel – tüm kanallar",
@@ -108,7 +108,7 @@ const tr: RateManagementStrings = {
     refundable: "İade edilebilir", create: "Plan oluştur", general: "Genel",
     board: "Pansiyon", rate: "Fiyat tipi", inactive: "Pasif", mealCode: "Pansiyon kodu",
     refund: "İade", active: "Aktif", save: "Kaydet",
-    empty: "Henüz fiyat planı yok. Yukarıdaki formdan ilk planı (ör. BAR) oluşturun.",
+    empty: "Henüz fiyat kodu yok. Yukarıdaki formdan ilk planı (ör. BAR) oluşturun.",
     mealLabels: {
       RO: "RO · Sadece oda", BB: "BB · Kahvaltı", HB: "HB · Yarım pansiyon",
       FB: "FB · Tam pansiyon", AI: "AI · Her şey dahil",
@@ -116,9 +116,9 @@ const tr: RateManagementStrings = {
   },
   calendar: {
     title: "Fiyat Takvimi",
-    subtitle: "Sezon ve dönem fiyatları: oda tipi ve fiyat planı bazında gecelik fiyatlar ile satış kısıtlamaları. Bu değerler ileride rezervasyon motoru ve Google Hotel için kullanılabilir.",
-    createRoomTypes: "Önce Fiyat Planları sayfasında “Oda kategorilerini eşitle” ile oda tiplerini oluşturun. ",
-    createPlan: "Fiyat Planları sayfasından en az bir plan (ör. BAR) oluşturun.",
+    subtitle: "Sezon ve dönem fiyatları: oda tipi ve fiyat kodu bazında gecelik fiyatlar ile satış kısıtlamaları. Bu değerler ileride rezervasyon motoru ve Google Hotel için kullanılabilir.",
+    createRoomTypes: "Önce Fiyat Kodları sayfasında “Oda tiplerini eşitle” ile oda tiplerini oluşturun. ",
+    createPlan: "Fiyat Kodları sayfasından en az bir plan (ör. BAR) oluşturun.",
     roomType: "Oda tipi", plan: "Plan", start: "Başlangıç", end: "Bitiş (dahil)",
     nightlyPrice: "Gecelik fiyat", minStay: "Min. konaklama (gece)",
     maxStay: "Maks. konaklama (gece)", closedArrival: "Girişe kapalı",
