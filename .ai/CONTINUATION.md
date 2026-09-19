@@ -28,7 +28,7 @@ vfy:
   n: "Connected Netlify reader failed internally on repeated calls; no site ID, domain control or actual deploy was available."
 db:
 - "Existing Supabase MeinHotel project ACTIVE_HEALTHY, 69 public tables with RLS. Do not create a second Supabase project for hostname switch."
-- "Production lacks search_reception_stays/read_reception_account. They belong to separate pending reception PR; never deploy that PR without its reviewed migration."
+- "Applied reviewed read-only 202609070001_reception_read_models.sql to production via Supabase migration API under generated version 20260919112730 (reception_read_models_for_current_pms). Both RPCs exist; authenticated execute granted, anon denied; 69 public tables have RLS. Local migration file has an older version name, so reconcile migration history with Supabase CLI before a future full db push."
 - "Auth Site URL / allowed redirect domains must be changed with Supabase Auth management settings after Netlify site is reachable, not by SQL."
 risk:
 - "app.fures.tech DNS and HTTPS not verified; leave old Vercel instance and portfolio link unchanged until smoke tests pass."
