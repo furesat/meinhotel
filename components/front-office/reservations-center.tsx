@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/components/i18n/language-context";
+import type { AppLanguage } from "@/lib/i18n";
 import {
   reservationCenterEnumLabel,
   reservationCenterOperatorLabel,
@@ -41,7 +42,6 @@ import {
 import {
   buildQuickView,
   countActiveConditions,
-  describeCondition,
   emptyFilterGroup,
   evaluateFilterGroup,
   isFilterGroup,
@@ -181,6 +181,40 @@ function setCombinator(group: ReservationFilterGroup, id: string, combinator: "a
 const DENSITY_PAD: Record<string, string> = { compact: "6px 12px", standard: "8px 12px", comfortable: "10px 12px" };
 const DENSITY_FS: Record<string, string> = { compact: "12px", standard: "12.5px", comfortable: "13px" };
 const LOAD_CAP = 2000;
+
+function describeConditionLocalized(
+  condition: ReservationFilterCondition,
+  language: AppLanguage,
+) {
+  const ui = reservationsCenterStrings[language];
+  const field = RESERVATION_FILTER_FIELDS.find((item) => item.id === condition.field);
+  const fieldLabel = ui.fields[condition.field] ?? field?.label ?? condition.field;
+  const opLabel = reservationCenterOperatorLabel(language, condition.operator);
+  if (VALUELESS_OPERATORS.has(condition.operator)) return `${fieldLabel}: ${opLabel}`;
+  if (LIST_OPERATORS.has(condition.operator)) {
+    const list = Array.isArray(condition.value) ? condition.value.map(String) : [];
+    const labels = list.map((value) =>
+      field?.options
+        ? reservationCenterEnumLabel(language, condition.field, value)
+        : value,
+    );
+    return `${fieldLabel} ${opLabel}: ${labels.join(", ")}`;
+  }
+  const money = field?.type === "money";
+  const format = (value: unknown) =>
+    money ? String(Number(value ?? 0) / 100) : String(value ?? "");
+  if (RANGE_OPERATORS.has(condition.operator)) {
+    return `${fieldLabel} ${opLabel} ${format(condition.value)} – ${format(condition.valueTo)}`;
+  }
+  if (condition.operator === "last_n_days") {
+    return `${fieldLabel}: ${opLabel.replace("N", String(condition.value ?? ""))}`;
+  }
+  const value = String(condition.value ?? "");
+  const valueLabel = field?.options
+    ? reservationCenterEnumLabel(language, condition.field, value)
+    : format(condition.value);
+  return `${fieldLabel} ${opLabel} ${valueLabel}`;
+}
 
 export function ReservationsCenter({
   rows,
@@ -936,7 +970,7 @@ export function ReservationsCenter({
         {filters
           ? flattenConditions(filters).map((c) => (
               <span key={c.id} className="flex items-center gap-1.5 rounded-[7px] bg-[var(--pms-accent-soft)] py-1 pl-2.5 pr-1 text-xs font-semibold text-[var(--pms-accent)]" style={{ opacity: c.disabled ? 0.5 : 1 }}>
-                {describeCondition(c)}
+                {describeConditionLocalized(c, language)}
                 <span
                   onMouseDown={(e) => { e.preventDefault(); patchConfig({ filters: pruneEmpty(removeGroupNode(filters, c.id)) }); setActiveQuickView("all"); }}
                   className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-[5px] bg-black/10"
