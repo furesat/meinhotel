@@ -62,6 +62,10 @@ export async function middleware(request: NextRequest) {
   const target = resolveTenantRoute({ hostname, pathname }, ROUTING);
   if (target.kind === "website") return websiteRewrite(request, target);
 
+  // Public product tour uses only fictional, in-memory examples and never
+  // calls the database. Keep the existing PMS routes and API auth-protected.
+  if (pathname === "/demo") return NextResponse.next();
+
   const { supabaseResponse, user } = await updateSession(request);
 
   const isLogin = pathname.startsWith("/login");
