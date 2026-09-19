@@ -14,8 +14,8 @@ import { bookingHref, localeAlternates, websiteHref, websiteUrl, WEBSITE_ROUTES 
 
 const CONFIG: HostRoutingConfig = {
   rootDomains: ["meinhotel.app"],
-  appHosts: ["localhost", "app.meinhotel.app"],
-  appSuffixes: [".vercel.app"],
+  appHosts: ["localhost", "app.meinhotel.app", "app.fures.tech"],
+  appSuffixes: [".vercel.app", ".netlify.app"],
 };
 
 test("hostnames are normalized (case, port, trailing dot) or rejected", () => {
@@ -32,6 +32,8 @@ test("the PMS hosts are never resolved as a tenant website", () => {
   assert.equal(isAppHost("meinhotel.app", CONFIG), true); // bare platform domain
   assert.equal(isAppHost("www.meinhotel.app", CONFIG), true);
   assert.equal(isAppHost("meinhotel.vercel.app", CONFIG), true);
+  assert.equal(isAppHost("app.fures.tech", CONFIG), true);
+  assert.equal(isAppHost("meinhotel.netlify.app", CONFIG), true);
   assert.equal(isAppHost("hotel-a.meinhotel.app", CONFIG), false);
   assert.equal(isAppHost("www.hotel-a.com", CONFIG), false);
 });
@@ -67,6 +69,8 @@ test("route resolution covers custom domain, subdomain and path slug", () => {
   });
   // The PMS itself stays the PMS.
   assert.deepEqual(resolveTenantRoute({ hostname: "localhost", pathname: "/dashboard" }, CONFIG), { kind: "app" });
+  assert.deepEqual(resolveTenantRoute({ hostname: "app.fures.tech", pathname: "/login" }, CONFIG), { kind: "app" });
+  assert.deepEqual(resolveTenantRoute({ hostname: "meinhotel.netlify.app", pathname: "/dashboard" }, CONFIG), { kind: "app" });
   assert.deepEqual(resolveTenantRoute({ hostname: null, pathname: "/reception" }, CONFIG), { kind: "app" });
   // A malformed slug is refused rather than guessed.
   assert.deepEqual(resolveTenantRoute({ hostname: "localhost", pathname: "/hotel/../etc/passwd" }, CONFIG), { kind: "app" });
