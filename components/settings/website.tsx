@@ -175,6 +175,7 @@ export function WebsiteSection({
   domains,
   openGroup,
   origin,
+  serviceKeyConfigured,
 }: {
   w: WebsiteSettingsStrings;
   hotel: Row;
@@ -186,6 +187,8 @@ export function WebsiteSection({
   domains: Row[];
   openGroup?: string;
   origin: string;
+  /** Without the server key the public site cannot read anything at all. */
+  serviceKeyConfigured: boolean;
 }) {
   // What the live site currently resolves to — the forms start from exactly
   // that, whether it comes from a website row or from the PMS defaults.
@@ -249,6 +252,9 @@ export function WebsiteSection({
               Booking Engine ↗
             </Link>
           </div>
+          {!serviceKeyConfigured ? (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{w.serviceKeyMissing}</p>
+          ) : null}
           {!config.published ? (
             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               {w.fields.published}: ✗

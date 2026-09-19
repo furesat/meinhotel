@@ -145,7 +145,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
       {section === "reasons" && <Reasons rows={reasons ?? []} hotelId={hotel.id} s={s}/>}
       {section === "cancellation-rules" && <CancellationRules rows={cancellationRules ?? []} hotelId={hotel.id} s={s}/>}
       {section === "booking-engine" && <BookingEngineSection hotel={hotel} />}
-      {section === "website" && <WebsiteSection w={websiteStrings} hotel={hotel} site={websiteSites[0] ?? null} roomTypes={roomTypes ?? []} roomContent={websiteRoomContent} extras={websiteExtras} media={websiteMedia} domains={websiteDomains} openGroup={openGroup} origin={websiteOrigin} />}
+      {section === "website" && <WebsiteSection w={websiteStrings} hotel={hotel} site={websiteSites[0] ?? null} roomTypes={roomTypes ?? []} roomContent={websiteRoomContent} extras={websiteExtras} media={websiteMedia} domains={websiteDomains} openGroup={openGroup} origin={websiteOrigin} serviceKeyConfigured={Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)} />}
       {section === "revenue-codes" && <RevenueCodes rows={revenueCodes ?? []} departments={departments ?? []} taxRates={taxRates ?? []} hotelId={hotel.id} s={s} currency={hotel.currency}/>}
       {section === "products" && <DefinitionProducts products={products ?? []} departments={departments ?? []} revenueCodes={revenueCodes ?? []} taxRates={taxRates ?? []} hotelId={hotel.id} s={s} currency={hotel.currency}/>}
       {section === "pos-definitions" && <PosDefinitions outlets={posOutlets ?? []} tables={posTables ?? []} departments={departments ?? []} revenueCodes={revenueCodes ?? []} hotelId={hotel.id} canManage={canManagePos} s={s}/>}

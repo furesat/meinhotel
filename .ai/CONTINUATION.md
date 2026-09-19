@@ -1,38 +1,41 @@
 st: stable
 phase: active
-last: "Created isolated fictional Alpin Panorama Grand Resort DEMO with 80 rooms, 5 categories and types, 5 rate plans, 60 fictional guests, 48 sample reservations, 90 days of prices, POS tables and Austrian sample master settings. The demo user has exactly one hotel membership. A dedicated real PMS demo sign-in now uses the user's existing Supabase Auth password with the configured demo email and hotel ID."
+last: "Merged the hotel website platform onto the migrated production environment: rebased the website/CMS work onto main, pinned the Netlify Next.js runtime (a deploy without it published .next as static files and every route answered 'Page not found'), and made a missing SUPABASE_SERVICE_ROLE_KEY say so instead of 404."
 chg:
-- f: server/actions/demo.ts
+- f: netlify.toml
   a: fix
-  n: "Visitors enter dedicated demo Supabase account password; real Supabase Auth, exactly-one membership and configured sample hotel must match before /dashboard."
-- f: app/demo/page.tsx
+  n: "Pin @netlify/plugin-nextjs and keep publish=.next; a runtime-less deploy has no server, middleware or Server Actions."
+- f: package.json
   a: fix
-  n: "No second server-side demo password or access code is required."
-- f: tests/public-demo.test.ts
+  n: "Install the Next.js runtime as an exact devDependency so the build cannot skip it."
+- f: app/site/[tenant]/[locale]/layout.tsx
+  a: fix
+  n: "Unconfigured deployment (no service-role key) renders an explanation instead of a bare 404."
+- f: components/settings/website.tsx
+  a: feat
+  n: "Settings → Website warns when the public site cannot read data."
+- f: tests/website-demo-seed.test.ts
   a: test
-  n: "Cover absence of extra secrets and real PMS tenant membership verification."
-- f: README.md
-  a: docs
-  n: "Document seeded hotel and existing demo account password workflow."
-- f: .ai/MAP.md
-  a: docs
-  n: "Update public demo auth entry mapping."
+  n: "Regression guard: runtime pinned in netlify.toml AND package.json, no SPA catch-all."
+- f: tests/docs-consistency.test.ts
+  a: fix
+  n: "The rolling snapshot is checked for shape, not for one past PR's title."
 db:
-- "Fictional hotel created through create_hotel_with_owner with transaction-local auth.uid set to the dedicated demo user; no change to the owner's separate hotel."
-- "80 rooms, 5 room categories/types, 5 board/rate plans, 90-day example rate_calendar and POS master settings. 60 fictional guests and 48 fictional reservations."
-- "No actual legal identity, IBAN or tax ID in the fictional hotel; example tax values and prices are not official fiscal advice."
+- "No schema change in this step. Already applied earlier: 20260915120000 (website platform), 20260919120000 (demo hotel website seed), 20260919140000 (website-media storage bucket + policies)."
 env:
-- "Netlify meinHotel site holds DEMO_USER_EMAIL and DEMO_HOTEL_ID. DEMO_ACCESS_CODE from earlier iteration is obsolete and should be deleted. Do not store the actual demo account password in Netlify."
+- "Netlify site fureshotel (app.fures.tech) has NEXT_PUBLIC_SUPABASE_URL/ANON_KEY, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_APP_HOST, DEMO_USER_EMAIL, DEMO_HOTEL_ID."
+- "MISSING: SUPABASE_SERVICE_ROLE_KEY (server-only). Public hotel websites and the booking engine cannot read a tenant without it."
+- "Optional for <slug>.fures.tech websites: NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN=fures.tech plus a wildcard *.fures.tech domain on the Netlify site."
 vfy:
-- c: "Supabase isolation and seeded row counts"
+- c: "typecheck, lint, unit tests, next build"
   r: pass
-- c: "GitHub PR CI, merged deploy and external login"
-  r: skip
-  n: "Confirm with tools after merging, and ask user to refresh /dashboard to see newly seeded sample hotel."
+- c: "Netlify production deploy serves functions again (plugin_state != none)"
+  r: pending
+  n: "Check the next deploy after this merge; the broken one was 6aaeec3d with zero functions."
 risk:
-- "Shared demo user has owner role on its OWN fictional hotel, can change/delete sample data and show such edits to other visitors. Periodic demo reset recommended."
+- "The live site stays 404 until a deploy runs WITH the runtime; a zip/API deploy of .next reproduces the failure."
 next:
-- "Verify PR CI and Netlify production deployment."
-- "Open /demo with existing dedicated demo account password and verify /dashboard lists Alpin Panorama Grand Resort."
+- "After the deploy: set SUPABASE_SERVICE_ROLE_KEY, then open /hotel/alpin-panorama/de."
+- "Add the wildcard *.fures.tech domain and flip website_domains.verified when DNS is live."
 avoid:
-- "Never add demo user to the real hotel, expose owner credentials, weaken RLS or present fictional rates as real commercial offers."
+- "Never expose the service-role key as a NEXT_PUBLIC_ variable, never add a SPA catch-all redirect, never deploy .next without the Next.js runtime."

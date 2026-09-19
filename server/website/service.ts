@@ -92,6 +92,16 @@ function db(): any | null {
 }
 
 /**
+ * Whether this deployment can serve public websites at all. Without
+ * SUPABASE_SERVICE_ROLE_KEY every tenant lookup returns null, which would
+ * otherwise be indistinguishable from "unknown hotel" — and a deployment
+ * mistake would look like a broken link.
+ */
+export function websiteServiceConfigured(): boolean {
+  return createServiceClient() !== null;
+}
+
+/**
  * Resolve the tenant behind a routing key. The key is either a hostname (custom
  * domain) or a slug (platform subdomain / dev path / hotel id). Ambiguity is
  * never guessed: an unknown key resolves to null and the visitor gets a 404.

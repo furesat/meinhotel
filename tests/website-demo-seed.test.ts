@@ -65,8 +65,28 @@ test("the platform hostname is seeded unverified until DNS is live", () => {
 
 test("Netlify serves the PMS and every tenant website from one deploy", () => {
   const netlify = readFileSync("netlify.toml", "utf8");
-  assert.match(netlify, /package = "@netlify\/plugin-nextjs"/);
   assert.match(netlify, /command = "npm run build"/);
+  assert.match(netlify, /publish = "\.next"/);
   // The host decides the tenant, so responses must vary by Host.
   assert.match(netlify, /Vary = "Host, Accept-Language"/);
+  // A static export or SPA catch-all would silently kill SSR, middleware and
+  // Server Actions — the whole tenant routing lives there.
+  assert.equal(/\/\* +\/index\.html/.test(netlify), false);
+});
+
+test("the Next.js runtime is pinned, not left to auto-detection", () => {
+  // Regression guard: a deploy without the runtime published .next as plain
+  // static files and every route answered "Page not found" (deploy 6aaeec3d,
+  // plugin_state "none", zero functions).
+  const netlify = readFileSync("netlify.toml", "utf8");
+  assert.match(netlify, /\[\[plugins\]\]/);
+  assert.match(netlify, /package = "@netlify\/plugin-nextjs"/);
+
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
+    devDependencies?: Record<string, string>;
+    dependencies?: Record<string, string>;
+  };
+  const pinned = pkg.devDependencies?.["@netlify/plugin-nextjs"] ?? pkg.dependencies?.["@netlify/plugin-nextjs"];
+  assert.ok(pinned, "@netlify/plugin-nextjs must be installed so the build cannot skip the runtime");
+  assert.match(pinned, /^\d+\.\d+\.\d+$/, "pin an exact runtime version");
 });

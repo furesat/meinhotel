@@ -10,6 +10,8 @@ const de = {
   subtitle:
     "Die öffentliche Website dieses Hotels: Inhalte, Marke, Fotos und Buchungsoptionen. Zimmer, Preise und Verfügbarkeit kommen unverändert aus dem PMS.",
   openSite: "Website öffnen",
+  serviceKeyMissing:
+    "Die öffentliche Website kann derzeit keine Daten lesen: SUPABASE_SERVICE_ROLE_KEY fehlt in der Deployment-Umgebung.",
   save: "Speichern",
   add: "Hinzufügen",
   remove: "Entfernen",
@@ -142,6 +144,8 @@ const en: WebsiteSettingsStrings = {
   subtitle:
     "This hotel's public website: content, brand, photos and booking options. Rooms, rates and availability come straight from the PMS.",
   openSite: "Open website",
+  serviceKeyMissing:
+    "The public website cannot read any data right now: SUPABASE_SERVICE_ROLE_KEY is missing in the deployment environment.",
   save: "Save",
   add: "Add",
   remove: "Remove",
@@ -270,6 +274,8 @@ const tr: WebsiteSettingsStrings = {
   subtitle:
     "Bu otelin herkese açık web sitesi: içerik, marka, fotoğraflar ve rezervasyon seçenekleri. Oda, fiyat ve müsaitlik doğrudan PMS'ten gelir.",
   openSite: "Siteyi aç",
+  serviceKeyMissing:
+    "Genel web sitesi şu anda veri okuyamıyor: dağıtım ortamında SUPABASE_SERVICE_ROLE_KEY tanımlı değil.",
   save: "Kaydet",
   add: "Ekle",
   remove: "Sil",

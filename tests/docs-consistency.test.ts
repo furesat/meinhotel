@@ -14,9 +14,10 @@ const COMMERCIAL_MIGRATION = "20260724120000_commercial_pricing_core.sql";
 
 test("the commercial migration filename referenced in docs actually exists", () => {
   assert.ok(MIGRATIONS.includes(COMMERCIAL_MIGRATION), "migration file present in the repo");
-  for (const [name, doc] of [["data map", DATA_MAP], ["continuation", CONTINUATION]] as const) {
-    assert.match(doc, new RegExp(COMMERCIAL_MIGRATION.replace(/\./g, "\\.")), `${name} names the real migration file`);
-  }
+  // The data map documents THIS migration permanently. (.ai/CONTINUATION.md is a
+  // rolling snapshot of the change in flight, so it is only held to the generic
+  // "never name a migration that does not exist" rule below.)
+  assert.match(DATA_MAP, new RegExp(COMMERCIAL_MIGRATION.replace(/\./g, "\\.")), "data map names the real migration file");
 });
 
 test("docs never reference a migration filename that does not exist", () => {
@@ -64,11 +65,12 @@ test("the data map states that owner/manager RLS hardening is already included",
   assert.doesNotMatch(DATA_MAP, /marks the role-aware tightening as a follow-up/i);
 });
 
-test("the continuation snapshot uses the current PR title and real counts", () => {
-  assert.match(CONTINUATION, /agency-contract commercial pricing foundation/i, "current PR title");
-  assert.doesNotMatch(
-    CONTINUATION,
-    /commercial pricing engine/i,
-    "the superseded PR title must not remain in the snapshot",
-  );
+test("the continuation snapshot keeps the shape the next session reads", () => {
+  // It describes whatever change is in flight, so its CONTENT moves; what must
+  // not drift is the structure the next session relies on.
+  for (const key of ["st:", "phase:", "last:", "chg:", "vfy:", "next:", "avoid:"]) {
+    assert.ok(CONTINUATION.includes(key), `continuation snapshot is missing the "${key}" section`);
+  }
+  const last = CONTINUATION.match(/^last: "([^"]+)"/m);
+  assert.ok(last && last[1].trim().length > 20, "the snapshot must say what the last change actually was");
 });
