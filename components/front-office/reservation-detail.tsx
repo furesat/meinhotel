@@ -353,6 +353,7 @@ export function ReservationDetail({
             </div>
           </div>
           <ReservationWorkspaceTabs
+            ui={ui}
             activeTab={tab}
             reservation={reservation}
             rooms={rooms}
@@ -411,6 +412,7 @@ function normalizeWorkspaceTab(
 }
 
 function ReservationWorkspaceTabs({
+  ui,
   activeTab,
   reservation,
   rooms,
@@ -439,6 +441,7 @@ function ReservationWorkspaceTabs({
   editOccupants,
   editOccupantsPricing,
 }: {
+  ui: (typeof reservationDetailStrings)["de"];
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
