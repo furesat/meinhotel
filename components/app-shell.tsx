@@ -74,18 +74,6 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.frontOffice,
     },
     {
-      href: "/rooms",
-      label: nav.rooms,
-      icon: Home,
-      section: nav.sections.frontOffice,
-    },
-    {
-      href: "/rooms/categories",
-      label: nav.roomCategories,
-      icon: Home,
-      section: nav.sections.frontOffice,
-    },
-    {
       href: "/rooms/available",
       label: nav.availableRooms,
       icon: Home,
