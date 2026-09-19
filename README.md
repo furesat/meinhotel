@@ -147,35 +147,33 @@ successful Netlify deploy, DNS, TLS, Supabase Auth redirect or tenant end-to-end
 workflow; each needs a live check.
 ## Real PMS demonstration account
 
-`/demo` is an entry into the **actual** authenticated MeinHotel application:
-a visitor enters an access code; a server-side action signs in a dedicated
-Supabase Auth user with the **same** PMS application and the usual RLS checks.
-After sign-in, the visitor is redirected to `/dashboard` and can navigate
-the real reception, reservation, housekeeping, pricing and other modules.
+`/demo` signs visitors in to the **actual** protected MeinHotel application,
+not a duplicate mock interface. The dedicated Supabase demo Auth user has one
+membership in a **separate fictional hotel**. Visitors enter that user's own
+Supabase Auth password on the form. After successful normal authentication,
+the server verifies the account identity and sole hotel membership before
+redirecting to the existing `/dashboard`.
 
-Do not use any owner's or real customer's login for the demo. Provision one
-new user through the supported Supabase Auth Users dashboard / Admin API.
-Sign in with this account and create a separate sample hotel through the normal
-`create_hotel_with_owner` onboarding flow; seed only fictional hotel, room,
-guest and booking details. The demo user should belong to exactly **one**
-hotel. Do not add real users or import real customer data into that tenant.
+The dedicated demo account is `demo@fures.tech` and its seeded hotel is
+`Alpin Panorama Grand Resort | DEMO`. The sample tenant contains fictional
+rooms, prices, guests and reservations. Never use an owner's or a real
+customer's account for demonstrations; never import real guest data into
+the shared sample hotel.
 
-Set these **server-only**, non-`NEXT_PUBLIC_` hosting environment variables
-for the dedicated MeinHotel site, then redeploy:
+Required **server-only** Netlify environment variables:
 
-- `DEMO_USER_EMAIL`: address of the dedicated Supabase demo Auth user.
-- `DEMO_USER_PASSWORD`: the dedicated user's private Auth password.
-- `DEMO_HOTEL_ID`: UUID of the *separate sample hotel*, never a real hotel.
-- `DEMO_ACCESS_CODE`: code shared with companies to unlock the real demo.
+- `DEMO_USER_EMAIL=demo@fures.tech`
+- `DEMO_HOTEL_ID`: the UUID of the separate fictional sample hotel.
 
-The demo password and access code are never included in repository code or
-client-side markup. The server-side action checks the demo user's identity and
-exactly-one membership against `DEMO_HOTEL_ID` before redirecting. If the
-account is not provisioned or any setting is missing, the demo page fails
-closed with a setup notice; it never falls back to a real customer's account.
+No `DEMO_USER_PASSWORD` or additional `DEMO_ACCESS_CODE` environment variable
+is required. Do **not** put the demo password in source code, public variables
+or this README. The owner may share the demo account's own Supabase password
+with prospective hotel customers. This password cannot grant access to the
+owner's separate hotel, which has separate Supabase Auth credentials and RLS.
 
-Visitors share the same demo hotel and may change or delete fictional records;
-those changes may be visible to other visitors. Keep the access code private
-to intended recipients and plan a demo-data reset before wider public sharing.
-This is not a read-only tenant. No real PMS route, permissions, invoice/payment
-rules or RLS policy is bypassed; no service-role key is required.
+A visitor to this shared demo tenant may edit its *fictional* bookings,
+room settings and other demo data and other demo visitors may see the changes.
+Clean/reset sample data before important demonstrations. This demo is not
+read-only. Billing fields and fiscalization must remain explicitly fictional;
+the seed intentionally supplies no actual VAT ID, bank account or legal
+business identity. No real PMS route or RLS rule is bypassed.
