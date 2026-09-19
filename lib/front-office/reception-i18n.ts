@@ -26,7 +26,7 @@ const de = {
     arrivals: "Anreisen",
     departures: "Abreisen",
     vip: "VIP",
-    free: "Freie Zimmer",
+    free: "Verfügbare Zimmer",
     dirty: "Schmutzige Zimmer",
     out_of_order: "Außer Betrieb",
     cancelled: "Storniert",
@@ -96,10 +96,10 @@ const de = {
   offlineWritesDisabled: "Offline-Modus: Speichern ist deaktiviert.",
   capacity: (count: number) => `Kapazität: ${count} Personen`,
   manualDailyRate: "Manueller Tagespreis (optional)",
-  manualDailyRatePlaceholder: "Wird als Notiz gespeichert, wenn kein Preisplan vorhanden ist",
+  manualDailyRatePlaceholder: "Wird als Notiz gespeichert, wenn kein Ratencode vorhanden ist",
   note: "Notiz",
   noFreeRooms: "Für diese Daten werden keine freien Zimmer angezeigt. Bitte Daten ändern.",
-  freeRooms: "Freie Zimmer:",
+  freeRooms: "Verfügbare Zimmer:",
   keyboardHint: "Enter: wählen · ⌘/Ctrl+Enter: speichern · Esc: schließen · ⌘/Ctrl+Shift+G: neuer Gast",
   saveCheckIn: "Speichern + Check-in",
   saving: "Wird gespeichert…",
@@ -125,13 +125,13 @@ const de = {
   frontDeskSource: "Rezeption",
 };
 
-type ReceptionStrings = typeof de;
+type Front DeskStrings = typeof de;
 
-const en: ReceptionStrings = {
+const en: Front DeskStrings = {
   locale: "en-US",
   statusLabels: {
     inquiry: "Inquiry",
-    confirmed: "Pending arrival",
+    confirmed: "Confirmed",
     checked_in: "In house",
     checked_out: "Departed",
     cancelled: "Cancelled",
@@ -152,7 +152,7 @@ const en: ReceptionStrings = {
     arrivals: "Arrivals",
     departures: "Departures",
     vip: "VIP",
-    free: "Free rooms",
+    free: "Available rooms",
     dirty: "Dirty rooms",
     out_of_order: "Out of order",
     cancelled: "Cancelled",
@@ -225,7 +225,7 @@ const en: ReceptionStrings = {
   manualDailyRatePlaceholder: "Saved to notes when there is no rate plan",
   note: "Note",
   noFreeRooms: "No free room is shown for these dates. Change the dates.",
-  freeRooms: "Free rooms:",
+  freeRooms: "Available rooms:",
   keyboardHint: "Enter: select · ⌘/Ctrl+Enter: save · Esc: close · ⌘/Ctrl+Shift+G: new guest",
   saveCheckIn: "Save + Check-in",
   saving: "Saving…",
@@ -251,13 +251,13 @@ const en: ReceptionStrings = {
   frontDeskSource: "Front desk",
 };
 
-const tr: ReceptionStrings = {
+const tr: Front DeskStrings = {
   locale: "tr-TR",
   statusLabels: {
     inquiry: "Ön rezervasyon",
     confirmed: "Bekleyen giriş",
     checked_in: "Konaklayan",
-    checked_out: "Çıkış yaptı",
+    checked_out: "Check-out",
     cancelled: "İptal",
     no_show: "No-show",
   },
@@ -346,10 +346,10 @@ const tr: ReceptionStrings = {
   offlineWritesDisabled: "Çevrimdışı mod: Kayıt kapalı.",
   capacity: (count: number) => `Kapasite: ${count} kişi`,
   manualDailyRate: "Manuel günlük fiyat (opsiyonel)",
-  manualDailyRatePlaceholder: "Rate planı yoksa nota kaydedilir",
+  manualDailyRatePlaceholder: "Rate Codeı yoksa nota kaydedilir",
   note: "Not",
   noFreeRooms: "Bu tarihlerde boş oda görünmüyor. Tarihleri değiştirin.",
-  freeRooms: "Boş odalar:",
+  freeRooms: "Müsait odalar:",
   keyboardHint: "Enter: seç · ⌘/Ctrl+Enter: kaydet · Esc: kapat · ⌘/Ctrl+Shift+G: yeni misafir",
   saveCheckIn: "Kaydet + Check-in",
   saving: "Kaydediliyor…",
@@ -375,4 +375,4 @@ const tr: ReceptionStrings = {
   frontDeskSource: "Resepsiyon",
 };
 
-export const receptionStrings: Record<AppLanguage, ReceptionStrings> = { de, en, tr };
+export const receptionStrings: Record<AppLanguage, Front DeskStrings> = { de, en, tr };
