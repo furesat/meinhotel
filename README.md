@@ -100,3 +100,48 @@ Add these environment variables in Vercel:
 - `NEXT_PUBLIC_SITE_URL` (optional but recommended for canonical sitemap URLs)
 
 Then deploy normally.
+
+## Netlify deployment at app.fures.tech
+
+MeinHotel remains a dedicated Next.js app. Keep it separate from the Fures marketing
+site, which has its own repository, routes, and Netlify project. Do not point the
+marketing site's publish directory at this project, and do not replace it with a
+static export: authenticated SSR, Server Actions, middleware, and API routes are
+required.
+
+1. Connect `furesat/meinhotel` (`main`) to a **new dedicated Netlify site**.
+   `netlify.toml` sets `npm run build` and `.next` for the OpenNext runtime.
+   Do not add a `/* /index.html 200` SPA redirect.
+2. In that dedicated site's environment, set:
+   - `NEXT_PUBLIC_SUPABASE_URL` to the URL of the **existing** MeinHotel project.
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` to its **publishable / legacy anon** key
+     (the code currently expects the legacy `ANON_KEY` variable name).
+   - `NEXT_PUBLIC_SITE_URL=https://app.fures.tech`
+   - `NEXT_PUBLIC_APP_HOST=app.fures.tech`
+   - When configuring tenant-specific hotel sites, preserve the existing
+     `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN` rather than replacing it with
+     `fures.tech`: the new `app` hostname is the protected PMS, not a hotel.
+   Do not copy any Vercel secret or service-role key to a public variable.
+3. Add `app.fures.tech` in **that MeinHotel Netlify site's** Domain management.
+   Use the exact CNAME target provided by Netlify for that site in your domain's
+   actual DNS provider. Do not repoint the apex `fures.tech` or the Fures
+   marketing website. Wait for Netlify's HTTPS certificate to become active.
+4. In the **existing** Supabase project's Auth URL configuration, make
+   `https://app.fures.tech` the Site URL only after the new site is ready.
+   Keep `https://meinhotel.vercel.app/**` as an allowed redirect while the old
+   Vercel deployment remains in use; allow the exact
+   `https://app.fures.tech/auth/confirm` callback for email sign-ups.
+   Ensure the email-confirmation template uses the configured redirect and
+   existing `/auth/confirm` route, then test sign-up and existing login.
+   A new Supabase project, schema reset, seed data, or changed RLS is **not**
+   required to point another host to the same existing database.
+5. After DNS and env configuration, deploy and test logged-out redirect,
+   email sign-up/confirmation, login, hotel isolation, reception, bookings,
+   front-office mutations and PDF download on the new hostname.
+   Only then switch portfolio links and decide whether to keep or redirect
+   the Vercel hostname.
+
+Local / CI verification: `npm run typecheck && npm run lint && npm test && npm run build`.
+A successful Next.js build or passing unit tests are **not** proof of a
+successful Netlify deploy, DNS, TLS, Supabase Auth redirect or tenant end-to-end
+workflow; each needs a live check.

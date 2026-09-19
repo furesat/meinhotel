@@ -1,0 +1,14 @@
+# Dedicated MeinHotel PMS site. Connect this repository as a NEW Netlify site;
+# do not deploy it over the Fures marketing site's existing Netlify project.
+# The Next.js runtime is auto-installed by Netlify: no static export,
+# SPA catch-all redirect, or manually pinned legacy adapter.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and
+# NEXT_PUBLIC_SITE_URL must be set in the Netlify site's environment settings.
+# The anon key is browser-safe; NEVER put a service_role key in public env.
