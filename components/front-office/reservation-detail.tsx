@@ -195,12 +195,13 @@ export function ReservationDetail({
         ps={ps}
         source={source}
         t={t}
+        ui={ui}
       />
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
         <aside className="hidden rounded-2xl border bg-slate-50 p-4 text-sm lg:block">
           <h3 className="font-semibold">{t.workspace.quickSummary}</h3>
           <dl className="mt-3 grid gap-2">
-            <Info label="Reservation" value={reservation.id.slice(0, 8)} />
+            <Info label={t.workspace.fields.reference} value={reservation.id.slice(0, 8)} />
             <Info
               label={t.workspace.fields.guest}
               value={formatGuestName(reservation.guests)}
@@ -279,6 +280,7 @@ export function ReservationDetail({
             <StatusActions
               reservation={reservation}
               t={t}
+              ui={ui}
               folioBalanceCents={folio.openBalanceCents}
               cancelReasons={cancelReasons}
               cancelReasonRequired={cancelReasonRequired}
@@ -1394,12 +1396,14 @@ function MobileWorkspaceSummary({
   ps,
   source,
   t,
+  ui,
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
   source: string;
   t: Dictionary;
+  ui: (typeof reservationDetailStrings)["de"];
 }) {
   return (
     <div className="rounded-2xl border bg-white p-4 shadow-sm lg:hidden">
@@ -1453,6 +1457,7 @@ function MobileWorkspaceSummary({
         <StatusActions
           reservation={reservation}
           t={t}
+          ui={ui}
           folioBalanceCents={folio.openBalanceCents}
         />
       </div>
@@ -1841,12 +1846,14 @@ export function CreateDrawer({
 function StatusActions({
   reservation,
   t,
+  ui,
   folioBalanceCents,
   cancelReasons = [],
   cancelReasonRequired = false,
 }: {
   reservation: FrontOfficeReservation;
   t: Dictionary;
+  ui: (typeof reservationDetailStrings)["de"];
   folioBalanceCents: number;
   cancelReasons?: CancelReasonOption[];
   cancelReasonRequired?: boolean;
@@ -1867,6 +1874,7 @@ function StatusActions({
             reservation={reservation}
             status={status}
             label={t.reservations.actions[status]}
+            ui={ui}
             reasons={cancelReasons}
             reasonRequired={cancelReasonRequired && status === "cancelled"}
           />
@@ -1884,7 +1892,7 @@ function StatusActions({
               }
             >
               {status === "checked_in" && !reservation.room_id
-                ? "Zimmer fehlt"
+                ? ui.roomMissing
                 : t.reservations.actions[status]}
             </Button>
             {status === "checked_out" && folioBalanceCents > 0 ? (
@@ -1904,12 +1912,14 @@ function CancelWithReason({
   reservation,
   status,
   label,
+  ui,
   reasons,
   reasonRequired,
 }: {
   reservation: FrontOfficeReservation;
   status: "cancelled" | "no_show";
   label: string;
+  ui: (typeof reservationDetailStrings)["de"];
   reasons: CancelReasonOption[];
   reasonRequired: boolean;
 }) {
@@ -1930,7 +1940,7 @@ function CancelWithReason({
         <input type="hidden" name="id" value={reservation.id} />
         <input type="hidden" name="status" value={status} />
         <label className="text-xs font-semibold text-slate-600">
-          Neden{reasonRequired ? " *" : ""}
+          {ui.reason}{reasonRequired ? " *" : ""}
           <select
             name="cancel_reason_id"
             required={reasonRequired}
@@ -1946,8 +1956,8 @@ function CancelWithReason({
           </select>
         </label>
         <label className="text-xs font-semibold text-slate-600">
-          Not
-          <Input name="cancel_note" placeholder="Opsiyonel açıklama" className="mt-1 font-normal" />
+          {ui.note}
+          <Input name="cancel_note" placeholder={ui.optionalNote} className="mt-1 font-normal" />
         </label>
         <Button type="submit" size="sm" variant="secondary">
           {label}
