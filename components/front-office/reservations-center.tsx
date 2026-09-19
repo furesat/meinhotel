@@ -12,7 +12,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import type { AppLanguage } from "@/lib/i18n";
-import { reservationCommandText } from "@/lib/front-office/reservation-command-i18n";
+import {
+  reservationCommandReason,
+  reservationCommandText,
+} from "@/lib/front-office/reservation-command-i18n";
 import {
   reservationCenterEnumLabel,
   reservationCenterOperatorLabel,
@@ -912,8 +915,8 @@ export function ReservationsCenter({
                       key={command.id}
                       type="button"
                       disabled={!resolved.enabled}
-                      title={resolved.disabledReason ?? command.label}
-                      onClick={() => void runReservationCommand(command, selectedCtx, runtime, onCommandResult)}
+                      title={reservationCommandReason(language, resolved.disabledReason) ?? reservationCommandText(language, command.id, { label: command.label }).label}
+                      onClick={() => void runReservationCommand(command, selectedCtx, runtime, onCommandResult, language)}
                       className="flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold disabled:opacity-40"
                     >
                       {command.glyph} {(() => {
@@ -947,8 +950,8 @@ export function ReservationsCenter({
                 key={command.id}
                 type="button"
                 disabled={!enabled}
-                title={disabledReason ?? command.label}
-                onClick={() => selectedCtx && void runReservationCommand(command, selectedCtx, runtime, onCommandResult)}
+                title={reservationCommandReason(language, disabledReason) ?? reservationCommandText(language, command.id, { label: command.label }).label}
+                onClick={() => selectedCtx && void runReservationCommand(command, selectedCtx, runtime, onCommandResult, language)}
                 className="flex h-[34px] items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold disabled:opacity-40"
                 style={{ background: soft(command.destructive ? "red" : "green"), color: v(command.destructive ? "red" : "green") }}
               >
