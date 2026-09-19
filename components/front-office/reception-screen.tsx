@@ -1434,7 +1434,10 @@ function reservationTimelineMetrics(
   };
 }
 
-function reservationSmartBadges(reservation: FrontOfficeReservation) {
+function reservationSmartBadges(
+  reservation: FrontOfficeReservation,
+  ui: (typeof receptionStrings)["de"],
+) {
   const guests = [
     reservation.guests,
     ...(reservation.reservation_guests?.map((guest) => guest.guests) ?? []),
@@ -1443,12 +1446,12 @@ function reservationSmartBadges(reservation: FrontOfficeReservation) {
     reservation.notes?.toLowerCase().includes("balance") ||
     reservation.notes?.toLowerCase().includes("payment") ||
     reservation.notes?.toLowerCase().includes("bakiye")
-      ? { icon: "💳", label: "Payment pending" }
+      ? { icon: "💳", label: ui.paymentPending }
       : null,
     guests.some((guest) => guest.vip) ? { icon: "⭐", label: "VIP" } : null,
-    reservation.notes ? { icon: "📝", label: "Special note" } : null,
+    reservation.notes ? { icon: "📝", label: ui.specialNote } : null,
     guests.length > 1 || reservation.adults + reservation.children >= 4
-      ? { icon: "👥", label: "Group booking" }
+      ? { icon: "👥", label: ui.groupBooking }
       : null,
   ].filter(Boolean) as { icon: string; label: string }[];
 }
@@ -1491,12 +1494,17 @@ function paymentAccent(status: "paid" | "partial" | "unpaid") {
   return "var(--pms-red)";
 }
 
-function balanceLabel(reservation: FrontOfficeReservation, balance: number, currency: string) {
+function balanceLabel(
+  reservation: FrontOfficeReservation,
+  balance: number,
+  currency: string,
+  ui: (typeof receptionStrings)["de"],
+) {
   if (balance > 0) return formatMoneyCents(balance, currency);
   const status = paymentStatusFor(reservation);
   if (status === "paid") return formatMoneyCents(0, currency);
-  if (status === "partial") return "Teilzahlung offen";
-  return "Offen";
+  if (status === "partial") return ui.partialPaymentOpen;
+  return ui.openBalanceLabel;
 }
 
 function reservationGuestNames(reservation: FrontOfficeReservation) {
@@ -1507,11 +1515,14 @@ function reservationGuestNames(reservation: FrontOfficeReservation) {
   return names.length ? names : ["—"];
 }
 
-function sourceLabel(reservation: FrontOfficeReservation) {
+function sourceLabel(
+  reservation: FrontOfficeReservation,
+  ui: (typeof receptionStrings)["de"],
+) {
   return (
     (reservation as { agency_id?: string | null }).agency_id ||
     (reservation as { source?: string | null }).source ||
-    "Front Desk"
+    ui.frontDeskSource
   );
 }
 
@@ -1554,7 +1565,7 @@ function ReservationBar({
   const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
   const tone = toneFor(reservation, colorMode);
   const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
-  const smartBadges = reservationSmartBadges(reservation);
+  const smartBadges = reservationSmartBadges(reservation, ui);
   const isTooShort = metrics.width < 75;
   const showSmartBadges = metrics.width >= 132 && smartBadges.length > 0;
   const guestName = formatGuestName(reservation.guests);
@@ -1586,7 +1597,7 @@ function ReservationBar({
           element.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}
-      title={`${guestName} · ${ui.people}: ${occupantSummary} · ${reservation.check_in} → ${reservation.check_out} · ${ui.balance}: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · ${ui.warning}: ${warningText}` : ""}`}
+      title={`${guestName} · ${ui.people}: ${occupantSummary} · ${reservation.check_in} → ${reservation.check_out} · ${ui.balance}: ${balanceLabel(reservation, balance, currency, ui)}${warningText ? ` · ${ui.warning}: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
         // No hover on touch — a tap would arm the peek popup and never get the
         // mouseleave that dismisses it.
@@ -1744,9 +1755,9 @@ function ReservationBar({
         <div className="grid gap-1 text-[var(--pms-text-dim)]">
           <span>{ui.people}: {occupantSummary} ({reservation.adults} {ui.adults.toLocaleLowerCase(ui.locale)} · {reservation.children} {ui.children.toLocaleLowerCase(ui.locale)})</span>
           <span>{ui.names}: {allGuestNames.join(", ")}</span>
-          <span>{ui.totalBalance}: {balanceLabel(reservation, balance, currency)}</span>
+          <span>{ui.totalBalance}: {balanceLabel(reservation, balance, currency, ui)}</span>
           <span>{ui.phone}: {reservation.guests?.phone ?? "—"}</span>
-          <span>{ui.source}: {sourceLabel(reservation)}</span>
+          <span>{ui.source}: {sourceLabel(reservation, ui)}</span>
           <span>{ui.warningNote}: {warningText ?? "—"}</span>
         </div>
       </div>
