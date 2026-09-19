@@ -2070,7 +2070,7 @@ const tr: Dictionary = {
     occupancyTrend: "7 Günlük Doluluk Trendi",
     averageShort: "ort.",
     realizedConfirmed: "Gerçekleşen + onaylı rezervasyonlar",
-    housekeeping: "Housekeeping",
+    housekeeping: "Kat Hizmetleri",
     all: "Tümü",
     roomsUnit: "oda",
     current: "Güncel",
