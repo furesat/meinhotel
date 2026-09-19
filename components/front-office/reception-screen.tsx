@@ -2096,12 +2096,13 @@ function ContextMenu({
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
   onShowDay: (kind: "arrivals" | "departures", date: string) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const left = Math.min(ctx.x, window.innerWidth - 276);
   const top = Math.max(8, Math.min(ctx.y, window.innerHeight - 460));
   return (
     <>
       <button
-        aria-label="Menüyü kapat"
+        aria-label={ui.closeMenu}
         className="fixed inset-0 z-[59] cursor-default"
         type="button"
         onClick={onClose}
@@ -2114,7 +2115,7 @@ function ContextMenu({
         <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
           {reservation
             ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
-            : `Oda işlemleri${ctx.date ? ` · ${ctx.date}` : ""}`}
+            : `${ui.roomActions}${ctx.date ? ` · ${ctx.date}` : ""}`}
         </div>
         {reservation ? (
           // Reservation bar → the SHARED command registry (same list as the
@@ -2138,7 +2139,7 @@ function ContextMenu({
                 onClose();
               }}
             >
-              Yeni rezervasyon
+              {ui.newReservation}
             </CtxBtn>
             <CtxBtn
               glyph="→"
@@ -2149,29 +2150,29 @@ function ContextMenu({
                 onClose();
               }}
             >
-              Walk-in (bugün giriş)
+              {ui.walkInToday}
             </CtxBtn>
             {ctx.date ? (
               <>
                 <hr className="my-1 border-[var(--pms-border)]" />
                 <CtxBtn glyph="▾" onClick={() => { onShowDay("arrivals", ctx.date!); onClose(); }}>
-                  Bu tarihteki girişleri göster
+                  {ui.showArrivalsOnDate}
                 </CtxBtn>
                 <CtxBtn glyph="▴" onClick={() => { onShowDay("departures", ctx.date!); onClose(); }}>
-                  Bu tarihteki çıkışları göster
+                  {ui.showDeparturesOnDate}
                 </CtxBtn>
               </>
             ) : null}
             <hr className="my-1 border-[var(--pms-border)]" />
             <div className="px-3 pb-0.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">
-              Housekeeping
+              {ui.housekeeping}
             </div>
             {(
               [
-                ["clean", "Temiz işaretle", "✦"],
-                ["dirty", "Kirli işaretle", "▨"],
-                ["inspected", "Kontrol edildi", "✓"],
-                ["out_of_order", "Hizmet dışı işaretle", "⊘"],
+                ["clean", ui.markClean, "✦"],
+                ["dirty", ui.markDirty, "▨"],
+                ["inspected", ui.markInspected, "✓"],
+                ["out_of_order", ui.markOutOfOrder, "⊘"],
               ] as const
             ).map(([status, label, glyph]) => (
               <form
@@ -2194,9 +2195,9 @@ function ContextMenu({
               </form>
             ))}
             <hr className="my-1 border-[var(--pms-border)]" />
-            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>Oda detayları</CtxLink>
-            <CtxLink href="/rooms/available" onClose={onClose}>Müsaitlik</CtxLink>
-            <CtxLink href="/room-rack" onClose={onClose}>Oda rafını aç</CtxLink>
+            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>{ui.roomDetails}</CtxLink>
+            <CtxLink href="/rooms/available" onClose={onClose}>{ui.availability}</CtxLink>
+            <CtxLink href="/room-rack" onClose={onClose}>{ui.openRoomRack}</CtxLink>
           </>
         )}
       </div>
@@ -3001,9 +3002,11 @@ function Legend({ label, tone }: { label: string; tone: string }) {
 function HkCount({
   status,
   rooms,
+  label,
 }: {
   status: HousekeepingStatus;
   rooms: FrontOfficeRoom[];
+  label: string;
 }) {
   const tone = hkTone[status];
   return (
@@ -3016,7 +3019,7 @@ function HkCount({
     >
       {rooms.filter((room) => room.housekeeping_status === status).length}
       <br />
-      {housekeepingLabels[status].split(" ")[0]}
+      {label.split(" ")[0]}
     </div>
   );
 }
