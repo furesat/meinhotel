@@ -86,6 +86,8 @@ export type DashboardUiStrings = {
   current: string;
   noData: string;
   alertsTasks: string;
+  upcomingArrivals: string;
+  noUpcomingArrivals: string;
 };
 
 export function DashboardScreen({
@@ -264,8 +266,7 @@ export function DashboardScreen({
             ))}
           </div>
           <div className="mb-2 text-[11px] uppercase tracking-[0.8px] text-[var(--pms-text-faint)]">
-            {ui.realizedConfirmed === "" ? "" : null}
-            {language === "de" ? "Kommende Anreisen" : language === "en" ? "Upcoming arrivals" : "Yaklaşan Girişler"}
+            {ui.upcomingArrivals}
           </div>
           {data.arrivals.length ? (
             data.arrivals.map((a) => (
@@ -298,7 +299,7 @@ export function DashboardScreen({
             ))
           ) : (
             <p className="py-4 text-center text-[12px] text-[var(--pms-text-dim)]">
-              {ui.noData}
+              {ui.noUpcomingArrivals}
             </p>
           )}
         </div>
