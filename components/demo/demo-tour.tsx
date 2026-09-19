@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import type { AppLanguage } from "@/lib/i18n";
 
 type Section = "dashboard" | "reception" | "reservations" | "rooms" | "housekeeping" | "finance" | "rates";
+type RelativeDay = "today" | "tomorrow" | "minus1" | "minus2" | "minus3" | "plus2" | "plus3" | "plus4";
 type DemoReservation = {
   id: string;
   room: string;
   guest: string;
-  arrival: string;
-  departure: string;
+  arrival: RelativeDay;
+  departure: RelativeDay;
   status: "arrival" | "in_house" | "departure" | "confirmed";
   amount: number;
 };
@@ -123,7 +124,7 @@ export function DemoTour({ initialLanguage }: { initialLanguage: AppLanguage }) 
         </tr></thead>
         <tbody>{rows.map((r) => <tr key={r.id} className="border-t border-slate-700/60 text-slate-200">
           <td className="px-4 py-3"><span className="font-semibold">{r.guest}</span><span className="block text-xs text-slate-500">{r.id}</span></td>
-          <td className="px-4 py-3">{r.room}</td><td className="px-4 py-3 text-xs text-slate-400">{t[r.arrival as keyof typeof t]} → {t[r.departure as keyof typeof t]}</td>
+          <td className="px-4 py-3">{r.room}</td><td className="px-4 py-3 text-xs text-slate-400">{t[r.arrival]} → {t[r.departure]}</td>
           <td className="px-4 py-3">{pill(status(r.status), r.status)}</td><td className="px-4 py-3">{money(r.amount)}</td>
           <td className="px-4 py-3"><button type="button" onClick={() => setSelected(r)} className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-100 hover:border-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400">{t.view}</button></td>
         </tr>)}</tbody>
@@ -136,7 +137,7 @@ export function DemoTour({ initialLanguage }: { initialLanguage: AppLanguage }) 
   const todayArrivals = RESERVATIONS.filter((r) => r.status === "arrival").length;
   const todayDepartures = RESERVATIONS.filter((r) => r.status === "departure").length;
   const kpis = [
-    { label: t.occupancy, value: "67%", note: "8 / 12", glyph: "▦" },
+    { label: t.occupancy, value: Math.round(occupied / ROOMS.length * 100) + "%", note: occupied + " / " + ROOMS.length, glyph: "▦" },
     { label: t.arriving, value: String(todayArrivals), note: t.today, glyph: "↘" },
     { label: t.departing, value: String(todayDepartures), note: t.today, glyph: "↗" },
     { label: t.available, value: String(free), note: "12 " + t.room.toLowerCase(), glyph: "◫" },
@@ -177,7 +178,7 @@ export function DemoTour({ initialLanguage }: { initialLanguage: AppLanguage }) 
     </div>
     {selected ? <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" onClick={() => setSelected(null)}>
       <div role="dialog" aria-modal="true" aria-labelledby="demo-reservation-title" onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-600 bg-[#151e2d] p-6 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><p className={small}>{t.example} · {selected.id}</p><h2 id="demo-reservation-title" className="mt-2 text-xl font-bold">{t.guestDetails}</h2></div><button type="button" aria-label={t.close} onClick={() => setSelected(null)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm hover:bg-slate-800">{t.close}</button></div>
-        <dl className="mt-5 space-y-3 text-sm">{[[t.guest,selected.guest],[t.room,selected.room],[t.stay,t[selected.arrival as keyof typeof t] + " → " + t[selected.departure as keyof typeof t]],[t.status,status(selected.status)],[t.total,money(selected.amount)]].map(([label,value]) => <div key={label} className="flex justify-between gap-3 border-b border-slate-700/60 pb-2"><dt className="text-slate-400">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl><p className="mt-5 text-xs text-amber-200">{t.noActions}</p></div>
+        <dl className="mt-5 space-y-3 text-sm">{[[t.guest,selected.guest],[t.room,selected.room],[t.stay,t[selected.arrival] + " → " + t[selected.departure]],[t.status,status(selected.status)],[t.total,money(selected.amount)]].map(([label,value]) => <div key={label} className="flex justify-between gap-3 border-b border-slate-700/60 pb-2"><dt className="text-slate-400">{label}</dt><dd className="font-medium">{value}</dd></div>)}</dl><p className="mt-5 text-xs text-amber-200">{t.noActions}</p></div>
     </div> : null}
   </div>;
 }
