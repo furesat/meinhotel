@@ -1,6 +1,6 @@
 st: stable
 phase: blocked
-last: "Prepared separate Netlify deployment for MeinHotel at app.fures.tech; protected app hosts and Netlify defaults updated. No production deployment or DNS changes confirmed."
+last: "Netlify connection recovered: created dedicated meinhotel-fures project (ID 2152b01e-1436-4ca9-a033-4b5dcfb00d8f) and upserted public Supabase URL/anon key and app.fures.tech host/site URL. Code is merged, but new site has no deploy or connected repository; DNS/Auth cutover not performed."
 chg:
 - f: lib/website/hostname.ts
   a: fix
@@ -25,7 +25,7 @@ vfy:
   n: "Private repository is available through connector only; no runnable checkout available in this session. Verify via CI before production cutover."
 - c: "Netlify project/DNS/deploy"
   r: fail
-  n: "Connected Netlify reader failed internally on repeated calls; no site ID, domain control or actual deploy was available."
+  n: "Netlify project now exists and env upserts were accepted, but deploy-site action returned a local source-directory CLI instruction; GitHub checkout is unavailable in this runtime, and domain settings/repo linking are not exposed by the connector."
 db:
 - "Existing Supabase MeinHotel project ACTIVE_HEALTHY, 69 public tables with RLS. Do not create a second Supabase project for hostname switch."
 - "Applied reviewed read-only 202609070001_reception_read_models.sql to production via Supabase migration API under generated version 20260919112730 (reception_read_models_for_current_pms). Both RPCs exist; authenticated execute granted, anon denied; 69 public tables have RLS. Local migration file has an older version name, so reconcile migration history with Supabase CLI before a future full db push."
@@ -34,7 +34,7 @@ risk:
 - "app.fures.tech DNS and HTTPS not verified; leave old Vercel instance and portfolio link unchanged until smoke tests pass."
 - "Supabase advisor warnings exist; do not alter financial RPC grants or RLS without a separate audited migration."
 next:
-- "Connect furesat/meinhotel as a dedicated Netlify site with correct env and add the custom domain/DNS."
+- "Existing dedicated Netlify project: meinhotel-fures (2152b01e-1436-4ca9-a033-4b5dcfb00d8f). Link GitHub furesat/meinhotel main to THIS site, run its first deploy, verify public env vars were persisted, add app.fures.tech and DNS."
 - "Run CI and check build/deploy logs; check login, sign-up callback, tenant isolation and app routes on both hosts."
 - "Set Supabase Auth Site URL/redirect allowlist; after successful live tests switch Fures portfolio MeinHotel link to app.fures.tech."
 avoid:
