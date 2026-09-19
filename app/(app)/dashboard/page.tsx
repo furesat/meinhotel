@@ -3,6 +3,7 @@ import { getCurrentHotel } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/calendar/date-range";
 import { formatGuestName } from "@/components/front-office-utils";
+import { getAppLanguage, getDictionary } from "@/lib/i18n";
 import {
   calculateDashboard,
   dateNights,
@@ -28,6 +29,8 @@ function initials(name: string): string {
 }
 
 export default async function DashboardPage() {
+  const language = await getAppLanguage();
+  const t = getDictionary(language).dashboard;
   const hotel = await getCurrentHotel();
   if (!hotel) return <NoHotelState />;
   const today = hotelToday(hotel.timezone);
@@ -79,22 +82,22 @@ export default async function DashboardPage() {
   // Housekeeping ring.
   const hkStats = [
     {
-      label: "Temiz",
+      label: t.clean,
       value: rooms.filter((r) => r.housekeeping_status === "clean").length,
       tone: "green" as const,
     },
     {
-      label: "Kirli",
+      label: t.dirty,
       value: metrics.dirtyRooms.length,
       tone: "amber" as const,
     },
     {
-      label: "Kontrol",
+      label: t.inspected,
       value: metrics.inspectedRooms.length,
       tone: "blue" as const,
     },
     {
-      label: "Arıza",
+      label: t.maintenance,
       value: metrics.outOfOrderRooms.length,
       tone: "red" as const,
     },
@@ -104,7 +107,7 @@ export default async function DashboardPage() {
   const catCounts = new Map<string, number>();
   for (const room of rooms) {
     const label =
-      room.room_categories?.code ?? room.room_categories?.name ?? "Diğer";
+      room.room_categories?.code ?? room.room_categories?.name ?? t.other;
     catCounts.set(label, (catCounts.get(label) ?? 0) + 1);
   }
   const totalRooms = rooms.length || 1;
@@ -128,8 +131,8 @@ export default async function DashboardPage() {
       id: r.id,
       initials: initials(guest),
       guest,
-      detail: `${r.rooms?.number ? `Oda ${r.rooms.number}` : "Oda atanmadı"} · ${nights} gece`,
-      tag: r.check_in === today ? "Bugün" : r.check_in.slice(5),
+      detail: `${r.rooms?.number ? `${t.room} ${r.rooms.number}` : t.roomUnassigned} · ${nights} ${t.nightUnit}`,
+      tag: r.check_in === today ? t.today : r.check_in.slice(5),
       tone: r.guests?.vip ? "purple" : "blue",
       vip: Boolean(r.guests?.vip),
       href: `/reservations?selected=${r.id}`,
@@ -143,40 +146,40 @@ export default async function DashboardPage() {
   if (metrics.outOfOrderRooms.length)
     alerts.push({
       glyph: "⚒",
-      title: `${metrics.outOfOrderRooms.length} oda servis dışı`,
-      sub: "Teknik / housekeeping kontrolü",
+      title: `${metrics.outOfOrderRooms.length} ${t.outOfOrderRoomsLabel}`,
+      sub: t.technicalReview,
       tone: "red",
       href: "/room-rack?status=out_of_order",
     });
   if (metrics.dirtyRooms.length)
     alerts.push({
       glyph: "✦",
-      title: `${metrics.dirtyRooms.length} kirli oda`,
-      sub: "Temizlik bekliyor",
+      title: `${metrics.dirtyRooms.length} ${t.dirtyRoomsLabel}`,
+      sub: t.cleaningPending,
       tone: "amber",
       href: "/housekeeping",
     });
   if (arrivalsNoRoom.length)
     alerts.push({
       glyph: "!",
-      title: `${arrivalsNoRoom.length} girişte oda atanmamış`,
-      sub: "Oda planından oda ata",
+      title: `${arrivalsNoRoom.length} ${t.unassignedArrivalsLabel}`,
+      sub: t.assignRoom,
       tone: "blue",
       href: "/reception",
     });
   if (vipArrivals.length)
     alerts.push({
       glyph: "♛",
-      title: `${vipArrivals.length} VIP girişi bugün`,
-      sub: "Karşılama hazırlığı gerekli",
+      title: `${vipArrivals.length} ${t.vipArrivalsLabel}`,
+      sub: t.vipPreparation,
       tone: "purple",
       href: "/reservations?filter=arrivals",
     });
   if (!alerts.length)
     alerts.push({
       glyph: "✓",
-      title: "Bekleyen uyarı yok",
-      sub: "Operasyon yolunda",
+      title: t.noPendingAlerts,
+      sub: t.operationOnTrack,
       tone: "green",
       href: "/dashboard",
     });
@@ -197,59 +200,59 @@ export default async function DashboardPage() {
     occupancyAvg,
     kpis: [
       {
-        label: "Doluluk",
+        label: t.occupancy,
         glyph: "▦",
         value: `%${metrics.occupancyPercent}`,
-        sub: `${metrics.occupiedTonight.length}/${metrics.sellableRooms} oda`,
+        sub: `${metrics.occupiedTonight.length}/${metrics.sellableRooms} ${t.roomsUnit}`,
         tone: "blue",
         href: "/room-rack",
       },
       {
-        label: "Konaklayan",
+        label: t.inHouseGuests,
         glyph: "☺",
         value: String(metrics.inHouseGuestCount),
-        sub: "misafir",
+        sub: t.guestUnit,
         tone: "green",
         href: "/reservations?filter=in_house",
       },
       {
-        label: "Giriş / Çıkış",
+        label: t.arrivalsDepartures,
         glyph: "⇄",
         value: `${arrivalsPending}/${departuresPending}`,
-        sub: `bekleyen · giren ${arrivalsCheckedIn} / çıkan ${departuresCheckedOut}`,
+        sub: `${t.pendingShort} · ${t.arrivedShort} ${arrivalsCheckedIn} / ${t.departedShort} ${departuresCheckedOut}`,
         tone: "purple",
         href: "/reservations?filter=arrivals",
       },
       {
-        label: "Müsait Oda",
+        label: t.availableRooms,
         glyph: "◫",
         value: String(metrics.availableRooms.length),
-        sub: `${rooms.length} odadan`,
+        sub: `${rooms.length} ${t.roomsUnit}`,
         tone: "amber",
         href: "/rooms/available",
       },
     ],
     opStats: [
       {
-        label: "Bekleyen Giriş",
+        label: t.pendingArrival,
         value: String(arrivalsPending),
         tone: "green",
         href: "/reservations?filter=arrivals",
       },
       {
-        label: "Giriş Yapan",
+        label: t.checkedInToday,
         value: String(arrivalsCheckedIn),
         tone: "blue",
         href: "/reservations?filter=checked_in",
       },
       {
-        label: "Bekleyen Çıkış",
+        label: t.pendingDeparture,
         value: String(departuresPending),
         tone: "amber",
         href: "/reservations?filter=departures",
       },
       {
-        label: "Çıkış Yapan",
+        label: t.checkedOutToday,
         value: String(departuresCheckedOut),
         tone: "gray",
         href: "/reservations?filter=checked_out",
@@ -258,7 +261,7 @@ export default async function DashboardPage() {
     arrivals,
     trend,
     hk: { total: rooms.length, stats: hkStats },
-    mix: { title: "Oda Tipi Dağılımı", rows: mixRows },
+    mix: { title: t.roomTypeDistribution, rows: mixRows },
     alerts,
   };
 
@@ -266,10 +269,35 @@ export default async function DashboardPage() {
     <div className="space-y-3">
       {queryError ? (
         <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-          Veriler yüklenemedi: {queryError.message}
+          {t.loadError(queryError.message)}
         </p>
       ) : null}
-      <DashboardScreen data={data} />
+      <DashboardScreen
+        data={data}
+        language={language}
+        ui={{
+          greetingMorning: t.greetingMorning,
+          greetingDay: t.greetingDay,
+          greetingEvening: t.greetingEvening,
+          welcome: t.welcome,
+          shiftMorning: t.shiftMorning,
+          shiftEvening: t.shiftEvening,
+          shiftNight: t.shiftNight,
+          openRoomPlan: t.openRoomPlan,
+          todayOperations: t.todayOperations,
+          occupancyTrend: t.occupancyTrend,
+          averageShort: t.averageShort,
+          realizedConfirmed: t.realizedConfirmed,
+          housekeeping: t.housekeeping,
+          all: t.all,
+          roomsUnit: t.roomsUnit,
+          current: t.current,
+          noData: t.noData,
+          alertsTasks: t.alertsTasks,
+          upcomingArrivals: t.upcomingArrivals,
+          noUpcomingArrivals: t.noFutureArrivals,
+        }}
+      />
     </div>
   );
 }
