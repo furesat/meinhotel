@@ -6,27 +6,32 @@ function source(path: string) {
   return readFileSync(new URL("../" + path, import.meta.url), "utf8");
 }
 
-test("only the isolated demo route bypasses session lookup", () => {
+test("only /demo is publicly routed; live PMS retains authenticated middleware", () => {
   const middleware = source("middleware.ts");
-  const publicDemo = middleware.indexOf('if (pathname === "/demo") return NextResponse.next();');
-  const authLookup = middleware.indexOf("await updateSession(request)");
-  assert.ok(publicDemo > -1 && publicDemo < authLookup);
+  const demoRoute = middleware.indexOf('if (pathname === "/demo") return NextResponse.next();');
+  const session = middleware.indexOf("await updateSession(request)");
+  assert.ok(demoRoute >= 0 && demoRoute < session);
   assert.match(middleware, /if \(!user && !isLogin && !isAuthCallback\)/);
   assert.doesNotMatch(middleware, /pathname\.startsWith\("\/demo"\)/);
 });
 
-test("public tour is marked noindex and never fetches tenant data", () => {
-  const page = source("app/demo/page.tsx");
-  const tour = source("components/demo/demo-tour.tsx");
-  assert.match(page, /robots: \{ index: false, follow: false \}/);
-  assert.match(tour, /const RESERVATIONS: DemoReservation\[\] = \[/);
-  assert.match(tour, /const ROOMS = \[/);
-  assert.doesNotMatch(tour, /@\/lib\/supabase|createClient\(|getCurrentHotel\(|fetch\(|server\/actions|formAction|\/api\//);
+test("demo entry creates a real Supabase auth session restricted to one demo hotel", () => {
+  const action = source("server/actions/demo.ts");
+  assert.match(action, /supabase\.auth\.signInWithPassword\(\{ email, password \}\)/);
+  assert.match(action, /memberships\.length !== 1/);
+  assert.match(action, /memberships\[0\]\.hotel_id !== demoHotelId/);
+  assert.match(action, /timingSafeEqual/);
+  assert.match(action, /redirect\("\/dashboard"\)/);
+  assert.doesNotMatch(action, /service_role|SERVICE_ROLE|\.auth\.admin\./);
 });
 
-test("passwordless preview is linked from normal login without changing normal authentication", () => {
+test("demo page requires code, links into the same application, and excludes indexing", () => {
+  const page = source("app/demo/page.tsx");
   const login = source("app/(auth)/login/page.tsx");
+  assert.match(page, /form action=\{enterRealDemo\}/);
+  assert.match(page, /robots: \{ index: false, follow: false \}/);
   assert.match(login, /href="\/demo"/);
   assert.match(login, /loginAction=\{loginAction\}/);
   assert.match(login, /signUpAction=\{signUpAction\}/);
+  assert.doesNotMatch(page, /DemoTour|demo-tour/);
 });
