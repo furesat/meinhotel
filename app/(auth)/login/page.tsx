@@ -22,9 +22,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const t = await getTranslations();
   const language = await getAppLanguage();
   const demo = {
-    de: { title: "Demo ohne Anmeldung öffnen", detail: "Beispieldaten ansehen · nur Lesemodus" },
-    en: { title: "Explore demo without signing in", detail: "Fictional example data · view only" },
-    tr: { title: "Şifresiz demoyu incele", detail: "Örnek veriler · sadece görüntüleme" },
+    de: { title: "Das echte PMS testen", detail: "Mit Demo-Code im separaten Musterhotel anmelden" },
+    en: { title: "Try the real PMS", detail: "Enter the demo code to explore a separate sample hotel" },
+    tr: { title: "Gerçek PMS demosuna gir", detail: "Demo şifresiyle ayrı bir örnek otelde sistemi dene" },
   }[language];
 
   return (
