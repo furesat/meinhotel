@@ -28,7 +28,7 @@ const ROUTING: HostRoutingConfig = {
     ...parseHostList(process.env.NEXT_PUBLIC_APP_HOST),
     ...parseHostList(process.env.NEXT_PUBLIC_SITE_URL?.replace(/^https?:\/\//, "")),
   ],
-  appSuffixes: [".vercel.app"],
+  appSuffixes: [".vercel.app", ".netlify.app"],
 };
 
 function websiteRewrite(request: NextRequest, target: Extract<ReturnType<typeof resolveTenantRoute>, { kind: "website" }>) {
