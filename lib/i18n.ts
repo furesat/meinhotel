@@ -543,7 +543,7 @@ const de = {
       "Zimmerplan-Einstellungen: Standardzeitraum, Salden, Symbole, Gruppierung und Kompaktmodus folgen",
     dailyManagementReport: "Tagesbericht",
     quickPostingHint:
-      "Schnellbuchung öffnet sich an Reservierungsbalken; Direktverkauf folgt mit dem Frontkassen-Workflow.",
+      "Schnellbuchung öffnet sich an Reservierungsbalken; Direktverkauf folgt mit dem Rezeptionskassen-Workflow.",
     frontCash: "Rezeptionskasse",
     roomTypeOptional: "Zimmertyp optional",
     housekeepingWarning: "Etagenhinweis",
@@ -1573,7 +1573,7 @@ const en: Dictionary = {
       `Delete room ${n}? This is only possible if the room has no reservations.`,
   },
   categories: {
-    title: "Room Categories",
+    title: "Room Types",
     subtitle: (hotel: string) => `Manage sellable room types for ${hotel}.`,
     backToRooms: "Back to rooms",
     newCategory: "New category",
@@ -1753,7 +1753,7 @@ const en: Dictionary = {
   typeAvailability: {
     eyebrow: "Front Office",
     title: "Room Type Availability",
-    subtitle: "7-day availability overview per room category.",
+    subtitle: "7-day availability overview per room type.",
     category: "Category",
     total: "Total",
     soldOut: "Sold out",
