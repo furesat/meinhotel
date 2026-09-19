@@ -1099,8 +1099,8 @@ export function ReservationsCenter({
           >
             <div className="mb-1 border-b border-[var(--pms-border)] px-2.5 pb-2 pt-1.5 text-[11px] text-[var(--pms-text-dim)]">
               {ctxMenu.targetIds.length === 1
-                ? (() => { const r = rowById.get(ctxMenu.targetIds[0]); return r ? `Oda ${r.roomNumber ?? "—"} · ${r.guest}` : "Rezervasyon"; })()
-                : `${ctxMenu.targetIds.length} rezervasyon`}
+                ? (() => { const r = rowById.get(ctxMenu.targetIds[0]); return r ? `${ui.room} ${r.roomNumber ?? "—"} · ${r.guest}` : ui.reservation; })()
+                : ui.selectedReservations(ctxMenu.targetIds.length)}
             </div>
             <ReservationCommandList
               ctx={buildCtx(ctxMenu.targetIds)}
@@ -1174,13 +1174,14 @@ function FilterBuilder({
   onChange: (group: ReservationFilterGroup) => void;
   onClose: () => void;
 }) {
+  const ui = reservationsCenterStrings[useAppLanguage()];
   return (
     <div className="rounded-[14px] border border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <div className="text-[12.5px] font-bold">Gelişmiş Filtreler</div>
+        <div className="text-[12.5px] font-bold">{ui.advancedFilters}</div>
         <div className="flex gap-1.5">
-          <button type="button" onClick={() => onChange(emptyFilterGroup())} className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold">Temizle</button>
-          <button type="button" onClick={onClose} className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold">Kapat</button>
+          <button type="button" onClick={() => onChange(emptyFilterGroup())} className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold">{ui.clear}</button>
+          <button type="button" onClick={onClose} className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold">{ui.close}</button>
         </div>
       </div>
       <GroupEditor group={group} root onChange={onChange} onRemove={() => onChange(emptyFilterGroup())} depth={1} />
@@ -1201,6 +1202,7 @@ function GroupEditor({
   onChange: (group: ReservationFilterGroup) => void;
   onRemove: () => void;
 }) {
+  const ui = reservationsCenterStrings[useAppLanguage()];
   const patchNode = (id: string, patch: Partial<ReservationFilterCondition>) =>
     onChange(mapGroup(group, (node) => (node.id === id ? { ...node, ...patch } : node)));
   return (
@@ -1213,22 +1215,22 @@ function GroupEditor({
             onClick={() => onChange(setCombinator(group, group.id, c))}
             className="rounded-[7px] px-2.5 py-1 text-[11px] font-bold"
             style={{ background: group.combinator === c ? "var(--pms-accent)" : "var(--pms-card2)", color: group.combinator === c ? "#fff" : "var(--pms-text-dim)" }}
-          >{c === "and" ? "VE" : "VEYA"}</button>
+          >{c === "and" ? ui.and : ui.or}</button>
         ))}
         <button
           type="button"
           onClick={() => onChange(addToGroup(group, group.id, { id: nextFilterId("c"), field: "status", operator: "eq", value: "confirmed" }))}
           className="rounded-[7px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11px] font-semibold"
-        >＋ Koşul</button>
+        >＋ {ui.addCondition}</button>
         {depth < 2 ? (
           <button
             type="button"
             onClick={() => onChange(addToGroup(group, group.id, { id: nextFilterId("g"), combinator: "or", conditions: [] }))}
             className="rounded-[7px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11px] font-semibold"
-          >＋ Grup</button>
+          >＋ {ui.addGroup}</button>
         ) : null}
         {!root ? (
-          <button type="button" onClick={onRemove} className="ml-auto rounded-[7px] px-2 py-1 text-[11px] text-[var(--pms-red)]">Grubu sil</button>
+          <button type="button" onClick={onRemove} className="ml-auto rounded-[7px] px-2 py-1 text-[11px] text-[var(--pms-red)]">{ui.deleteGroup}</button>
         ) : null}
       </div>
       <div className="grid gap-1.5">
@@ -1251,7 +1253,7 @@ function GroupEditor({
           ),
         )}
         {!group.conditions.length ? (
-          <div className="px-2 py-1 text-[11.5px] text-[var(--pms-text-faint)]">Koşul yok — “＋ Koşul” ile ekleyin.</div>
+          <div className="px-2 py-1 text-[11.5px] text-[var(--pms-text-faint)]">{ui.noConditions}</div>
         ) : null}
       </div>
     </div>
@@ -1269,6 +1271,8 @@ function ConditionEditor({
   onPatch: (patch: Partial<ReservationFilterCondition>) => void;
   onRemove: () => void;
 }) {
+  const language = useAppLanguage();
+  const ui = reservationsCenterStrings[language];
   const field = RESERVATION_FILTER_FIELDS.find((f) => f.id === condition.field) ?? RESERVATION_FILTER_FIELDS[0];
   const operators = operatorsForField(field.id);
   const money = field.type === "money";
@@ -1278,7 +1282,7 @@ function ConditionEditor({
     <div className="flex flex-wrap items-center gap-1.5" style={{ opacity: condition.disabled ? 0.5 : 1 }}>
       <button
         type="button"
-        title={condition.disabled ? "Koşulu etkinleştir" : "Koşulu geçici kapat"}
+        title={condition.disabled ? ui.enableCondition : ui.disableCondition}
         onClick={() => onPatch({ disabled: !condition.disabled })}
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-[11px]"
       >{condition.disabled ? "○" : "●"}</button>
@@ -1290,18 +1294,18 @@ function ConditionEditor({
         }}
         className={INPUT}
       >
-        {RESERVATION_FILTER_FIELDS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+        {RESERVATION_FILTER_FIELDS.map((f) => <option key={f.id} value={f.id}>{ui.fields[f.id] ?? f.label}</option>)}
       </select>
       <select
         value={condition.operator}
         onChange={(e) => onPatch({ operator: e.target.value as ReservationFilterCondition["operator"], value: undefined, valueTo: undefined })}
         className={INPUT}
       >
-        {operators.map((op) => <option key={op} value={op}>{operatorLabelFor(field.id, op)}</option>)}
+        {operators.map((op) => <option key={op} value={op}>{reservationCenterOperatorLabel(language, op)}</option>)}
       </select>
       {!VALUELESS_OPERATORS.has(condition.operator) ? (
         condition.operator === "last_n_days" ? (
-          <input type="number" min={1} value={String(condition.value ?? "")} onChange={(e) => onPatch({ value: Number(e.target.value) })} placeholder="gün" className={`${INPUT} w-20`} />
+          <input type="number" min={1} value={String(condition.value ?? "")} onChange={(e) => onPatch({ value: Number(e.target.value) })} placeholder={ui.daysPlaceholder} className={`${INPUT} w-20`} />
         ) : LIST_OPERATORS.has(condition.operator) && field.options ? (
           <div className="flex flex-wrap gap-1">
             {field.options.map(([value, label]) => {
@@ -1314,7 +1318,7 @@ function ConditionEditor({
                   onClick={() => onPatch({ value: on ? list.filter((x) => x !== value) : [...list, value] })}
                   className="rounded-[7px] border px-2 py-1 text-[11px] font-semibold"
                   style={{ background: on ? "var(--pms-accent-soft)" : "var(--pms-card2)", color: on ? "var(--pms-accent)" : "var(--pms-text-dim)", borderColor: on ? "var(--pms-accent)" : "var(--pms-border)" }}
-                >{label}</button>
+                >{reservationCenterEnumLabel(language, field.id, value)}</button>
               );
             })}
           </div>
@@ -1322,7 +1326,7 @@ function ConditionEditor({
           <input
             value={Array.isArray(condition.value) ? condition.value.join(", ") : ""}
             onChange={(e) => onPatch({ value: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })}
-            placeholder="değer1, değer2"
+            placeholder={ui.valuesPlaceholder}
             className={`${INPUT} w-48`}
           />
         ) : field.type === "date" ? (
@@ -1338,18 +1342,18 @@ function ConditionEditor({
             {RANGE_OPERATORS.has(condition.operator) ? (
               <input type="number" value={numberValue(condition.valueTo)} onChange={(e) => onPatch({ valueTo: parseNumber(e.target.value) })} className={`${INPUT} w-24`} />
             ) : null}
-            {money ? <span className="text-[11px] text-[var(--pms-text-faint)]">tutar</span> : null}
+            {money ? <span className="text-[11px] text-[var(--pms-text-faint)]">{ui.amount}</span> : null}
           </>
         ) : field.options && (condition.operator === "eq" || condition.operator === "neq") ? (
           <select value={String(condition.value ?? "")} onChange={(e) => onPatch({ value: e.target.value })} className={INPUT}>
             <option value="">—</option>
-            {field.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {field.options.map(([value]) => <option key={value} value={value}>{reservationCenterEnumLabel(language, field.id, value)}</option>)}
           </select>
         ) : (
           <input value={String(condition.value ?? "")} onChange={(e) => onPatch({ value: e.target.value })} className={`${INPUT} w-40`} />
         )
       ) : null}
-      <button type="button" onClick={onRemove} title="Koşulu kaldır" className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--pms-red)]">✕</button>
+      <button type="button" onClick={onRemove} title={ui.removeCondition} className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--pms-red)]">✕</button>
     </div>
   );
 }
@@ -1364,6 +1368,7 @@ function ColumnPanel({
   onChange: (config: ReservationViewProfileConfig) => void;
   onClose: () => void;
 }) {
+  const ui = reservationsCenterStrings[useAppLanguage()];
   const dragId = useRef<string | null>(null);
   const orderedCols = [...config.columns].sort((a, b) => a.order - b.order);
 
@@ -1390,19 +1395,20 @@ function ColumnPanel({
   return (
     <div className="rounded-[14px] border border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <div className="text-[12.5px] font-bold">Sütunlar ve Görünüm</div>
+        <div className="text-[12.5px] font-bold">{ui.columnsAndView}</div>
         <div className="flex gap-1.5">
           <button
             type="button"
             onClick={() => onChange({ ...defaultViewProfileConfig(), toolbarFavorites: config.toolbarFavorites })}
             className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold"
-          >Tüm düzeni sıfırla</button>
-          <button type="button" onClick={onClose} className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold">Kapat</button>
+          >{ui.resetLayout}</button>
+          <button type="button" onClick={onClose} className="rounded-[8px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-2.5 py-1 text-[11.5px] font-semibold">{ui.close}</button>
         </div>
       </div>
       <div className="grid gap-1 sm:grid-cols-2">
         {orderedCols.map((c) => {
-          const def = RESERVATION_COLUMNS.find((d) => d.id === c.id)!;
+          const sourceDef = RESERVATION_COLUMNS.find((d) => d.id === c.id)!;
+          const def = { ...sourceDef, label: ui.columnsMap[sourceDef.id] ?? sourceDef.label };
           return (
             <div
               key={c.id}
@@ -1412,7 +1418,7 @@ function ColumnPanel({
               onDrop={() => { if (dragId.current) moveColumn(dragId.current, c.id); dragId.current = null; }}
               className="flex items-center gap-2 rounded-[9px] border border-[var(--pms-border)] bg-[var(--pms-card2)] px-2 py-1.5"
             >
-              <span className="cursor-grab text-[var(--pms-text-faint)]" title="Sürükleyerek sırala">⠿</span>
+              <span className="cursor-grab text-[var(--pms-text-faint)]" title={ui.dragToReorder}>⠿</span>
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-[12px] font-semibold">
                 <input
                   type="checkbox"
@@ -1428,22 +1434,22 @@ function ColumnPanel({
                 max={800}
                 value={c.width ?? def.width}
                 onChange={(e) => patchColumn(c.id, { width: Math.min(800, Math.max(40, Number(e.target.value) || def.width)) })}
-                title="Genişlik (px)"
+                title={ui.widthPx}
                 className="h-7 w-16 rounded-md border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-1.5 text-[11px] outline-none"
               />
               <select
                 value={c.pin ?? ""}
                 onChange={(e) => patchColumn(c.id, { pin: (e.target.value || null) as "left" | "right" | null })}
-                title="Sabitle"
+                title={ui.pin}
                 className="h-7 rounded-md border border-[var(--pms-border-strong)] bg-[var(--pms-card)] px-1 text-[11px] outline-none"
               >
                 <option value="">—</option>
-                <option value="left">Sol</option>
-                <option value="right">Sağ</option>
+                <option value="left">{ui.pinLeft}</option>
+                <option value="right">{ui.pinRight}</option>
               </select>
               <button
                 type="button"
-                title="Bu sütunu sıfırla"
+                title={ui.resetColumn}
                 onClick={() => patchColumn(c.id, { width: def.width, pin: null, visible: def.required || true })}
                 className="h-7 w-7 rounded-md border border-[var(--pms-border)] text-[11px] text-[var(--pms-text-dim)]"
               >↺</button>
@@ -1452,7 +1458,7 @@ function ColumnPanel({
         })}
       </div>
       <div className="mt-3 border-t border-[var(--pms-border)] pt-2">
-        <div className="mb-1.5 text-[11.5px] font-bold text-[var(--pms-text-dim)]">Araç çubuğu favorileri (en fazla 7 — tek seçim işlemleri)</div>
+        <div className="mb-1.5 text-[11.5px] font-bold text-[var(--pms-text-dim)]">{ui.toolbarFavorites}</div>
         <div className="flex flex-wrap gap-1.5">
           {TOOLBAR_PINNABLE_COMMAND_IDS.map((id) => {
             const command = getReservationCommand(id);
@@ -1511,11 +1517,12 @@ function ProfileMenu({
   onReset: () => void;
   onClose: () => void;
 }) {
+  const ui = reservationsCenterStrings[useAppLanguage()];
   const personal = storedProfiles.filter((p) => p.scope === "personal");
   const hotel = storedProfiles.filter((p) => p.scope === "hotel");
   return (
     <div className="absolute left-0 top-10 z-40 w-80 rounded-[11px] border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-1.5 shadow-[var(--pms-shadow)]">
-      <div className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">Sistem görünümleri</div>
+      <div className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">{ui.systemViews}</div>
       {sysProfiles.map((p) => (
         <button key={p.id} type="button" onClick={() => onApply(p.id, p.config)} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] hover:bg-[var(--pms-card)]">
           <span className="w-3 text-[11px]">{activeProfileId === p.id ? "●" : ""}</span>{p.name}
@@ -1523,25 +1530,25 @@ function ProfileMenu({
       ))}
       {personal.length ? (
         <>
-          <div className="mt-1 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">Kişisel profiller</div>
+          <div className="mt-1 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">{ui.personalProfiles}</div>
           {personal.map((p) => (
             <div key={p.id} className="flex items-center gap-1 rounded-md px-1 hover:bg-[var(--pms-card)]">
               <button type="button" onClick={() => onApply(p.id, p.config)} className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left text-[12.5px]">
                 <span className="w-3 text-[11px]">{activeProfileId === p.id ? "●" : ""}</span>
                 <span className="truncate">{p.name}</span>
-                {p.isDefault ? <span title="Varsayılan" className="text-[10px] text-[var(--pms-amber)]">★</span> : null}
+                {p.isDefault ? <span title={ui.default} className="text-[10px] text-[var(--pms-amber)]">★</span> : null}
               </button>
-              <button type="button" title={p.isDefault ? "Varsayılanı kaldır" : "Varsayılan yap"} onClick={() => onSetDefault(p, !p.isDefault)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">★</button>
-              <button type="button" title="Yeniden adlandır" onClick={() => onRename(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">✎</button>
-              <button type="button" title="Çoğalt" onClick={() => onDuplicate(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">⧉</button>
-              <button type="button" title="Sil" onClick={() => onDelete(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-red)]">🗑</button>
+              <button type="button" title={p.isDefault ? ui.removeDefault : ui.makeDefault} onClick={() => onSetDefault(p, !p.isDefault)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">★</button>
+              <button type="button" title={ui.rename} onClick={() => onRename(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">✎</button>
+              <button type="button" title={ui.duplicate} onClick={() => onDuplicate(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">⧉</button>
+              <button type="button" title={ui.delete} onClick={() => onDelete(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-red)]">🗑</button>
             </div>
           ))}
         </>
       ) : null}
       {hotel.length ? (
         <>
-          <div className="mt-1 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">Otel profilleri</div>
+          <div className="mt-1 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">{ui.hotelProfiles}</div>
           {hotel.map((p) => (
             <div key={p.id} className="flex items-center gap-1 rounded-md px-1 hover:bg-[var(--pms-card)]">
               <button type="button" onClick={() => onApply(p.id, p.config)} className="flex min-w-0 flex-1 items-center gap-2 px-1.5 py-1.5 text-left text-[12.5px]">
@@ -1560,14 +1567,14 @@ function ProfileMenu({
       ) : null}
       <hr className="my-1 border-[var(--pms-border)]" />
       <div className="grid gap-0.5 px-1 pb-1">
-        <button type="button" disabled={!dirty} onClick={onSave} className="rounded-md px-2 py-1.5 text-left text-[12px] font-semibold hover:bg-[var(--pms-card)] disabled:opacity-40">💾 Kaydet</button>
-        <button type="button" onClick={() => onSaveAs("personal")} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)]">Farklı kaydet (kişisel)…</button>
+        <button type="button" disabled={!dirty} onClick={onSave} className="rounded-md px-2 py-1.5 text-left text-[12px] font-semibold hover:bg-[var(--pms-card)] disabled:opacity-40">💾 {ui.save}</button>
+        <button type="button" onClick={() => onSaveAs("personal")} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)]">{ui.saveAsPersonal}</button>
         {canHotelScope ? (
-          <button type="button" onClick={() => onSaveAs("hotel")} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)]">Otel profili olarak kaydet…</button>
+          <button type="button" onClick={() => onSaveAs("hotel")} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)]">{ui.saveAsHotel}</button>
         ) : null}
-        <button type="button" disabled={!dirty} onClick={onRevert} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)] disabled:opacity-40">↩ Değişiklikleri geri al</button>
-        <button type="button" onClick={onReset} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)]">Sistem varsayılanına dön</button>
-        <button type="button" onClick={onClose} className="rounded-md px-2 py-1.5 text-left text-[12px] text-[var(--pms-text-dim)] hover:bg-[var(--pms-card)]">Kapat</button>
+        <button type="button" disabled={!dirty} onClick={onRevert} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)] disabled:opacity-40">↩ {ui.revertChanges}</button>
+        <button type="button" onClick={onReset} className="rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-[var(--pms-card)]">{ui.resetSystem}</button>
+        <button type="button" onClick={onClose} className="rounded-md px-2 py-1.5 text-left text-[12px] text-[var(--pms-text-dim)] hover:bg-[var(--pms-card)]">{ui.close}</button>
       </div>
     </div>
   );
