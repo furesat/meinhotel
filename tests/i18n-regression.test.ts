@@ -8,6 +8,9 @@ import {
 } from "../lib/front-office/reservation-command-i18n";
 import { reservationsCenterStrings } from "../lib/front-office/reservations-center-i18n";
 import { getWindowStrings } from "../lib/windows/i18n";
+import { rateManagementStrings } from "../lib/rates/management-i18n";
+import { roomDetailStrings } from "../lib/front-office/room-detail-i18n";
+import { registrationStrings } from "../lib/front-office/registration-i18n";
 
 test("core front-office dictionaries expose German and Turkish labels independently", () => {
   assert.equal(receptionStrings.de.filters.today, "Heute");
@@ -44,6 +47,12 @@ test("new front-office surfaces do not reintroduce the hardcoded Turkish labels 
     "components/dashboard/dashboard-screen.tsx",
     "components/front-office/reception-screen.tsx",
     "components/front-office/reservations-center.tsx",
+    "app/(app)/dashboard/rates/rate-plans/page.tsx",
+    "app/(app)/dashboard/rates/calendar/page.tsx",
+    "app/(app)/dashboard/rates/child-pricing/page.tsx",
+    "app/(app)/dashboard/rates/age-policy/page.tsx",
+    "app/(app)/reservations/[id]/registration/page.tsx",
+    "app/(app)/rooms/[id]/page.tsx",
   ];
 
   const forbiddenJsx = [
@@ -64,4 +73,18 @@ test("new front-office surfaces do not reintroduce the hardcoded Turkish labels 
       assert.doesNotMatch(source, pattern, `${path} contains hardcoded UI text matching ${pattern}`);
     }
   }
+});
+
+test("additional PMS screens have distinct DE/TR/EN labels", () => {
+  assert.equal(rateManagementStrings.de.plans.title, "Preispläne");
+  assert.equal(rateManagementStrings.tr.plans.title, "Fiyat Planları");
+  assert.equal(rateManagementStrings.en.plans.title, "Rate plans");
+  assert.equal(rateManagementStrings.de.calendar.title, "Preiskalender");
+  assert.equal(rateManagementStrings.tr.calendar.title, "Fiyat Takvimi");
+  assert.equal(rateManagementStrings.de.children.title, "Kinderpreise");
+  assert.equal(rateManagementStrings.tr.children.title, "Çocuk Fiyatları");
+  assert.equal(roomDetailStrings.de.eyebrow, "Zimmerdetails");
+  assert.equal(roomDetailStrings.tr.eyebrow, "Oda detayları");
+  assert.equal(registrationStrings.de.title, "Meldekarten");
+  assert.equal(registrationStrings.tr.title, "Konaklama kayıt kartları");
 });
