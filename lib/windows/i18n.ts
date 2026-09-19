@@ -11,6 +11,17 @@ const de = {
   demoTitle: "Arbeitsfenster",
   demoBody:
     "Window-Manager-Grundlage: Fenster lassen sich öffnen, fokussieren, verschieben, minimieren und maximieren. Auf dem Desktop mehrere Fenster gleichzeitig, auf Mobilgeräten als Vollbild.",
+  modules: {
+    reservations: "Reservierungen",
+    newReservation: "Neue Reservierung",
+    reception: "Rezeption",
+    roomPlan: "Zimmerplan",
+    housekeeping: "Housekeeping",
+    guests: "Gäste",
+    frontCashFolio: "Frontkasse / Folio",
+    pos: "POS",
+    invoices: "Rechnungen",
+  },
 };
 
 type WindowStrings = typeof de;
@@ -26,6 +37,17 @@ const en: WindowStrings = {
   demoTitle: "Workspace window",
   demoBody:
     "Window manager foundation: windows can be opened, focused, moved, minimized and maximized. Multiple at once on desktop, full-screen on mobile.",
+  modules: {
+    reservations: "Reservations",
+    newReservation: "New reservation",
+    reception: "Front desk",
+    roomPlan: "Room plan",
+    housekeeping: "Housekeeping",
+    guests: "Guests",
+    frontCashFolio: "Front cash / Folio",
+    pos: "POS",
+    invoices: "Invoices",
+  },
 };
 
 const tr: WindowStrings = {
@@ -39,6 +61,17 @@ const tr: WindowStrings = {
   demoTitle: "Çalışma penceresi",
   demoBody:
     "Pencere yöneticisi temeli: pencereler açılabilir, öne alınabilir, taşınabilir, küçültülüp büyütülebilir. Masaüstünde çoklu, mobilde tam ekran.",
+  modules: {
+    reservations: "Rezervasyonlar",
+    newReservation: "Yeni Rezervasyon",
+    reception: "Resepsiyon",
+    roomPlan: "Oda Planı",
+    housekeeping: "Kat Hizmetleri",
+    guests: "Misafirler",
+    frontCashFolio: "Ön Kasa / Folyo",
+    pos: "POS",
+    invoices: "Faturalar",
+  },
 };
 
 const dictionaries: Record<AppLanguage, WindowStrings> = { de, en, tr };

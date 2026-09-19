@@ -210,14 +210,14 @@ export function GuestPicker({
     const email = draft.email.trim();
     const phone = draft.phone.trim();
     const doc = draft.documentNumber.trim();
-    if (requiredFields.email && !email) return "Misafir e-postası zorunlu (otel ayarı).";
-    if (requiredFields.phone && !phone) return "Misafir telefonu zorunlu (otel ayarı).";
-    if (requiredFields.idDocument && !doc) return "TCKN / pasaport no zorunlu (otel ayarı).";
+    if (requiredFields.email && !email) return strings.guestEditor.requiredEmail;
+    if (requiredFields.phone && !phone) return strings.guestEditor.requiredPhone;
+    if (requiredFields.idDocument && !doc) return strings.guestEditor.requiredDocument;
     if (requiredFields.phoneOrEmailOrId && !email && !phone && !doc)
-      return "Telefon, e-posta veya kimlikten en az biri zorunlu (otel ayarı).";
-    if (requiredFields.birthDate && !draft.dateOfBirth.trim()) return "Doğum tarihi zorunlu (otel ayarı).";
-    if (requiredFields.nationality && !draft.nationality.trim()) return "Uyruk zorunlu (otel ayarı).";
-    if (requiredFields.gender && !draft.gender.trim()) return "Cinsiyet zorunlu (otel ayarı).";
+      return strings.guestEditor.requiredAny;
+    if (requiredFields.birthDate && !draft.dateOfBirth.trim()) return strings.guestEditor.requiredBirthDate;
+    if (requiredFields.nationality && !draft.nationality.trim()) return strings.guestEditor.requiredNationality;
+    if (requiredFields.gender && !draft.gender.trim()) return strings.guestEditor.requiredGender;
     return null;
   }
 
@@ -353,15 +353,15 @@ export function GuestPicker({
                 />
               ) : null}
               {docVisible ? (
-                <input value={draft.documentNumber} onChange={(e) => setDraft((d) => ({ ...d, documentNumber: e.target.value }))} placeholder={`TCKN / Pasaport${star(req?.idDocument)}`} className={FIELD} data-testid={testId ? `${testId}-doc` : undefined} />
+                <input value={draft.documentNumber} onChange={(e) => setDraft((d) => ({ ...d, documentNumber: e.target.value }))} placeholder={`${strings.guestEditor.documentPlaceholder}${star(req?.idDocument)}`} className={FIELD} data-testid={testId ? `${testId}-doc` : undefined} />
               ) : null}
               {genderVisible ? (
-                <select value={draft.gender} onChange={(e) => setDraft((d) => ({ ...d, gender: e.target.value }))} className={FIELD} aria-label="Cinsiyet" data-testid={testId ? `${testId}-gender` : undefined}>
-                  <option value="">Cinsiyet *</option>
-                  <option value="female">Kadın</option>
-                  <option value="male">Erkek</option>
-                  <option value="diverse">Diğer</option>
-                  <option value="not_specified">Belirtilmemiş</option>
+                <select value={draft.gender} onChange={(e) => setDraft((d) => ({ ...d, gender: e.target.value }))} className={FIELD} aria-label={strings.guestEditor.gender} data-testid={testId ? `${testId}-gender` : undefined}>
+                  <option value="">{strings.guestEditor.gender} *</option>
+                  <option value="female">{strings.guestEditor.female}</option>
+                  <option value="male">{strings.guestEditor.male}</option>
+                  <option value="diverse">{strings.guestEditor.diverse}</option>
+                  <option value="not_specified">{strings.guestEditor.notSpecified}</option>
                 </select>
               ) : null}
             </div>

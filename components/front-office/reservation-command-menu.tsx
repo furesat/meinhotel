@@ -7,6 +7,14 @@
 
 import { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import {
+  reservationCommandConfirmation,
+  reservationCommandGroupLabel,
+  reservationCommandMisc,
+  reservationCommandReason,
+  reservationCommandText,
+} from "@/lib/front-office/reservation-command-i18n";
 import {
   bulkCheckInReservations,
   bulkMarkRoomsCleanForReservations,
@@ -22,7 +30,6 @@ import { buildCsvContent } from "@/lib/front-office/csv";
 import { useStatusTransitionDialog } from "@/components/front-office/status-transition-dialog";
 import {
   commandsForContext,
-  RESERVATION_COMMAND_GROUP_LABELS,
   type ReservationCommand,
   type ReservationCommandContext,
   type ReservationCommandResult,
@@ -189,9 +196,11 @@ export async function runReservationCommand(
   ctx: ReservationCommandContext,
   runtime: ReservationCommandRuntime,
   onResult?: (result: ReservationCommandResult) => void,
+  language: "de" | "tr" | "en" = "tr",
 ): Promise<void> {
-  if (command.confirmation) {
-    const ok = window.confirm(`${command.confirmation.title}\n\n${command.confirmation.message}`);
+  const confirmation = reservationCommandConfirmation(language, command.id, command.confirmation);
+  if (confirmation) {
+    const ok = window.confirm(`${confirmation.title}\n\n${confirmation.message}`);
     if (!ok) return;
   }
   try {
@@ -222,6 +231,8 @@ export function ReservationCommandList({
   onResult?: (result: ReservationCommandResult) => void;
   dense?: boolean;
 }) {
+  const language = useAppLanguage();
+  const misc = reservationCommandMisc(language);
   const resolved = useMemo(() => commandsForContext(ctx), [ctx]);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -253,6 +264,11 @@ export function ReservationCommandList({
     >
       {resolved.map((entry: ResolvedReservationCommand) => {
         const { command, enabled, disabledReason } = entry;
+        const localizedReason = reservationCommandReason(language, disabledReason);
+        const text = reservationCommandText(language, command.id, {
+          label: command.label,
+          shortLabel: command.shortLabel,
+        });
         const showSeparator = previousGroup !== null && previousGroup !== command.group;
         const showGroupLabel = previousGroup !== command.group;
         previousGroup = command.group;
@@ -261,7 +277,7 @@ export function ReservationCommandList({
             {showSeparator ? <hr className="my-1 border-[var(--pms-border)]" /> : null}
             {showGroupLabel && !dense ? (
               <div className="px-3 pb-0.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">
-                {RESERVATION_COMMAND_GROUP_LABELS[command.group]}
+                {reservationCommandGroupLabel(language, command.group)}
               </div>
             ) : null}
             <button
@@ -270,11 +286,11 @@ export function ReservationCommandList({
               data-command={command.id}
               disabled={!enabled}
               aria-disabled={!enabled}
-              title={disabledReason ?? undefined}
+              title={localizedReason ?? undefined}
               onClick={() => {
                 if (!enabled) return;
                 onAction?.();
-                void runReservationCommand(command, ctx, runtime, onResult);
+                void runReservationCommand(command, ctx, runtime, onResult, language);
               }}
               className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-[12.5px] hover:bg-[var(--pms-card)] focus:bg-[var(--pms-card)] focus:outline-none disabled:cursor-not-allowed"
               style={{
@@ -293,10 +309,10 @@ export function ReservationCommandList({
                 {command.glyph}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{command.label}</span>
-                {!enabled && disabledReason ? (
+                <span className="block truncate font-medium">{text.label}</span>
+                {!enabled && localizedReason ? (
                   <span className="block text-[11px] leading-snug text-[var(--pms-text-faint)]">
-                    {disabledReason}
+                    {localizedReason}
                   </span>
                 ) : null}
               </span>
@@ -310,7 +326,7 @@ export function ReservationCommandList({
         );
       })}
       {!resolved.length ? (
-        <div className="px-3 py-2 text-xs text-[var(--pms-text-dim)]">Uygun işlem yok.</div>
+        <div className="px-3 py-2 text-xs text-[var(--pms-text-dim)]">{misc.noActions}</div>
       ) : null}
     </div>
   );

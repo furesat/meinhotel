@@ -312,11 +312,13 @@ export function AppShell({
   }
 
   const effectivePath = optimisticPath ?? pathname;
+  const locale =
+    language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE";
   const filteredNav = query.trim()
     ? navItems.filter((item) =>
         item.label
-          .toLocaleLowerCase("tr")
-          .includes(query.toLocaleLowerCase("tr")),
+          .toLocaleLowerCase(locale)
+          .includes(query.toLocaleLowerCase(locale)),
       )
     : navItems;
   const sections = [
@@ -345,7 +347,7 @@ export function AppShell({
         <div className="flex min-w-0 items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3 lg:gap-4 lg:px-4 lg:py-2.5">
           <button
             type="button"
-            aria-label={sidebarExpanded ? "Menüyü daralt" : "Menüyü genişlet"}
+            aria-label={sidebarExpanded ? shell.collapseMenu : shell.expandMenu}
             aria-expanded={sidebarExpanded}
             onClick={toggleSidebar}
             className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-lg transition hover:bg-[var(--pms-card)] lg:flex"
@@ -354,7 +356,7 @@ export function AppShell({
           </button>
           <button
             type="button"
-            aria-label="Menüyü aç"
+            aria-label={shell.menu}
             onClick={() => setMobileSidebarOpen(true)}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-lg transition hover:bg-[var(--pms-card)] lg:hidden"
           >
@@ -378,7 +380,7 @@ export function AppShell({
                 <span className="hidden sm:inline">{today}</span>
                 <span className="hidden h-1 w-1 rounded-full bg-[var(--pms-text-faint)] sm:inline-block" />
                 <span className="rounded-md bg-[var(--pms-accent-soft)] px-1.5 py-0.5 font-semibold text-[var(--pms-accent)] sm:px-2">
-                  Resepsiyon
+                  {shell.receptionLabel}
                 </span>
               </div>
             </div>
@@ -395,7 +397,7 @@ export function AppShell({
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Menü ara…"
+                placeholder={shell.menuSearch}
                 className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] pl-10 pr-16 text-sm text-[var(--pms-text)] outline-none placeholder:text-[var(--pms-text-faint)] focus:border-[var(--pms-accent)]"
               />
               <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[var(--pms-border-strong)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pms-text-dim)]">
@@ -422,7 +424,7 @@ export function AppShell({
                     openWindow({
                       id: `win-new-reservation-${Date.now()}`,
                       type: "route",
-                      title: "Yeni Rezervasyon",
+                      title: shell.newReservation,
                       props: { url: "/reservations?selected=new" },
                       width: 920,
                       height: 620,
@@ -430,12 +432,12 @@ export function AppShell({
                   }}
                   className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
                 >
-                  ＋ Yeni Rezervasyon
+                  ＋ {shell.newReservation}
                 </button>
                 <button
                   type="button"
-                  title="Tema değiştir"
-                  aria-label="Tema değiştir"
+                  title={shell.toggleTheme}
+                  aria-label={shell.toggleTheme}
                   onClick={() =>
                     setTheme((v) => (v === "dark" ? "light" : "dark"))
                   }
@@ -445,8 +447,8 @@ export function AppShell({
                 </button>
                 <button
                   type="button"
-                  title="Yoğunluk"
-                  aria-label="Yoğunluk"
+                  title={shell.density}
+                  aria-label={shell.density}
                   onClick={() =>
                     setDensity((v) =>
                       v === "comfortable" ? "compact" : "comfortable",
@@ -458,8 +460,8 @@ export function AppShell({
                 </button>
                 <button
                   type="button"
-                  title="Komut paleti"
-                  aria-label="Komut paleti"
+                  title={shell.commandPalette}
+                  aria-label={shell.commandPalette}
                   onClick={() => setPaletteOpen((value) => !value)}
                   className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
                 >
@@ -484,7 +486,7 @@ export function AppShell({
       <div className="flex min-h-0 flex-1">
         {mobileSidebarOpen ? (
           <button
-            aria-label="Menüyü kapat"
+            aria-label={shell.closeMenu}
             className="fixed inset-0 z-40 bg-black/50 lg:hidden"
             onClick={() => setMobileSidebarOpen(false)}
           />
@@ -579,16 +581,16 @@ export function AppShell({
                 !sidebarExpanded && "lg:hidden",
               )}
             >
-              <span>Lejant</span>
+              <span>{shell.legend}</span>
               <span className="normal-case tracking-normal text-[var(--pms-text-dim)]">
-                Durum
+                {shell.status}
               </span>
             </div>
             {[
-              ["Konaklayan", "var(--pms-blue-soft)", "var(--pms-blue)"],
-              ["Bekleyen Giriş", "var(--pms-green-soft)", "var(--pms-green)"],
-              ["Bekleyen Çıkış", "var(--pms-amber-soft)", "var(--pms-amber)"],
-              ["Açık Bakiye", "var(--pms-red-soft)", "var(--pms-red)"],
+              [shell.inHouse, "var(--pms-blue-soft)", "var(--pms-blue)"],
+              [shell.pendingArrival, "var(--pms-green-soft)", "var(--pms-green)"],
+              [shell.pendingDeparture, "var(--pms-amber-soft)", "var(--pms-amber)"],
+              [shell.openBalance, "var(--pms-red-soft)", "var(--pms-red)"],
               ["VIP", "var(--pms-purple-soft)", "var(--pms-purple)"],
             ].map(([label, fill, accent]) => (
               <div
@@ -630,7 +632,7 @@ export function AppShell({
         <main className="pms-touch-scroll min-w-0 flex-1 overflow-auto bg-[var(--pms-bg)] p-3 text-[length:var(--pms-fs)] sm:p-4">
           {paletteOpen ? (
             <button
-              aria-label="Komut paletini kapat"
+              aria-label={shell.closeCommandPalette}
               className="fixed inset-0 z-40 bg-black/45"
               onClick={() => setPaletteOpen(false)}
             >
@@ -639,26 +641,26 @@ export function AppShell({
                 onClick={(event) => event.stopPropagation()}
               >
                 <div className="mb-2 px-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-                  Komut Paleti
+                  {shell.commandPalette}
                 </div>
                 <div className="grid gap-1">
                   {[
-                    ["＋", "Yeni Rezervasyon", "/reservations?selected=new"],
-                    ["⌕", "Misafir / Oda Ara", "/reservations"],
+                    ["＋", shell.newReservation, "/reservations?selected=new"],
+                    ["⌕", shell.commandGuestRoomSearch, "/reservations"],
                     [
                       "→",
-                      "Check-in işlemi başlat",
+                      shell.commandCheckIn,
                       "/reservations?filter=arrivals",
                     ],
                     [
                       "←",
-                      "Check-out işlemi başlat",
+                      shell.commandCheckOut,
                       "/reservations?filter=departures",
                     ],
-                    ["▦", "Oda Planı — Zaman Çizelgesi", "/reception"],
-                    ["▣", "Yoğunluk Izgarası", "/room-rack"],
-                    ["≣", "Liste Görünümü", "/reservations"],
-                    ["₺", "Ön Kasa / POS", "/front-cash"],
+                    ["▦", shell.commandRoomTimeline, "/reception"],
+                    ["▣", shell.commandDensityGrid, "/room-rack"],
+                    ["≣", shell.commandListView, "/reservations"],
+                    ["€", shell.commandFrontCashPos, "/front-cash"],
                   ].map(([glyph, label, href]) => (
                     <Link
                       key={label}

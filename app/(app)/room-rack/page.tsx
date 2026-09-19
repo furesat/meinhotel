@@ -328,7 +328,7 @@ function RoomRackCard({
             </form>
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm" variant="secondary">
-                <Link href={`/rooms/${room.id}`}>Open room</Link>
+                <Link href={`/rooms/${room.id}`}>{t.calendarMenu.openRoom}</Link>
               </Button>
             </div>
             <RoomRackActions stay={stay} t={t} />

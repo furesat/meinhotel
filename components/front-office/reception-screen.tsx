@@ -52,6 +52,7 @@ import { buildQuickCreatePreviewIntent } from "@/lib/reservation-pricing/quick-c
 import { defaultGuestPickerAdapters } from "@/components/front-office/guest-picker-adapters";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
+import { receptionStrings } from "@/lib/front-office/reception-i18n";
 
 type ReceptionScreenProps = {
   today: string;
@@ -136,20 +137,6 @@ const activeStatuses: ReservationStatus[] = [
   "confirmed",
   "checked_in",
 ];
-const statusLabels: Record<ReservationStatus, string> = {
-  inquiry: "Ön rezervasyon",
-  confirmed: "Bekleyen giriş",
-  checked_in: "Konaklayan",
-  checked_out: "Çıkış yaptı",
-  cancelled: "İptal",
-  no_show: "No-show",
-};
-const housekeepingLabels: Record<HousekeepingStatus, string> = {
-  clean: "Temiz",
-  dirty: "Kirli",
-  inspected: "Kontrol edildi",
-  out_of_order: "Kullanım dışı",
-};
 const statusTone: Record<ReservationStatus, string> = {
   inquiry: "gray",
   confirmed: "green",
@@ -177,6 +164,8 @@ export function ReceptionScreen({
   defaultAdults = 1,
 }: ReceptionScreenProps) {
   const router = useRouter();
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   // Optimistic overlay: reservations confirmed by the server but not yet in the
   // refetched server props. mergeReservations dedupes by id (server row wins),
   // so a refetch can never show the same reservation twice.
@@ -333,8 +322,8 @@ export function ReceptionScreen({
     [visibleReservations, filter, today, tomorrow, weekEnd],
   );
   const filteredReservations = useMemo(
-    () => operationalReservations.filter((reservation) => matchesSearch(reservation, search)),
-    [operationalReservations, search],
+    () => operationalReservations.filter((reservation) => matchesSearch(reservation, search, ui.locale)),
+    [operationalReservations, search, ui.locale],
   );
   const reservationsByRoom = useMemo(
     () => groupByRoom(operationalReservations),
@@ -360,37 +349,37 @@ export function ReceptionScreen({
   const filters = [
     [
       "all",
-      "Tümü",
+      ui.filters.all,
       filteredCount(visibleReservations, "all", today, tomorrow, weekEnd),
     ],
     [
       "today",
-      "Bugün",
+      ui.filters.today,
       filteredCount(visibleReservations, "today", today, tomorrow, weekEnd),
     ],
     [
       "tomorrow",
-      "Yarın",
+      ui.filters.tomorrow,
       filteredCount(visibleReservations, "tomorrow", today, tomorrow, weekEnd),
     ],
     [
       "week",
-      "Bu Hafta",
+      ui.filters.week,
       filteredCount(visibleReservations, "week", today, tomorrow, weekEnd),
     ],
     [
       "in_house",
-      "Konaklayan",
+      ui.filters.in_house,
       filteredCount(visibleReservations, "in_house", today, tomorrow, weekEnd),
     ],
     [
       "arrivals",
-      "Girişler",
+      ui.filters.arrivals,
       filteredCount(visibleReservations, "arrivals", today, tomorrow, weekEnd),
     ],
     [
       "departures",
-      "Çıkışlar",
+      ui.filters.departures,
       filteredCount(
         visibleReservations,
         "departures",
@@ -404,26 +393,26 @@ export function ReceptionScreen({
       "VIP",
       filteredCount(visibleReservations, "vip", today, tomorrow, weekEnd),
     ],
-    ["free", "Boş Oda", freeRooms.length],
+    ["free", ui.filters.free, freeRooms.length],
     [
       "dirty",
-      "Kirli Oda",
+      ui.filters.dirty,
       rooms.filter((room) => room.housekeeping_status === "dirty").length,
     ],
-    ["out_of_order", "Kullanım dışı", outOfOrder.length],
+    ["out_of_order", ui.filters.out_of_order, outOfOrder.length],
     [
       "cancelled",
-      "İptaller",
+      ui.filters.cancelled,
       filteredCount(visibleReservations, "cancelled", today, tomorrow, weekEnd),
     ],
     [
       "no_show",
-      "No-show",
+      ui.filters.no_show,
       filteredCount(visibleReservations, "no_show", today, tomorrow, weekEnd),
     ],
     [
       "checked_out",
-      "Çıkış yapanlar",
+      ui.filters.checked_out,
       filteredCount(
         visibleReservations,
         "checked_out",
@@ -442,8 +431,7 @@ export function ReceptionScreen({
       <div className="flex h-full flex-col">
         {offline ? (
           <div className="shrink-0 bg-[var(--pms-red)] px-4 py-2 text-sm font-semibold text-white">
-            Offline mode — last data shown. Writes are disabled until connection
-            returns.
+            {ui.offline}
           </div>
         ) : null}
         <div className="shrink-0 border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
@@ -456,7 +444,7 @@ export function ReceptionScreen({
                     performance.mark("pms-reception-list-filter");
                   setSearch(event.target.value);
                 }}
-                placeholder="Rezervasyon ara: misafir, oda, durum…"
+                placeholder={ui.searchPlaceholder}
                 className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-9 text-sm outline-none"
               />
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--pms-text-faint)]">
@@ -482,7 +470,7 @@ export function ReceptionScreen({
               className="mb-2 flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)] hover:bg-[var(--pms-card)]"
               aria-expanded={operationsOpen}
             >
-              <span className={operationsOpen ? "" : "sr-only"}>Operasyon</span>
+              <span className={operationsOpen ? "" : "sr-only"}>{ui.operation}</span>
               <span aria-hidden="true">{operationsOpen ? "‹" : "›"}</span>
             </button>
             {operationsOpen ? (
@@ -510,15 +498,15 @@ export function ReceptionScreen({
             ))}
             <div className="my-3 h-px bg-[var(--pms-border)]" />
             <div className="mb-2 flex items-center justify-between px-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-              <span>Lejant</span>
+              <span>{ui.legend}</span>
               <span className="normal-case tracking-normal">{colorMode}</span>
             </div>
             {[
-              "Konaklayan",
-              "Bekleyen Giriş",
-              "Bekleyen Çıkış",
+              ui.statusLabels.checked_in,
+              ui.statusLabels.confirmed,
+              ui.filters.departures,
               "VIP",
-              "Kullanım dışı",
+              ui.housekeepingLabels.out_of_order,
             ].map((label, idx) => (
               <Legend
                 key={label}
@@ -528,12 +516,12 @@ export function ReceptionScreen({
             ))}
             <div className="mt-4 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3">
               <div className="mb-2 text-[11px] text-[var(--pms-text-dim)]">
-                Housekeeping
+                {ui.housekeeping}
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
-                <HkCount status="clean" rooms={rooms} />
-                <HkCount status="dirty" rooms={rooms} />
-                <HkCount status="inspected" rooms={rooms} />
+                <HkCount status="clean" rooms={rooms} label={ui.housekeepingLabels.clean} />
+                <HkCount status="dirty" rooms={rooms} label={ui.housekeepingLabels.dirty} />
+                <HkCount status="inspected" rooms={rooms} label={ui.housekeepingLabels.inspected} />
               </div>
             </div>
               </>
@@ -557,7 +545,7 @@ export function ReceptionScreen({
                 onClick={() => setStartDate(addMonths(startDate, -1))}
                 className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold sm:inline-block"
               >
-                −1 ay
+                {ui.previousMonth}
               </button>
               <PmsDatePicker value={startDate} onChange={setStartDate} />
               <span className="hidden text-xs text-[var(--pms-text-dim)] sm:inline">→</span>
@@ -574,7 +562,7 @@ export function ReceptionScreen({
                 onClick={() => setStartDate(addMonths(startDate, 1))}
                 className="hidden shrink-0 rounded-lg border border-[var(--pms-border)] px-2 py-1 text-xs font-semibold sm:inline-block"
               >
-                +1 ay
+                {ui.nextMonth}
               </button>
               <button
                 type="button"
@@ -597,7 +585,7 @@ export function ReceptionScreen({
                       : "border border-[var(--pms-border)] text-[var(--pms-text-dim)]",
                   )}
                 >
-                  {period}g
+                  {period}{ui.daySuffix}
                 </button>
               ))}
               <button
@@ -619,9 +607,9 @@ export function ReceptionScreen({
                   value={view}
                   setValue={setView}
                   options={[
-                    ["timeline", "Zaman Çizelgesi"],
-                    ["grid", "Yoğunluk Izgarası"],
-                    ["list", "Liste"],
+                    ["timeline", ui.timeline],
+                    ["grid", ui.densityGrid],
+                    ["list", ui.list],
                   ]}
                 />
               </div>
@@ -700,13 +688,13 @@ export function ReceptionScreen({
       ) : null}
       {syncStale ? (
         <div className="fixed bottom-16 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] px-4 py-2.5 text-sm text-[var(--pms-amber)] shadow-[var(--pms-shadow)]">
-          Rezervasyon kaydedildi; takvim henüz eşitlenmedi.
+          {ui.syncPending}
           <button
             type="button"
             onClick={() => router.refresh()}
             className="rounded-lg border border-[var(--pms-amber)] px-2 py-1 text-xs font-bold"
           >
-            Yenile
+            {ui.refresh}
           </button>
         </div>
       ) : null}
@@ -798,6 +786,7 @@ function Timeline({
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
   highlightId?: string | null;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const baseReservations = useMemo(
     () => Array.from(reservationsByRoom.values()).flat(),
     [reservationsByRoom],
@@ -996,7 +985,7 @@ function Timeline({
     placementMsgTimerRef.current = setTimeout(() => onPlacementMessage(null), 2200);
   }
   function lockedMessage() {
-    onPlacementMessage("Kilitli rezervasyon taşınamaz veya boyutlandırılamaz.");
+    onPlacementMessage(ui.placementLocked);
     scheduleClearMsg();
   }
   async function savePlacement(
@@ -1007,7 +996,7 @@ function Timeline({
   ) {
     if (savePendingRef.current) return false;
     if (hasConflict(roomId, checkIn, checkOut, reservation.id)) {
-      onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
+      onPlacementMessage(ui.roomConflict);
       scheduleClearMsg();
       return false;
     }
@@ -1024,9 +1013,9 @@ function Timeline({
           ...current,
           [reservation.id]: { roomId, checkIn, checkOut },
         }));
-        onPlacementMessage("Rezervasyon güncellendi");
+        onPlacementMessage(ui.reservationUpdated);
       } else {
-        onPlacementMessage(result.error ?? "Güncelleme başarısız");
+        onPlacementMessage(result.error ?? ui.updateFailed);
       }
       scheduleClearMsg();
       return result.ok;
@@ -1084,7 +1073,7 @@ function Timeline({
       const next = nextPlacementFromDrag(state);
       if (state.type === "drag-to-create") {
         if (hasConflict(next.roomId, next.checkIn, next.checkOut)) {
-          onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
+          onPlacementMessage(ui.roomConflict);
           scheduleClearMsg();
         } else {
           onNew({
@@ -1163,7 +1152,7 @@ function Timeline({
           className="rounded-lg border border-[var(--pms-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pms-text)] hover:bg-[var(--pms-card2)]"
           aria-expanded={isUnassignedPoolVisible}
         >
-          Bekleyen Rezervasyonlar ({unassignedReservations.length}) {isUnassignedPoolVisible ? "⌃" : "⌄"}
+          {ui.unassignedReservations} ({unassignedReservations.length}) {isUnassignedPoolVisible ? "⌃" : "⌄"}
         </button>
         {isUnassignedPoolVisible ? (
           <div className="pms-touch-scroll mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1">
@@ -1184,7 +1173,7 @@ function Timeline({
                 </button>
               ))
             ) : (
-              <span className="px-1 py-2 text-xs text-[var(--pms-text-dim)]">Atanmamış rezervasyon yok</span>
+              <span className="px-1 py-2 text-xs text-[var(--pms-text-dim)]">{ui.noUnassigned}</span>
             )}
           </div>
         ) : null}
@@ -1192,7 +1181,7 @@ function Timeline({
       <div className="pms-touch-scroll box-border min-h-0 min-w-0 overflow-auto [isolation:isolate]">
       <div ref={timelineTrackRef} className="grid box-border min-w-0" style={timelineGridStyle}>
         <div className="pms-sticky left-0 top-0 z-20 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-2 text-xs text-[var(--pms-text-dim)]">
-          Oda
+          {ui.room}
         </div>
         {dates.map((date) => (
           <div
@@ -1205,7 +1194,7 @@ function Timeline({
             )}
           >
             <div className="text-[9px] text-[var(--pms-text-faint)]">
-              {compactDateHeader ? monthLabel(date) : weekday(date)}
+              {compactDateHeader ? monthLabel(date, ui.locale) : weekday(date, ui.locale)}
             </div>
             <div
               className={cn(
@@ -1217,7 +1206,7 @@ function Timeline({
             </div>
             {!compactDateHeader ? (
               <div className="text-[9px] text-[var(--pms-text-faint)]">
-                {monthLabel(date)}
+                {monthLabel(date, ui.locale)}
               </div>
             ) : null}
           </div>
@@ -1226,7 +1215,7 @@ function Timeline({
           <div
             className="col-span-full flex items-center justify-center py-20 text-sm text-[var(--pms-text-dim)]"
           >
-            Henüz oda eklenmemiş. Odaları yapılandırmak için Odalar sayfasına gidin.
+            {ui.noRooms}
           </div>
         ) : null}
         {rooms.map((room) => (
@@ -1445,7 +1434,10 @@ function reservationTimelineMetrics(
   };
 }
 
-function reservationSmartBadges(reservation: FrontOfficeReservation) {
+function reservationSmartBadges(
+  reservation: FrontOfficeReservation,
+  ui: (typeof receptionStrings)["de"],
+) {
   const guests = [
     reservation.guests,
     ...(reservation.reservation_guests?.map((guest) => guest.guests) ?? []),
@@ -1454,12 +1446,12 @@ function reservationSmartBadges(reservation: FrontOfficeReservation) {
     reservation.notes?.toLowerCase().includes("balance") ||
     reservation.notes?.toLowerCase().includes("payment") ||
     reservation.notes?.toLowerCase().includes("bakiye")
-      ? { icon: "💳", label: "Payment pending" }
+      ? { icon: "💳", label: ui.paymentPending }
       : null,
     guests.some((guest) => guest.vip) ? { icon: "⭐", label: "VIP" } : null,
-    reservation.notes ? { icon: "📝", label: "Special note" } : null,
+    reservation.notes ? { icon: "📝", label: ui.specialNote } : null,
     guests.length > 1 || reservation.adults + reservation.children >= 4
-      ? { icon: "👥", label: "Group booking" }
+      ? { icon: "👥", label: ui.groupBooking }
       : null,
   ].filter(Boolean) as { icon: string; label: string }[];
 }
@@ -1502,12 +1494,17 @@ function paymentAccent(status: "paid" | "partial" | "unpaid") {
   return "var(--pms-red)";
 }
 
-function balanceLabel(reservation: FrontOfficeReservation, balance: number, currency: string) {
+function balanceLabel(
+  reservation: FrontOfficeReservation,
+  balance: number,
+  currency: string,
+  ui: (typeof receptionStrings)["de"],
+) {
   if (balance > 0) return formatMoneyCents(balance, currency);
   const status = paymentStatusFor(reservation);
   if (status === "paid") return formatMoneyCents(0, currency);
-  if (status === "partial") return "Teilzahlung offen";
-  return "Offen";
+  if (status === "partial") return ui.partialPaymentOpen;
+  return ui.openBalanceLabel;
 }
 
 function reservationGuestNames(reservation: FrontOfficeReservation) {
@@ -1518,11 +1515,14 @@ function reservationGuestNames(reservation: FrontOfficeReservation) {
   return names.length ? names : ["—"];
 }
 
-function sourceLabel(reservation: FrontOfficeReservation) {
+function sourceLabel(
+  reservation: FrontOfficeReservation,
+  ui: (typeof receptionStrings)["de"],
+) {
   return (
     (reservation as { agency_id?: string | null }).agency_id ||
     (reservation as { source?: string | null }).source ||
-    "Front Desk"
+    ui.frontDeskSource
   );
 }
 
@@ -1559,12 +1559,13 @@ function ReservationBar({
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
   highlighted?: boolean;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
   const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
   const tone = toneFor(reservation, colorMode);
   const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
-  const smartBadges = reservationSmartBadges(reservation);
+  const smartBadges = reservationSmartBadges(reservation, ui);
   const isTooShort = metrics.width < 75;
   const showSmartBadges = metrics.width >= 132 && smartBadges.length > 0;
   const guestName = formatGuestName(reservation.guests);
@@ -1596,7 +1597,7 @@ function ReservationBar({
           element.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}
-      title={`${guestName} · ${occupantSummary} kişi · ${reservation.check_in} → ${reservation.check_out} · Bakiye: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · Uyarı: ${warningText}` : ""}`}
+      title={`${guestName} · ${ui.people}: ${occupantSummary} · ${reservation.check_in} → ${reservation.check_out} · ${ui.balance}: ${balanceLabel(reservation, balance, currency, ui)}${warningText ? ` · ${ui.warning}: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
         // No hover on touch — a tap would arm the peek popup and never get the
         // mouseleave that dismisses it.
@@ -1752,12 +1753,12 @@ function ReservationBar({
       >
         <div className="mb-2 font-semibold">{guestName}</div>
         <div className="grid gap-1 text-[var(--pms-text-dim)]">
-          <span>Kişi: {occupantSummary} ({reservation.adults} yetişkin · {reservation.children} çocuk)</span>
-          <span>İsimler: {allGuestNames.join(", ")}</span>
-          <span>Toplam borç: {balanceLabel(reservation, balance, currency)}</span>
-          <span>Telefon: {reservation.guests?.phone ?? "—"}</span>
-          <span>Kanal: {sourceLabel(reservation)}</span>
-          <span>Uyarı/Not: {warningText ?? "—"}</span>
+          <span>{ui.people}: {occupantSummary} ({reservation.adults} {ui.adults.toLocaleLowerCase(ui.locale)} · {reservation.children} {ui.children.toLocaleLowerCase(ui.locale)})</span>
+          <span>{ui.names}: {allGuestNames.join(", ")}</span>
+          <span>{ui.totalBalance}: {balanceLabel(reservation, balance, currency, ui)}</span>
+          <span>{ui.phone}: {reservation.guests?.phone ?? "—"}</span>
+          <span>{ui.source}: {sourceLabel(reservation, ui)}</span>
+          <span>{ui.warningNote}: {warningText ?? "—"}</span>
         </div>
       </div>
     ) : null}
@@ -1782,9 +1783,10 @@ function RoomGrid({
   onContext: (ctx: ContextState) => void;
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const byFloor = new Map<string, FrontOfficeRoom[]>();
   rooms.forEach((room) => {
-    const key = room.floor == null ? "Ohne Etage" : `${room.floor}. Kat`;
+    const key = room.floor == null ? ui.noFloor : ui.floor(room.floor);
     byFloor.set(key, [...(byFloor.get(key) ?? []), room]);
   });
   return (
@@ -1841,15 +1843,15 @@ function RoomGrid({
                     </span>
                   </div>
                   <div className="mt-2 truncate text-sm">
-                    {current ? formatGuestName(current.guests) : "Boş"}
+                    {current ? formatGuestName(current.guests) : ui.empty}
                   </div>
                   <div
                     className="text-[11px] font-semibold"
                     style={{ color: `var(--pms-${tone})` }}
                   >
                     {current
-                      ? statusLabels[current.status]
-                      : housekeepingLabels[room.housekeeping_status]}
+                      ? ui.statusLabels[current.status]
+                      : ui.housekeepingLabels[room.housekeeping_status]}
                   </div>
                 </button>
               );
@@ -1881,25 +1883,6 @@ const listColumns = [
   "notes",
 ] as const;
 type ListColumn = (typeof listColumns)[number];
-const columnLabels: Record<ListColumn, string> = {
-  room: "Oda",
-  guest: "Misafir",
-  arrival: "Giriş",
-  departure: "Çıkış",
-  nights: "Gece",
-  status: "Durum",
-  agency: "Acente",
-  board: "Pansiyon",
-  rate: "Rate",
-  adults: "Y",
-  children: "Ç",
-  balance: "Bakiye",
-  payment: "Ödeme",
-  housekeeping: "HK",
-  source: "Kanal",
-  created: "Oluşturma",
-  notes: "Not",
-};
 function ReservationList({
   reservations,
   onSelect,
@@ -1909,6 +1892,26 @@ function ReservationList({
   onSelect: (id: string) => void;
   onContext: (ctx: ContextState) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
+  const localizedColumnLabels: Record<ListColumn, string> = {
+    room: ui.room,
+    guest: ui.guest,
+    arrival: ui.arrival,
+    departure: ui.departure,
+    nights: ui.nights,
+    status: ui.status,
+    agency: ui.agency,
+    board: ui.board,
+    rate: ui.rate,
+    adults: ui.adultsShort,
+    children: ui.childrenShort,
+    balance: ui.balance,
+    payment: ui.payment,
+    housekeeping: ui.housekeepingShort,
+    source: ui.source,
+    created: ui.created,
+    notes: ui.notes,
+  };
   const [managerOpen, setManagerOpen] = useState(false);
   const [visible, setVisible] = useState<ListColumn[]>(() => {
     try {
@@ -1953,7 +1956,7 @@ function ReservationList({
           onClick={() => setManagerOpen((value) => !value)}
           className="rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 py-1.5 text-sm"
         >
-          Sütunlar
+          {ui.columns}
         </button>
       </div>
       {managerOpen ? (
@@ -1965,7 +1968,7 @@ function ReservationList({
                 checked={visible.includes(column)}
                 onChange={() => toggleColumn(column)}
               />
-              {columnLabels[column]}
+              {localizedColumnLabels[column]}
             </label>
           ))}
         </div>
@@ -1978,9 +1981,9 @@ function ReservationList({
           >
             {visible.map((column) => (
               <div key={column} className="group relative p-3">
-                {columnLabels[column]}
+                {localizedColumnLabels[column]}
                 <input
-                  aria-label={`${columnLabels[column]} width`}
+                  aria-label={`${localizedColumnLabels[column]} width`}
                   type="range"
                   min={70}
                   max={260}
@@ -2014,7 +2017,7 @@ function ReservationList({
             >
               {visible.map((column) => (
                 <div key={column} className="truncate p-3">
-                  {cellValue(reservation, column)}
+                  {cellValue(reservation, column, ui)}
                 </div>
               ))}
             </button>
@@ -2031,7 +2034,11 @@ function defaultWidth(column: ListColumn) {
       ? 130
       : 105;
 }
-function cellValue(reservation: FrontOfficeReservation, column: ListColumn) {
+function cellValue(
+  reservation: FrontOfficeReservation,
+  column: ListColumn,
+  ui: (typeof receptionStrings)["de"],
+) {
   if (column === "room") return reservation.rooms?.number ?? "—";
   if (column === "guest") return formatGuestName(reservation.guests);
   if (column === "arrival") return reservation.check_in;
@@ -2040,12 +2047,12 @@ function cellValue(reservation: FrontOfficeReservation, column: ListColumn) {
     return String(
       Math.max(1, diffDays(reservation.check_in, reservation.check_out)),
     );
-  if (column === "status") return statusLabels[reservation.status];
+  if (column === "status") return ui.statusLabels[reservation.status];
   if (column === "adults") return String(reservation.adults);
   if (column === "children") return String(reservation.children);
   if (column === "housekeeping")
     return reservation.rooms?.housekeeping_status
-      ? housekeepingLabels[reservation.rooms.housekeeping_status]
+      ? ui.housekeepingLabels[reservation.rooms.housekeeping_status]
       : "—";
   if (column === "notes") return reservation.notes ?? "—";
   return "—";
@@ -2068,12 +2075,13 @@ function ContextMenu({
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
   onShowDay: (kind: "arrivals" | "departures", date: string) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const left = Math.min(ctx.x, window.innerWidth - 276);
   const top = Math.max(8, Math.min(ctx.y, window.innerHeight - 460));
   return (
     <>
       <button
-        aria-label="Menüyü kapat"
+        aria-label={ui.closeMenu}
         className="fixed inset-0 z-[59] cursor-default"
         type="button"
         onClick={onClose}
@@ -2086,7 +2094,7 @@ function ContextMenu({
         <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
           {reservation
             ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
-            : `Oda işlemleri${ctx.date ? ` · ${ctx.date}` : ""}`}
+            : `${ui.roomActions}${ctx.date ? ` · ${ctx.date}` : ""}`}
         </div>
         {reservation ? (
           // Reservation bar → the SHARED command registry (same list as the
@@ -2110,7 +2118,7 @@ function ContextMenu({
                 onClose();
               }}
             >
-              Yeni rezervasyon
+              {ui.newReservation}
             </CtxBtn>
             <CtxBtn
               glyph="→"
@@ -2121,29 +2129,29 @@ function ContextMenu({
                 onClose();
               }}
             >
-              Walk-in (bugün giriş)
+              {ui.walkInToday}
             </CtxBtn>
             {ctx.date ? (
               <>
                 <hr className="my-1 border-[var(--pms-border)]" />
                 <CtxBtn glyph="▾" onClick={() => { onShowDay("arrivals", ctx.date!); onClose(); }}>
-                  Bu tarihteki girişleri göster
+                  {ui.showArrivalsOnDate}
                 </CtxBtn>
                 <CtxBtn glyph="▴" onClick={() => { onShowDay("departures", ctx.date!); onClose(); }}>
-                  Bu tarihteki çıkışları göster
+                  {ui.showDeparturesOnDate}
                 </CtxBtn>
               </>
             ) : null}
             <hr className="my-1 border-[var(--pms-border)]" />
             <div className="px-3 pb-0.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">
-              Housekeeping
+              {ui.housekeeping}
             </div>
             {(
               [
-                ["clean", "Temiz işaretle", "✦"],
-                ["dirty", "Kirli işaretle", "▨"],
-                ["inspected", "Kontrol edildi", "✓"],
-                ["out_of_order", "Hizmet dışı işaretle", "⊘"],
+                ["clean", ui.markClean, "✦"],
+                ["dirty", ui.markDirty, "▨"],
+                ["inspected", ui.markInspected, "✓"],
+                ["out_of_order", ui.markOutOfOrder, "⊘"],
               ] as const
             ).map(([status, label, glyph]) => (
               <form
@@ -2166,9 +2174,9 @@ function ContextMenu({
               </form>
             ))}
             <hr className="my-1 border-[var(--pms-border)]" />
-            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>Oda detayları</CtxLink>
-            <CtxLink href="/rooms/available" onClose={onClose}>Müsaitlik</CtxLink>
-            <CtxLink href="/room-rack" onClose={onClose}>Oda rafını aç</CtxLink>
+            <CtxLink href={ctx.roomId ? `/rooms/${ctx.roomId}` : "/rooms"} onClose={onClose}>{ui.roomDetails}</CtxLink>
+            <CtxLink href="/rooms/available" onClose={onClose}>{ui.availability}</CtxLink>
+            <CtxLink href="/room-rack" onClose={onClose}>{ui.openRoomRack}</CtxLink>
           </>
         )}
       </div>
@@ -2266,6 +2274,7 @@ function PmsDatePicker({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   return (
@@ -2291,7 +2300,7 @@ function PmsDatePicker({
               onClick={() => setOpen(false)}
               className="rounded-lg border border-[var(--pms-border)] px-3 py-1 text-sm"
             >
-              İptal
+              {ui.cancel}
             </button>
             <button
               type="button"
@@ -2301,7 +2310,7 @@ function PmsDatePicker({
               }}
               className="rounded-lg bg-[var(--pms-accent)] px-3 py-1 text-sm font-semibold text-white"
             >
-              Uygula
+              {ui.apply}
             </button>
           </div>
         </div>
@@ -2335,6 +2344,8 @@ function NewReservationWorkspace({
   guestReq?: GuestRequirements;
   defaultAdults?: number;
 }) {
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   const [state, action, pending] = useActionState(createReceptionReservation, {
     ok: false,
   } as {
@@ -2391,7 +2402,7 @@ function NewReservationWorkspace({
   // the CURRENT dates. Recomputes whenever the dates change (via the memo deps),
   // so a stale room list can never survive a date edit. The DB exclusion
   // constraint remains the final concurrency guard at insert time.
-  const roomStrings = referenceStrings(useAppLanguage()).rooms;
+  const roomStrings = referenceStrings(language).rooms;
   const roomBlocks = useMemo<StayBlock[]>(
     () =>
       reservations.map((reservation) => ({
@@ -2573,10 +2584,10 @@ function NewReservationWorkspace({
       reservation_guests: [],
     };
     const message = state.checkInWarning
-      ? `Rezervasyon oluşturuldu · ${guest.displayName} — Check-in yapılamadı: ${state.checkInWarning}`
-      : `Rezervasyon oluşturuldu · ${guest.displayName}`;
+      ? ui.checkInFailed(guest.displayName, state.checkInWarning)
+      : ui.createdReservation(guest.displayName);
     onCreated(optimistic, message);
-  }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated]);
+  }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated, ui]);
 
   function onDialogKeyDown(event: React.KeyboardEvent) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -2605,19 +2616,19 @@ function NewReservationWorkspace({
         <header className="flex items-start justify-between border-b border-[var(--pms-border)] p-4">
           <div>
             <p className="text-xs uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-              Yeni Rezervasyon
+              {ui.newReservation}
             </p>
             <h2 className="text-xl font-bold">
-              {selectedRoom ? `Oda ${selectedRoom.number}` : "Yeni Rezervasyon"}
+              {selectedRoom ? `${ui.room} ${selectedRoom.number}` : ui.newReservation}
               <span className="ml-2 text-sm font-normal text-[var(--pms-text-dim)]">
-                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} gece` : "—"}
+                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} ${ui.nights.toLocaleLowerCase(ui.locale)}` : "—"}
               </span>
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
+            aria-label={ui.close}
             className="rounded-lg border border-[var(--pms-border)] px-2 py-1"
           >
             ✕
@@ -2629,7 +2640,7 @@ function NewReservationWorkspace({
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <div className="grid gap-3">
               <div>
-                <span className="mb-1 block text-sm font-medium">Misafir · Yetişkin 1 *</span>
+                <span className="mb-1 block text-sm font-medium">{ui.guestAdultOne}</span>
                 <PrimaryGuestPicker
                   ref={comboRef}
                   hotelId={hotelId}
@@ -2648,7 +2659,7 @@ function NewReservationWorkspace({
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Giriş</span>
+                  <span className="mb-1 block font-medium">{ui.arrival}</span>
                   <input
                     ref={checkInRef}
                     type="date"
@@ -2663,7 +2674,7 @@ function NewReservationWorkspace({
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Çıkış</span>
+                  <span className="mb-1 block font-medium">{ui.departure}</span>
                   <input
                     ref={checkOutRef}
                     type="date"
@@ -2679,7 +2690,7 @@ function NewReservationWorkspace({
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Yetişkin</span>
+                  <span className="mb-1 block font-medium">{ui.adults}</span>
                   <input
                     ref={adultsRef}
                     type="number"
@@ -2695,7 +2706,7 @@ function NewReservationWorkspace({
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Çocuk</span>
+                  <span className="mb-1 block font-medium">{ui.children}</span>
                   <input
                     ref={childrenRef}
                     type="number"
@@ -2713,7 +2724,7 @@ function NewReservationWorkspace({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Oda</span>
+                  <span className="mb-1 block font-medium">{ui.room}</span>
                   <select
                     ref={roomRef}
                     name="room_id"
@@ -2744,26 +2755,26 @@ function NewReservationWorkspace({
                   ) : null}
                   {roomCapacity ? (
                     <span className="mt-1 block text-xs text-[var(--pms-text-dim)]">
-                      Kapasite: {roomCapacity} kişi
+                      {ui.capacity(roomCapacity)}
                     </span>
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Durum</span>
+                  <span className="mb-1 block font-medium">{ui.status}</span>
                   <select
                     value={form.status}
                     onChange={(event) => setField("status", event.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   >
-                    <option value="confirmed">Onaylı</option>
-                    <option value="inquiry">Ön rezervasyon</option>
+                    <option value="confirmed">{ui.confirmed}</option>
+                    <option value="inquiry">{ui.inquiry}</option>
                   </select>
                 </label>
               </div>
               {showRoomConflict && !roomWasTaken ? (
                 <div className="rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] p-3 text-sm">
                   <p className="font-semibold text-[var(--pms-amber)]">
-                    Seçili oda bu tarihlerde dolu görünüyor.
+                    {ui.selectedRoomUnavailable}
                   </p>
                   <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
                 </div>
@@ -2809,11 +2820,11 @@ function NewReservationWorkspace({
               ) : null}
               <input type="hidden" name="previewed_total_cents" value={previewedTotalCents == null ? "" : String(previewedTotalCents)} />
               <label className="text-sm">
-                <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
+                <span className="mb-1 block font-medium">{ui.manualDailyRate}</span>
                 <input
                   name="manual_daily_price"
                   inputMode="decimal"
-                  placeholder="Rate planı yoksa nota kaydedilir"
+                  placeholder={ui.manualDailyRatePlaceholder}
                   className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                 />
               </label>
@@ -2823,20 +2834,20 @@ function NewReservationWorkspace({
                 className="justify-self-start text-xs font-semibold text-[var(--pms-accent)]"
                 aria-expanded={moreOpen}
               >
-                {moreOpen ? "▾" : "▸"} Not
+                {moreOpen ? "▾" : "▸"} {ui.note}
               </button>
               {/* CSS-hidden (NOT unmounted): collapsed fields keep their values
                   and still submit — unmounting was the original data-loss bug. */}
               <div className={moreOpen ? "grid gap-2" : "hidden"}>
                 <textarea
                   name="notes"
-                  placeholder="Not"
+                  placeholder={ui.note}
                   className="min-h-20 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3 text-sm"
                 />
               </div>
               {offline ? (
                 <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-                  Offline mode — kayıt kapalı.
+                  {ui.offlineWritesDisabled}
                 </p>
               ) : null}
               {roomWasTaken ? (
@@ -2863,14 +2874,14 @@ function NewReservationWorkspace({
             ) : null}
             <div className="flex items-center justify-end gap-2">
               <span className="mr-auto hidden text-[11px] text-[var(--pms-text-faint)] sm:block">
-                Enter: seç · ⌘/Ctrl+Enter: kaydet · Esc: kapat · ⌘/Ctrl+Shift+G: yeni misafir
+                {ui.keyboardHint}
               </span>
               <button
                 type="button"
                 onClick={onClose}
                 className="rounded-lg border border-[var(--pms-border)] px-4 py-2"
               >
-                Vazgeç
+                {ui.cancel}
               </button>
               {form.roomId && form.checkIn === today ? (
                 <button
@@ -2880,7 +2891,7 @@ function NewReservationWorkspace({
                   disabled={offline || pending}
                   className="rounded-lg border border-[var(--pms-accent)] px-4 py-2 font-semibold text-[var(--pms-accent)] disabled:opacity-50"
                 >
-                  Kaydet + Check-in
+                  {ui.saveCheckIn}
                 </button>
               ) : null}
               <button
@@ -2888,7 +2899,7 @@ function NewReservationWorkspace({
                 disabled={offline || pending}
                 className="rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50"
               >
-                {pending ? "Kaydediliyor…" : "Rezervasyonu Kaydet"}
+                {pending ? ui.saving : ui.saveReservation}
               </button>
             </div>
           </footer>
@@ -2905,15 +2916,16 @@ function FreeRoomChips({
   rooms: FrontOfficeRoom[];
   onPick: (roomId: string) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   if (!rooms.length)
     return (
       <p className="mt-1 text-xs text-[var(--pms-text-dim)]">
-        Bu tarihlerde boş oda görünmüyor — tarihleri değiştirin.
+        {ui.noFreeRooms}
       </p>
     );
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
-      <span className="py-1 text-xs text-[var(--pms-text-dim)]">Boş odalar:</span>
+      <span className="py-1 text-xs text-[var(--pms-text-dim)]">{ui.freeRooms}</span>
       {rooms.map((room) => (
         <button
           key={room.id}
@@ -2973,9 +2985,11 @@ function Legend({ label, tone }: { label: string; tone: string }) {
 function HkCount({
   status,
   rooms,
+  label,
 }: {
   status: HousekeepingStatus;
   rooms: FrontOfficeRoom[];
+  label: string;
 }) {
   const tone = hkTone[status];
   return (
@@ -2988,7 +3002,7 @@ function HkCount({
     >
       {rooms.filter((room) => room.housekeeping_status === status).length}
       <br />
-      {housekeepingLabels[status].split(" ")[0]}
+      {label.split(" ")[0]}
     </div>
   );
 }
@@ -3052,8 +3066,12 @@ function filteredCount(
     matchesFilter(reservation, filter, today, tomorrow, weekEnd),
   ).length;
 }
-function matchesSearch(reservation: FrontOfficeReservation, search: string) {
-  const q = search.trim().toLocaleLowerCase("tr");
+function matchesSearch(
+  reservation: FrontOfficeReservation,
+  search: string,
+  locale: string,
+) {
+  const q = search.trim().toLocaleLowerCase(locale);
   if (!q) return true;
   return [
     formatGuestName(reservation.guests),
@@ -3065,7 +3083,7 @@ function matchesSearch(reservation: FrontOfficeReservation, search: string) {
   ]
     .filter(Boolean)
     .join(" ")
-    .toLocaleLowerCase("tr")
+    .toLocaleLowerCase(locale)
     .includes(q);
 }
 function addMonths(date: string, months: number) {
@@ -3073,8 +3091,8 @@ function addMonths(date: string, months: number) {
   next.setUTCMonth(next.getUTCMonth() + months);
   return next.toISOString().slice(0, 10);
 }
-function monthLabel(date: string) {
-  return new Intl.DateTimeFormat("tr-TR", { month: "short" }).format(
+function monthLabel(date: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { month: "short" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }
@@ -3093,8 +3111,8 @@ function diffDays(start: string, end: string) {
       86400000,
   );
 }
-function weekday(date: string) {
-  return new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(
+function weekday(date: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }
@@ -3103,5 +3121,5 @@ function formatGuestName(
 ) {
   const first = guest?.first_name?.trim() ?? "";
   const last = guest?.last_name?.trim() ?? "";
-  return `${first} ${last}`.trim() || guest?.email || "Misafir";
+  return `${first} ${last}`.trim() || guest?.email || "—";
 }

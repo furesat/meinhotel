@@ -1,0 +1,58 @@
+import type { AppLanguage } from "@/lib/i18n";
+
+const de = {
+  assignRoom: "Zimmer zuweisen", cancelReason: "Stornierungsgrund",
+  roomMissing: "Zimmer fehlt", reason: "Grund", note: "Notiz",
+  optionalNote: "Optionale Erläuterung",
+  postFullStay: "Gesamten Aufenthalt verbuchen",
+  pricingStatus: "Preisstatus", agreedTotal: "Vereinbarter Gesamtbetrag",
+  discount: "Rabatt", tax: "Steuer", pricingMode: "Preismodell",
+  automatic: "Automatisch", manualNightly: "Manueller Nachtpreis",
+  manualTotal: "Manueller Gesamtpreis", manual: "Manuell",
+  ratePlan: "Preisplan", manualNightlyPrice: "Manueller Preis pro Nacht",
+  manualTotalPrice: "Manueller Gesamtpreis", reasonPlaceholder: "Grund für die prüfbare Preisänderung erforderlich",
+  saveDraft: "Entwurf speichern", confirm: "Bestätigen",
+  stayDate: "Aufenthaltsdatum", final: "Endbetrag", source: "Quelle",
+  posting: "Buchung", post: "Verbuchen",
+  draft: "Entwurf", confirmed: "Bestätigt",
+  unposted: "Nicht verbucht", posted: "Verbucht", adjusted: "Angepasst",
+  calculated: "Berechnet", user: "Benutzer",
+};
+type DetailText = typeof de;
+const en: DetailText = {
+  assignRoom: "Assign room", cancelReason: "Cancellation reason",
+  roomMissing: "Room missing", reason: "Reason", note: "Note",
+  optionalNote: "Optional explanation",
+  postFullStay: "Post full stay",
+  pricingStatus: "Pricing status", agreedTotal: "Agreed total",
+  discount: "Discount", tax: "Tax", pricingMode: "Pricing mode",
+  automatic: "Automatic", manualNightly: "Manual nightly",
+  manualTotal: "Manual total", manual: "Manual",
+  ratePlan: "Rate plan", manualNightlyPrice: "Manual nightly price",
+  manualTotalPrice: "Manual total price", reasonPlaceholder: "Required for auditable price changes",
+  saveDraft: "Save draft", confirm: "Confirm",
+  stayDate: "Stay date", final: "Final", source: "Source",
+  posting: "Posting", post: "Post",
+  draft: "Draft", confirmed: "Confirmed",
+  unposted: "Unposted", posted: "Posted", adjusted: "Adjusted",
+  calculated: "Calculated", user: "User",
+};
+const tr: DetailText = {
+  assignRoom: "Oda ata", cancelReason: "İptal nedeni",
+  roomMissing: "Oda atanmadı", reason: "Neden", note: "Not",
+  optionalNote: "İsteğe bağlı açıklama",
+  postFullStay: "Tüm konaklamayı işle",
+  pricingStatus: "Fiyat durumu", agreedTotal: "Anlaşılan toplam",
+  discount: "İndirim", tax: "Vergi", pricingMode: "Fiyatlandırma yöntemi",
+  automatic: "Otomatik", manualNightly: "Manuel gecelik",
+  manualTotal: "Manuel toplam", manual: "Manuel",
+  ratePlan: "Fiyat planı", manualNightlyPrice: "Manuel gecelik fiyat",
+  manualTotalPrice: "Manuel toplam fiyat", reasonPlaceholder: "Fiyat değişikliği için gerekçe zorunludur",
+  saveDraft: "Taslağı kaydet", confirm: "Onayla",
+  stayDate: "Konaklama tarihi", final: "Son tutar", source: "Kaynak",
+  posting: "İşleme", post: "İşle",
+  draft: "Taslak", confirmed: "Onaylandı",
+  unposted: "İşlenmedi", posted: "İşlendi", adjusted: "Düzeltildi",
+  calculated: "Hesaplandı", user: "Kullanıcı",
+};
+export const reservationDetailStrings: Record<AppLanguage, DetailText> = { de, en, tr };
