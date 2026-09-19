@@ -800,6 +800,7 @@ function Timeline({
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
   highlightId?: string | null;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const baseReservations = useMemo(
     () => Array.from(reservationsByRoom.values()).flat(),
     [reservationsByRoom],
@@ -998,7 +999,7 @@ function Timeline({
     placementMsgTimerRef.current = setTimeout(() => onPlacementMessage(null), 2200);
   }
   function lockedMessage() {
-    onPlacementMessage("Kilitli rezervasyon taşınamaz veya boyutlandırılamaz.");
+    onPlacementMessage(ui.placementLocked);
     scheduleClearMsg();
   }
   async function savePlacement(
@@ -1009,7 +1010,7 @@ function Timeline({
   ) {
     if (savePendingRef.current) return false;
     if (hasConflict(roomId, checkIn, checkOut, reservation.id)) {
-      onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
+      onPlacementMessage(ui.roomConflict);
       scheduleClearMsg();
       return false;
     }
@@ -1026,9 +1027,9 @@ function Timeline({
           ...current,
           [reservation.id]: { roomId, checkIn, checkOut },
         }));
-        onPlacementMessage("Rezervasyon güncellendi");
+        onPlacementMessage(ui.reservationUpdated);
       } else {
-        onPlacementMessage(result.error ?? "Güncelleme başarısız");
+        onPlacementMessage(result.error ?? ui.updateFailed);
       }
       scheduleClearMsg();
       return result.ok;
@@ -1086,7 +1087,7 @@ function Timeline({
       const next = nextPlacementFromDrag(state);
       if (state.type === "drag-to-create") {
         if (hasConflict(next.roomId, next.checkIn, next.checkOut)) {
-          onPlacementMessage("Çakışma: Oda bu tarihlerde müsait değil.");
+          onPlacementMessage(ui.roomConflict);
           scheduleClearMsg();
         } else {
           onNew({
@@ -1165,7 +1166,7 @@ function Timeline({
           className="rounded-lg border border-[var(--pms-border)] px-3 py-1.5 text-xs font-semibold text-[var(--pms-text)] hover:bg-[var(--pms-card2)]"
           aria-expanded={isUnassignedPoolVisible}
         >
-          Bekleyen Rezervasyonlar ({unassignedReservations.length}) {isUnassignedPoolVisible ? "⌃" : "⌄"}
+          {ui.unassignedReservations} ({unassignedReservations.length}) {isUnassignedPoolVisible ? "⌃" : "⌄"}
         </button>
         {isUnassignedPoolVisible ? (
           <div className="pms-touch-scroll mt-2 flex min-w-0 gap-2 overflow-x-auto pb-1">
@@ -1186,7 +1187,7 @@ function Timeline({
                 </button>
               ))
             ) : (
-              <span className="px-1 py-2 text-xs text-[var(--pms-text-dim)]">Atanmamış rezervasyon yok</span>
+              <span className="px-1 py-2 text-xs text-[var(--pms-text-dim)]">{ui.noUnassigned}</span>
             )}
           </div>
         ) : null}
@@ -1194,7 +1195,7 @@ function Timeline({
       <div className="pms-touch-scroll box-border min-h-0 min-w-0 overflow-auto [isolation:isolate]">
       <div ref={timelineTrackRef} className="grid box-border min-w-0" style={timelineGridStyle}>
         <div className="pms-sticky left-0 top-0 z-20 border-r border-[var(--pms-border-strong)] bg-[var(--pms-card)] p-2 text-xs text-[var(--pms-text-dim)]">
-          Oda
+          {ui.room}
         </div>
         {dates.map((date) => (
           <div
@@ -1207,7 +1208,7 @@ function Timeline({
             )}
           >
             <div className="text-[9px] text-[var(--pms-text-faint)]">
-              {compactDateHeader ? monthLabel(date) : weekday(date)}
+              {compactDateHeader ? monthLabel(date, ui.locale) : weekday(date, ui.locale)}
             </div>
             <div
               className={cn(
@@ -1219,7 +1220,7 @@ function Timeline({
             </div>
             {!compactDateHeader ? (
               <div className="text-[9px] text-[var(--pms-text-faint)]">
-                {monthLabel(date)}
+                {monthLabel(date, ui.locale)}
               </div>
             ) : null}
           </div>
@@ -1228,7 +1229,7 @@ function Timeline({
           <div
             className="col-span-full flex items-center justify-center py-20 text-sm text-[var(--pms-text-dim)]"
           >
-            Henüz oda eklenmemiş. Odaları yapılandırmak için Odalar sayfasına gidin.
+            {ui.noRooms}
           </div>
         ) : null}
         {rooms.map((room) => (
