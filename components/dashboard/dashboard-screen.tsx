@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { AppLanguage } from "@/lib/i18n";
 
 // Design tokens map to the global --pms-* CSS variables so the dashboard tracks
 // the app theme (dark/light) exactly like the reference design.
@@ -66,14 +67,39 @@ export type DashboardData = {
   occupancyAvg: number;
 };
 
-const DOW = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
-const MON = [
-  "Oca", "Şub", "Mar", "Nis", "May", "Haz",
-  "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara",
-];
+export type DashboardUiStrings = {
+  greetingMorning: string;
+  greetingDay: string;
+  greetingEvening: string;
+  welcome: string;
+  shiftMorning: string;
+  shiftEvening: string;
+  shiftNight: string;
+  openRoomPlan: string;
+  todayOperations: string;
+  occupancyTrend: string;
+  averageShort: string;
+  realizedConfirmed: string;
+  housekeeping: string;
+  all: string;
+  roomsUnit: string;
+  current: string;
+  noData: string;
+  alertsTasks: string;
+};
 
-export function DashboardScreen({ data }: { data: DashboardData }) {
+export function DashboardScreen({
+  data,
+  language,
+  ui,
+}: {
+  data: DashboardData;
+  language: AppLanguage;
+  ui: DashboardUiStrings;
+}) {
   const router = useRouter();
+  const locale =
+    language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE";
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -95,16 +121,26 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
         String(d.getHours()).padStart(2, "0") +
         ":" +
         String(d.getMinutes()).padStart(2, "0"),
-      dateStr: `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}, ${DOW[d.getDay()]}`,
-      greeting: hr < 12 ? "Günaydın" : hr < 18 ? "İyi günler" : "İyi akşamlar",
+      dateStr: new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        weekday: "short",
+      }).format(d),
+      greeting:
+        hr < 12
+          ? ui.greetingMorning
+          : hr < 18
+            ? ui.greetingDay
+            : ui.greetingEvening,
       shift:
         hr >= 7 && hr < 15
-          ? "Sabah Vardiyası"
+          ? ui.shiftMorning
           : hr >= 15 && hr < 23
-            ? "Akşam Vardiyası"
-            : "Gece Vardiyası",
+            ? ui.shiftEvening
+            : ui.shiftNight,
     };
-  }, [now]);
+  }, [locale, now, ui]);
 
   const hkTotal = Math.max(1, data.hk.total);
   let acc = 0;
@@ -127,7 +163,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex-1">
           <div className="text-[19px] font-bold tracking-[0.2px]">
-            {header ? header.greeting : "Hoş geldiniz"}
+            {header ? header.greeting : ui.welcome}
           </div>
           <div className="mt-0.5 flex min-h-[21px] items-center gap-2 text-[12.5px] text-[var(--pms-text-dim)]">
             {header ? (
@@ -150,7 +186,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
           href="/room-rack"
           className="flex h-[38px] items-center gap-2 rounded-[10px] bg-[var(--pms-accent)] px-4 text-[13px] font-semibold text-white"
         >
-          ▦ Oda Planına Git
+          ▦ {ui.openRoomPlan}
         </Link>
       </div>
 
@@ -201,7 +237,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
         {/* today operations */}
         <div className="rounded-[15px] border border-[var(--pms-border)] bg-[var(--pms-card)] p-[17px_18px]">
           <div className="mb-3.5 flex items-center justify-between">
-            <span className="text-sm font-semibold">Bugünün Operasyonu</span>
+            <span className="text-sm font-semibold">{ui.todayOperations}</span>
             <span className="text-[11px] text-[var(--pms-text-dim)]">
               {header ? header.dateStr.split(",")[0] : " "}
             </span>
@@ -228,7 +264,8 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
             ))}
           </div>
           <div className="mb-2 text-[11px] uppercase tracking-[0.8px] text-[var(--pms-text-faint)]">
-            Yaklaşan Girişler
+            {ui.realizedConfirmed === "" ? "" : null}
+            {language === "de" ? "Kommende Anreisen" : language === "en" ? "Upcoming arrivals" : "Yaklaşan Girişler"}
           </div>
           {data.arrivals.length ? (
             data.arrivals.map((a) => (
@@ -261,7 +298,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
             ))
           ) : (
             <p className="py-4 text-center text-[12px] text-[var(--pms-text-dim)]">
-              Yaklaşan giriş yok.
+              {ui.noData}
             </p>
           )}
         </div>
@@ -269,13 +306,13 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
         {/* occupancy trend */}
         <div className="flex flex-col rounded-[15px] border border-[var(--pms-border)] bg-[var(--pms-card)] p-[17px_18px]">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-sm font-semibold">7 Günlük Doluluk Trendi</span>
+            <span className="text-sm font-semibold">{ui.occupancyTrend}</span>
             <span className="text-[12px] font-semibold text-[var(--pms-green)]">
-              %{data.occupancyAvg} ort.
+              %{data.occupancyAvg} {ui.averageShort}
             </span>
           </div>
           <div className="mb-4 text-[11.5px] text-[var(--pms-text-dim)]">
-            Gerçekleşen + onaylı rezervasyonlar
+            {ui.realizedConfirmed}
           </div>
           <div className="flex min-h-[170px] flex-1 items-end gap-2.5">
             {data.trend.map((t) => {
@@ -306,7 +343,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
                       fontWeight: t.today ? 700 : 500,
                     }}
                   >
-                    {DOW[d.getDay()]}
+                    {new Intl.DateTimeFormat(locale, { weekday: "short" }).format(d)}
                   </div>
                 </div>
               );
@@ -320,12 +357,12 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
         {/* housekeeping */}
         <div className="rounded-[15px] border border-[var(--pms-border)] bg-[var(--pms-card)] p-[17px_18px]">
           <div className="mb-3.5 flex items-center justify-between">
-            <span className="text-sm font-semibold">Housekeeping</span>
+            <span className="text-sm font-semibold">{ui.housekeeping}</span>
             <Link
               href="/housekeeping"
               className="text-[11.5px] font-semibold text-[var(--pms-accent)]"
             >
-              Tümü →
+              {ui.all} →
             </Link>
           </div>
           <div className="flex items-end gap-3.5">
@@ -339,7 +376,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
                   {data.hk.total}
                 </span>
                 <span className="text-[9.5px] text-[var(--pms-text-dim)]">
-                  oda
+                  {ui.roomsUnit}
                 </span>
               </div>
             </div>
@@ -366,7 +403,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
         <div className="rounded-[15px] border border-[var(--pms-border)] bg-[var(--pms-card)] p-[17px_18px]">
           <div className="mb-4 flex items-center justify-between">
             <span className="text-sm font-semibold">{data.mix.title}</span>
-            <span className="text-[11px] text-[var(--pms-text-dim)]">Güncel</span>
+            <span className="text-[11px] text-[var(--pms-text-dim)]">{ui.current}</span>
           </div>
           <div className="flex flex-col gap-3">
             {data.mix.rows.length ? (
@@ -388,7 +425,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
               ))
             ) : (
               <p className="text-[12px] text-[var(--pms-text-dim)]">
-                Veri yok.
+                {ui.noData}
               </p>
             )}
           </div>
@@ -397,7 +434,7 @@ export function DashboardScreen({ data }: { data: DashboardData }) {
         {/* alerts */}
         <div className="rounded-[15px] border border-[var(--pms-border)] bg-[var(--pms-card)] p-[17px_18px]">
           <div className="mb-3.5 flex items-center justify-between">
-            <span className="text-sm font-semibold">Uyarılar & Görevler</span>
+            <span className="text-sm font-semibold">{ui.alertsTasks}</span>
             <span className="flex h-5 min-w-[20px] items-center justify-center rounded-[10px] bg-[var(--pms-red)] px-1.5 text-[11px] font-bold text-white">
               {data.alerts.length}
             </span>
