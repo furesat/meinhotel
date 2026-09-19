@@ -1,39 +1,40 @@
 st: stable
-phase: active
-last: "Added /demo passwordless fictional read-only product tour with DE/EN/TR navigation and sample reservations, reception, room rack, housekeeping, finance and prices. Login now links to tour. Normal Supabase-backed PMS remains authenticated."
+phase: split
+last: "Replaced misleading mock tour with a PIN-gated entry to the actual protected MeinHotel PMS using a dedicated demo Supabase user. Demo account/hotel provisioning and Netlify private env configuration are still required before visitors can enter."
 chg:
 - f: app/demo/page.tsx
-  a: add
-  n: "Public noindex product tour entry; app language from existing locale cookie."
-- f: components/demo/demo-tour.tsx
-  a: add
-  n: "Isolated view-only client tour with fictional in-memory example data. No PMS data/API/actions."
-- f: middleware.ts
   a: fix
-  n: "Allow only exact /demo before session lookup; all existing live PMS routes still require auth."
+  n: "Replace fictional UI with DE/EN/TR code-entry screen; noindex and fail-closed until configured."
+- f: server/actions/demo.ts
+  a: add
+  n: "Use standard Supabase email/password sign-in with server-only demo credentials; verify account has exactly one membership for DEMO_HOTEL_ID, then redirect to the actual dashboard."
 - f: app/(auth)/login/page.tsx
   a: edit
-  n: "Visible passwordless demonstration link in German, English and Turkish."
+  n: "CTA now explicitly promises real PMS entry with a demo code."
+- f: components/demo/demo-tour.tsx
+  a: rm
+  n: "Delete separate mock UI."
 - f: tests/public-demo.test.ts
-  a: add
-  n: "Regression coverage for exact public route, fake-data isolation and login CTA."
+  a: edit
+  n: "Cover PIN, real session, exact tenant membership, and unchanged PMS authorization."
 - f: .ai/MAP.md
   a: docs
-  n: "Map public tour and auth boundary."
+  n: "Replace the mock tour architecture with the real demo auth entry."
 - f: README.md
   a: docs
-  n: "State tour limitations; no live data, user accounts or RLS changes."
+  n: "Document required supported Auth user, separate sample tenant, private env and manual provisioning."
 vfy:
-- c: "Repository-level static isolation checks"
-  r: pass
-- c: "GitHub CI (typecheck and PostgreSQL regression)"
+- c: "GitHub CI typecheck and disposable PostgreSQL regression tests"
   r: skip
-  n: "Pending PR checks; do not claim a live Netlify demo before published deploy."
+  n: "Checks need verification before release; no live demo credentials configured yet."
+db:
+- "Existing Supabase production has one real auth user/hotel. No demo account or demo hotel exists. Never use owner's session or hotel to make a public demo."
 risk:
-- "This is a view-only fictional tour, not access to live PMS modules or a complete writable sandbox. Keep this distinction visible to visitors."
-- "No changes to the Supabase project, live reservations, business rules, service-role keys or RLS."
+- "Demo user can operate only its sample tenant under the normal RLS, but visitors to a shared demo can change fictional data. Access code must be distributed deliberately; seed/reset only fake data."
+- "Do not directly insert auth.users rows; create the dedicated demo user via supported Supabase Auth Users UI or Admin API."
 next:
-- "Check PR CI and resolve failures, merge after verified tests, inspect Netlify deploy, then test /demo logged out over HTTPS on the active domain."
-- "If the owner needs a fully interactive PMS demo, create a separate seeded demo tenant with dedicated limited credentials and a reset strategy in a later phase; never share a real hotel membership or production customer data."
+- "Verify PR CI and deploy of code; visit /demo to confirm it fails closed before provisioned."
+- "User or supported administrator must create separate Supabase Auth demo user; then create a sample hotel via normal onboarding and seed fake data."
+- "Set DEMO_USER_EMAIL, DEMO_USER_PASSWORD, DEMO_HOTEL_ID, DEMO_ACCESS_CODE privately on meinhotel-fures Netlify and redeploy; verify PIN login, tenant isolation and real PMS routes."
 avoid:
-- "Never bypass /dashboard, /reception, /reservations or other real PMS auth to implement a demo."
+- "Never expose owner credentials, live guest records or service-role keys. Do not loosen PMS auth, RLS or finance/booking rules."
