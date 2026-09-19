@@ -20,7 +20,8 @@ test("demo entry creates a real Supabase auth session restricted to one demo hot
   assert.match(action, /supabase\.auth\.signInWithPassword\(\{ email, password \}\)/);
   assert.match(action, /memberships\.length !== 1/);
   assert.match(action, /memberships\[0\]\.hotel_id !== demoHotelId/);
-  assert.match(action, /timingSafeEqual/);
+  assert.match(action, /const password = typeof submitted === "string" \? submitted : "";/);
+  assert.doesNotMatch(action, /DEMO_USER_PASSWORD|DEMO_ACCESS_CODE|service_role/);
   assert.match(action, /redirect\("\/dashboard"\)/);
   assert.doesNotMatch(action, /service_role|SERVICE_ROLE|\.auth\.admin\./);
 });
@@ -29,6 +30,8 @@ test("demo page requires code, links into the same application, and excludes ind
   const page = source("app/demo/page.tsx");
   const login = source("app/(auth)/login/page.tsx");
   assert.match(page, /form action=\{enterRealDemo\}/);
+  assert.match(page, /process.env.DEMO_HOTEL_ID/);
+  assert.doesNotMatch(page, /DEMO_USER_PASSWORD|DEMO_ACCESS_CODE/);
   assert.match(page, /robots: \{ index: false, follow: false \}/);
   assert.match(login, /href="\/demo"/);
   assert.match(login, /loginAction=\{loginAction\}/);
