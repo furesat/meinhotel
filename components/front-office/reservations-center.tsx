@@ -380,7 +380,7 @@ export function ReservationsCenter({
   const onCommandResult = useCallback(
     (result: { ok: boolean; message?: string }) => {
       if (result.message) showToast(result.message, result.ok ? "green" : "red");
-      else if (!result.ok) showToast("İşlem tamamlanamadı.", "red");
+      else if (!result.ok) showToast(ui.operationFailed, "red");
     },
     [showToast],
   );
@@ -555,7 +555,7 @@ export function ReservationsCenter({
     setProfilesOpen(false);
   }
   async function handleSaveAs(scope: "personal" | "hotel") {
-    const name = window.prompt(scope === "hotel" ? "Otel profili adı:" : "Profil adı:");
+    const name = window.prompt(scope === "hotel" ? ui.hotelProfileNamePrompt : ui.profileNamePrompt);
     if (!name) return;
     const result = await saveViewProfile({ name, scope, config });
     if (result.ok) {
@@ -569,7 +569,7 @@ export function ReservationsCenter({
     const active = storedProfiles.find((p) => p.id === activeProfileId);
     if (!active) return handleSaveAs("personal");
     const result = await saveViewProfile({ id: active.id, name: active.name, scope: active.scope, isDefault: active.isDefault, config });
-    if (result.ok) { showToast("Profil güncellendi."); setBaseline(config); await refreshProfiles(); }
+    if (result.ok) { showToast(ui.profileUpdated); setBaseline(config); await refreshProfiles(); }
     else showToast(result.error, "red");
   }
 
@@ -1557,8 +1557,8 @@ function ProfileMenu({
               </button>
               {canHotelScope ? (
                 <>
-                  <button type="button" title="Yeniden adlandır" onClick={() => onRename(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">✎</button>
-                  <button type="button" title="Sil" onClick={() => onDelete(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-red)]">🗑</button>
+                  <button type="button" title={ui.rename} onClick={() => onRename(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-text-dim)]">✎</button>
+                  <button type="button" title={ui.delete} onClick={() => onDelete(p)} className="h-6 w-6 rounded text-[11px] text-[var(--pms-red)]">🗑</button>
                 </>
               ) : null}
             </div>
