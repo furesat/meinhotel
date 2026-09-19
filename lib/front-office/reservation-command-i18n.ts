@@ -146,6 +146,61 @@ export function reservationCommandGroupLabel(language: AppLanguage, group: Reser
   return groups[language][group];
 }
 
+const reasons: Record<AppLanguage, Record<string, string>> = {
+  de: {
+    "Check-in yalnızca onaylı rezervasyonlar için yapılabilir.": "Check-in ist nur für bestätigte Reservierungen möglich.",
+    "Check-in için önce oda atayın.": "Vor dem Check-in zuerst ein Zimmer zuweisen.",
+    "Check-out yalnızca konaklayan rezervasyon için yapılabilir.": "Check-out ist nur für eingecheckte Reservierungen möglich.",
+    "Folyo kilitli — önce kilidi açın.": "Das Folio ist gesperrt. Bitte zuerst entsperren.",
+    "Bu rezervasyon kalıcı olarak silinemez. İptal işlemini kullanın.": "Diese Reservierung kann nicht endgültig gelöscht werden. Bitte stornieren.",
+  },
+  en: {
+    "Check-in yalnızca onaylı rezervasyonlar için yapılabilir.": "Check-in is only available for confirmed reservations.",
+    "Check-in için önce oda atayın.": "Assign a room before check-in.",
+    "Check-out yalnızca konaklayan rezervasyon için yapılabilir.": "Check-out is only available for in-house reservations.",
+    "Folyo kilitli — önce kilidi açın.": "The folio is locked. Unlock it first.",
+    "Bu rezervasyon kalıcı olarak silinemez. İptal işlemini kullanın.": "This reservation cannot be permanently deleted. Use cancellation instead.",
+  },
+  tr: {},
+};
+
+const confirmations: Record<AppLanguage, Record<string, { title: string; message: string }>> = {
+  de: {
+    "unlock-folio": {
+      title: "Folio entsperren",
+      message: "Das Finanzfolio wird entsperrt und kann danach wieder bearbeitet werden. Fortfahren?",
+    },
+  },
+  en: {
+    "unlock-folio": {
+      title: "Unlock folio",
+      message: "The financial folio will be unlocked and editable again. Continue?",
+    },
+  },
+  tr: {
+    "unlock-folio": {
+      title: "Folyo kilidini aç",
+      message: "Finansal folyonun kilidi açılacak ve tekrar düzenlenebilir olacak. Devam edilsin mi?",
+    },
+  },
+};
+
+export function reservationCommandReason(
+  language: AppLanguage,
+  reason: string | null,
+) {
+  if (!reason) return null;
+  return reasons[language][reason] ?? reason;
+}
+
+export function reservationCommandConfirmation(
+  language: AppLanguage,
+  id: string,
+  fallback?: { title: string; message: string },
+) {
+  return confirmations[language][id] ?? fallback;
+}
+
 export function reservationCommandMisc(language: AppLanguage) {
   return misc[language];
 }
