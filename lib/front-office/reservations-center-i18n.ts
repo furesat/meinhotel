@@ -4,7 +4,7 @@ import type { ReservationFilterOperator } from "@/lib/front-office/reservation-f
 const de = {
   locale: "de-DE",
   frontOffice: "Front Office",
-  title: "Reservierungszentrale",
+  title: "Reservierungsübersicht",
   operationFailed: "Aktion konnte nicht abgeschlossen werden.",
   hotelProfileNamePrompt: "Name des Hotelprofils:",
   profileNamePrompt: "Profilname:",
