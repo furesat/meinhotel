@@ -145,7 +145,37 @@ Local / CI verification: `npm run typecheck && npm run lint && npm test && npm r
 A successful Next.js build or passing unit tests are **not** proof of a
 successful Netlify deploy, DNS, TLS, Supabase Auth redirect or tenant end-to-end
 workflow; each needs a live check.
+## Real PMS demonstration account
 
-## Public no-password product tour
+`/demo` is an entry into the **actual** authenticated MeinHotel application:
+a visitor enters an access code; a server-side action signs in a dedicated
+Supabase Auth user with the **same** PMS application and the usual RLS checks.
+After sign-in, the visitor is redirected to `/dashboard` and can navigate
+the real reception, reservation, housekeeping, pricing and other modules.
 
-The `/demo` route is a view-only interactive tour for prospective hotels and business visitors. It uses fictional, in-memory reservation, room, pricing and finance examples and does not read or write Supabase, create a user, or grant access to actual PMS modules. A visible `/demo` link is shown on `/login`; `middleware.ts` permits only that exact public route. All `/dashboard`, `/reception`, `/reservations`, APIs and other real PMS routes retain existing authentication and RLS checks. The sample interface supports navigation, searching and viewing mock reservation details, but is **not** a login-free real tenant or a writable sandbox. The route is `noindex` and intentionally omitted from the sitemap. No database migration or Supabase Auth configuration is required.
+Do not use any owner's or real customer's login for the demo. Provision one
+new user through the supported Supabase Auth Users dashboard / Admin API.
+Sign in with this account and create a separate sample hotel through the normal
+`create_hotel_with_owner` onboarding flow; seed only fictional hotel, room,
+guest and booking details. The demo user should belong to exactly **one**
+hotel. Do not add real users or import real customer data into that tenant.
+
+Set these **server-only**, non-`NEXT_PUBLIC_` hosting environment variables
+for the dedicated MeinHotel site, then redeploy:
+
+- `DEMO_USER_EMAIL`: address of the dedicated Supabase demo Auth user.
+- `DEMO_USER_PASSWORD`: the dedicated user's private Auth password.
+- `DEMO_HOTEL_ID`: UUID of the *separate sample hotel*, never a real hotel.
+- `DEMO_ACCESS_CODE`: code shared with companies to unlock the real demo.
+
+The demo password and access code are never included in repository code or
+client-side markup. The server-side action checks the demo user's identity and
+exactly-one membership against `DEMO_HOTEL_ID` before redirecting. If the
+account is not provisioned or any setting is missing, the demo page fails
+closed with a setup notice; it never falls back to a real customer's account.
+
+Visitors share the same demo hotel and may change or delete fictional records;
+those changes may be visible to other visitors. Keep the access code private
+to intended recipients and plan a demo-data reset before wider public sharing.
+This is not a read-only tenant. No real PMS route, permissions, invoice/payment
+rules or RLS policy is bypassed; no service-role key is required.
