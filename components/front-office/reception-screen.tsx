@@ -137,20 +137,6 @@ const activeStatuses: ReservationStatus[] = [
   "confirmed",
   "checked_in",
 ];
-const statusLabels: Record<ReservationStatus, string> = {
-  inquiry: "Ön rezervasyon",
-  confirmed: "Bekleyen giriş",
-  checked_in: "Konaklayan",
-  checked_out: "Çıkış yaptı",
-  cancelled: "İptal",
-  no_show: "No-show",
-};
-const housekeepingLabels: Record<HousekeepingStatus, string> = {
-  clean: "Temiz",
-  dirty: "Kirli",
-  inspected: "Kontrol edildi",
-  out_of_order: "Kullanım dışı",
-};
 const statusTone: Record<ReservationStatus, string> = {
   inquiry: "gray",
   confirmed: "green",
@@ -1886,25 +1872,6 @@ const listColumns = [
   "notes",
 ] as const;
 type ListColumn = (typeof listColumns)[number];
-const columnLabels: Record<ListColumn, string> = {
-  room: "Oda",
-  guest: "Misafir",
-  arrival: "Giriş",
-  departure: "Çıkış",
-  nights: "Gece",
-  status: "Durum",
-  agency: "Acente",
-  board: "Pansiyon",
-  rate: "Rate",
-  adults: "Y",
-  children: "Ç",
-  balance: "Bakiye",
-  payment: "Ödeme",
-  housekeeping: "HK",
-  source: "Kanal",
-  created: "Oluşturma",
-  notes: "Not",
-};
 function ReservationList({
   reservations,
   onSelect,
@@ -2296,6 +2263,7 @@ function PmsDatePicker({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   return (
@@ -2321,7 +2289,7 @@ function PmsDatePicker({
               onClick={() => setOpen(false)}
               className="rounded-lg border border-[var(--pms-border)] px-3 py-1 text-sm"
             >
-              İptal
+              {ui.cancel}
             </button>
             <button
               type="button"
@@ -2331,7 +2299,7 @@ function PmsDatePicker({
               }}
               className="rounded-lg bg-[var(--pms-accent)] px-3 py-1 text-sm font-semibold text-white"
             >
-              Uygula
+              {ui.apply}
             </button>
           </div>
         </div>
@@ -2937,15 +2905,16 @@ function FreeRoomChips({
   rooms: FrontOfficeRoom[];
   onPick: (roomId: string) => void;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   if (!rooms.length)
     return (
       <p className="mt-1 text-xs text-[var(--pms-text-dim)]">
-        Bu tarihlerde boş oda görünmüyor — tarihleri değiştirin.
+        {ui.noFreeRooms}
       </p>
     );
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
-      <span className="py-1 text-xs text-[var(--pms-text-dim)]">Boş odalar:</span>
+      <span className="py-1 text-xs text-[var(--pms-text-dim)]">{ui.freeRooms}</span>
       {rooms.map((room) => (
         <button
           key={room.id}
@@ -3086,8 +3055,12 @@ function filteredCount(
     matchesFilter(reservation, filter, today, tomorrow, weekEnd),
   ).length;
 }
-function matchesSearch(reservation: FrontOfficeReservation, search: string) {
-  const q = search.trim().toLocaleLowerCase("tr");
+function matchesSearch(
+  reservation: FrontOfficeReservation,
+  search: string,
+  locale: string,
+) {
+  const q = search.trim().toLocaleLowerCase(locale);
   if (!q) return true;
   return [
     formatGuestName(reservation.guests),
@@ -3099,7 +3072,7 @@ function matchesSearch(reservation: FrontOfficeReservation, search: string) {
   ]
     .filter(Boolean)
     .join(" ")
-    .toLocaleLowerCase("tr")
+    .toLocaleLowerCase(locale)
     .includes(q);
 }
 function addMonths(date: string, months: number) {
@@ -3107,8 +3080,8 @@ function addMonths(date: string, months: number) {
   next.setUTCMonth(next.getUTCMonth() + months);
   return next.toISOString().slice(0, 10);
 }
-function monthLabel(date: string) {
-  return new Intl.DateTimeFormat("tr-TR", { month: "short" }).format(
+function monthLabel(date: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { month: "short" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }
@@ -3127,8 +3100,8 @@ function diffDays(start: string, end: string) {
       86400000,
   );
 }
-function weekday(date: string) {
-  return new Intl.DateTimeFormat("tr-TR", { weekday: "short" }).format(
+function weekday(date: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }
@@ -3137,5 +3110,5 @@ function formatGuestName(
 ) {
   const first = guest?.first_name?.trim() ?? "";
   const last = guest?.last_name?.trim() ?? "";
-  return `${first} ${last}`.trim() || guest?.email || "Misafir";
+  return `${first} ${last}`.trim() || guest?.email || "—";
 }
