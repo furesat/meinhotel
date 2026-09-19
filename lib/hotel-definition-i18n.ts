@@ -126,8 +126,8 @@ const de = {
   },
   kbsMode: { police: "Polizei", gendarmerie: "Gendarmerie", none: "Keine" },
   accounting: {
-    dailyFrontCashAdvance: "Tägl. Vorkassen-Vorschuss (Cent)",
-    frontCashAccountingNo: "Vorkassen-Kontonr.",
+    dailyFrontCashAdvance: "Tägl. Rezeptionskassen-Vorschuss (Cent)",
+    frontCashAccountingNo: "Rezeptionskassen-Kontonr.",
     mainCashAccountCode: "Standard-Hauptkassenkonto",
     accountingCode: "Buchhaltungscode",
     frontOfficeAccountCode: "Front-Office-Konto",
@@ -298,8 +298,8 @@ const en: HotelDefinitionStrings = {
   },
   kbsMode: { police: "Police", gendarmerie: "Gendarmerie", none: "None" },
   accounting: {
-    dailyFrontCashAdvance: "Daily front-cash advance (cents)",
-    frontCashAccountingNo: "Front-cash accounting no.",
+    dailyFrontCashAdvance: "Daily front-desk cash advance (cents)",
+    frontCashAccountingNo: "Front-desk cashier account no.",
     mainCashAccountCode: "Default main cash account",
     accountingCode: "Accounting code",
     frontOfficeAccountCode: "Front-office account",
@@ -468,8 +468,8 @@ const tr: HotelDefinitionStrings = {
   },
   kbsMode: { police: "Polis", gendarmerie: "Jandarma", none: "Yok" },
   accounting: {
-    dailyFrontCashAdvance: "Günlük ön kasa cash avans tutarı (kuruş)",
-    frontCashAccountingNo: "Ön kasa muhasebe no",
+    dailyFrontCashAdvance: "Günlük resepsiyon kasası avansı (kuruş)",
+    frontCashAccountingNo: "Resepsiyon kasası hesap no",
     mainCashAccountCode: "Varsayılan ana kasa hesap kodu",
     accountingCode: "Muhasebe kodu",
     frontOfficeAccountCode: "Ön büro hesabı",
