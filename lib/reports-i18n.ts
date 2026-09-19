@@ -32,7 +32,7 @@ const en: ReportStrings = {
     eyebrow: "Reports",
     title: "Revenue by department",
     subtitle:
-      "Folio charges grouped by department and revenue code (bar, restaurant, lodging, extras …) for the selected period.",
+      "Folio postings grouped by department and revenue code (bar, restaurant, lodging, extras …) for the selected period.",
     from: "From",
     to: "To",
     filter: "Filter",

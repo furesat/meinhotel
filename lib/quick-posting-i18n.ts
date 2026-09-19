@@ -7,8 +7,8 @@ import type { QuickPostingErrorCode } from "@/lib/pos/quick-posting";
 // (validation returns typed codes, resolved via `errors[code]`).
 
 const tr = {
-  eyebrow: "Hızlı Posting",
-  title: "Hızlı Posting",
+  eyebrow: "Hızlı Folyo İşlemi",
+  title: "Hızlı Folyo İşlemi",
   subtitle: "Konaklayan bir misafirin folyosuna hızlıca otel harcaması işleyin.",
   openTerminal: "Bar POS terminaline geç",
   // Reservation selection

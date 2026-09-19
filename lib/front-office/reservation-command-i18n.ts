@@ -54,7 +54,7 @@ const commands: Record<AppLanguage, Record<string, CommandText>> = {
     "copy-email": { label: "Copy email" },
     "copy-ref": { label: "Copy reservation number" },
     "open-folio": { label: "Open folio", shortLabel: "Folio" },
-    "add-charge": { label: "Add charge" },
+    "add-charge": { label: "Post charge" },
     "add-payment": { label: "Take payment" },
     "open-invoices": { label: "Open invoices" },
     "create-invoice": { label: "Create invoice" },

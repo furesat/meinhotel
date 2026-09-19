@@ -80,7 +80,7 @@ const tr: RoomDetailStrings = {
   police: "Kimlik bildirimi", folio: "Folyo", mainFolio: "Ana folyo", window: "Pencere",
   missing: "Eksik", openProfile: "Misafir profilini aç", openGuestCard: "Misafir kartını aç",
   createGuestCard: "Misafir kartı oluştur", setPrimary: "Ana misafir yap",
-  markArrived: "Giriş yaptı işaretle", markDeparted: "Çıkış yaptı işaretle",
+  markArrived: "Giriş yaptı işaretle", markDeparted: "Check-out işaretle",
   completeCard: "Misafir kartını tamamla", verifyCard: "Misafir kartını doğrula",
   assignFolio: "Folyo ata", remove: "Kaldır", addGuest: "Odaya misafir ekle",
   searchExisting: "Kayıtlı misafir ara", selectGuest: "Misafir seç",
@@ -93,7 +93,7 @@ const tr: RoomDetailStrings = {
     TEEN: "Genç", SHARER: "Oda paylaşan", PAYER: "Ödeyen",
   },
   occupantStatuses: {
-    IN_HOUSE: "Konaklayan", ARRIVED: "Giriş yaptı", DEPARTED: "Çıkış yaptı", EXPECTED: "Beklenen",
+    IN_HOUSE: "Konaklayan", ARRIVED: "Giriş yaptı", DEPARTED: "Check-out", EXPECTED: "Beklenen",
     RESERVED: "Rezerve",
   },
   cardStatuses: {
