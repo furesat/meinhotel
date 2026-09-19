@@ -55,6 +55,39 @@ export function Section({
   );
 }
 
+/** Initials used by the photo placeholder, e.g. "Junior Suite" → "JS". */
+export function monogram(label: string | undefined | null): string {
+  const words = (label ?? "")
+    .split(/[\s·|/-]+/)
+    .map((word) => word.trim())
+    .filter((word) => word.length > 1);
+  if (!words.length) return "";
+  return words
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
+/**
+ * A hotel that has not uploaded photography yet gets a DESIGNED placeholder —
+ * the brand gradient with the room/hotel monogram — instead of a broken frame.
+ * `seed` varies the gradient angle so a grid of placeholders does not look flat.
+ */
+export function ImagePlaceholder({ label, seed = 0, className = "" }: { label?: string; seed?: number; className?: string }) {
+  const angle = 120 + ((seed % 4) * 25);
+  return (
+    <div
+      aria-hidden
+      className={`flex h-full w-full items-center justify-center ${className}`}
+      style={{ background: `linear-gradient(${angle}deg, var(--w-primary) 0%, var(--w-accent) 135%)` }}
+    >
+      <span className="website-heading select-none text-4xl tracking-[0.2em] text-white/25 sm:text-5xl">
+        {monogram(label)}
+      </span>
+    </div>
+  );
+}
+
 export function SiteImage({
   image,
   locale,
@@ -63,6 +96,7 @@ export function SiteImage({
   ratio = "4/3",
   priority = false,
   fallbackLabel,
+  seed = 0,
 }: {
   image?: WebsiteImage | null;
   locale: WebsiteLocale;
@@ -71,6 +105,7 @@ export function SiteImage({
   ratio?: string;
   priority?: boolean;
   fallbackLabel?: string;
+  seed?: number;
 }) {
   const alt = image ? pickLocalized(image.alt as LocalizedText, locale, { defaultLocale, fallback: fallbackLabel ?? "" }) : "";
   return (
@@ -85,10 +120,7 @@ export function SiteImage({
           className="h-full w-full object-cover transition-transform duration-700 hover:scale-[1.03]"
         />
       ) : (
-        <div
-          aria-hidden
-          className="h-full w-full bg-[linear-gradient(135deg,var(--w-primary)_0%,var(--w-accent)_120%)] opacity-90"
-        />
+        <ImagePlaceholder label={fallbackLabel} seed={seed} />
       )}
     </div>
   );

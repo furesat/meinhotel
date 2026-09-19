@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   hostnameVariants,
+  RESERVED_SUBDOMAIN_LABELS,
   internalWebsitePath,
   isAppHost,
   normalizeHostname,
@@ -12,14 +13,16 @@ import {
 } from "../lib/website/hostname";
 import { bookingHref, localeAlternates, websiteHref, websiteUrl, WEBSITE_ROUTES } from "../lib/website/urls";
 
+// Mirrors the shipped middleware configuration: the PMS lives on app.fures.tech
+// and tenant websites on <slug>.fures.tech, deployed on Netlify.
 const CONFIG: HostRoutingConfig = {
-  rootDomains: ["meinhotel.app"],
-  appHosts: ["localhost", "app.meinhotel.app", "app.fures.tech"],
-  appSuffixes: [".vercel.app", ".netlify.app"],
+  rootDomains: ["fures.tech"],
+  appHosts: ["localhost"],
+  appSuffixes: [".netlify.app"],
 };
 
 test("hostnames are normalized (case, port, trailing dot) or rejected", () => {
-  assert.equal(normalizeHostname("Hotel-A.MeinHotel.app:3000"), "hotel-a.meinhotel.app");
+  assert.equal(normalizeHostname("Hotel-A.Fures.Tech:3000"), "hotel-a.fures.tech");
   assert.equal(normalizeHostname("www.hotel-a.com."), "www.hotel-a.com");
   assert.equal(normalizeHostname(""), null);
   assert.equal(normalizeHostname("not a host"), null);
@@ -29,19 +32,24 @@ test("hostnames are normalized (case, port, trailing dot) or rejected", () => {
 
 test("the PMS hosts are never resolved as a tenant website", () => {
   assert.equal(isAppHost("localhost", CONFIG), true);
-  assert.equal(isAppHost("meinhotel.app", CONFIG), true); // bare platform domain
-  assert.equal(isAppHost("www.meinhotel.app", CONFIG), true);
-  assert.equal(isAppHost("meinhotel.vercel.app", CONFIG), true);
+  assert.equal(isAppHost("fures.tech", CONFIG), true); // bare platform domain
+  assert.equal(isAppHost("www.fures.tech", CONFIG), true);
+  // The PMS itself — this must hold even when no env var is configured, which is
+  // why reserved labels live in code.
   assert.equal(isAppHost("app.fures.tech", CONFIG), true);
-  assert.equal(isAppHost("meinhotel.netlify.app", CONFIG), true);
-  assert.equal(isAppHost("hotel-a.meinhotel.app", CONFIG), false);
+  assert.equal(isAppHost("api.fures.tech", CONFIG), true);
+  assert.equal(isAppHost("meinhotel.netlify.app", CONFIG), true); // deploy preview
+  assert.equal(isAppHost("hotel-a.fures.tech", CONFIG), false);
   assert.equal(isAppHost("www.hotel-a.com", CONFIG), false);
 });
 
-test("a platform subdomain yields the tenant slug, deeper or www hosts do not", () => {
-  assert.equal(subdomainSlug("hotel-a.meinhotel.app", CONFIG), "hotel-a");
-  assert.equal(subdomainSlug("a.b.meinhotel.app", CONFIG), null);
-  assert.equal(subdomainSlug("www.meinhotel.app", CONFIG), null);
+test("a platform subdomain yields the tenant slug; reserved and deeper hosts do not", () => {
+  assert.equal(subdomainSlug("hotel-a.fures.tech", CONFIG), "hotel-a");
+  assert.equal(subdomainSlug("alpin-panorama.fures.tech", CONFIG), "alpin-panorama");
+  assert.equal(subdomainSlug("a.b.fures.tech", CONFIG), null);
+  for (const reserved of RESERVED_SUBDOMAIN_LABELS) {
+    assert.equal(subdomainSlug(`${reserved}.fures.tech`, CONFIG), null, `${reserved} must stay a platform host`);
+  }
   assert.equal(subdomainSlug("www.hotel-a.com", CONFIG), null);
 });
 
@@ -53,7 +61,7 @@ test("route resolution covers custom domain, subdomain and path slug", () => {
     basePath: "",
     pathname: "/rooms",
   });
-  assert.deepEqual(resolveTenantRoute({ hostname: "hotel-b.meinhotel.app", pathname: "/" }, CONFIG), {
+  assert.deepEqual(resolveTenantRoute({ hostname: "hotel-b.fures.tech", pathname: "/" }, CONFIG), {
     kind: "website",
     tenantKey: "hotel-b",
     mode: "domain",
@@ -69,8 +77,7 @@ test("route resolution covers custom domain, subdomain and path slug", () => {
   });
   // The PMS itself stays the PMS.
   assert.deepEqual(resolveTenantRoute({ hostname: "localhost", pathname: "/dashboard" }, CONFIG), { kind: "app" });
-  assert.deepEqual(resolveTenantRoute({ hostname: "app.fures.tech", pathname: "/login" }, CONFIG), { kind: "app" });
-  assert.deepEqual(resolveTenantRoute({ hostname: "meinhotel.netlify.app", pathname: "/dashboard" }, CONFIG), { kind: "app" });
+  assert.deepEqual(resolveTenantRoute({ hostname: "app.fures.tech", pathname: "/reception" }, CONFIG), { kind: "app" });
   assert.deepEqual(resolveTenantRoute({ hostname: null, pathname: "/reception" }, CONFIG), { kind: "app" });
   // A malformed slug is refused rather than guessed.
   assert.deepEqual(resolveTenantRoute({ hostname: "localhost", pathname: "/hotel/../etc/passwd" }, CONFIG), { kind: "app" });

@@ -2,7 +2,7 @@
 
 MeinHotel is a small multi-tenant hotel PMS MVP for demonstrating a realistic daily front-office workflow. It is built for a controlled demo or product validation environment, not as a finished enterprise PMS.
 
-Stack: Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth/Postgres/RLS, Vercel.
+Stack: Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth/Postgres/RLS, Netlify.
 
 ## Current product state
 
@@ -91,16 +91,6 @@ Supabase email confirmation can be enabled or disabled in Supabase Auth settings
 
 MeinHotel is currently a protected PMS application, not a public marketing site. `app/sitemap.ts` includes only `/login`; protected PMS routes must not be added to the sitemap.
 
-## Vercel deploy
-
-Add these environment variables in Vercel:
-
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `NEXT_PUBLIC_SITE_URL` (optional but recommended for canonical sitemap URLs)
-
-Then deploy normally.
-
 ## Netlify deployment at app.fures.tech
 
 MeinHotel remains a dedicated Next.js app. Keep it separate from the Fures marketing
@@ -110,19 +100,31 @@ static export: authenticated SSR, Server Actions, middleware, and API routes are
 required.
 
 1. Connect `furesat/meinhotel` (`main`) to a **new dedicated Netlify site**.
-   `netlify.toml` sets `npm run build` and `.next` for the OpenNext runtime.
+   `netlify.toml` sets `npm run build`, `.next` and PINS the Next.js runtime
+   (`@netlify/plugin-nextjs`). The pin is not optional: a deploy without the
+   runtime publishes `.next` as plain static files and every route answers
+   "Page not found" (no server, no middleware, no Server Actions).
    Do not add a `/* /index.html 200` SPA redirect.
 2. In that dedicated site's environment, set:
    - `NEXT_PUBLIC_SUPABASE_URL` to the URL of the **existing** MeinHotel project.
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` to its **publishable / legacy anon** key
      (the code currently expects the legacy `ANON_KEY` variable name).
+   - `SUPABASE_SERVICE_ROLE_KEY` to the project's service-role key. This one is
+     **server only**: the public hotel websites and the booking engine read
+     through it. Without it those routes cannot load a tenant. Never expose it
+     as a `NEXT_PUBLIC_` variable and never put it in the repository.
    - `NEXT_PUBLIC_SITE_URL=https://app.fures.tech`
    - `NEXT_PUBLIC_APP_HOST=app.fures.tech`
-   - When configuring tenant-specific hotel sites, preserve the existing
-     `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN` rather than replacing it with
-     `fures.tech`: the new `app` hostname is the protected PMS, not a hotel.
-   Do not copy any Vercel secret or service-role key to a public variable.
-3. Add `app.fures.tech` in **that MeinHotel Netlify site's** Domain management.
+   - `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN=fures.tech` once tenant websites should
+     answer on `<slug>.fures.tech`. The protected PMS stays protected: `app.`,
+     `www.`, `api.`, `admin.` and the other labels in
+     `RESERVED_SUBDOMAIN_LABELS` can never resolve as a hotel, so
+     `app.fures.tech` is the PMS even when this variable is unset.
+   Do not copy any Vercel secret into a public variable.
+3. Add `app.fures.tech` in **that MeinHotel Netlify site's** Domain management —
+   plus the wildcard `*.fures.tech` when hotel websites should be reachable at
+   `<slug>.fures.tech` (one deploy serves all of them; a hotel's own domain is
+   added as a domain alias plus a verified `website_domains` row).
    Use the exact CNAME target provided by Netlify for that site in your domain's
    actual DNS provider. Do not repoint the apex `fures.tech` or the Fures
    marketing website. Wait for Netlify's HTTPS certificate to become active.

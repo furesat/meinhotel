@@ -29,6 +29,7 @@ export function RoomCard({
           defaultLocale={defaultLocale}
           fallbackLabel={room.name}
           ratio="4/3"
+          seed={room.slug.length}
         />
       </Link>
       <div className="flex flex-1 flex-col gap-3 p-5">

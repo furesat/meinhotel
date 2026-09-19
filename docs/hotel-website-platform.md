@@ -25,18 +25,21 @@ middleware only rewrites. Three addressing modes, checked in this order:
 
 | Address | Example | Resolution |
 | --- | --- | --- |
-| Path slug | `meinhotel.vercel.app/hotel/ninetales/de/rooms` | slug → `website_sites.slug`, else `hotelDefinition.profile.subdomain`, else hotel id |
-| Platform subdomain | `ninetales.meinhotel.app/de/rooms` | first label = slug (root domain from `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN`) |
-| Custom domain | `www.ninetales.com/de/rooms` | exact match in `website_domains` (**verified only**) |
+| Path slug | `app.fures.tech/hotel/alpin-panorama/de/rooms` | slug → `website_sites.slug`, else `hotelDefinition.profile.subdomain`, else hotel id |
+| Platform subdomain | `alpin-panorama.fures.tech/de/rooms` | first label = slug (root domain from `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN`, default `fures.tech`) |
+| Custom domain | `www.alpin-panorama.com/de/rooms` | exact match in `website_domains` (**verified only**) |
 
 * A URL without a locale (`/rooms`) is resolved in **one** redirect by
   `/site/<tenant>/locale-redirect/…`, which combines the tenant's published
   locales with the visitor's `Accept-Language`.
 * Ambiguity is never guessed: two hotels sharing a slug/hostname resolve to
   *nothing* (404) instead of the first match.
-* The PMS hosts (`localhost`, `*.vercel.app`, the bare root domain,
-  `NEXT_PUBLIC_APP_HOST`, `NEXT_PUBLIC_SITE_URL`) are never treated as a tenant;
-  websites are reachable there through the `/hotel/<slug>` path form.
+* The PMS hosts are never treated as a tenant: `localhost`, `*.netlify.app`
+  (deploy previews), the bare root domain, anything in `NEXT_PUBLIC_APP_HOST` /
+  `NEXT_PUBLIC_SITE_URL`, and every RESERVED subdomain label (`app.`, `www.`,
+  `api.`, `admin.`, … — see `RESERVED_SUBDOMAIN_LABELS`). `app.fures.tech` is
+  therefore the PMS even if no env var is configured. Websites stay reachable on
+  those hosts through the `/hotel/<slug>` path form.
 * Website requests short-circuit before the Supabase auth middleware — the public
   site has no session cost and cannot be redirected to the login page.
 
@@ -170,6 +173,41 @@ the domains and the readiness checklist.
 | Variable | Effect when missing |
 | --- | --- |
 | `SUPABASE_SERVICE_ROLE_KEY` | public websites/booking cannot read data (404 / "not available") |
-| `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN` | defaults to `meinhotel.app` for subdomain routing |
+| `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN` | defaults to `fures.tech` for `<slug>.fures.tech` subdomain routing |
 | `NEXT_PUBLIC_APP_HOST`, `NEXT_PUBLIC_SITE_URL` | extra PMS hostnames that must never resolve as a tenant |
 | `RESEND_API_KEY`, `MAIL_FROM` | booking confirmation e-mails are skipped (booking still succeeds) |
+
+## 11. The first live website — demo@fures.tech
+
+`supabase/migrations/20260919120000_demo_hotel_website_seed.sql` builds the first
+real website for the demo tenant (**Alpin Panorama Grand Resort | DEMO**). It
+resolves the hotel from the demo user's membership — no hardcoded UUID — and
+attaches content to what the PMS already has:
+
+| Seeded | Bound to |
+| --- | --- |
+| `website_sites` (slug `alpin-panorama`, de/en/tr, brand, policies, 8 facilities, SEO) | the demo hotel |
+| 5 × `website_room_content` | the hotel's EXISTING room types, matched by PMS code `STD`, `COM`, `DEL`, `JSU`, `PAN` |
+| 6 × `website_extras` (parking, spa, transfer, late check-out, ski pass, dog) | pricing modes per night / person / stay / room |
+| 3 × `website_offers` | the EXISTING rate plans `SAVER`, `WELLNESS`, `FAMILY` |
+| 1 × `website_domains` (`alpin-panorama.fures.tech`, **unverified**) | flip `verified` to true once the wildcard DNS is live |
+
+Rooms, prices and availability are NOT part of the seed: the site reads the 80
+physical rooms, the 5 rate plans and the rate calendar straight from the PMS.
+
+Live URLs (the path form works today; the subdomain needs the wildcard domain):
+
+```
+https://app.fures.tech/hotel/alpin-panorama/de     (de | en | tr)
+https://alpin-panorama.fures.tech/de               (after *.fures.tech is added)
+```
+
+Photography is deliberately empty: a hotel's own photos belong to the hotel.
+Until images exist in `website_media` (`collection = 'hero' | 'gallery' | 'room'`)
+or in `website_room_content.images`, the site renders a designed brand
+placeholder (gradient + monogram) instead of a broken frame. Adding one:
+
+```sql
+insert into public.website_media (hotel_id, collection, url, alt, sort_order)
+values ('<hotel-id>', 'hero', 'https://…/hero.jpg', '{"de":"Außenansicht"}'::jsonb, 1);
+```

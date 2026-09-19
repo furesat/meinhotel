@@ -6,7 +6,7 @@ import { websiteMetadata, websitePageContext } from "@/server/website/page-conte
 import { loadWebsiteGallery, loadWebsiteOffers, loadWebsiteRooms } from "@/server/website/service";
 import { BookingBar } from "@/components/website/booking-bar";
 import { RoomCard } from "@/components/website/room-card";
-import { BookButton, JsonLd, Section, SiteImage } from "@/components/website/ui";
+import { BookButton, ImagePlaceholder, JsonLd, Section, SiteImage } from "@/components/website/ui";
 import { configText } from "@/lib/website/config";
 import { buildHotelJsonLd } from "@/lib/website/seo";
 import { defaultStay, MAX_ROOMS } from "@/lib/website/stay";
@@ -68,7 +68,9 @@ export default async function WebsiteHomePage({ params }: { params: Promise<Para
             className="absolute inset-0 -z-10 h-full w-full object-cover"
           />
         ) : (
-          <div aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(140deg,var(--w-primary),var(--w-accent))]" />
+          <div aria-hidden className="absolute inset-0 -z-10">
+            <ImagePlaceholder label={config.name} seed={1} />
+          </div>
         )}
         <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/25 to-black/10" />
 

@@ -94,7 +94,7 @@ END $$;
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2) website_domains — hostname → tenant. Globally unique so a hostname can
 --    only ever resolve to ONE hotel (cross-tenant safety at the routing edge).
---    Covers both subdomains (hotel-a.meinhotel.app) and custom domains
+--    Covers both platform subdomains (hotel-a.fures.tech) and custom domains
 --    (www.hotel-a.com). Unverified domains never resolve.
 -- ─────────────────────────────────────────────────────────────────────────────
 create table if not exists public.website_domains (

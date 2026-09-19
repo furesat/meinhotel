@@ -75,6 +75,7 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
               ratio="16/10"
               priority
               fallbackLabel={room.name}
+              seed={room.slug.length}
             />
             {room.images.length > 1 ? (
               <div className="grid grid-cols-3 gap-3">
@@ -87,6 +88,7 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
                     className="rounded-xl"
                     ratio="4/3"
                     fallbackLabel={room.name}
+                    seed={index + 1}
                   />
                 ))}
               </div>

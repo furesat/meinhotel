@@ -5,14 +5,37 @@
 //
 // Three ways a tenant is addressed, in the order they are checked:
 //   1. custom domain      → www.hotel-a.com
-//   2. platform subdomain → hotel-a.meinhotel.app
-//   3. path slug (dev / same-domain) → meinhotel.app/hotel/hotel-a
+//   2. platform subdomain → hotel-a.fures.tech
+//   3. path slug (dev / same-domain) → app.fures.tech/hotel/hotel-a
 //
 // The PMS itself keeps owning the app hosts; a request there is only a website
 // request when it uses the /hotel/<slug> path form.
 
 /** Hosts the PMS application answers on (never resolved as a tenant website). */
 export const DEFAULT_APP_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "app.fures.tech"] as const;
+
+/**
+ * Subdomain labels that belong to the PLATFORM and can therefore never be a
+ * tenant slug — `app.fures.tech` is the PMS, not a hotel called "app". This is
+ * enforced in code rather than through configuration, so a missing env var can
+ * never route the PMS host into the website renderer.
+ */
+export const RESERVED_SUBDOMAIN_LABELS = [
+  "app",
+  "www",
+  "api",
+  "admin",
+  "dashboard",
+  "pms",
+  "static",
+  "assets",
+  "cdn",
+  "mail",
+  "smtp",
+  "ftp",
+  "ns1",
+  "ns2",
+] as const;
 
 export type HostRoutingConfig = {
   /** Domains whose first label is a tenant slug, e.g. "meinhotel.app". */
@@ -21,8 +44,8 @@ export type HostRoutingConfig = {
   appHosts: string[];
   /**
    * Domain suffixes that always belong to the PMS deployment itself, e.g.
-   * ".vercel.app" preview URLs. Tenant websites are reachable there through the
-   * /hotel/<slug> path form.
+   * ".netlify.app" deploy previews. Tenant websites are reachable there through
+   * the /hotel/<slug> path form.
    */
   appSuffixes?: string[];
 };
@@ -56,7 +79,11 @@ export function isAppHost(hostname: string, config: HostRoutingConfig): boolean 
   if (config.appHosts.includes(hostname)) return true;
   if ((config.appSuffixes ?? []).some((suffix) => hostname === suffix || hostname.endsWith(suffix))) return true;
   // The bare root domain is the platform itself, not a tenant.
-  return config.rootDomains.includes(hostname) || config.rootDomains.some((root) => hostname === `www.${root}`);
+  if (config.rootDomains.includes(hostname)) return true;
+  // A reserved label under a root domain (app./www./api.…) is the platform too.
+  return config.rootDomains.some((root) =>
+    RESERVED_SUBDOMAIN_LABELS.some((label) => hostname === `${label}.${root}`),
+  );
 }
 
 /**
@@ -68,7 +95,7 @@ export function subdomainSlug(hostname: string, config: HostRoutingConfig): stri
     if (!hostname.endsWith(`.${root}`)) continue;
     const label = hostname.slice(0, -(root.length + 1));
     if (!label || label.includes(".")) continue; // only one level deep
-    if (label === "www") continue;
+    if ((RESERVED_SUBDOMAIN_LABELS as readonly string[]).includes(label)) continue; // platform host
     if (/^[a-z0-9][a-z0-9-]{0,62}$/.test(label)) return label;
   }
   return null;

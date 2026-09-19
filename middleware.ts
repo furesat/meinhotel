@@ -12,9 +12,9 @@ import { isWebsiteLocale } from "@/lib/website/locale";
 
 // Multi-tenant routing for the public hotel websites.
 //
-//   www.hotel-a.com/rooms          → tenant by custom domain
-//   hotel-a.meinhotel.app/rooms    → tenant by platform subdomain
-//   <app-host>/hotel/hotel-a/rooms → tenant by slug (development / same domain)
+//   www.hotel-a.com/rooms             → tenant by custom domain
+//   hotel-a.fures.tech/rooms          → tenant by platform subdomain
+//   app.fures.tech/hotel/hotel-a/rooms → tenant by slug (same domain / preview)
 //
 // All three are rewritten to the SAME internal route (/site/<key>/<locale>/…),
 // so there is one website implementation for every tenant. The tenant is
@@ -22,13 +22,16 @@ import { isWebsiteLocale } from "@/lib/website/locale";
 // The database is deliberately not touched here (middleware runs on every
 // request): the resolved key is handed to the page, which does the lookup.
 const ROUTING: HostRoutingConfig = {
-  rootDomains: parseHostList(process.env.NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN ?? "meinhotel.app"),
+  rootDomains: parseHostList(process.env.NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN ?? "fures.tech"),
   appHosts: [
     ...DEFAULT_APP_HOSTS,
+    "app.fures.tech",
     ...parseHostList(process.env.NEXT_PUBLIC_APP_HOST),
     ...parseHostList(process.env.NEXT_PUBLIC_SITE_URL?.replace(/^https?:\/\//, "")),
   ],
-  appSuffixes: [".vercel.app", ".netlify.app"],
+  // Deploy previews and branch deploys serve the PMS itself; tenant websites
+  // are reachable there through the /hotel/<slug> path form.
+  appSuffixes: [".netlify.app", ".vercel.app"],
 };
 
 function websiteRewrite(request: NextRequest, target: Extract<ReturnType<typeof resolveTenantRoute>, { kind: "website" }>) {

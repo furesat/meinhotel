@@ -1,14 +1,45 @@
-# Dedicated MeinHotel PMS site. Connect this repository as a NEW Netlify site;
-# do not deploy it over the Fures marketing site's existing Netlify project.
-# The Next.js runtime is auto-installed by Netlify: no static export,
-# SPA catch-all redirect, or manually pinned legacy adapter.
+# Netlify deployment for the MeinHotel PMS + every tenant hotel website.
+#
+# Dedicated site: connect THIS repository as its own Netlify project; never
+# deploy it over the Fures marketing site. One deploy serves app.fures.tech,
+# every <slug>.fures.tech hotel website and every custom hotel domain aliased
+# to this site — the middleware decides which tenant a request belongs to.
+#
+# The Next.js runtime is pinned below ON PURPOSE. A deploy that skips it
+# publishes .next as plain static files: no server, no middleware, and every
+# route answers "Page not found" (this happened on 2026-09-19, deploy
+# 6aaeec3d — plugin_state "none", zero functions). Pinning it means the runtime
+# is part of the repo's contract instead of a per-site auto-detection.
+
 [build]
   command = "npm run build"
   publish = ".next"
 
 [build.environment]
   NODE_VERSION = "22"
+  # Deterministic installs; the lockfile is committed.
+  NPM_FLAGS = "--no-audit --no-fund"
 
-# NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and
-# NEXT_PUBLIC_SITE_URL must be set in the Netlify site's environment settings.
-# The anon key is browser-safe; NEVER put a service_role key in public env.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# Public hotel websites must never be cached across tenants: the host decides
+# which tenant is rendered, so the cache key has to include it.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Vary = "Host, Accept-Language"
+
+[[headers]]
+  for = "/hotel/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Required environment variables (Netlify → Site configuration → Environment):
+#   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY  — PMS sign-in
+#   SUPABASE_SERVICE_ROLE_KEY                                — public hotel
+#     websites + booking engine (server only; NEVER a NEXT_PUBLIC_ variable)
+#   NEXT_PUBLIC_SITE_URL=https://app.fures.tech
+#   NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN=fures.tech               — <slug>.fures.tech
+# Optional: GOOGLE_ARI_TOKEN, RESEND_API_KEY + MAIL_FROM.

@@ -8,6 +8,7 @@
 import type { WebsiteDictionary } from "@/lib/website/i18n";
 import { formatText } from "@/lib/website/i18n";
 import type { WebsiteRoomOption, WebsiteExtraOption } from "@/server/actions/website-booking";
+import { ImagePlaceholder } from "@/components/website/ui";
 
 export const FIELD =
   "h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] text-slate-900 outline-none transition focus:border-[var(--w-primary)] focus:ring-2 focus:ring-[var(--w-primary)]/15";
@@ -83,7 +84,7 @@ export function RoomOptionCard({
           {option.imageUrl ? (
             <img src={option.imageUrl} alt={option.roomName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
-            <div aria-hidden className="h-full w-full bg-[linear-gradient(135deg,var(--w-primary)_0%,var(--w-accent)_120%)] opacity-90" />
+            <ImagePlaceholder label={option.roomName} />
           )}
         </div>
         <div className="flex flex-col gap-3 p-5">

@@ -45,6 +45,7 @@ export default async function WebsiteGalleryPage({ params }: { params: Promise<P
               className="break-inside-avoid rounded-xl"
               ratio={index % 3 === 0 ? "3/4" : "4/3"}
               fallbackLabel={config.name}
+              seed={index}
             />
           ))}
         </div>
