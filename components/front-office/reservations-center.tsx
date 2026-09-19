@@ -593,7 +593,7 @@ export function ReservationsCenter({
     if (!name) return;
     const result = await saveViewProfile({ name, scope, config });
     if (result.ok) {
-      showToast(`“${result.profile.name}” kaydedildi.`);
+      showToast(ui.profileSaved(result.profile.name));
       setBaseline(config);
       setActiveProfileId(result.profile.id);
       await refreshProfiles();
