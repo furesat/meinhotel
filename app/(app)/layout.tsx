@@ -37,7 +37,7 @@ export default async function ProtectedLayout({
           </CurrentRoleProvider>
         </AppShell>
       </GlobalErrorBoundary>
-      <WindowsCommandPalette />
+      <WindowsCommandPalette language={language} />
       <WindowHost language={language} />
     </WindowProvider>
   );
