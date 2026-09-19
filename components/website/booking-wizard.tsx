@@ -15,12 +15,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  confirmWebsiteBooking,
-  quoteWebsiteBooking,
-  searchWebsiteRooms,
-  type WebsiteExtraOption,
-  type WebsiteRoomOption,
+import type {
+  WebsiteBookingResult,
+  WebsiteExtraOption,
+  WebsiteQuoteResult,
+  WebsiteRoomOption,
+  WebsiteSearchResult,
 } from "@/server/actions/website-booking";
 import type { BookingQuote } from "@/lib/website/quote";
 import type { WebsiteDictionary } from "@/lib/website/i18n";
@@ -46,6 +46,17 @@ import type { BookingBarLimits } from "@/components/website/booking-bar";
 
 type Step = "stay" | "room" | "extras" | "guest" | "review";
 
+/**
+ * The three server actions the engine talks to, injected by the page.
+ *
+ * They are PROPS rather than imports so the flow can be driven in tests without
+ * a database — and so this component states exactly what it is allowed to call.
+ * The contracts stay typed: every action revalidates its own input server-side.
+ */
+export type BookingSearchAction = (input: unknown) => Promise<WebsiteSearchResult>;
+export type BookingQuoteAction = (input: unknown) => Promise<WebsiteQuoteResult>;
+export type BookingConfirmAction = (input: unknown) => Promise<WebsiteBookingResult>;
+
 const EMPTY_GUEST: GuestFields = {
   first_name: "",
   last_name: "",
@@ -57,6 +68,9 @@ const EMPTY_GUEST: GuestFields = {
 };
 
 export function BookingWizard({
+  searchAction,
+  quoteAction,
+  confirmAction,
   tenantKey,
   locale,
   hotelId,
@@ -71,6 +85,9 @@ export function BookingWizard({
   askAddress,
   cancellationPolicy,
 }: {
+  searchAction: BookingSearchAction;
+  quoteAction: BookingQuoteAction;
+  confirmAction: BookingConfirmAction;
   tenantKey: string;
   locale: WebsiteLocale;
   hotelId: string;
@@ -130,12 +147,15 @@ export function BookingWizard({
   );
 
   const runSearch = useCallback(
-    async (value: WebsiteStay) => {
+    async (value: WebsiteStay, options: { keepError?: boolean } = {}) => {
       setSearching(true);
-      setError(null);
+      // A re-search triggered by a sold-out answer KEEPS that explanation on
+      // screen — otherwise the guest is bounced back to the room list with no
+      // idea why their booking did not go through.
+      if (!options.keepError) setError(null);
       setQuote(null);
       try {
-        const result = await searchWebsiteRooms(stayPayload(value));
+        const result = await searchAction(stayPayload(value));
         setSearchedOnce(true);
         if (!result.ok) {
           setOptions([]);
@@ -178,7 +198,7 @@ export function BookingWizard({
         setSearching(false);
       }
     },
-    [dict, hotelId, locale, preselect.ratePlanId, preselect.roomTypeId, stayPayload],
+    [dict, hotelId, locale, preselect.ratePlanId, preselect.roomTypeId, searchAction, stayPayload],
   );
 
   // Initial search when the visitor arrived with dates from the website's
@@ -197,7 +217,7 @@ export function BookingWizard({
     }
     let cancelled = false;
     void (async () => {
-      const result = await quoteWebsiteBooking({
+      const result = await quoteAction({
         ...stayPayload(stay),
         room_type_id: selection.roomTypeId,
         rate_plan_id: selection.ratePlanId,
@@ -213,7 +233,7 @@ export function BookingWizard({
         if (result.error === "sold_out") {
           setSelection(null);
           setStep("room");
-          void runSearch(stay);
+          void runSearch(stay, { keepError: true });
         }
         return;
       }
@@ -223,7 +243,7 @@ export function BookingWizard({
     return () => {
       cancelled = true;
     };
-  }, [dict, extraQuantities, paymentMode, runSearch, selection, stay, stayPayload]);
+  }, [dict, extraQuantities, paymentMode, quoteAction, runSearch, selection, stay, stayPayload]);
 
   // Funnel completeness: a started-but-unfinished booking is reported once, when
   // the guest leaves the engine. `completed` flips as soon as we redirect, so a
@@ -275,7 +295,7 @@ export function BookingWizard({
     setBooking(true);
     setError(null);
     try {
-      const result = await confirmWebsiteBooking({
+      const result = await confirmAction({
         ...stayPayload(stay),
         room_type_id: selection.roomTypeId,
         rate_plan_id: selection.ratePlanId,
@@ -297,7 +317,7 @@ export function BookingWizard({
         if (result.error === "sold_out") {
           setSelection(null);
           setStep("room");
-          void runSearch(stay);
+          void runSearch(stay, { keepError: true });
         }
         return;
       }

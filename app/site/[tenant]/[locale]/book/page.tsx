@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { websiteMetadata, websitePageContext } from "@/server/website/page-context";
 import { BookingWizard } from "@/components/website/booking-wizard";
+import { confirmWebsiteBooking, quoteWebsiteBooking, searchWebsiteRooms } from "@/server/actions/website-booking";
 import { EmptyState } from "@/components/website/ui";
 import { configText } from "@/lib/website/config";
 import { defaultStay, MAX_ROOMS, parseStayQuery, type StayQuery } from "@/lib/website/stay";
@@ -54,6 +55,9 @@ export default async function WebsiteBookPage({
 
   return (
     <BookingWizard
+      searchAction={searchWebsiteRooms}
+      quoteAction={quoteWebsiteBooking}
+      confirmAction={confirmWebsiteBooking}
       tenantKey={ctx.tenantKey}
       locale={ctx.locale}
       hotelId={config.hotelId}
