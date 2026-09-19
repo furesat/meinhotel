@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import type { AppLanguage } from "@/lib/i18n";
+import { reservationCommandText } from "@/lib/front-office/reservation-command-i18n";
 import {
   reservationCenterEnumLabel,
   reservationCenterOperatorLabel,
@@ -915,7 +916,13 @@ export function ReservationsCenter({
                       onClick={() => void runReservationCommand(command, selectedCtx, runtime, onCommandResult)}
                       className="flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold disabled:opacity-40"
                     >
-                      {command.glyph} {command.shortLabel ?? command.label}
+                      {command.glyph} {(() => {
+                        const text = reservationCommandText(language, command.id, {
+                          label: command.label,
+                          shortLabel: command.shortLabel,
+                        });
+                        return text.shortLabel ?? text.label;
+                      })()}
                     </button>
                   );
                 })
@@ -945,7 +952,13 @@ export function ReservationsCenter({
                 className="flex h-[34px] items-center gap-1.5 rounded-[9px] px-3 text-[12.5px] font-semibold disabled:opacity-40"
                 style={{ background: soft(command.destructive ? "red" : "green"), color: v(command.destructive ? "red" : "green") }}
               >
-                {command.glyph} {command.shortLabel ?? command.label}
+                {command.glyph} {(() => {
+                  const text = reservationCommandText(language, command.id, {
+                    label: command.label,
+                    shortLabel: command.shortLabel,
+                  });
+                  return text.shortLabel ?? text.label;
+                })()}
               </button>
             ))}
             <button type="button" onClick={() => setSelection(EMPTY_SELECTION)} title={ui.clearSelection} className="ml-auto h-[34px] w-[34px] rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm text-[var(--pms-text-dim)]">✕</button>
@@ -1402,7 +1415,8 @@ function ColumnPanel({
   onChange: (config: ReservationViewProfileConfig) => void;
   onClose: () => void;
 }) {
-  const ui = reservationsCenterStrings[useAppLanguage()];
+  const language = useAppLanguage();
+  const ui = reservationsCenterStrings[language];
   const dragId = useRef<string | null>(null);
   const orderedCols = [...config.columns].sort((a, b) => a.order - b.order);
 
@@ -1508,7 +1522,13 @@ function ColumnPanel({
                 }}
                 className="rounded-[8px] border px-2.5 py-1 text-[11.5px] font-semibold"
                 style={{ background: on ? "var(--pms-accent-soft)" : "var(--pms-card2)", color: on ? "var(--pms-accent)" : "var(--pms-text-dim)", borderColor: on ? "var(--pms-accent)" : "var(--pms-border)" }}
-              >{command.glyph} {command.shortLabel ?? command.label}</button>
+              >{command.glyph} {(() => {
+                const text = reservationCommandText(language, command.id, {
+                  label: command.label,
+                  shortLabel: command.shortLabel,
+                });
+                return text.shortLabel ?? text.label;
+              })()}</button>
             );
           })}
         </div>
