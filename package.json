@@ -12,6 +12,7 @@
     "supabase:types": "supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.ts"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.9.1",
     "@supabase/ssr": "0.12.0",
     "@supabase/supabase-js": "2.108.2",
     "clsx": "2.1.1",
