@@ -1562,6 +1562,7 @@ function ReservationBar({
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
   highlighted?: boolean;
 }) {
+  const ui = receptionStrings[useAppLanguage()];
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
   const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
@@ -1599,7 +1600,7 @@ function ReservationBar({
           element.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}
-      title={`${guestName} · ${occupantSummary} kişi · ${reservation.check_in} → ${reservation.check_out} · Bakiye: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · Uyarı: ${warningText}` : ""}`}
+      title={`${guestName} · ${ui.people}: ${occupantSummary} · ${reservation.check_in} → ${reservation.check_out} · ${ui.balance}: ${balanceLabel(reservation, balance, currency)}${warningText ? ` · ${ui.warning}: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
         // No hover on touch — a tap would arm the peek popup and never get the
         // mouseleave that dismisses it.
@@ -1755,12 +1756,12 @@ function ReservationBar({
       >
         <div className="mb-2 font-semibold">{guestName}</div>
         <div className="grid gap-1 text-[var(--pms-text-dim)]">
-          <span>Kişi: {occupantSummary} ({reservation.adults} yetişkin · {reservation.children} çocuk)</span>
-          <span>İsimler: {allGuestNames.join(", ")}</span>
-          <span>Toplam borç: {balanceLabel(reservation, balance, currency)}</span>
-          <span>Telefon: {reservation.guests?.phone ?? "—"}</span>
-          <span>Kanal: {sourceLabel(reservation)}</span>
-          <span>Uyarı/Not: {warningText ?? "—"}</span>
+          <span>{ui.people}: {occupantSummary} ({reservation.adults} {ui.adults.toLocaleLowerCase(ui.locale)} · {reservation.children} {ui.children.toLocaleLowerCase(ui.locale)})</span>
+          <span>{ui.names}: {allGuestNames.join(", ")}</span>
+          <span>{ui.totalBalance}: {balanceLabel(reservation, balance, currency)}</span>
+          <span>{ui.phone}: {reservation.guests?.phone ?? "—"}</span>
+          <span>{ui.source}: {sourceLabel(reservation)}</span>
+          <span>{ui.warningNote}: {warningText ?? "—"}</span>
         </div>
       </div>
     ) : null}
