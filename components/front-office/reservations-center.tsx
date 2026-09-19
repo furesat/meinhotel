@@ -1355,7 +1355,7 @@ function ConditionEditor({
           <input type="number" min={1} value={String(condition.value ?? "")} onChange={(e) => onPatch({ value: Number(e.target.value) })} placeholder={ui.daysPlaceholder} className={`${INPUT} w-20`} />
         ) : LIST_OPERATORS.has(condition.operator) && field.options ? (
           <div className="flex flex-wrap gap-1">
-            {field.options.map(([value, label]) => {
+            {field.options.map(([value]) => {
               const list = Array.isArray(condition.value) ? condition.value.map(String) : [];
               const on = list.includes(value);
               return (
