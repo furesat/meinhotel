@@ -216,7 +216,7 @@ export default async function TypeAvailabilityPage() {
           {/* Legend */}
           <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-slate-50 px-4 py-3">
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Legende
+              {t.reservations.legend.title}
             </span>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded-sm bg-emerald-50 border border-emerald-200" />
