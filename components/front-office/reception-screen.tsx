@@ -2364,6 +2364,8 @@ function NewReservationWorkspace({
   guestReq?: GuestRequirements;
   defaultAdults?: number;
 }) {
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   const [state, action, pending] = useActionState(createReceptionReservation, {
     ok: false,
   } as {
@@ -2420,7 +2422,7 @@ function NewReservationWorkspace({
   // the CURRENT dates. Recomputes whenever the dates change (via the memo deps),
   // so a stale room list can never survive a date edit. The DB exclusion
   // constraint remains the final concurrency guard at insert time.
-  const roomStrings = referenceStrings(useAppLanguage()).rooms;
+  const roomStrings = referenceStrings(language).rooms;
   const roomBlocks = useMemo<StayBlock[]>(
     () =>
       reservations.map((reservation) => ({
@@ -2602,10 +2604,10 @@ function NewReservationWorkspace({
       reservation_guests: [],
     };
     const message = state.checkInWarning
-      ? `Rezervasyon oluşturuldu · ${guest.displayName} — Check-in yapılamadı: ${state.checkInWarning}`
-      : `Rezervasyon oluşturuldu · ${guest.displayName}`;
+      ? ui.checkInFailed(guest.displayName, state.checkInWarning)
+      : ui.createdReservation(guest.displayName);
     onCreated(optimistic, message);
-  }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated]);
+  }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated, ui]);
 
   function onDialogKeyDown(event: React.KeyboardEvent) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -2634,19 +2636,19 @@ function NewReservationWorkspace({
         <header className="flex items-start justify-between border-b border-[var(--pms-border)] p-4">
           <div>
             <p className="text-xs uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-              Yeni Rezervasyon
+              {ui.newReservation}
             </p>
             <h2 className="text-xl font-bold">
-              {selectedRoom ? `Oda ${selectedRoom.number}` : "Yeni Rezervasyon"}
+              {selectedRoom ? `${ui.room} ${selectedRoom.number}` : ui.newReservation}
               <span className="ml-2 text-sm font-normal text-[var(--pms-text-dim)]">
-                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} gece` : "—"}
+                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} ${ui.nights.toLocaleLowerCase(ui.locale)}` : "—"}
               </span>
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Kapat"
+            aria-label={ui.close}
             className="rounded-lg border border-[var(--pms-border)] px-2 py-1"
           >
             ✕
@@ -2658,7 +2660,7 @@ function NewReservationWorkspace({
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             <div className="grid gap-3">
               <div>
-                <span className="mb-1 block text-sm font-medium">Misafir · Yetişkin 1 *</span>
+                <span className="mb-1 block text-sm font-medium">{ui.guestAdultOne}</span>
                 <PrimaryGuestPicker
                   ref={comboRef}
                   hotelId={hotelId}
@@ -2677,7 +2679,7 @@ function NewReservationWorkspace({
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Giriş</span>
+                  <span className="mb-1 block font-medium">{ui.arrival}</span>
                   <input
                     ref={checkInRef}
                     type="date"
@@ -2692,7 +2694,7 @@ function NewReservationWorkspace({
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Çıkış</span>
+                  <span className="mb-1 block font-medium">{ui.departure}</span>
                   <input
                     ref={checkOutRef}
                     type="date"
@@ -2708,7 +2710,7 @@ function NewReservationWorkspace({
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Yetişkin</span>
+                  <span className="mb-1 block font-medium">{ui.adults}</span>
                   <input
                     ref={adultsRef}
                     type="number"
@@ -2724,7 +2726,7 @@ function NewReservationWorkspace({
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Çocuk</span>
+                  <span className="mb-1 block font-medium">{ui.children}</span>
                   <input
                     ref={childrenRef}
                     type="number"
@@ -2742,7 +2744,7 @@ function NewReservationWorkspace({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Oda</span>
+                  <span className="mb-1 block font-medium">{ui.room}</span>
                   <select
                     ref={roomRef}
                     name="room_id"
@@ -2773,26 +2775,26 @@ function NewReservationWorkspace({
                   ) : null}
                   {roomCapacity ? (
                     <span className="mt-1 block text-xs text-[var(--pms-text-dim)]">
-                      Kapasite: {roomCapacity} kişi
+                      {ui.capacity(roomCapacity)}
                     </span>
                   ) : null}
                 </label>
                 <label className="text-sm">
-                  <span className="mb-1 block font-medium">Durum</span>
+                  <span className="mb-1 block font-medium">{ui.status}</span>
                   <select
                     value={form.status}
                     onChange={(event) => setField("status", event.target.value)}
                     className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                   >
-                    <option value="confirmed">Onaylı</option>
-                    <option value="inquiry">Ön rezervasyon</option>
+                    <option value="confirmed">{ui.confirmed}</option>
+                    <option value="inquiry">{ui.inquiry}</option>
                   </select>
                 </label>
               </div>
               {showRoomConflict && !roomWasTaken ? (
                 <div className="rounded-xl border border-[var(--pms-amber)] bg-[var(--pms-amber-soft)] p-3 text-sm">
                   <p className="font-semibold text-[var(--pms-amber)]">
-                    Seçili oda bu tarihlerde dolu görünüyor.
+                    {ui.selectedRoomUnavailable}
                   </p>
                   <FreeRoomChips rooms={freeAlternatives} onPick={(id) => setField("roomId", id)} />
                 </div>
@@ -2838,11 +2840,11 @@ function NewReservationWorkspace({
               ) : null}
               <input type="hidden" name="previewed_total_cents" value={previewedTotalCents == null ? "" : String(previewedTotalCents)} />
               <label className="text-sm">
-                <span className="mb-1 block font-medium">Manuel günlük fiyat (opsiyonel)</span>
+                <span className="mb-1 block font-medium">{ui.manualDailyRate}</span>
                 <input
                   name="manual_daily_price"
                   inputMode="decimal"
-                  placeholder="Rate planı yoksa nota kaydedilir"
+                  placeholder={ui.manualDailyRatePlaceholder}
                   className="h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3"
                 />
               </label>
@@ -2852,20 +2854,20 @@ function NewReservationWorkspace({
                 className="justify-self-start text-xs font-semibold text-[var(--pms-accent)]"
                 aria-expanded={moreOpen}
               >
-                {moreOpen ? "▾" : "▸"} Not
+                {moreOpen ? "▾" : "▸"} {ui.note}
               </button>
               {/* CSS-hidden (NOT unmounted): collapsed fields keep their values
                   and still submit — unmounting was the original data-loss bug. */}
               <div className={moreOpen ? "grid gap-2" : "hidden"}>
                 <textarea
                   name="notes"
-                  placeholder="Not"
+                  placeholder={ui.note}
                   className="min-h-20 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] p-3 text-sm"
                 />
               </div>
               {offline ? (
                 <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-                  Offline mode — kayıt kapalı.
+                  {ui.offlineWritesDisabled}
                 </p>
               ) : null}
               {roomWasTaken ? (
@@ -2892,14 +2894,14 @@ function NewReservationWorkspace({
             ) : null}
             <div className="flex items-center justify-end gap-2">
               <span className="mr-auto hidden text-[11px] text-[var(--pms-text-faint)] sm:block">
-                Enter: seç · ⌘/Ctrl+Enter: kaydet · Esc: kapat · ⌘/Ctrl+Shift+G: yeni misafir
+                {ui.keyboardHint}
               </span>
               <button
                 type="button"
                 onClick={onClose}
                 className="rounded-lg border border-[var(--pms-border)] px-4 py-2"
               >
-                Vazgeç
+                {ui.cancel}
               </button>
               {form.roomId && form.checkIn === today ? (
                 <button
@@ -2909,7 +2911,7 @@ function NewReservationWorkspace({
                   disabled={offline || pending}
                   className="rounded-lg border border-[var(--pms-accent)] px-4 py-2 font-semibold text-[var(--pms-accent)] disabled:opacity-50"
                 >
-                  Kaydet + Check-in
+                  {ui.saveCheckIn}
                 </button>
               ) : null}
               <button
@@ -2917,7 +2919,7 @@ function NewReservationWorkspace({
                 disabled={offline || pending}
                 className="rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50"
               >
-                {pending ? "Kaydediliyor…" : "Rezervasyonu Kaydet"}
+                {pending ? ui.saving : ui.saveReservation}
               </button>
             </div>
           </footer>
