@@ -2,7 +2,7 @@ import type { AppLanguage } from "@/lib/i18n";
 
 const de = {
   plans: {
-    title: "Preispläne",
+    title: "Ratencodes",
     subtitle: "Verkaufspläne mit Verpflegungs- und Preistypen. Die Pläne können später im Buchungssystem und bei Google Hotel veröffentlicht werden.",
     sync: (count: number) => `Zimmerkategorien synchronisieren${count ? ` (${count} nicht verknüpft)` : " ✓"}`,
     name: "Name", code: "Code", mealCodeGoogle: "Verpflegungscode (Google)",
@@ -20,11 +20,11 @@ const de = {
     } as Record<string, string>,
   },
   calendar: {
-    title: "Preiskalender",
+    title: "Ratenkalender",
     subtitle: "Saison- und Zeitraumpreise: Übernachtungspreise und Verkaufsbeschränkungen pro Zimmertyp und Preisplan. Diese Werte können später für Buchungssystem und Google Hotel verwendet werden.",
     createRoomTypes: "Erstellen Sie zuerst Zimmertypen über „Zimmerkategorien synchronisieren“ unter Preispläne. ",
     createPlan: "Erstellen Sie mindestens einen Preisplan (z. B. BAR).",
-    roomType: "Zimmertyp", plan: "Preisplan", start: "Beginn", end: "Ende (einschließlich)",
+    roomType: "Zimmertyp", plan: "Ratencode", start: "Beginn", end: "Ende (einschließlich)",
     nightlyPrice: "Preis pro Nacht", minStay: "Mindestaufenthalt (Nächte)",
     maxStay: "Maximalaufenthalt (Nächte)", closedArrival: "Anreise gesperrt",
     closedDeparture: "Abreise gesperrt", stopSell: "Verkauf stoppen",
@@ -51,7 +51,7 @@ const de = {
 type RateManagementStrings = typeof de;
 const en: RateManagementStrings = {
   plans: {
-    title: "Rate plans", subtitle: "Sellable plans linked to meal plans and rate types. The plans can later be published in the booking engine and Google Hotel.",
+    title: "Rate Codes", subtitle: "Sellable plans linked to meal plans and rate types. The plans can later be published in the booking engine and Google Hotel.",
     sync: (count) => `Sync room categories${count ? ` (${count} unlinked)` : " ✓"}`,
     name: "Name", code: "Code", mealCodeGoogle: "Meal plan code (Google)",
     boardType: "Board type", rateType: "Rate type", agency: "Agency",
