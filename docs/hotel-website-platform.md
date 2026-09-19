@@ -235,3 +235,55 @@ Photo storage (`20260919140000_website_media_storage.sql`) is a single public
 bucket; isolation is by path and enforced by storage policies through
 `public.owns_website_media_path()`, so a member can only ever write inside their
 own hotel's folder. Deleting a photo removes the row and the file.
+
+## 13. Production operations (app.fures.tech)
+
+**Deployment.** One Netlify site (`fureshotel`) serves the PMS and every tenant
+website. `netlify.toml` pins `@netlify/plugin-nextjs`; a deploy without that
+runtime publishes `.next` as static files and every route answers "Page not
+found" — that is exactly what happened on 2026-09-19 (deploy `6aaeec3d`,
+`plugin_state: none`, zero functions). A healthy deploy reports **1 function**
+(`___netlify-server-handler`) and **1 edge function** (the middleware that does
+tenant routing).
+
+**Environment.** Set in the site, not in the repo:
+
+| Variable | Why |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | PMS sign-in |
+| `SUPABASE_SERVICE_ROLE_KEY` | public websites + booking engine. **Mark it "Contains secret values" in the Netlify UI** and scope it to Functions + Runtime; the API cannot set that flag. It bypasses RLS — never `NEXT_PUBLIC_`, never in the repo. |
+| `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_APP_HOST` | canonical PMS host |
+| `NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN` | `<slug>.fures.tech` websites |
+
+**Custom / wildcard domains.** `<slug>.fures.tech` needs two things Netlify's API
+cannot do for you: the wildcard `*.fures.tech` domain on the site (Domain
+management → Add domain alias) and the matching DNS record at the registrar.
+Only after that does a `website_domains` row deserve `verified = true` — an
+unverified row never routes, and never becomes a canonical URL.
+
+**Keeping a hotel sellable.** A night without a rate is not sellable, so the
+booking engine stops at the end of the rate calendar. To roll a demo/test hotel
+forward (copies each new day from 12 weeks earlier, so weekday pricing stays
+aligned):
+
+```sql
+do $$
+declare v_day date; v_last date; v_target date := date '2027-09-30';
+        v_hotel uuid := '<hotel-id>';
+begin
+  select max(date) into v_last from public.rate_calendar where hotel_id = v_hotel;
+  v_day := v_last + 1;
+  while v_day <= v_target loop
+    insert into public.rate_calendar (hotel_id, room_type_id, rate_plan_id, date, base_price_cents,
+      currency, min_stay, max_stay, closed_to_arrival, closed_to_departure, stop_sell, priority, source)
+    select hotel_id, room_type_id, rate_plan_id, v_day, base_price_cents, currency, min_stay, max_stay,
+           closed_to_arrival, closed_to_departure, stop_sell, priority, 'demo_extension'
+    from public.rate_calendar where hotel_id = v_hotel and date = v_day - 84
+    on conflict do nothing;
+    v_day := v_day + 1;
+  end loop;
+end $$;
+```
+
+A real hotel should price its season in `/dashboard/rates/calendar` instead;
+rows written this way carry `source = 'demo_extension'` so they stay removable.

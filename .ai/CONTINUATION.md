@@ -23,15 +23,18 @@ chg:
 db:
 - "No schema change in this step. Already applied earlier: 20260915120000 (website platform), 20260919120000 (demo hotel website seed), 20260919140000 (website-media storage bucket + policies)."
 env:
-- "Netlify site fureshotel (app.fures.tech) has NEXT_PUBLIC_SUPABASE_URL/ANON_KEY, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_APP_HOST, DEMO_USER_EMAIL, DEMO_HOTEL_ID."
-- "MISSING: SUPABASE_SERVICE_ROLE_KEY (server-only). Public hotel websites and the booking engine cannot read a tenant without it."
-- "Optional for <slug>.fures.tech websites: NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN=fures.tech plus a wildcard *.fures.tech domain on the Netlify site."
+- "Netlify site fureshotel (app.fures.tech): Supabase URL/anon key, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_APP_HOST, NEXT_PUBLIC_WEBSITE_ROOT_DOMAIN=fures.tech, DEMO_USER_EMAIL, DEMO_HOTEL_ID."
+- "OPEN: SUPABASE_SERVICE_ROLE_KEY is stored as a NON-secret variable. The Netlify API silently ignores the is_secret flag, so it must be re-entered once in the UI with Contains secret values + Functions/Runtime scope."
+- "OPEN: wildcard *.fures.tech domain + registrar DNS before any website_domains row is marked verified."
 vfy:
 - c: "typecheck, lint, unit tests, next build"
   r: pass
-- c: "Netlify production deploy serves functions again (plugin_state != none)"
-  r: pending
-  n: "Check the next deploy after this merge; the broken one was 6aaeec3d with zero functions."
+- c: "Netlify production deploy serves functions again"
+  r: pass
+  n: "Deploy 6aaef7af (commit ba9a36e): plugin_state success, 1 function + 1 edge function, git build."
+- c: "Demo hotel sellable window"
+  r: pass
+  n: "rate_calendar extended to 2027-09-30 (source demo_extension)."
 risk:
 - "The live site stays 404 until a deploy runs WITH the runtime; a zip/API deploy of .next reproduces the failure."
 next:
