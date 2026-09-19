@@ -145,3 +145,7 @@ Local / CI verification: `npm run typecheck && npm run lint && npm test && npm r
 A successful Next.js build or passing unit tests are **not** proof of a
 successful Netlify deploy, DNS, TLS, Supabase Auth redirect or tenant end-to-end
 workflow; each needs a live check.
+
+## Public no-password product tour
+
+The `/demo` route is a view-only interactive tour for prospective hotels and business visitors. It uses fictional, in-memory reservation, room, pricing and finance examples and does not read or write Supabase, create a user, or grant access to actual PMS modules. A visible `/demo` link is shown on `/login`; `middleware.ts` permits only that exact public route. All `/dashboard`, `/reception`, `/reservations`, APIs and other real PMS routes retain existing authentication and RLS checks. The sample interface supports navigation, searching and viewing mock reservation details, but is **not** a login-free real tenant or a writable sandbox. The route is `noindex` and intentionally omitted from the sitemap. No database migration or Supabase Auth configuration is required.
