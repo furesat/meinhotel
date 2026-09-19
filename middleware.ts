@@ -62,8 +62,9 @@ export async function middleware(request: NextRequest) {
   const target = resolveTenantRoute({ hostname, pathname }, ROUTING);
   if (target.kind === "website") return websiteRewrite(request, target);
 
-  // Public product tour uses only fictional, in-memory examples and never
-  // calls the database. Keep the existing PMS routes and API auth-protected.
+  // Public entry page for the isolated demo hotel's normal Supabase sign-in.
+  // Only this form is public; the resulting PMS session still uses the same
+  // protected routes, tenant membership checks and RLS as every other hotel.
   if (pathname === "/demo") return NextResponse.next();
 
   const { supabaseResponse, user } = await updateSession(request);
