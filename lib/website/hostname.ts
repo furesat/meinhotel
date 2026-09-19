@@ -12,7 +12,7 @@
 // request when it uses the /hotel/<slug> path form.
 
 /** Hosts the PMS application answers on (never resolved as a tenant website). */
-export const DEFAULT_APP_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0"] as const;
+export const DEFAULT_APP_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "app.fures.tech"] as const;
 
 export type HostRoutingConfig = {
   /** Domains whose first label is a tenant slug, e.g. "meinhotel.app". */
