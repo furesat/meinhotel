@@ -7,6 +7,12 @@
 
 import { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import {
+  reservationCommandGroupLabel,
+  reservationCommandMisc,
+  reservationCommandText,
+} from "@/lib/front-office/reservation-command-i18n";
 import {
   bulkCheckInReservations,
   bulkMarkRoomsCleanForReservations,
@@ -22,7 +28,6 @@ import { buildCsvContent } from "@/lib/front-office/csv";
 import { useStatusTransitionDialog } from "@/components/front-office/status-transition-dialog";
 import {
   commandsForContext,
-  RESERVATION_COMMAND_GROUP_LABELS,
   type ReservationCommand,
   type ReservationCommandContext,
   type ReservationCommandResult,
@@ -222,6 +227,8 @@ export function ReservationCommandList({
   onResult?: (result: ReservationCommandResult) => void;
   dense?: boolean;
 }) {
+  const language = useAppLanguage();
+  const misc = reservationCommandMisc(language);
   const resolved = useMemo(() => commandsForContext(ctx), [ctx]);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -253,6 +260,10 @@ export function ReservationCommandList({
     >
       {resolved.map((entry: ResolvedReservationCommand) => {
         const { command, enabled, disabledReason } = entry;
+        const text = reservationCommandText(language, command.id, {
+          label: command.label,
+          shortLabel: command.shortLabel,
+        });
         const showSeparator = previousGroup !== null && previousGroup !== command.group;
         const showGroupLabel = previousGroup !== command.group;
         previousGroup = command.group;
@@ -261,7 +272,7 @@ export function ReservationCommandList({
             {showSeparator ? <hr className="my-1 border-[var(--pms-border)]" /> : null}
             {showGroupLabel && !dense ? (
               <div className="px-3 pb-0.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-[var(--pms-text-faint)]">
-                {RESERVATION_COMMAND_GROUP_LABELS[command.group]}
+                {reservationCommandGroupLabel(language, command.group)}
               </div>
             ) : null}
             <button
@@ -293,7 +304,7 @@ export function ReservationCommandList({
                 {command.glyph}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{command.label}</span>
+                <span className="block truncate font-medium">{text.label}</span>
                 {!enabled && disabledReason ? (
                   <span className="block text-[11px] leading-snug text-[var(--pms-text-faint)]">
                     {disabledReason}
@@ -310,7 +321,7 @@ export function ReservationCommandList({
         );
       })}
       {!resolved.length ? (
-        <div className="px-3 py-2 text-xs text-[var(--pms-text-dim)]">Uygun işlem yok.</div>
+        <div className="px-3 py-2 text-xs text-[var(--pms-text-dim)]">{misc.noActions}</div>
       ) : null}
     </div>
   );
