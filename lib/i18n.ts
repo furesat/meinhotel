@@ -1,7 +1,12 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import {
+  AUTO_LANGUAGE_VALUES,
+  resolveAppLanguage,
+  type DetectedLanguage,
+} from "@/lib/language-detection";
 
-export const languages = ["de", "tr", "en"] as const;
-export type AppLanguage = (typeof languages)[number];
+export const languages = AUTO_LANGUAGE_VALUES;
+export type AppLanguage = DetectedLanguage;
 export const languageCookie = "meinhotel_lang";
 
 // German is the source of truth for the shape of the dictionary; English and
@@ -2647,11 +2652,29 @@ const tr: Dictionary = {
 const dictionaries: Record<AppLanguage, Dictionary> = { de, en, tr };
 
 export async function getAppLanguage(): Promise<AppLanguage> {
-  const store = await cookies();
-  const value = store.get(languageCookie)?.value;
-  return languages.includes(value as AppLanguage)
-    ? (value as AppLanguage)
-    : "de";
+  const [store, requestHeaders] = await Promise.all([cookies(), headers()]);
+  const persistedLanguage = store.get(languageCookie)?.value ?? null;
+
+  const country =
+    requestHeaders.get("x-vercel-ip-country") ??
+    requestHeaders.get("x-nf-country") ??
+    requestHeaders.get("cf-ipcountry") ??
+    requestHeaders.get("cloudfront-viewer-country") ??
+    requestHeaders.get("x-country-code") ??
+    requestHeaders.get("x-country");
+
+  const city =
+    requestHeaders.get("x-vercel-ip-city") ??
+    requestHeaders.get("x-nf-city") ??
+    requestHeaders.get("cf-ipcity") ??
+    requestHeaders.get("x-city");
+
+  return resolveAppLanguage({
+    persistedLanguage,
+    acceptLanguage: requestHeaders.get("accept-language"),
+    country,
+    city,
+  });
 }
 
 export function getDictionary(language: AppLanguage): Dictionary {
