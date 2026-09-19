@@ -66,7 +66,7 @@ const tr: WindowStrings = {
     newReservation: "Yeni Rezervasyon",
     reception: "Resepsiyon",
     roomPlan: "Oda Planı",
-    housekeeping: "Housekeeping",
+    housekeeping: "Kat Hizmetleri",
     guests: "Misafirler",
     frontCashFolio: "Ön Kasa / Folyo",
     pos: "POS",
