@@ -1,40 +1,38 @@
 st: stable
-phase: split
-last: "Replaced misleading mock tour with a PIN-gated entry to the actual protected MeinHotel PMS using a dedicated demo Supabase user. Demo account/hotel provisioning and Netlify private env configuration are still required before visitors can enter."
+phase: active
+last: "Created isolated fictional Alpin Panorama Grand Resort DEMO with 80 rooms, 5 categories and types, 5 rate plans, 60 fictional guests, 48 sample reservations, 90 days of prices, POS tables and Austrian sample master settings. The demo user has exactly one hotel membership. A dedicated real PMS demo sign-in now uses the user's existing Supabase Auth password with the configured demo email and hotel ID."
 chg:
+- f: server/actions/demo.ts
+  a: fix
+  n: "Visitors enter dedicated demo Supabase account password; real Supabase Auth, exactly-one membership and configured sample hotel must match before /dashboard."
 - f: app/demo/page.tsx
   a: fix
-  n: "Replace fictional UI with DE/EN/TR code-entry screen; noindex and fail-closed until configured."
-- f: server/actions/demo.ts
-  a: add
-  n: "Use standard Supabase email/password sign-in with server-only demo credentials; verify account has exactly one membership for DEMO_HOTEL_ID, then redirect to the actual dashboard."
-- f: app/(auth)/login/page.tsx
-  a: edit
-  n: "CTA now explicitly promises real PMS entry with a demo code."
-- f: components/demo/demo-tour.tsx
-  a: rm
-  n: "Delete separate mock UI."
+  n: "No second server-side demo password or access code is required."
 - f: tests/public-demo.test.ts
-  a: edit
-  n: "Cover PIN, real session, exact tenant membership, and unchanged PMS authorization."
-- f: .ai/MAP.md
-  a: docs
-  n: "Replace the mock tour architecture with the real demo auth entry."
+  a: test
+  n: "Cover absence of extra secrets and real PMS tenant membership verification."
 - f: README.md
   a: docs
-  n: "Document required supported Auth user, separate sample tenant, private env and manual provisioning."
-vfy:
-- c: "GitHub CI typecheck and disposable PostgreSQL regression tests"
-  r: skip
-  n: "Checks need verification before release; no live demo credentials configured yet."
+  n: "Document seeded hotel and existing demo account password workflow."
+- f: .ai/MAP.md
+  a: docs
+  n: "Update public demo auth entry mapping."
 db:
-- "Existing Supabase production has one real auth user/hotel. No demo account or demo hotel exists. Never use owner's session or hotel to make a public demo."
+- "Fictional hotel created through create_hotel_with_owner with transaction-local auth.uid set to the dedicated demo user; no change to the owner's separate hotel."
+- "80 rooms, 5 room categories/types, 5 board/rate plans, 90-day example rate_calendar and POS master settings. 60 fictional guests and 48 fictional reservations."
+- "No actual legal identity, IBAN or tax ID in the fictional hotel; example tax values and prices are not official fiscal advice."
+env:
+- "Netlify meinHotel site holds DEMO_USER_EMAIL and DEMO_HOTEL_ID. DEMO_ACCESS_CODE from earlier iteration is obsolete and should be deleted. Do not store the actual demo account password in Netlify."
+vfy:
+- c: "Supabase isolation and seeded row counts"
+  r: pass
+- c: "GitHub PR CI, merged deploy and external login"
+  r: skip
+  n: "Confirm with tools after merging, and ask user to refresh /dashboard to see newly seeded sample hotel."
 risk:
-- "Demo user can operate only its sample tenant under the normal RLS, but visitors to a shared demo can change fictional data. Access code must be distributed deliberately; seed/reset only fake data."
-- "Do not directly insert auth.users rows; create the dedicated demo user via supported Supabase Auth Users UI or Admin API."
+- "Shared demo user has owner role on its OWN fictional hotel, can change/delete sample data and show such edits to other visitors. Periodic demo reset recommended."
 next:
-- "Verify PR CI and deploy of code; visit /demo to confirm it fails closed before provisioned."
-- "User or supported administrator must create separate Supabase Auth demo user; then create a sample hotel via normal onboarding and seed fake data."
-- "Set DEMO_USER_EMAIL, DEMO_USER_PASSWORD, DEMO_HOTEL_ID, DEMO_ACCESS_CODE privately on meinhotel-fures Netlify and redeploy; verify PIN login, tenant isolation and real PMS routes."
+- "Verify PR CI and Netlify production deployment."
+- "Open /demo with existing dedicated demo account password and verify /dashboard lists Alpin Panorama Grand Resort."
 avoid:
-- "Never expose owner credentials, live guest records or service-role keys. Do not loosen PMS auth, RLS or finance/booking rules."
+- "Never add demo user to the real hotel, expose owner credentials, weaken RLS or present fictional rates as real commercial offers."
