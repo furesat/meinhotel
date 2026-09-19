@@ -9,8 +9,10 @@ import { useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import {
+  reservationCommandConfirmation,
   reservationCommandGroupLabel,
   reservationCommandMisc,
+  reservationCommandReason,
   reservationCommandText,
 } from "@/lib/front-office/reservation-command-i18n";
 import {
@@ -194,9 +196,11 @@ export async function runReservationCommand(
   ctx: ReservationCommandContext,
   runtime: ReservationCommandRuntime,
   onResult?: (result: ReservationCommandResult) => void,
+  language: "de" | "tr" | "en" = "tr",
 ): Promise<void> {
-  if (command.confirmation) {
-    const ok = window.confirm(`${command.confirmation.title}\n\n${command.confirmation.message}`);
+  const confirmation = reservationCommandConfirmation(language, command.id, command.confirmation);
+  if (confirmation) {
+    const ok = window.confirm(`${confirmation.title}\n\n${confirmation.message}`);
     if (!ok) return;
   }
   try {
@@ -260,6 +264,7 @@ export function ReservationCommandList({
     >
       {resolved.map((entry: ResolvedReservationCommand) => {
         const { command, enabled, disabledReason } = entry;
+        const localizedReason = reservationCommandReason(language, disabledReason);
         const text = reservationCommandText(language, command.id, {
           label: command.label,
           shortLabel: command.shortLabel,
@@ -281,11 +286,11 @@ export function ReservationCommandList({
               data-command={command.id}
               disabled={!enabled}
               aria-disabled={!enabled}
-              title={disabledReason ?? undefined}
+              title={localizedReason ?? undefined}
               onClick={() => {
                 if (!enabled) return;
                 onAction?.();
-                void runReservationCommand(command, ctx, runtime, onResult);
+                void runReservationCommand(command, ctx, runtime, onResult, language);
               }}
               className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-[12.5px] hover:bg-[var(--pms-card)] focus:bg-[var(--pms-card)] focus:outline-none disabled:cursor-not-allowed"
               style={{
@@ -305,9 +310,9 @@ export function ReservationCommandList({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{text.label}</span>
-                {!enabled && disabledReason ? (
+                {!enabled && localizedReason ? (
                   <span className="block text-[11px] leading-snug text-[var(--pms-text-faint)]">
-                    {disabledReason}
+                    {localizedReason}
                   </span>
                 ) : null}
               </span>
