@@ -130,7 +130,7 @@ const de = {
   quickViews: {
     all: "Alle", "arrivals-today": "Anreisen heute", "departures-today": "Abreisen heute",
     "pending-arrivals": "Erwartete Anreisen", "in-house": "Im Haus", "open-balances": "Offene Salden",
-    vip: "VIP", unassigned: "Ohne Zimmer", "no-show": "No-show", cancelled: "Storniert",
+    vip: "VIP", unassigned: "Ohne Zimmer", "no-show": "No-show", cancelled: "Storniert", future: "Zukünftig",
   } as Record<string, string>,
   systemProfiles: {
     "sys-front-desk": "Front Office", "sys-arrivals": "Anreisen heute", "sys-departures": "Abreisen heute",
@@ -263,7 +263,7 @@ const en: CenterStrings = {
   quickViews: {
     all: "All", "arrivals-today": "Arrivals today", "departures-today": "Departures today",
     "pending-arrivals": "Pending arrivals", "in-house": "In house", "open-balances": "Open balances",
-    vip: "VIP", unassigned: "Unassigned", "no-show": "No-show", cancelled: "Cancelled",
+    vip: "VIP", unassigned: "Unassigned", "no-show": "No-show", cancelled: "Cancelled", future: "Future",
   },
   systemProfiles: {
     "sys-front-desk": "Front Office", "sys-arrivals": "Arrivals today", "sys-departures": "Departures today",
@@ -394,7 +394,7 @@ const tr: CenterStrings = {
   quickViews: {
     all: "Tümü", "arrivals-today": "Bugün Giriş", "departures-today": "Bugün Çıkış",
     "pending-arrivals": "Bekleyen Giriş", "in-house": "Konaklayan", "open-balances": "Açık Bakiye",
-    vip: "VIP", unassigned: "Odasız", "no-show": "No-show", cancelled: "İptaller",
+    vip: "VIP", unassigned: "Odasız", "no-show": "No-show", cancelled: "İptaller", future: "Gelecek",
   },
   systemProfiles: {
     "sys-front-desk": "Ön Büro", "sys-arrivals": "Bugün Giriş", "sys-departures": "Bugün Çıkış",
