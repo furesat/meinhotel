@@ -92,7 +92,7 @@ export default async function TenantWebsiteLayout({
         dict={ctx.dict}
         // Content pages open on a full-bleed hero, so the bar floats over the
         // photograph; the booking engine has no hero and needs a solid bar.
-        transparent={onHeroPage}
+        transparent={onHeroPage && !onBookingFlow}
       />
       <main id="content" className={onHeroPage && !onBookingFlow ? "pt-16 sm:pt-[72px] xl:pt-0" : "pt-16 sm:pt-[72px]"}>
         {children}
