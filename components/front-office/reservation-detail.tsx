@@ -26,6 +26,7 @@ import { formatMoneyCents } from "@/lib/invoices/money";
 import { PaymentForm } from "@/components/payments/payment-form";
 import { QuickCollect } from "@/components/payments/quick-collect";
 import type { AppLanguage } from "@/lib/i18n";
+import { reservationDetailStrings } from "@/lib/front-office/reservation-detail-i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -160,6 +161,7 @@ export function ReservationDetail({
   editOccupantsPricing?: EditPricingSeed | null;
 }) {
   const ps = getPaymentStrings(language);
+  const ui = reservationDetailStrings[language];
   const fs = fiscalSettings(cashSettings);
   const methods = (["cash", "card", "bank_transfer", "online"] as const).filter(
     (m) => m !== "cash" || fs.cash_handling_enabled,
@@ -193,12 +195,13 @@ export function ReservationDetail({
         ps={ps}
         source={source}
         t={t}
+        ui={ui}
       />
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
         <aside className="hidden rounded-2xl border bg-slate-50 p-4 text-sm lg:block">
           <h3 className="font-semibold">{t.workspace.quickSummary}</h3>
           <dl className="mt-3 grid gap-2">
-            <Info label="Reservation" value={reservation.id.slice(0, 8)} />
+            <Info label={t.workspace.fields.reference} value={reservation.id.slice(0, 8)} />
             <Info
               label={t.workspace.fields.guest}
               value={formatGuestName(reservation.guests)}
@@ -243,7 +246,7 @@ export function ReservationDetail({
             {(reservation.status === "cancelled" || reservation.status === "no_show") &&
             ((reservation as any).cancellation_reason_id || (reservation as any).cancellation_note) ? (
               <Info
-                label="İptal nedeni"
+                label={ui.cancelReason}
                 value={[
                   definitionName(cancelReasons, (reservation as any).cancellation_reason_id),
                   (reservation as any).cancellation_note,
@@ -258,7 +261,7 @@ export function ReservationDetail({
           <div className="hidden flex-wrap items-center gap-2 lg:flex">
             <StatusBadge status={reservation.status} />
             {!reservation.room_id ? (
-              <Badge danger>Zimmer zuweisen / Oda ata</Badge>
+              <Badge danger>{ui.assignRoom}</Badge>
             ) : null}
             {reservation.guests?.vip ? (
               <Badge>{t.guests.vipGuest}</Badge>
@@ -277,6 +280,7 @@ export function ReservationDetail({
             <StatusActions
               reservation={reservation}
               t={t}
+              ui={ui}
               folioBalanceCents={folio.openBalanceCents}
               cancelReasons={cancelReasons}
               cancelReasonRequired={cancelReasonRequired}
@@ -349,6 +353,7 @@ export function ReservationDetail({
             </div>
           </div>
           <ReservationWorkspaceTabs
+            ui={ui}
             activeTab={tab}
             reservation={reservation}
             rooms={rooms}
@@ -407,6 +412,7 @@ function normalizeWorkspaceTab(
 }
 
 function ReservationWorkspaceTabs({
+  ui,
   activeTab,
   reservation,
   rooms,
@@ -435,6 +441,7 @@ function ReservationWorkspaceTabs({
   editOccupants,
   editOccupantsPricing,
 }: {
+  ui: (typeof reservationDetailStrings)["de"];
   activeTab: ReservationWorkspaceTab;
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
@@ -497,7 +504,7 @@ function ReservationWorkspaceTabs({
         ),
         guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} hotelId={hotelId} guestReq={guestReq} editOccupants={editOccupants} editOccupantsPricing={editOccupantsPricing} />,
         folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} methods={methods} />,
-        pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} pricing={pricing} ratePlans={ratePlans} />,
+        pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} pricing={pricing} ratePlans={ratePlans} ui={ui} />,
         invoices: (
           <InvoicesTab
             reservation={reservation}
@@ -1027,12 +1034,14 @@ function PricingTab({
   ps,
   pricing,
   ratePlans,
+  ui,
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
   pricing?: any;
   ratePlans: RatePlanOption[];
+  ui: (typeof reservationDetailStrings)["de"];
 }) {
   const stayNights = Math.max(1, nights(reservation.check_in, reservation.check_out));
   const priceNights = [...((pricing?.reservation_night_prices ?? []) as any[])].sort((a, b) => String(a.stay_date).localeCompare(String(b.stay_date)));
@@ -1053,46 +1062,46 @@ function PricingTab({
         <form action={postReservationFullStay}>
           <input type="hidden" name="reservation_id" value={reservation.id} />
           <input type="hidden" name="return_to" value={returnTo} />
-          <SubmitButton size="sm" variant="secondary" disabled={!priceNights.some((night) => night.posting_status === "unposted")}>Post full stay</SubmitButton>
+          <SubmitButton size="sm" variant="secondary" disabled={!priceNights.some((night) => night.posting_status === "unposted")}>{ui.postFullStay}</SubmitButton>
         </form>
       </div>
       <div className="grid gap-2 sm:grid-cols-4">
-        <FolioMetric label="Pricing status" value={pricing?.pricing_status ?? "draft"} />
-        <FolioMetric label="Agreed total" value={fmt(agreedTotal)} />
-        <FolioMetric label="Discount" value={fmt(discountTotal)} />
-        <FolioMetric label="Tax" value={fmt(taxTotal)} />
+        <FolioMetric label={ui.pricingStatus} value={pricing?.pricing_status === "confirmed" ? ui.confirmed : pricing?.pricing_status === "draft" || !pricing?.pricing_status ? ui.draft : pricing.pricing_status} />
+        <FolioMetric label={ui.agreedTotal} value={fmt(agreedTotal)} />
+        <FolioMetric label={ui.discount} value={fmt(discountTotal)} />
+        <FolioMetric label={ui.tax} value={fmt(taxTotal)} />
       </div>
       <form action={saveReservationPricing} className="grid gap-3 rounded-xl bg-slate-50 p-3 md:grid-cols-4">
         <input type="hidden" name="reservation_id" value={reservation.id} />
         <input type="hidden" name="return_to" value={returnTo} />
         <div>
-          <Label htmlFor="price_mode">Pricing mode</Label>
+          <Label htmlFor="price_mode">{ui.pricingMode}</Label>
           <select id="price_mode" name="price_mode" defaultValue={pricing?.price_mode ?? "manual_nightly"} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm">
-            <option value="automatic">Automatic</option>
-            <option value="manual_nightly">Manual nightly</option>
-            <option value="manual_total">Manual total</option>
+            <option value="automatic">{ui.automatic}</option>
+            <option value="manual_nightly">{ui.manualNightly}</option>
+            <option value="manual_total">{ui.manualTotal}</option>
           </select>
         </div>
         <div>
-          <Label htmlFor="pricing_rate_plan_id">Rate plan</Label>
+          <Label htmlFor="pricing_rate_plan_id">{ui.ratePlan}</Label>
           <select id="pricing_rate_plan_id" name="rate_plan_id" defaultValue={pricing?.rate_plan_id ?? (reservation as any).rate_plan_id ?? ""} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm">
             <option value="">—</option>
             {ratePlans.map((plan) => <option key={plan.id} value={plan.id}>{[plan.code, plan.name].filter(Boolean).join(" · ")}</option>)}
           </select>
         </div>
-        <div><Label htmlFor="manual_nightly_price">Manual nightly price</Label><Input id="manual_nightly_price" name="manual_nightly_price" inputMode="decimal" placeholder="0.00" /></div>
-        <div><Label htmlFor="manual_total_price">Manual total price</Label><Input id="manual_total_price" name="manual_total_price" inputMode="decimal" placeholder="0.00" /></div>
-        <div className="md:col-span-3"><Label htmlFor="pricing_reason">Reason</Label><Input id="pricing_reason" name="reason" placeholder="Required for auditable price changes" /></div>
+        <div><Label htmlFor="manual_nightly_price">{ui.manualNightlyPrice}</Label><Input id="manual_nightly_price" name="manual_nightly_price" inputMode="decimal" placeholder="0.00" /></div>
+        <div><Label htmlFor="manual_total_price">{ui.manualTotalPrice}</Label><Input id="manual_total_price" name="manual_total_price" inputMode="decimal" placeholder="0.00" /></div>
+        <div className="md:col-span-3"><Label htmlFor="pricing_reason">{ui.reason}</Label><Input id="pricing_reason" name="reason" placeholder={ui.reasonPlaceholder} /></div>
         <div className="flex items-end gap-2">
-          <Button type="submit" size="sm" variant="secondary" name="pricing_status" value="draft">Save draft</Button>
-          <Button type="submit" size="sm" name="pricing_status" value="confirmed">Confirm</Button>
+          <Button type="submit" size="sm" variant="secondary" name="pricing_status" value="draft">{ui.saveDraft}</Button>
+          <Button type="submit" size="sm" name="pricing_status" value="confirmed">{ui.confirm}</Button>
         </div>
       </form>
       <div className="overflow-x-auto rounded-xl border">
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="p-2">Stay date</th><th className="p-2 text-right">Automatic</th><th className="p-2 text-right">Manual</th><th className="p-2 text-right">Discount</th><th className="p-2 text-right">Tax</th><th className="p-2 text-right">Final</th><th className="p-2">Source</th><th className="p-2">Posting</th><th className="p-2" />
+              <th className="p-2">{ui.stayDate}</th><th className="p-2 text-right">{ui.automatic}</th><th className="p-2 text-right">{ui.manual}</th><th className="p-2 text-right">{ui.discount}</th><th className="p-2 text-right">{ui.tax}</th><th className="p-2 text-right">{ui.final}</th><th className="p-2">{ui.source}</th><th className="p-2">{ui.posting}</th><th className="p-2" />
             </tr>
           </thead>
           <tbody>
@@ -1104,14 +1113,18 @@ function PricingTab({
                 <td className="p-2 text-right tabular-nums">{fmt(Number(night.discount_cents ?? 0))}</td>
                 <td className="p-2 text-right tabular-nums">{fmt(Number(night.tax_cents ?? 0))}</td>
                 <td className="p-2 text-right font-semibold tabular-nums">{fmt(Number(night.final_cents ?? 0))}</td>
-                <td className="p-2"><Badge>{night.source}</Badge></td>
-                <td className="p-2"><Badge danger={night.posting_status === "adjusted"}>{night.posting_status}</Badge></td>
+                <td className="p-2"><Badge>{night.source === "automatic" ? ui.automatic : night.source === "manual" ? ui.manual : night.source}</Badge></td>
+                <td className="p-2"><Badge danger={night.posting_status === "adjusted"}>{
+                  night.posting_status === "unposted" ? ui.unposted :
+                  night.posting_status === "posted" ? ui.posted :
+                  night.posting_status === "adjusted" ? ui.adjusted : night.posting_status
+                }</Badge></td>
                 <td className="p-2 text-right">
                   {night.posting_status === "unposted" ? (
                     <form action={postReservationNight}>
                       <input type="hidden" name="night_price_id" value={night.id} />
                       <input type="hidden" name="return_to" value={returnTo} />
-                      <SubmitButton size="sm" variant="ghost">Post</SubmitButton>
+                      <SubmitButton size="sm" variant="ghost">{ui.post}</SubmitButton>
                     </form>
                   ) : null}
                 </td>
@@ -1386,12 +1399,14 @@ function MobileWorkspaceSummary({
   ps,
   source,
   t,
+  ui,
 }: {
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
   source: string;
   t: Dictionary;
+  ui: (typeof reservationDetailStrings)["de"];
 }) {
   return (
     <div className="rounded-2xl border bg-white p-4 shadow-sm lg:hidden">
@@ -1440,11 +1455,12 @@ function MobileWorkspaceSummary({
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {!reservation.room_id ? (
-          <Badge danger>Zimmer zuweisen / Oda ata</Badge>
+          <Badge danger>{ui.assignRoom}</Badge>
         ) : null}
         <StatusActions
           reservation={reservation}
           t={t}
+          ui={ui}
           folioBalanceCents={folio.openBalanceCents}
         />
       </div>
@@ -1833,12 +1849,14 @@ export function CreateDrawer({
 function StatusActions({
   reservation,
   t,
+  ui,
   folioBalanceCents,
   cancelReasons = [],
   cancelReasonRequired = false,
 }: {
   reservation: FrontOfficeReservation;
   t: Dictionary;
+  ui: (typeof reservationDetailStrings)["de"];
   folioBalanceCents: number;
   cancelReasons?: CancelReasonOption[];
   cancelReasonRequired?: boolean;
@@ -1859,6 +1877,7 @@ function StatusActions({
             reservation={reservation}
             status={status}
             label={t.reservations.actions[status]}
+            ui={ui}
             reasons={cancelReasons}
             reasonRequired={cancelReasonRequired && status === "cancelled"}
           />
@@ -1876,7 +1895,7 @@ function StatusActions({
               }
             >
               {status === "checked_in" && !reservation.room_id
-                ? "Zimmer fehlt"
+                ? ui.roomMissing
                 : t.reservations.actions[status]}
             </Button>
             {status === "checked_out" && folioBalanceCents > 0 ? (
@@ -1896,12 +1915,14 @@ function CancelWithReason({
   reservation,
   status,
   label,
+  ui,
   reasons,
   reasonRequired,
 }: {
   reservation: FrontOfficeReservation;
   status: "cancelled" | "no_show";
   label: string;
+  ui: (typeof reservationDetailStrings)["de"];
   reasons: CancelReasonOption[];
   reasonRequired: boolean;
 }) {
@@ -1922,7 +1943,7 @@ function CancelWithReason({
         <input type="hidden" name="id" value={reservation.id} />
         <input type="hidden" name="status" value={status} />
         <label className="text-xs font-semibold text-slate-600">
-          Neden{reasonRequired ? " *" : ""}
+          {ui.reason}{reasonRequired ? " *" : ""}
           <select
             name="cancel_reason_id"
             required={reasonRequired}
@@ -1938,8 +1959,8 @@ function CancelWithReason({
           </select>
         </label>
         <label className="text-xs font-semibold text-slate-600">
-          Not
-          <Input name="cancel_note" placeholder="Opsiyonel açıklama" className="mt-1 font-normal" />
+          {ui.note}
+          <Input name="cancel_note" placeholder={ui.optionalNote} className="mt-1 font-normal" />
         </label>
         <Button type="submit" size="sm" variant="secondary">
           {label}

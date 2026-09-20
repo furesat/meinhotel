@@ -19,13 +19,18 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
 import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
+import { getAppLanguage } from "@/lib/i18n";
+import { deskStrings } from "@/lib/front-office/desk-i18n";
 
-export const metadata = {
-  title: "Resepsiyon | MeinHotel",
-};
+export async function generateMetadata() {
+  const language = await getAppLanguage();
+  return { title: `${deskStrings[language].title} | MeinHotel` };
+}
 
 export default async function ReceptionPage({ searchParams }: { searchParams: Promise<{selected?: string; filter?: string; error?: string; invoice?: string}> }) {
   const params = await searchParams;
+  const language = await getAppLanguage();
+  const desk = deskStrings[language];
   const filter = deskFilters.includes(params.filter as DeskFilter) ? params.filter! : 'today';
   const selectedId = params.selected && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.selected) ? params.selected : null;
   const user = await requireUser();
@@ -117,7 +122,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
     <div className="space-y-3">
       {queryError ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          Resepsiyon verileri yüklenemedi: {queryError.message}
+          {desk.screenLoadError}: {queryError.message}
         </p>
       ) : null}
       <ReceptionDesk reservations={reservations} today={today} hotelId={hotel.id}>

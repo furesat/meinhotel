@@ -36,7 +36,7 @@ const de = {
   missingTaxRate: "Für diese Position ist kein aktiver Steuersatz konfiguriert. Bitte in den Einstellungen hinterlegen.",
   detailHint: "Entwürfe sind frei bearbeitbar. Nach dem Ausstellen ist die Rechnung gesperrt.",
   bulkCreate: { title: "Fatura Kontrolle & Sammelerstellung", subtitle: "Reservierungen ohne Rechnung prüfen und in einem Arbeitsschritt Entwurfsrechnungen erzeugen.", candidates: "Kandidaten ohne Rechnung", submit: "Ausgewählte fakturieren", empty: "Keine fakturierbaren Reservierungen ohne Rechnung." },
-  creditControl: { title: "Kreditkontrolle", subtitle: "Offene Rechnungen und unbezahlte Salden für die Rezeption nachverfolgen.", openBalance: "Offener Saldo", open: "Öffnen", empty: "Keine offenen Rechnungssalden." },
+  creditControl: { title: "Debitoren", subtitle: "Offene Rechnungen und unbezahlte Salden für die Rezeption nachverfolgen.", openBalance: "Offener Saldo", open: "Öffnen", empty: "Keine offenen Rechnungssalden." },
 };
 
 const tr: typeof de = {
@@ -73,7 +73,7 @@ const tr: typeof de = {
   missingTaxRate: "Bu kalem için aktif vergi oranı yapılandırılmamış. Lütfen Ayarlar'da tanımlayın.",
   detailHint: "Taslaklar serbestçe düzenlenebilir. Kesildikten sonra fatura kilitlenir.",
   bulkCreate: { title: "Fatura kontrolü & toplu oluşturma", subtitle: "Faturası olmayan rezervasyonları kontrol edin ve tek işlemde taslak faturalar oluşturun.", candidates: "Faturası olmayan adaylar", submit: "Seçilileri faturalandır", empty: "Faturalanacak rezervasyon yok." },
-  creditControl: { title: "Kredi kontrol", subtitle: "Açık faturaları ve ödenmemiş bakiyeleri resepsiyon için takip edin.", openBalance: "Açık bakiye", open: "Aç", empty: "Açık fatura bakiyesi yok." },
+  creditControl: { title: "Cari Hesaplar", subtitle: "Açık faturaları ve ödenmemiş bakiyeleri resepsiyon için takip edin.", openBalance: "Açık bakiye", open: "Aç", empty: "Açık fatura bakiyesi yok." },
 };
 
 export type InvoiceStrings = typeof de;
