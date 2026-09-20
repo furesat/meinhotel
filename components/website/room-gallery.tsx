@@ -52,7 +52,7 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
         <div className="relative w-full min-w-0 max-w-full overflow-hidden">
           <div ref={track} onScroll={onTrackScroll}
             aria-label={name}
-            className="relative flex w-full min-w-0 max-w-full snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-smooth rounded-2xl overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative flex w-full min-w-0 max-w-full snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-smooth rounded-2xl overscroll-x-contain [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden"
           >
             {photos.map((image, index) => (
               <div key={image.url + index} className="w-full min-w-0 max-w-full flex-[0_0_100%] snap-start">
@@ -77,13 +77,15 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
           ) : null}
         </div>
         {photos.length > 1 ? (
-          <div className="mt-3 flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mt-4 flex w-full min-w-0 max-w-full gap-2.5 overflow-x-auto overflow-y-hidden overscroll-x-contain px-0.5 py-1.5 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden">
             {photos.map((image, index) => (
               <button type="button" key={image.url + index} onClick={() => slideTo(index)}
                 aria-label={pickLocalized(image.alt, locale, { defaultLocale, fallback: name }) || name}
                 aria-current={index === active ? "true" : undefined}
-                className={`relative w-16 shrink-0 overflow-hidden rounded-lg border-2 transition ${index === active ? "border-[var(--w-accent)] opacity-100" : "border-transparent opacity-65"}`}>
-                <img src={image.url} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+                aria-pressed={index === active}
+                className={`relative w-[5.75rem] shrink-0 overflow-hidden rounded-xl bg-[var(--w-surface)] shadow-sm ring-2 ring-inset transition-[box-shadow] duration-200 ${index === active ? "ring-[var(--w-accent)]" : "ring-transparent"}`}>
+                <img src={image.url} alt="" draggable={false} loading="eager" decoding="async"
+                  className="block aspect-[3/2] w-full object-cover object-center opacity-100" />
               </button>
             ))}
           </div>
