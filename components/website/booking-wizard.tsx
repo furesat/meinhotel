@@ -13,7 +13,8 @@
 //     a retry or a back-button re-post can never create a second booking
 //   * a sold-out answer sends the guest back to a fresh availability search
 
-import { localizeHotelTerm } from "@/lib/website/marketing-terms";import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
   WebsiteBookingResult,
