@@ -143,14 +143,14 @@ export function BookingSummary({
         <div className="sticky top-28 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_18px_60px_-40px_rgba(15,23,42,0.5)]">{body}</div>
       </aside>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 w-full min-w-0 max-w-full border-t border-slate-200 bg-white lg:hidden">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="flex w-full items-center justify-between px-5 py-3 text-left"
+          className="flex w-full min-w-0 items-center justify-between gap-2 px-4 py-3 text-left"
           aria-expanded={open}
         >
-          <span className="text-sm font-semibold text-slate-700">
+          <span className="min-w-0 text-sm font-semibold text-slate-700">
             {quote ? dict.booking.summaryTotal : dict.booking.summaryTitle}
             {stay ? (
               <span className="block text-xs font-normal text-slate-500">
@@ -159,7 +159,7 @@ export function BookingSummary({
               </span>
             ) : null}
           </span>
-          <span className="flex items-center gap-2">
+          <span className="flex shrink-0 items-center gap-2">
             {quote ? <span className="text-lg font-semibold text-[var(--w-primary)]">{money(quote.totalCents)}</span> : null}
             <span aria-hidden className="text-slate-400">{open ? "▾" : "▴"}</span>
           </span>
