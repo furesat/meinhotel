@@ -6,6 +6,8 @@
 // instead of estimating a price, so the total can never change at the last step.
 
 import { useState } from "react";
+import type { WebsiteLocale } from "@/lib/website/locale";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
 import type { BookingQuote } from "@/lib/website/quote";
 import type { WebsiteDictionary } from "@/lib/website/i18n";
 import type { PaymentMode } from "@/lib/website/payment";
@@ -17,6 +19,7 @@ export function BookingSummary({
   quote,
   stay,
   dict,
+  locale,
   money,
   paymentModes,
   paymentMode,
@@ -27,6 +30,7 @@ export function BookingSummary({
   quote: BookingQuote | null;
   stay: SummaryStay | null;
   dict: WebsiteDictionary;
+  locale: WebsiteLocale;
   money: Money;
   paymentModes: PaymentMode[];
   paymentMode: PaymentMode;
@@ -57,10 +61,10 @@ export function BookingSummary({
           <dl className="space-y-2 border-t border-slate-200 pt-4 text-sm">
             <div className="flex items-start justify-between gap-3">
               <dt className="text-slate-600">
-                {quote.room.roomLabel}
+                {localizeHotelTerm(quote.room.roomLabel, locale)}
                 <span className="block text-xs text-slate-500">
-                  {quote.room.rateLabel}
-                  {quote.room.boardLabel ? ` · ${quote.room.boardLabel}` : ""}
+                  {localizeHotelTerm(quote.room.rateLabel, locale)}
+                  {quote.room.boardLabel ? ` · ${localizeHotelTerm(quote.room.boardLabel, locale)}` : ""}
                   {quote.rooms > 1 ? ` · ×${quote.rooms}` : ""}
                 </span>
               </dt>
