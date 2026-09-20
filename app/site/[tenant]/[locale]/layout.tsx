@@ -9,6 +9,7 @@ import { SiteFooter } from "@/components/website/site-footer";
 import { StickyBookCta } from "@/components/website/sticky-cta";
 import { RevealObserver } from "@/components/website/reveal";
 import { configText } from "@/lib/website/config";
+import { buildNav } from "@/lib/website/nav";
 
 // Tenant websites are rendered per request: prices, availability and the hotel's
 // own settings must never be served from a stale cache. Content-only sections
@@ -50,6 +51,16 @@ export default async function TenantWebsiteLayout({
   const headerList = await headers();
   const path = headerList.get("x-website-path") ?? "";
   const onBookingFlow = /\/(book|buchen|rezervasyon|booking)(\/|$)/i.test(path);
+  // The layout receives the canonical current path from middleware. Preserve it
+  // when switching languages, rather than sending every guest to the homepage.
+  const currentNav = buildNav({
+    routing: ctx.routing,
+    locale: ctx.locale,
+    locales: config.locales,
+    dict: ctx.dict,
+    pathname: path || "/",
+    sections: ctx.sections,
+  });
   // Which pages open on a full-bleed photograph. Only those may let the header
   // float transparently over their first screen; anywhere else it would sit as
   // white type on white paper.
@@ -85,7 +96,7 @@ export default async function TenantWebsiteLayout({
       />
 
       <SiteHeader
-        nav={ctx.nav}
+        nav={currentNav}
         brandName={config.name}
         logoUrl={config.brand.logoUrl}
         phone={config.contact.phone}
@@ -97,7 +108,7 @@ export default async function TenantWebsiteLayout({
       <main id="content" className={onHeroPage && !onBookingFlow ? "pt-16 sm:pt-[72px] xl:pt-0" : "pt-16 sm:pt-[72px]"}>
         {children}
       </main>
-      <SiteFooter config={config} nav={ctx.nav} dict={ctx.dict} />
+      <SiteFooter config={config} nav={currentNav} dict={ctx.dict} />
       {onBookingFlow ? null : (
         <StickyBookCta bookHref={ctx.nav.bookHref} label={ctx.dict.common.bookNow} phone={config.contact.phone} />
       )}
