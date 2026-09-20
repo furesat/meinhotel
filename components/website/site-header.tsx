@@ -154,11 +154,18 @@ export function SiteHeader({
         </div>
       </header>
 
-      {/* Full-screen menu */}
+      {/* Full-screen menu.
+          Hidden by VISIBILITY, never by the `hidden` attribute: `hidden` sets
+          display:none from the user-agent stylesheet, and an author rule — here
+          Tailwind's `flex` — always beats the user agent, so the panel would
+          stay on screen and cover the whole site. visibility:hidden also takes
+          the links out of the tab order, which display:none would have done. */}
       <div
         id="website-menu"
-        hidden={!open}
-        className="fixed inset-0 z-[60] flex flex-col bg-[var(--w-primary)] text-[var(--w-surface)]"
+        aria-hidden={!open}
+        className={`fixed inset-0 z-[60] flex flex-col bg-[var(--w-primary)] text-[var(--w-surface)] transition-opacity duration-300 ${
+          open ? "opacity-100" : "pointer-events-none invisible opacity-0"
+        }`}
       >
         <div className="flex h-20 shrink-0 items-center justify-between px-6 sm:h-28 sm:px-10">
           <span className="website-heading text-base sm:text-xl">{brandName}</span>
