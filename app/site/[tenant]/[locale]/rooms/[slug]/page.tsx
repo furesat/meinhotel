@@ -78,8 +78,8 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
               seed={room.slug.length}
             />
             {room.images.length > 1 ? (
-              <div className="grid grid-cols-3 gap-3">
-                {room.images.slice(1, 4).map((image, index) => (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                {room.images.slice(1, 6).map((image, index) => (
                   <SiteImage
                     key={`${image.url}-${index}`}
                     image={image}
