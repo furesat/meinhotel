@@ -691,7 +691,7 @@ export function BookingWizard({
                   <p className="font-medium text-slate-900">{selectedOption.roomName}</p>
                   <p className="text-sm text-slate-600">
                     {localizeHotelTerm(selectedOption.rateName, locale)}
-                    {selectedOption.boardLabel ? ` · ${selectedOption.boardLabel}` : ""}
+                    {selectedOption.boardLabel ? ` · ${localizeHotelTerm(selectedOption.boardLabel, locale)}` : ""}
                   </p>
                   <p className="mt-2 text-sm text-slate-600">
                     {stay.checkIn} → {stay.checkOut} · {summaryStay.nights}{" "}
