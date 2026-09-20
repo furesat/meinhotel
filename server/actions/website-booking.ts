@@ -17,7 +17,8 @@
 //   4. ABUSE — public calls are rate limited and every submit carries an
 //      idempotency key, so a double click or a retry can never book twice.
 
-import { localizeHotelTerm } from "@/lib/website/marketing-terms";import { headers } from "next/headers";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
+import { headers } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { searchBookingOptions, planAvailableForAgency, type BookingOption } from "@/lib/booking/search";
 import { bookingWindowIssueDetail, type BookingWindowIssue } from "@/lib/booking/settings";
