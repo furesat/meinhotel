@@ -141,7 +141,7 @@ export function SiteFooter({
           </FooterColumn>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-white/10 pt-8 text-xs text-[var(--w-surface)]/50 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-3 border-t border-white/10 pt-8 text-xs text-[var(--w-surface)]/50 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <p>
             © {new Date().getFullYear()} {config.legalName ?? config.name}. {dict.footer.rights}
           </p>
@@ -150,6 +150,17 @@ export function SiteFooter({
               {dict.footer.taxId}: {config.policies.taxId}
             </p>
           ) : null}
+          <a
+            href="https://fures.at"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex max-w-full items-center gap-1.5 text-[var(--w-surface)]/70 transition hover:text-[var(--w-accent)] focus-visible:text-[var(--w-accent)]"
+            aria-label="Powered by Fures Tech"
+          >
+            <span>Powered by</span>
+            <span className="font-semibold tracking-[0.08em] text-[var(--w-surface)]">Fures Tech</span>
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
       </div>
     </footer>
