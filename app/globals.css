@@ -571,11 +571,36 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root textarea {
   --w-s7: 6rem;
   --w-s8: 8rem;
 
+  /* Contain mobile Safari's visual overflow within this public website only.
+     Gallery rails still scroll horizontally INSIDE their own viewport. */
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
+
   font-family: var(--w-body-font);
   color: var(--w-ink);
   background: var(--w-paper);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* iOS date inputs have an intrinsic minimum width that can force an entire
+   one-column form to grow wider than the device even with width: 100%. */
+.hotel-site input[type="date"],
+.hotel-site input[type="datetime-local"],
+.hotel-site select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 639px) {
+  .hotel-site input[type="date"],
+  .hotel-site input[type="datetime-local"],
+  .hotel-site select {
+    font-size: 16px; /* Avoid focus-zoom in iPhone Safari. */
+  }
 }
 
 /* ── Typography ──────────────────────────────────────────────────────────── */
