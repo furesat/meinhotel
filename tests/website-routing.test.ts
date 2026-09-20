@@ -12,6 +12,8 @@ import {
   type HostRoutingConfig,
 } from "../lib/website/hostname";
 import { bookingHref, localeAlternates, websiteHref, websiteUrl, WEBSITE_ROUTES } from "../lib/website/urls";
+import { buildNav } from "../lib/website/nav";
+import { getWebsiteDictionary } from "../lib/website/i18n";
 
 // Mirrors the shipped middleware configuration: the PMS lives on app.fures.tech
 // and tenant websites on <slug>.fures.tech, deployed on Netlify.
@@ -115,4 +117,20 @@ test("the booking link carries the stay so dates are never asked twice", () => {
   );
   assert.equal(bookingHref(routing, "de", null), "/hotel/hotel-a/de/buchen");
   assert.equal(bookingHref(routing, "de", { roomTypeId: "rt-1" }), "/hotel/hotel-a/de/buchen?room_type=rt-1");
+});
+
+test("language links preserve the current room, booking and content page", () => {
+  const routing = { basePath: "/hotel/alpin-panorama" };
+  for (const path of ["/rooms/alpin-doppelzimmer", "/book", "/offers/alpin-spa-paket", "/wellness", "/p/our-story"]) {
+    const nav = buildNav({
+      routing,
+      locale: "de",
+      locales: ["de", "en"],
+      dict: getWebsiteDictionary("de"),
+      pathname: path,
+    });
+    const english = nav.localeLinks.find((candidate) => candidate.locale === "en");
+    assert.equal(english?.href, websiteHref(routing, "en", path));
+    assert.equal(nav.localeLinks.find((candidate) => candidate.locale === "de")?.active, true);
+  }
 });
