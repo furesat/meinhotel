@@ -68,13 +68,13 @@ export function Section({
     spacing === "none" ? "" : spacing === "tight" ? "py-14 sm:py-20" : "py-20 sm:py-28 lg:py-32";
   const container =
     width === "full"
-      ? "w-full"
+      ? "w-full min-w-0"
       : width === "wide"
-        ? "mx-auto w-full max-w-[1440px] px-6 sm:px-10"
-        : "mx-auto w-full max-w-[1280px] px-6 sm:px-10";
+        ? "mx-auto w-full min-w-0 max-w-[1440px] px-5 sm:px-10"
+        : "mx-auto w-full min-w-0 max-w-[1280px] px-5 sm:px-10";
 
   return (
-    <section id={id} className={`${SECTION_TONES[tone]} ${pad} ${className}`}>
+    <section id={id} className={`w-full min-w-0 ${SECTION_TONES[tone]} ${pad} ${className}`}>
       <div className={container}>
         {eyebrow || title || subtitle ? (
           <SectionHeader eyebrow={eyebrow} title={title} body={subtitle} tone={tone} />
