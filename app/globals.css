@@ -603,6 +603,22 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root textarea {
   }
 }
 
+/* Safari's elastic horizontal panning should not move an entire booking page.
+   Keep internal galleries and progress rails horizontally scrollable. Limit the
+   root rule to hotel pages so it never clips the operational PMS interface. */
+@media (max-width: 767px) {
+  html:has(.hotel-site),
+  body:has(.hotel-site) {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+  .hotel-site img {
+    image-rendering: auto;
+  }
+}
+
 /* ── Typography ──────────────────────────────────────────────────────────── */
 
 .hotel-site .website-heading {

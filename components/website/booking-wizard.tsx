@@ -390,7 +390,7 @@ export function BookingWizard({
           : undefined;
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-7xl px-4 pb-28 pt-5 sm:px-8 sm:pt-8 lg:pb-16">
+    <div className="mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-28 pt-5 sm:px-8 sm:pt-8 lg:pb-16">
       <header className="relative mb-7 flex w-full min-w-0 min-h-[230px] flex-col justify-end overflow-hidden rounded-[24px] bg-[var(--w-primary)] px-6 py-8 text-white shadow-[0_18px_50px_rgba(18,25,22,0.12)] sm:min-h-[290px] sm:px-12 sm:py-12">
         {heroImageUrl ? <img src={heroImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" fetchPriority="high" /> : null}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/10" aria-hidden />
@@ -401,7 +401,7 @@ export function BookingWizard({
         </div>
       </header>
 
-      <div className="mb-6 w-full min-w-0">
+      <div className="mb-6 w-full min-w-0 max-w-full overflow-x-hidden">
         <StepNav steps={steps} current={step} onSelect={(key) => setStep(key as Step)} />
       </div>
 
@@ -411,8 +411,8 @@ export function BookingWizard({
         </p>
       ) : null}
 
-      <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0">
+      <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="w-full min-w-0 max-w-full">
           {step === "stay" ? (
             <section className="w-full min-w-0 max-w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_16px_50px_rgba(18,25,22,0.05)] sm:p-7">
               <h2 className="website-heading text-xl">{dict.booking.searchTitle}</h2>
@@ -542,7 +542,7 @@ export function BookingWizard({
                   <p className="mt-2 text-sm leading-relaxed text-slate-600">
                     {locale === "de" ? "Entdecken Sie unsere Zimmer. Verfügbarkeit und Preise prüfen wir für Ihre Reisedaten." : locale === "tr" ? "Odalarımızı keşfedin. Müsaitlik ve fiyatlar seçtiğiniz tarihlere göre kontrol edilir." : "Explore the rooms. Availability and prices are checked for your dates."}
                   </p>
-                  <div className="mt-5 grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="mt-5 grid w-full min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
                     {roomPreviews.filter((room) => room.images.length > 0).slice(0, 3).map((room) => (
                       <div key={room.roomTypeId} className="min-w-0 overflow-hidden rounded-xl bg-[var(--w-surface)]">
                         <img src={room.images[0]} alt={room.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />

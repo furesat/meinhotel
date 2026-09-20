@@ -26,7 +26,7 @@ export function StepNav({
   onSelect: (key: string) => void;
 }) {
   return (
-    <ol className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto whitespace-nowrap pb-2 text-xs font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap">
+    <ol className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto overflow-y-hidden overscroll-x-contain whitespace-nowrap pb-2 text-xs font-medium [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden sm:flex-wrap">
       {steps.map((step, index) => {
         const active = step.key === current;
         return (

@@ -110,7 +110,7 @@ export function BookingBar({
             className={`${FIELD} mt-1`}
           />
         </label>
-        <label className="block">
+        <label className="block min-w-0">
           <span className={LABEL}>{dict.bookingBar.checkOut}</span>
           <input
             type="date"
@@ -121,7 +121,7 @@ export function BookingBar({
             className={`${FIELD} mt-1`}
           />
         </label>
-        <label className="block">
+        <label className="block min-w-0">
           <span className={LABEL}>{dict.common.adults}</span>
           <select value={adults} onChange={(event) => setAdults(Number(event.target.value))} className={`${FIELD} mt-1 lg:w-24`}>
             {Array.from({ length: maxAdults }, (_, index) => index + 1).map((value) => (
@@ -147,7 +147,7 @@ export function BookingBar({
             </select>
           </label>
         ) : null}
-        <label className="block">
+        <label className="block min-w-0">
           <span className={LABEL}>{dict.bookingBar.rooms}</span>
           <select value={rooms} onChange={(event) => setRooms(Number(event.target.value))} className={`${FIELD} mt-1 lg:w-24`}>
             {Array.from({ length: limits.maxRooms }, (_, index) => index + 1).map((value) => (

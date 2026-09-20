@@ -147,20 +147,20 @@ export function BookingSummary({
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="flex w-full min-w-0 items-center justify-between gap-2 px-4 py-3 text-left"
+          className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden px-4 py-3 text-left"
           aria-expanded={open}
         >
           <span className="min-w-0 text-sm font-semibold text-slate-700">
             {quote ? dict.booking.summaryTotal : dict.booking.summaryTitle}
             {stay ? (
-              <span className="block text-xs font-normal text-slate-500">
+              <span className="block max-w-full truncate text-xs font-normal text-slate-500">
                 {stay.checkIn} → {stay.checkOut} · {stay.nights}{" "}
                 {stay.nights === 1 ? dict.common.night : dict.common.nights}
               </span>
             ) : null}
           </span>
-          <span className="flex shrink-0 items-center gap-2">
-            {quote ? <span className="text-lg font-semibold text-[var(--w-primary)]">{money(quote.totalCents)}</span> : null}
+          <span className="flex max-w-[50%] shrink-0 items-center gap-2">
+            {quote ? <span className="min-w-0 truncate text-base font-semibold text-[var(--w-primary)] sm:text-lg">{money(quote.totalCents)}</span> : null}
             <span aria-hidden className="text-slate-400">{open ? "▾" : "▴"}</span>
           </span>
         </button>
