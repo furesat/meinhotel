@@ -704,3 +704,43 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root textarea {
     background-attachment: scroll;
   }
 }
+
+/* ── Full-height sections ────────────────────────────────────────────────── */
+/* `svh` (the small viewport height, which excludes mobile browser chrome) is
+   what these sections want, but Safari only learned it in 15.4 — and a browser
+   that does not understand a unit drops the WHOLE declaration, which would
+   collapse the hero to the height of its text. Declaring `vh` first and `svh`
+   second gives older iPhones a working fallback and everyone else the right
+   behaviour; Tailwind cannot express this, because two arbitrary-value classes
+   on one element resolve by stylesheet order, not by support. */
+.hotel-site .w-hero-full {
+  min-height: 88vh;
+  min-height: 88svh;
+}
+.hotel-site .w-hero-short {
+  min-height: 58vh;
+  min-height: 58svh;
+}
+.hotel-site .w-panel-break {
+  min-height: 60vh;
+  min-height: 60svh;
+}
+.hotel-site .w-panel-closing {
+  min-height: 70vh;
+  min-height: 70svh;
+}
+
+@media (min-width: 640px) {
+  .hotel-site .w-hero-full {
+    min-height: 92vh;
+    min-height: 92svh;
+  }
+  .hotel-site .w-hero-short {
+    min-height: 62vh;
+    min-height: 62svh;
+  }
+  .hotel-site .w-panel-break {
+    min-height: 70vh;
+    min-height: 70svh;
+  }
+}

@@ -64,7 +64,8 @@ export function Hero({
   children?: ReactNode;
   height?: "full" | "short";
 }) {
-  const minHeight = height === "full" ? "min-h-[88svh] sm:min-h-[92svh]" : "min-h-[58svh] sm:min-h-[62svh]";
+  // Heights live in CSS so older Safari gets a vh fallback — see globals.css.
+  const minHeight = height === "full" ? "w-hero-full" : "w-hero-short";
   return (
     <section className={`relative isolate flex ${minHeight} flex-col justify-end overflow-hidden bg-[var(--w-primary)]`}>
       {image?.url ? (
@@ -180,7 +181,7 @@ export function IntroSection({
 export function PanoramaBreak({ image, line, seed = 7 }: { image?: WebsiteImage | null; line: string; seed?: number }) {
   if (!line && !image?.url) return null;
   return (
-    <section className="relative isolate flex min-h-[60svh] items-center justify-center overflow-hidden bg-[var(--w-primary)] sm:min-h-[70svh]">
+    <section className="w-panel-break relative isolate flex items-center justify-center overflow-hidden bg-[var(--w-primary)]">
       {image?.url ? (
         <div
           aria-hidden
@@ -641,7 +642,7 @@ export function ClosingCta({
   secondary?: { href: string; label: string };
 }) {
   return (
-    <section className="relative isolate flex min-h-[70svh] items-center overflow-hidden bg-[var(--w-primary)]">
+    <section className="w-panel-closing relative isolate flex items-center overflow-hidden bg-[var(--w-primary)]">
       {image?.url ? (
         <img src={image.url} alt="" loading="lazy" decoding="async" className="absolute inset-0 -z-10 h-full w-full object-cover" />
       ) : (
