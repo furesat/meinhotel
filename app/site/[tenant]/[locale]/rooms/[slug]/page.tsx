@@ -57,8 +57,8 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
         ])}
       />
 
-      <Section tone="surface" className="pb-8">
-        <nav className="mb-6 text-sm text-slate-500">
+      <Section tone="surface" className="w-full min-w-0 pb-8">
+        <nav className="mb-6 min-w-0 break-words text-sm text-slate-500">
           <Link href={websiteHref(ctx.routing, ctx.locale, WEBSITE_ROUTES.rooms)} className="underline-offset-4 hover:underline">
             {ctx.dict.rooms.title}
           </Link>
@@ -66,10 +66,10 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
           <span className="text-slate-700">{room.name}</span>
         </nav>
 
-        <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-start">
+        <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
           <RoomGallery images={room.images} name={room.name} locale={ctx.locale} defaultLocale={config.defaultLocale} />
 
-          <div>
+          <div className="min-w-0 break-words">
             <h1 className="website-heading text-3xl sm:text-4xl">{room.name}</h1>
             <p className="mt-3 text-sm uppercase tracking-[0.14em] text-slate-500">
               {formatText(ctx.dict.rooms.upToGuests, { count: room.maxTotal })}
