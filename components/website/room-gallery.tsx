@@ -19,7 +19,7 @@ type Props = {
 export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
   const [active, setActive] = useState(0);
   const track = useRef<HTMLDivElement>(null);
-  const photos = images.filter((image) => Boolean(image.url));
+  const photos = images.filter((image, index, all) => Boolean(image.url) && all.findIndex((candidate) => candidate.url === image.url) === index);
   const slideTo = (index: number) => {
     const next = Math.min(Math.max(index, 0), photos.length - 1);
     const holder = track.current;
@@ -47,17 +47,17 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
   };
 
   return (
-    <div>
-      <div className="sm:hidden">
-        <div className="relative">
+    <div className="w-full min-w-0 max-w-full overflow-hidden">
+      <div className="w-full min-w-0 sm:hidden">
+        <div className="relative w-full min-w-0 max-w-full overflow-hidden">
           <div ref={track} onScroll={onTrackScroll}
             aria-label={name}
-            className="relative flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative flex w-full min-w-0 max-w-full snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden scroll-smooth rounded-2xl overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {photos.map((image, index) => (
-              <div key={image.url + index} className="w-full min-w-full shrink-0 snap-start">
+              <div key={image.url + index} className="w-full min-w-0 max-w-full flex-[0_0_100%] snap-start">
                 <SiteImage image={image} locale={locale} defaultLocale={defaultLocale}
-                  ratio="4/3" className="rounded-2xl" priority={index === 0}
+                  ratio="3/2" className="rounded-2xl" priority={index === 0}
                   fallbackLabel={name} sizes="100vw" />
               </div>
             ))}
@@ -77,7 +77,7 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
           ) : null}
         </div>
         {photos.length > 1 ? (
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="mt-3 flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {photos.map((image, index) => (
               <button type="button" key={image.url + index} onClick={() => slideTo(index)}
                 aria-label={pickLocalized(image.alt, locale, { defaultLocale, fallback: name }) || name}
@@ -89,11 +89,11 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
           </div>
         ) : null}
       </div>
-      <div className="hidden sm:block">
+      <div className="hidden min-w-0 sm:block">
         <SiteImage image={photos[0]} locale={locale} defaultLocale={defaultLocale} ratio="16/9"
           className="rounded-2xl" priority fallbackLabel={name} sizes="(max-width: 1024px) 100vw, 65vw" />
         {photos.length > 1 ? (
-          <div className="mt-3 grid grid-cols-5 gap-3">
+          <div className="mt-3 grid min-w-0 grid-cols-5 gap-3">
             {photos.slice(1, 6).map((image, index) => (
               <SiteImage key={image.url + index} image={image} locale={locale}
                 defaultLocale={defaultLocale} ratio="4/3" className="rounded-xl"
