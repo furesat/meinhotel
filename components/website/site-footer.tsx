@@ -37,7 +37,7 @@ export function SiteFooter({
 
   return (
     <footer className="bg-[var(--w-primary)] text-[var(--w-surface)]">
-      <div className="mx-auto w-full max-w-[1440px] px-6 py-20 sm:px-10 sm:py-28">
+      <div className="mx-auto w-full min-w-0 max-w-[1440px] px-5 pb-36 pt-16 sm:px-10 sm:py-28">
         {/* Closing call to action */}
         <div className="flex flex-col gap-8 border-b border-white/10 pb-16 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-xl">
@@ -48,7 +48,7 @@ export function SiteFooter({
           </div>
           <Link
             href={nav.bookHref}
-            className="inline-flex h-12 w-fit items-center justify-center rounded-[2px] bg-[var(--w-accent)] px-8 text-[0.6875rem] uppercase tracking-[0.18em] text-white transition hover:brightness-110"
+            className="inline-flex min-h-12 w-fit max-w-full items-center justify-center rounded-[2px] bg-[var(--w-accent)] px-6 py-3 text-center text-[0.6875rem] uppercase tracking-[0.12em] text-white transition hover:brightness-110 sm:px-8 sm:tracking-[0.18em]"
           >
             {dict.footer.directBooking}
           </Link>
