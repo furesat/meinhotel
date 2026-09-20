@@ -52,7 +52,7 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
         <div className="relative">
           <div ref={track} onScroll={onTrackScroll}
             aria-label={name}
-            className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {photos.map((image, index) => (
               <div key={image.url + index} className="w-full min-w-full shrink-0 snap-start">
