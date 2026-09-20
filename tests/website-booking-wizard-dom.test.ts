@@ -148,6 +148,20 @@ function setup(
       locale: "de",
       hotelId: "hotel-1",
       dict,
+      // The editorial props the real page injects. They are REQUIRED on the
+      // component, so leaving them out here rendered `undefined.find(...)` and
+      // crashed the wizard before a single assertion ran.
+      brandName: "Alpin Panorama",
+      heroImageUrl: null,
+      roomPreviews: [
+        {
+          roomTypeId: OPTION.roomTypeId,
+          name: OPTION.roomName,
+          sizeSqm: 28,
+          viewLabel: "Bergblick",
+          images: [],
+        },
+      ],
       today: "2026-09-19",
       currency: "EUR",
       initialStay: overrides.initialStay === undefined ? STAY : overrides.initialStay,

@@ -267,7 +267,10 @@ test("/bar-pos operational terminal is not functionally changed", () => {
 // 14. TR/DE/EN nav labels + full Quick Posting error dictionary.
 test("TR/DE/EN navigation labels exist and are not mixed-language", () => {
   const i18n = readFileSync("lib/i18n.ts", "utf8");
-  assert.ok(i18n.includes('pos: "Hızlı Posting"') && i18n.includes('pos: "Schnellbuchung"') && i18n.includes('pos: "Quick Posting"'));
+  // TR reads "Hızlı Folyo İşlemi" since the PMS vocabulary normalization; the
+  // guard is that all three languages carry their OWN label, not that the
+  // wording never changes.
+  assert.ok(i18n.includes('pos: "Hızlı Folyo İşlemi"') && i18n.includes('pos: "Schnellbuchung"') && i18n.includes('pos: "Quick Posting"'));
   assert.ok(i18n.includes('barPos: "Bar POS"') && i18n.includes('barPos: "Bar-POS"'));
   assert.ok(!i18n.includes('pos: "Kasse / POS"') && !i18n.includes('pos: "Satış / POS"'));
 });

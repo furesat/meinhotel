@@ -6,6 +6,12 @@ import { fireEvent } from '@testing-library/react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { LanguageProvider } from '../components/i18n/language-context';
 import { DeskDialog } from '../components/front-office/desk-dialog';
+import { deskStrings } from '../lib/front-office/desk-i18n';
+
+// Read the shortcut labels from the dictionary the dialog itself renders, so a
+// deliberate terminology change stays a one-line dictionary edit instead of a
+// broken test.
+const en = deskStrings.en;
 
 // jsdom has no browser top layer. Emulate opening only; native inert/focus trap
 // still needs the manual Chromium acceptance case documented in the audit.
@@ -34,7 +40,7 @@ test('account F3/F4 focus contextual controls, Esc returns to the same queue', a
   assert.equal(document.activeElement,ctx.container.querySelector('#desk-payment input'));
   fireEvent.keyDown(dialog,{key:'F4'});
   assert.equal(document.activeElement,ctx.container.querySelector('#desk-invoices a'));
-  fireEvent.click(ctx.getByRole('button',{name:'F2 · Add charge'}));
+  fireEvent.click(ctx.getByRole('button',{name:`F2 · ${en.extra}`}));
   assert.equal(document.activeElement,ctx.container.querySelector('#desk-charge input'));
   fireEvent(dialog,new Event('cancel',{bubbles:false,cancelable:true}));
   assert.deepEqual(paths,['/reception?filter=departures']);

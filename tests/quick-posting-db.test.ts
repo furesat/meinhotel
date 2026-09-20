@@ -43,7 +43,7 @@ function psql(sql: string): string {
 }
 
 function applyHarness() {
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     psqlFile(path.join(MIGRATIONS, f));

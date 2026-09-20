@@ -88,7 +88,7 @@ function psql(sql: string): string {
 
 function applyHarness() {
   // Fresh slate.
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     psqlFile(path.join(MIGRATIONS, f));
@@ -1121,7 +1121,7 @@ run("corrections migration: fails fast on a missing prerequisite (no partial app
   // Clean slate WITHOUT the role-authorization stack: apply bootstrap + only the
   // migrations up to (not incl.) role authorization, then run the corrective
   // migration directly. It must abort BEFORE making any change.
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     if (f >= "20260720142531_front_office_role_authorization.sql") break;
@@ -1506,7 +1506,7 @@ run("idempotency: registry protection, per-hotel key isolation, capability v2 + 
 run("idempotency migration: prerequisite fail-fast + idempotent re-run", () => {
   // (a) missing prerequisite: apply through 202607170008 only, then the new
   // migration must abort before creating any object.
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     psqlFile(path.join(MIGRATIONS, f));
@@ -1730,7 +1730,7 @@ run("pos/correction integrity: capability v3 gating (available flips closed when
 run("pos/correction integrity migration: prerequisite fail-fast + idempotent re-run", () => {
   // (a) missing prerequisite: apply through 20260721170000 only (no v2 registry),
   //     then the v3 migration must abort before creating any object.
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     psqlFile(path.join(MIGRATIONS, f));
@@ -1886,7 +1886,7 @@ run("source allocation: shared helper is internal-only + capability v4 gating", 
 run("source allocation migration: prerequisite fail-fast + idempotent re-run", () => {
   // (a) missing prerequisite: apply through 20260721180000 only (no transfer RPC /
   //     transfer_group_id), then the v4 migration must abort before any change.
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of readdirSync(MIGRATIONS).filter((n) => n.endsWith(".sql")).sort()) {
     psqlFile(path.join(MIGRATIONS, f));

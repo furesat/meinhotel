@@ -9,16 +9,21 @@ import {
   SUPPORTED_LOCALES,
   localeToIntlTag,
 } from "../lib/localization/registry";
+import { AUTO_LANGUAGE_VALUES } from "../lib/language-detection";
 
 const root = resolve(import.meta.dirname, "..");
 const source = (path: string) => readFileSync(resolve(root, path), "utf8");
 
 test("central locale registry matches the runtime language list", () => {
-  const i18n = source("lib/i18n.ts");
-  const match = i18n.match(/export const languages = \[([^\]]+)\] as const;/);
-  assert.ok(match, "lib/i18n.ts must expose a literal languages list");
-  const runtime = [...match[1].matchAll(/[\"']([^\"']+)[\"']/g)].map((m) => m[1]);
-  assert.deepEqual(runtime, [...SUPPORTED_LOCALES]);
+  // lib/i18n.ts cannot be imported here (it pulls in next/headers), and the
+  // literal list has since moved into lib/language-detection, so read the list
+  // from THAT module and prove lib/i18n.ts still re-exports it unchanged.
+  assert.deepEqual([...AUTO_LANGUAGE_VALUES], [...SUPPORTED_LOCALES]);
+  assert.match(
+    source("lib/i18n.ts"),
+    /export const languages = AUTO_LANGUAGE_VALUES;/,
+    "lib/i18n.ts must re-export the canonical language list, not redeclare it",
+  );
   assert.ok(SUPPORTED_LOCALES.includes(DEFAULT_LOCALE));
 });
 

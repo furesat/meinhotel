@@ -7,6 +7,11 @@ import assert from 'node:assert/strict';
 import { fireEvent } from '@testing-library/react';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { DeskProductChargeForm } from '../components/front-office/desk-product-charge-form';
+import { deskStrings } from '../lib/front-office/desk-i18n';
+
+// Assert against the dictionary the form renders. Hardcoding the wording here is
+// what turned the deliberate "charge" → "posting" terminology pass into red CI.
+const en = deskStrings.en;
 const props = {reservationId:'reservation-a',today:'2026-09-06',currency:'EUR',language:'en' as const,products:[{id:'product-a',name:'Water',price_gross_cents:120}]};
 const router = {back(){},forward(){},refresh(){},push(){},replace(){},prefetch:async()=>{}};
 const view = (action: Parameters<typeof DeskProductChargeForm>[0]['action'], extra = {}) => h(AppRouterContext.Provider,{value:router},h(DeskProductChargeForm,{...props,...extra,action}));
@@ -29,7 +34,7 @@ test('desk product keyboard selection previews major units and posts only produc
   assert.equal(calls[0].has('amount_cents'),false);
   assert.equal(calls[0].has('tax_rate_percent'),false);
   assert.match(String(calls[0].get('idempotency_key')),/^[a-f0-9-]{36}$/);
-  assert.match(ctx.container.textContent ?? '',/Charge recorded/);
+  assert.ok((ctx.container.textContent ?? '').includes(en.chargeSaved));
   ctx.unmount();
 });
 
@@ -43,7 +48,7 @@ test('pending locks editing and prevents double submission; refresh keeps the op
   ctx.rerender(view(action,{products:[{...props.products[0],price_gross_cents:500}]}));
   assert.equal(calls,1);
   finish();await flush();
-  assert.ok(ctx.getByRole('button',{name:'Add another charge'}));ctx.unmount();
+  assert.ok(ctx.getByRole('button',{name:en.anotherCharge}));ctx.unmount();
 });
 
 for (const mode of ['thrown','returned'] as const) test(`uncertain ${mode} response retries identical payload after a catalog refresh`, async () => {
@@ -53,7 +58,7 @@ for (const mode of ['thrown','returned'] as const) test(`uncertain ${mode} respo
   assert.ok(ctx.getByRole('alert'));
   assert.equal(ctx.container.querySelector('input')?.matches(':disabled'),true);
   ctx.rerender(view(action,{today:'2026-09-07',products:[]}));
-  click(ctx.getByRole('button',{name:'Retry same charge'}));await flush();
+  click(ctx.getByRole('button',{name:en.retryCharge}));await flush();
   assert.equal(calls.length,2);assert.deepEqual([...calls[0]],[...calls[1]]);
   assert.equal(calls[1].get('posting_date'),'2026-09-06');ctx.unmount();
 });
@@ -64,7 +69,7 @@ test('only explicit another charge after confirmed success creates a new token',
   const ctx=render(view(action));click(ctx.getByRole('button',{name:/Water/}));click(ctx.getByRole('button',{name:'Post'}));await flush();
   ctx.rerender(view(action));
   fireEvent.submit(ctx.container.querySelector('form')!);await flush();assert.equal(calls.length,1);
-  click(ctx.getByRole('button',{name:'Add another charge'}));
+  click(ctx.getByRole('button',{name:en.anotherCharge}));
   click(ctx.getByRole('button',{name:/Water/}));click(ctx.getByRole('button',{name:'Post'}));await flush();
   assert.equal(calls.length,2);assert.notEqual(calls[0].get('idempotency_key'),calls[1].get('idempotency_key'));ctx.unmount();
 });

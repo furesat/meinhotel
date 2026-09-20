@@ -24,7 +24,7 @@ function psqlExec(sql: string) {
   execFileSync("psql", ["-v", "ON_ERROR_STOP=1", "-q", URL as string, "-c", sql], { stdio: "pipe" });
 }
 function resetSchema() {
-  psqlExec("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psqlExec("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
 }
 function migrationFiles(): string[] {

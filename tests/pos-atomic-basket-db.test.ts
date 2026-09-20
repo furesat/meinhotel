@@ -61,7 +61,7 @@ const ORIGINAL_BASKET = "20260722140000_pos_atomic_basket.sql";
 
 // Apply bootstrap + migrations UP TO (and including) `lastMigration`, grants, seed.
 function applyHarnessUpTo(lastMigration: string) {
-  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade;");
+  psql("drop schema if exists public cascade; create schema public; drop schema if exists auth cascade; drop schema if exists storage cascade;");
   psqlFile(path.join(HARNESS, "bootstrap.sql"));
   for (const f of ALL_MIGRATIONS()) {
     psqlFile(path.join(MIGRATIONS, f));
