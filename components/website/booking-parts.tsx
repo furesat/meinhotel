@@ -26,11 +26,11 @@ export function StepNav({
   onSelect: (key: string) => void;
 }) {
   return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs font-medium">
+    <ol className="flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto whitespace-nowrap pb-2 text-xs font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap">
       {steps.map((step, index) => {
         const active = step.key === current;
         return (
-          <li key={step.key} className="flex items-center gap-2">
+          <li key={step.key} className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               disabled={!step.reachable}
@@ -62,83 +62,89 @@ export function StepNav({
 
 export function RoomOptionCard({
   option,
+  preview,
   dict,
   money,
   selected,
   onSelect,
 }: {
   option: WebsiteRoomOption;
+  preview?: { roomTypeId: string; name: string; sizeSqm: number | null; viewLabel: string | null; images: string[] };
   dict: WebsiteDictionary;
   money: Money;
   selected: boolean;
   onSelect: () => void;
 }) {
+  const images = preview?.images.filter(Boolean) ?? [];
+  const heroImage = images[0] ?? option.imageUrl;
+  const detailImages = images.slice(1, 3);
   return (
     <article
-      className={`overflow-hidden rounded-2xl border bg-white transition ${
-        selected ? "border-[var(--w-primary)] ring-2 ring-[var(--w-primary)]/15" : "border-slate-200"
-      }`}
+      className={`overflow-hidden rounded-[24px] border bg-white shadow-[0_12px_45px_rgba(18,25,22,0.06)] transition ${selected ? "border-[var(--w-accent)] ring-2 ring-[var(--w-accent)]/30" : "border-slate-200"}`}
     >
-      <div className="grid sm:grid-cols-[minmax(0,240px)_1fr]">
-        <div className="relative h-44 bg-[var(--w-primary)]/10 sm:h-full">
-          {option.imageUrl ? (
-            <img src={option.imageUrl} alt={option.roomName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-          ) : (
-            <ImagePlaceholder label={option.roomName} />
-          )}
-        </div>
-        <div className="flex flex-col gap-3 p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h3 className="website-heading text-xl">{option.roomName}</h3>
-              <p className="mt-1 text-sm text-slate-600">
-                {option.rateName}
-                {option.boardLabel ? ` · ${option.boardLabel}` : ""}
-              </p>
-            </div>
-            <div className="text-right">
-              <p className="text-2xl font-semibold text-[var(--w-primary)]">{money(option.totalCents)}</p>
-              <p className="text-xs text-slate-500">{dict.common.taxesIncluded}</p>
-              <p className="text-xs text-slate-500">
-                {money(option.perNightCents)} {dict.common.perNight}
-              </p>
-            </div>
+      <div className="grid md:grid-cols-[minmax(0,260px)_1fr]">
+        <div className="min-w-0 bg-[var(--w-primary)]/10">
+          <div className="relative h-52 overflow-hidden md:h-52">
+            {heroImage ? (
+              <img src={heroImage} alt={option.roomName} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            ) : (
+              <ImagePlaceholder label={option.roomName} />
+            )}
+            {images.length > 1 ? (
+              <span className="absolute bottom-3 left-3 rounded-full bg-black/70 px-3 py-1 text-[11px] text-white">
+                {images.length} {dict.gallery.title}
+              </span>
+            ) : null}
           </div>
-
-          {option.description ? <p className="line-clamp-2 text-sm text-slate-600">{option.description}</p> : null}
-
-          <ul className="flex flex-wrap gap-2 text-xs text-slate-600">
-            <li className="rounded-full bg-slate-100 px-2.5 py-1">
+          {detailImages.length > 0 ? (
+            <div className="grid grid-cols-2 gap-1 p-1">
+              {detailImages.map((url, index) => (
+                <img key={url + index} src={url} alt="" loading="lazy" decoding="async" className="h-20 w-full rounded-md object-cover md:h-24" />
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+          <div>
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--w-accent)]">
+              {option.rateName}{option.boardLabel ? ` · ${option.boardLabel}` : ""}
+            </p>
+            <h3 className="website-heading text-2xl leading-tight text-[var(--w-primary)]">{option.roomName}</h3>
+            {preview?.sizeSqm || preview?.viewLabel ? (
+              <p className="mt-1 text-xs text-slate-500">
+                {[preview?.sizeSqm ? `${preview.sizeSqm} m²` : null, preview?.viewLabel].filter(Boolean).join(" · ")}
+              </p>
+            ) : null}
+            {option.description ? <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-slate-600">{option.description}</p> : null}
+          </div>
+          <ul className="flex flex-wrap gap-2 text-xs text-slate-700">
+            <li className="rounded-full bg-[var(--w-surface)] px-3 py-1.5">
               {formatText(dict.rooms.upToGuests, { count: option.maxTotal })}
             </li>
-            <li className={`rounded-full px-2.5 py-1 ${option.refundable ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+            <li className={`rounded-full px-3 py-1.5 ${option.refundable ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
               {option.refundable ? dict.booking.refundable : dict.booking.nonRefundable}
             </li>
             {option.availableRooms <= 3 ? (
-              <li className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">
+              <li className="rounded-full bg-rose-50 px-3 py-1.5 text-rose-700">
                 {formatText(dict.booking.roomsLeft, { count: option.availableRooms })}
               </li>
             ) : null}
-            {option.amenities.slice(0, 3).map((amenity) => (
-              <li key={amenity} className="rounded-full bg-slate-100 px-2.5 py-1">
-                {amenity}
-              </li>
+            {option.amenities.slice(0, 4).map((amenity) => (
+              <li key={amenity} className="rounded-full bg-slate-100 px-3 py-1.5">{amenity}</li>
             ))}
           </ul>
-
-          {option.cancellationPolicy ? (
-            <p className="text-xs leading-relaxed text-slate-500">{option.cancellationPolicy}</p>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={onSelect}
-            className={`mt-auto inline-flex h-12 items-center justify-center rounded-xl px-6 text-sm font-semibold uppercase tracking-[0.12em] transition ${
-              selected ? "bg-[var(--w-accent)] text-[#1b1b1b]" : "bg-[var(--w-primary)] text-white hover:opacity-90"
-            }`}
-          >
-            {selected ? dict.booking.selected : dict.booking.select}
-          </button>
+          {option.cancellationPolicy ? <p className="text-xs leading-relaxed text-slate-500">{option.cancellationPolicy}</p> : null}
+          <div className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
+            <div>
+              <p className="text-xs text-slate-500">{dict.common.taxesIncluded}</p>
+              <p className="text-3xl font-semibold tracking-tight text-[var(--w-primary)]">{money(option.totalCents)}</p>
+              <p className="text-xs text-slate-500">{money(option.perNightCents)} {dict.common.perNight}</p>
+            </div>
+            <button type="button" onClick={onSelect}
+              className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-xl px-5 text-sm font-semibold uppercase tracking-[0.1em] transition sm:flex-none ${selected ? "bg-[var(--w-accent)] text-[#1b1b1b]" : "bg-[var(--w-primary)] text-white hover:opacity-90"}`}>
+              {selected ? dict.booking.selected : dict.booking.select} <span aria-hidden className="ml-2">→</span>
+            </button>
+          </div>
         </div>
       </div>
     </article>
