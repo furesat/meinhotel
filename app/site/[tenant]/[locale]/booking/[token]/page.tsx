@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { localizeHotelTerm } from "@/lib/website/marketing-terms";import { notFound } from "next/navigation";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { websitePageContext } from "@/server/website/page-context";
 import { loadWebsiteBooking } from "@/server/website/service";
