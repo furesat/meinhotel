@@ -66,8 +66,8 @@ export function SiteHeader({
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-[background-color,box-shadow,color] duration-500 ${
           solid
-            ? "bg-[var(--w-surface)]/95 text-[var(--w-ink)] shadow-[0_1px_0_var(--w-hairline)] backdrop-blur-md"
-            : "bg-gradient-to-b from-black/45 to-transparent text-white"
+            ? "bg-[var(--w-surface)] text-[var(--w-ink)] shadow-[0_1px_0_var(--w-hairline)]"
+            : "bg-[var(--w-surface)] text-[var(--w-ink)] shadow-[0_1px_0_var(--w-hairline)] xl:bg-gradient-to-b xl:from-black/45 xl:to-transparent xl:text-white xl:shadow-none"
         }`}
       >
         <div
@@ -76,9 +76,9 @@ export function SiteHeader({
           }`}
         >
           {/* Wordmark */}
-          <Link href={nav.homeHref} className="flex shrink-0 items-center gap-3" onClick={() => setOpen(false)}>
+          <Link href={nav.homeHref} className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 xl:flex-none" onClick={() => setOpen(false)}>
             {logoUrl ? <img src={logoUrl} alt="" className="h-8 w-auto max-w-[130px] object-contain sm:h-10" /> : null}
-            <span className="website-heading text-base leading-tight tracking-[0.02em] sm:text-xl">{brandName}</span>
+            <span className="website-heading block max-w-full truncate text-sm leading-tight tracking-[0.01em] sm:text-xl">{brandName}</span>
           </Link>
 
           {/* Centre menu */}
@@ -97,8 +97,8 @@ export function SiteHeader({
             </ul>
           </nav>
 
-          {/* Actions */}
-          <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+          {/* Actions: on phones the menu button must remain visible next to a long hotel name. */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-5">
             {nav.localeLinks.length > 1 ? (
               <div className="hidden items-center gap-2 text-[0.6875rem] uppercase tracking-[0.18em] sm:flex">
                 {nav.localeLinks.map((link, index) => (
@@ -127,10 +127,10 @@ export function SiteHeader({
 
             <Link
               href={nav.bookHref}
-              className={`inline-flex h-10 items-center rounded-[2px] px-5 text-[0.6875rem] uppercase tracking-[0.18em] transition duration-300 sm:h-11 sm:px-6 ${
+              className={`hidden h-10 items-center rounded-[2px] px-5 text-[0.6875rem] uppercase tracking-[0.18em] transition duration-300 sm:inline-flex sm:h-11 sm:px-6 ${
                 solid
                   ? "bg-[var(--w-primary)] text-[var(--w-surface)] hover:bg-[var(--w-forest)]"
-                  : "bg-white/95 text-[var(--w-ink)] hover:bg-white"
+                  : "bg-[var(--w-primary)] text-white hover:bg-[var(--w-forest)] xl:bg-white/95 xl:text-[var(--w-ink)] xl:hover:bg-white"
               }`}
             >
               {dict.nav.book}
@@ -138,11 +138,11 @@ export function SiteHeader({
 
             <button
               type="button"
-              onClick={() => setOpen(true)}
+              onClick={() => setOpen((current) => !current)}
               aria-expanded={open}
               aria-controls="website-menu"
               aria-label={dict.nav.menu}
-              className="inline-flex h-10 w-10 items-center justify-center xl:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-current/20 xl:hidden"
             >
               <span aria-hidden className="relative block h-3 w-6">
                 <span className="absolute inset-x-0 top-0 h-px bg-current" />
