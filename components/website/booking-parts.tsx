@@ -11,7 +11,7 @@ import type { WebsiteRoomOption, WebsiteExtraOption } from "@/server/actions/web
 import { ImagePlaceholder } from "@/components/website/ui";
 
 export const FIELD =
-  "h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-[15px] text-slate-900 outline-none transition focus:border-[var(--w-primary)] focus:ring-2 focus:ring-[var(--w-primary)]/15";
+  "block h-12 w-full min-w-0 max-w-full rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 outline-none transition focus:border-[var(--w-primary)] focus:ring-2 focus:ring-[var(--w-primary)]/15";
 export const LABEL = "text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500";
 
 export type Money = (cents: number) => string;
@@ -26,7 +26,7 @@ export function StepNav({
   onSelect: (key: string) => void;
 }) {
   return (
-    <ol className="flex flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto whitespace-nowrap pb-2 text-xs font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap">
+    <ol className="flex w-full min-w-0 max-w-full flex-nowrap items-center gap-x-2 gap-y-2 overflow-x-auto whitespace-nowrap pb-2 text-xs font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap">
       {steps.map((step, index) => {
         const active = step.key === current;
         return (
@@ -82,7 +82,7 @@ export function RoomOptionCard({
     <article
       className={`overflow-hidden rounded-[24px] border bg-white shadow-[0_12px_45px_rgba(18,25,22,0.06)] transition ${selected ? "border-[var(--w-accent)] ring-2 ring-[var(--w-accent)]/30" : "border-slate-200"}`}
     >
-      <div className="grid md:grid-cols-[minmax(0,260px)_1fr]">
+      <div className="grid min-w-0 grid-cols-1 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
         <div className="min-w-0 bg-[var(--w-primary)]/10">
           <div className="relative h-52 overflow-hidden md:h-52">
             {heroImage ? (
@@ -104,7 +104,7 @@ export function RoomOptionCard({
             </div>
           ) : null}
         </div>
-        <div className="flex min-w-0 flex-col gap-4 p-5 sm:p-6">
+        <div className="flex w-full min-w-0 max-w-full flex-col gap-4 p-5 sm:p-6">
           <div>
             <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--w-accent)]">
               {option.rateName}{option.boardLabel ? ` · ${option.boardLabel}` : ""}
@@ -134,7 +134,7 @@ export function RoomOptionCard({
             ))}
           </ul>
           {option.cancellationPolicy ? <p className="text-xs leading-relaxed text-slate-500">{option.cancellationPolicy}</p> : null}
-          <div className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
+          <div className="mt-auto flex min-w-0 flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
             <div>
               <p className="text-xs text-slate-500">{dict.common.taxesIncluded}</p>
               <p className="text-3xl font-semibold tracking-tight text-[var(--w-primary)]">{money(option.totalCents)}</p>

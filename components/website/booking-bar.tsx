@@ -24,7 +24,7 @@ export type BookingBarLimits = {
 // cream panel that belongs to the photograph it sits on, with the fields
 // separated by hairlines instead of boxes.
 const FIELD =
-  "h-11 w-full rounded-[2px] border border-[var(--w-hairline)] bg-white px-3 text-sm text-[var(--w-ink)] outline-none transition focus:border-[var(--w-accent)]";
+  "block h-11 w-full min-w-0 max-w-full rounded-[2px] border border-[var(--w-hairline)] bg-white px-3 text-base text-[var(--w-ink)] outline-none transition focus:border-[var(--w-accent)]";
 const LABEL = "text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-[var(--w-ink)]/75";
 
 export function BookingBar({
@@ -91,15 +91,15 @@ export function BookingBar({
   return (
     <form
       onSubmit={submit}
-      className={`w-full bg-[var(--w-surface)] p-5 text-[var(--w-ink)] shadow-[0_14px_50px_rgba(0,0,0,0.18)] sm:p-7 ${
+      className={`w-full min-w-0 max-w-full bg-[var(--w-surface)] p-4 text-[var(--w-ink)] shadow-[0_14px_50px_rgba(0,0,0,0.18)] sm:p-7 ${
         variant === "hero" ? "" : "border border-[var(--w-hairline)]"
       }`}
     >
       {variant === "hero" ? (
         <p className="w-eyebrow mb-5 text-[var(--w-accent)]">{dict.bookingBar.title}</p>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto_auto_auto]">
-        <label className="block">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto_auto]">
+        <label className="block min-w-0">
           <span className={LABEL}>{dict.bookingBar.checkIn}</span>
           <input
             type="date"
@@ -132,7 +132,7 @@ export function BookingBar({
           </select>
         </label>
         {maxChildren > 0 ? (
-          <label className="block">
+          <label className="block min-w-0">
             <span className={LABEL}>{dict.common.children}</span>
             <select
               value={childAges.length}

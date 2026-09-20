@@ -68,7 +68,7 @@ export default async function TenantWebsiteLayout({
   } as CSSProperties;
 
   return (
-    <div lang={ctx.locale} className="hotel-site min-h-screen" style={brandStyle}>
+    <div lang={ctx.locale} className="hotel-site min-h-screen w-full min-w-0 max-w-full" style={brandStyle}>
       {/* The editorial serif + neutral sans of the default theme. Loaded as a
           stylesheet rather than through next/font so the build never depends on
           reaching Google — a tenant that configured its own fonts simply never
