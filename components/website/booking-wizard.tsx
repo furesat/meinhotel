@@ -13,6 +13,7 @@
 //     a retry or a back-button re-post can never create a second booking
 //   * a sold-out answer sends the guest back to a fresh availability search
 
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
@@ -690,8 +691,8 @@ export function BookingWizard({
                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
                   <p className="font-medium text-slate-900">{selectedOption.roomName}</p>
                   <p className="text-sm text-slate-600">
-                    {selectedOption.rateName}
-                    {selectedOption.boardLabel ? ` · ${selectedOption.boardLabel}` : ""}
+                    {localizeHotelTerm(selectedOption.rateName, locale)}
+                    {selectedOption.boardLabel ? ` · ${localizeHotelTerm(selectedOption.boardLabel, locale)}` : ""}
                   </p>
                   <p className="mt-2 text-sm text-slate-600">
                     {stay.checkIn} → {stay.checkOut} · {summaryStay.nights}{" "}
@@ -731,6 +732,7 @@ export function BookingWizard({
           quote={quote}
           stay={searchedOnce ? summaryStay : null}
           dict={dict}
+          locale={locale}
           money={money}
           paymentModes={paymentModes}
           paymentMode={paymentMode}

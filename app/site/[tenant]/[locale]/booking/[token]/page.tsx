@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { websitePageContext } from "@/server/website/page-context";
@@ -94,8 +95,8 @@ export default async function WebsiteBookingConfirmationPage({ params }: { param
               {booking.roomLines.map((line, index) => (
                 <li key={index} className="flex items-start justify-between gap-4">
                   <span className="text-slate-700">
-                    {line.roomLabel}
-                    {line.rateLabel ? <span className="block text-xs text-slate-500">{line.rateLabel}</span> : null}
+                    {localizeHotelTerm(line.roomLabel, ctx.locale)}
+                    {line.rateLabel ? <span className="block text-xs text-slate-500">{localizeHotelTerm(line.rateLabel, ctx.locale)}</span> : null}
                   </span>
                   <span className="font-medium">{money(line.totalCents)}</span>
                 </li>

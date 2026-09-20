@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { formatText, getWebsiteDictionary } from "../lib/website/i18n";
+import { localizeHotelTerm } from "../lib/website/marketing-terms";
 import { WEBSITE_LOCALES } from "../lib/website/locale";
 import { describeBookingError, describeBookingIssue, type BookingActionError } from "../lib/website/messages";
 import type { BookingWindowIssue } from "../lib/booking/settings";
@@ -82,4 +83,12 @@ test("the booking rules themselves are language-free and shared with the PMS boo
   assert.deepEqual(bookingWindowIssueDetail(settings, { ...request, adults: 2, childCount: 1, checkOut: "2026-06-05" }), {
     code: "adults_only",
   });
+});
+
+test("legacy PMS labels are translated for English while unknown hotel names remain untouched", () => {
+  assert.equal(localizeHotelTerm("Alpin Frühbucher", "en"), "Alpine Early Booking");
+  assert.equal(localizeHotelTerm("Halbpension", "en"), "Half board");
+  assert.equal(localizeHotelTerm("Frühstück", "en"), "Breakfast included");
+  assert.equal(localizeHotelTerm("Alpin Frühbucher", "de"), "Alpin Frühbucher");
+  assert.equal(localizeHotelTerm("Custom Partner Rate", "en"), "Custom Partner Rate");
 });

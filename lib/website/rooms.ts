@@ -10,6 +10,7 @@
 
 import { pickLocalized, pickLocalizedList, type LocalizedText, type WebsiteLocale } from "@/lib/website/locale";
 import { toWebsiteImages, type WebsiteImage } from "@/lib/website/config";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";
 
 export type RoomTypeRow = {
   id: string;
@@ -160,7 +161,7 @@ export function buildWebsiteRooms({
         amenities: pickLocalizedList(marketing?.amenities, locale, options),
         images: [...toWebsiteImages(marketing?.images), ...roomMedia],
         sizeSqm: marketing?.size_sqm ?? null,
-        bedSetup: marketing?.bed_setup ?? null,
+        bedSetup: marketing?.bed_setup ? localizeHotelTerm(marketing.bed_setup, locale) : null,
         viewLabel: pickLocalized(marketing?.view_label as LocalizedText, locale, options) || null,
         standardOccupancy: Math.max(1, Number(roomType.standard_occupancy ?? 2)),
         maxAdults: Math.max(1, Number(roomType.max_adults ?? 2)),

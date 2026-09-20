@@ -81,3 +81,20 @@ test("unpublished marketing content hides a room from the website only", () => {
   });
   assert.deepEqual(rooms.map((room) => room.roomTypeId), ["rt-2"]);
 });
+
+test("localized bed setup stays readable in every published locale", () => {
+  const create = (locale: "de" | "en" | "tr") =>
+    buildWebsiteRooms({
+      roomTypes: [{ id: "rt-1", name: "Alpin Doppelzimmer", active: true }],
+      content: [{
+        room_type_id: "rt-1",
+        title: { de: "Alpin Doppelzimmer", en: "Alpine Double Room", tr: "Alpin Çift Kişilik Oda" },
+        bed_setup: "Doppelbett 180 × 200",
+      }],
+      locale,
+      defaultLocale: "de",
+    })[0];
+  assert.equal(create("de").bedSetup, "Doppelbett 180 × 200");
+  assert.equal(create("en").bedSetup, "Double bed 180 × 200");
+  assert.equal(create("tr").bedSetup, "Çift kişilik yatak 180 × 200");
+});

@@ -37,7 +37,7 @@ export function SiteFooter({
 
   return (
     <footer className="bg-[var(--w-primary)] text-[var(--w-surface)]">
-      <div className="mx-auto w-full max-w-[1440px] px-6 py-20 sm:px-10 sm:py-28">
+      <div className="mx-auto w-full min-w-0 max-w-[1440px] px-5 pb-36 pt-16 sm:px-10 sm:py-28">
         {/* Closing call to action */}
         <div className="flex flex-col gap-8 border-b border-white/10 pb-16 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-xl">
@@ -48,7 +48,7 @@ export function SiteFooter({
           </div>
           <Link
             href={nav.bookHref}
-            className="inline-flex h-12 w-fit items-center justify-center rounded-[2px] bg-[var(--w-accent)] px-8 text-[0.6875rem] uppercase tracking-[0.18em] text-white transition hover:brightness-110"
+            className="inline-flex min-h-12 w-fit max-w-full items-center justify-center rounded-[2px] bg-[var(--w-accent)] px-6 py-3 text-center text-[0.6875rem] uppercase tracking-[0.12em] text-white transition hover:brightness-110 sm:px-8 sm:tracking-[0.18em]"
           >
             {dict.footer.directBooking}
           </Link>
@@ -141,7 +141,7 @@ export function SiteFooter({
           </FooterColumn>
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-white/10 pt-8 text-xs text-[var(--w-surface)]/50 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-col gap-3 border-t border-white/10 pt-8 text-xs text-[var(--w-surface)]/50 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <p>
             © {new Date().getFullYear()} {config.legalName ?? config.name}. {dict.footer.rights}
           </p>
@@ -150,6 +150,17 @@ export function SiteFooter({
               {dict.footer.taxId}: {config.policies.taxId}
             </p>
           ) : null}
+          <a
+            href="https://fures.at"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex max-w-full items-center gap-1.5 text-[var(--w-surface)]/70 transition hover:text-[var(--w-accent)] focus-visible:text-[var(--w-accent)]"
+            aria-label="Powered by Fures Tech"
+          >
+            <span>Powered by</span>
+            <span className="font-semibold tracking-[0.08em] text-[var(--w-surface)]">Fures Tech</span>
+            <span aria-hidden="true">↗</span>
+          </a>
         </div>
       </div>
     </footer>
