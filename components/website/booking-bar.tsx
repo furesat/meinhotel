@@ -24,8 +24,8 @@ export type BookingBarLimits = {
 // cream panel that belongs to the photograph it sits on, with the fields
 // separated by hairlines instead of boxes.
 const FIELD =
-  "h-11 w-full rounded-[2px] border border-[var(--w-hairline)] bg-transparent px-3 text-sm text-[var(--w-ink)] outline-none transition focus:border-[var(--w-accent)]";
-const LABEL = "text-[0.625rem] uppercase tracking-[0.2em] text-[var(--w-faint)]";
+  "h-11 w-full rounded-[2px] border border-[var(--w-hairline)] bg-white px-3 text-sm text-[var(--w-ink)] outline-none transition focus:border-[var(--w-accent)]";
+const LABEL = "text-[0.625rem] font-semibold uppercase tracking-[0.16em] text-[var(--w-ink)]/75";
 
 export function BookingBar({
   bookHref,
@@ -91,7 +91,7 @@ export function BookingBar({
   return (
     <form
       onSubmit={submit}
-      className={`w-full bg-[var(--w-surface)]/95 p-5 text-[var(--w-ink)] backdrop-blur-sm sm:p-7 ${
+      className={`w-full bg-[var(--w-surface)] p-5 text-[var(--w-ink)] shadow-[0_14px_50px_rgba(0,0,0,0.18)] sm:p-7 ${
         variant === "hero" ? "" : "border border-[var(--w-hairline)]"
       }`}
     >

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { websiteMetadata, websitePageContext } from "@/server/website/page-context";
+import { loadWebsiteGallery, loadWebsiteRooms } from "@/server/website/service";
 import { BookingWizard } from "@/components/website/booking-wizard";
 import { confirmWebsiteBooking, quoteWebsiteBooking, searchWebsiteRooms } from "@/server/actions/website-booking";
 import { EmptyState } from "@/components/website/ui";
@@ -52,6 +53,10 @@ export default async function WebsiteBookPage({
   const { stay } = parseStayQuery(query, { today });
   const roomTypeId = typeof query.room_type === "string" ? query.room_type : null;
   const ratePlanId = typeof query.rate_plan === "string" ? query.rate_plan : null;
+  const [rooms, gallery] = await Promise.all([
+    loadWebsiteRooms(config.hotelId, ctx.locale, config.defaultLocale),
+    loadWebsiteGallery(config.hotelId),
+  ]);
 
   return (
     <BookingWizard
@@ -64,6 +69,15 @@ export default async function WebsiteBookPage({
       dict={ctx.dict}
       today={today}
       currency={config.currency}
+      brandName={config.name}
+      heroImageUrl={config.brand.heroImages[0]?.url ?? gallery[0]?.url ?? null}
+      roomPreviews={rooms.map((room) => ({
+        roomTypeId: room.roomTypeId,
+        name: room.name,
+        sizeSqm: room.sizeSqm,
+        viewLabel: room.viewLabel,
+        images: room.images.slice(0, 6).map((image) => image.url),
+      }))}
       initialStay={stay}
       fallbackStay={defaultStay(today)}
       limits={{

@@ -45,6 +45,13 @@ import {
 import type { BookingBarLimits } from "@/components/website/booking-bar";
 
 type Step = "stay" | "room" | "extras" | "guest" | "review";
+type BookingRoomPreview = {
+  roomTypeId: string;
+  name: string;
+  sizeSqm: number | null;
+  viewLabel: string | null;
+  images: string[];
+};
 
 /**
  * The three server actions the engine talks to, injected by the page.
@@ -77,6 +84,9 @@ export function BookingWizard({
   dict,
   today,
   currency,
+  brandName,
+  heroImageUrl,
+  roomPreviews,
   initialStay,
   fallbackStay,
   limits,
@@ -94,6 +104,9 @@ export function BookingWizard({
   dict: WebsiteDictionary;
   today: string;
   currency: string;
+  brandName: string;
+  heroImageUrl: string | null;
+  roomPreviews: BookingRoomPreview[];
   initialStay: WebsiteStay | null;
   fallbackStay: WebsiteStay;
   limits: BookingBarLimits;
@@ -377,10 +390,15 @@ export function BookingWizard({
           : undefined;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-5 pb-28 pt-8 sm:px-8 lg:pb-16">
-      <header className="mb-6">
-        <h1 className="website-heading text-3xl sm:text-4xl">{dict.booking.title}</h1>
-        <p className="mt-2 max-w-xl text-sm text-slate-600">{dict.booking.subtitle}</p>
+    <div className="mx-auto w-full max-w-7xl px-5 pb-28 pt-5 sm:px-8 sm:pt-8 lg:pb-16">
+      <header className="relative mb-7 flex min-h-[230px] flex-col justify-end overflow-hidden rounded-[24px] bg-[var(--w-primary)] px-6 py-8 text-white shadow-[0_18px_50px_rgba(18,25,22,0.12)] sm:min-h-[290px] sm:px-12 sm:py-12">
+        {heroImageUrl ? <img src={heroImageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" fetchPriority="high" /> : null}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-black/10" aria-hidden />
+        <div className="relative z-10">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-white/75">{brandName} · {locale === "de" ? "Direktbuchung" : locale === "tr" ? "Doğrudan rezervasyon" : "Direct booking"}</p>
+          <h1 className="website-heading mt-3 max-w-2xl text-4xl sm:text-5xl">{dict.booking.title}</h1>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">{dict.booking.subtitle}</p>
+        </div>
       </header>
 
       <div className="mb-6">
@@ -396,7 +414,7 @@ export function BookingWizard({
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0">
           {step === "stay" ? (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_16px_50px_rgba(18,25,22,0.05)] sm:p-7">
               <h2 className="website-heading text-xl">{dict.booking.searchTitle}</h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 <label className="block">
@@ -516,6 +534,27 @@ export function BookingWizard({
               >
                 {dict.bookingBar.search}
               </button>
+              {roomPreviews.some((room) => room.images.length > 0) ? (
+                <div className="mt-9 border-t border-slate-100 pt-7">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[var(--w-accent)]">
+                    {locale === "de" ? "Ein Vorgeschmack auf Ihren Aufenthalt" : locale === "tr" ? "Konaklamanızdan bir ön izleme" : "A glimpse of your stay"}
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                    {locale === "de" ? "Entdecken Sie unsere Zimmer. Verfügbarkeit und Preise prüfen wir für Ihre Reisedaten." : locale === "tr" ? "Odalarımızı keşfedin. Müsaitlik ve fiyatlar seçtiğiniz tarihlere göre kontrol edilir." : "Explore the rooms. Availability and prices are checked for your dates."}
+                  </p>
+                  <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {roomPreviews.filter((room) => room.images.length > 0).slice(0, 3).map((room) => (
+                      <div key={room.roomTypeId} className="min-w-0 overflow-hidden rounded-xl bg-[var(--w-surface)]">
+                        <img src={room.images[0]} alt={room.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                        <div className="p-3">
+                          <p className="website-heading text-base leading-tight">{room.name}</p>
+                          {room.sizeSqm ? <p className="mt-1 text-xs text-slate-600">{room.sizeSqm} m²</p> : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </section>
           ) : null}
 
@@ -541,6 +580,7 @@ export function BookingWizard({
                     <RoomOptionCard
                       key={`${option.roomTypeId}-${option.ratePlanId}`}
                       option={option}
+                      preview={roomPreviews.find((room) => room.roomTypeId === option.roomTypeId)}
                       dict={dict}
                       money={money}
                       selected={

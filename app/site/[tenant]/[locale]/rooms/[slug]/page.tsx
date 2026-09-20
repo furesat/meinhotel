@@ -5,8 +5,9 @@ import { websiteMetadata, websitePageContext } from "@/server/website/page-conte
 import { loadWebsiteRooms } from "@/server/website/service";
 import { BookingBar } from "@/components/website/booking-bar";
 import { RoomCard } from "@/components/website/room-card";
+import { RoomGallery } from "@/components/website/room-gallery";
 import { RoomViewTracker } from "@/components/website/room-view-tracker";
-import { BookButton, JsonLd, Section, SiteImage } from "@/components/website/ui";
+import { BookButton, JsonLd, Section } from "@/components/website/ui";
 import { findRoomBySlug } from "@/lib/website/rooms";
 import { buildBreadcrumbJsonLd, buildRoomJsonLd } from "@/lib/website/seo";
 import { formatText } from "@/lib/website/i18n";
@@ -66,34 +67,7 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
         </nav>
 
         <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-start">
-          <div className="grid gap-3">
-            <SiteImage
-              image={room.images[0] ?? null}
-              locale={ctx.locale}
-              defaultLocale={config.defaultLocale}
-              className="rounded-2xl"
-              ratio="16/10"
-              priority
-              fallbackLabel={room.name}
-              seed={room.slug.length}
-            />
-            {room.images.length > 1 ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {room.images.slice(1, 6).map((image, index) => (
-                  <SiteImage
-                    key={`${image.url}-${index}`}
-                    image={image}
-                    locale={ctx.locale}
-                    defaultLocale={config.defaultLocale}
-                    className="rounded-xl"
-                    ratio="4/3"
-                    fallbackLabel={room.name}
-                    seed={index + 1}
-                  />
-                ))}
-              </div>
-            ) : null}
-          </div>
+          <RoomGallery images={room.images} name={room.name} locale={ctx.locale} defaultLocale={config.defaultLocale} />
 
           <div>
             <h1 className="website-heading text-3xl sm:text-4xl">{room.name}</h1>
