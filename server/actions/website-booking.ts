@@ -17,7 +17,7 @@
 //   4. ABUSE — public calls are rate limited and every submit carries an
 //      idempotency key, so a double click or a retry can never book twice.
 
-import { headers } from "next/headers";
+import { localizeHotelTerm } from "@/lib/website/marketing-terms";import { headers } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { searchBookingOptions, planAvailableForAgency, type BookingOption } from "@/lib/booking/search";
 import { bookingWindowIssueDetail, type BookingWindowIssue } from "@/lib/booking/settings";
@@ -207,8 +207,8 @@ export async function searchWebsiteRooms(raw: unknown): Promise<WebsiteSearchRes
         taxCents: option.taxCents * input.rooms,
         perNightCents: Math.round(option.totalCents / Math.max(1, option.nights)),
         currency: option.currency,
-        rateName: option.ratePlanName,
-        boardLabel: option.boardName ?? option.mealPlan ?? null,
+        rateName: localizeHotelTerm(option.ratePlanName, input.locale),
+        boardLabel: option.boardName ? localizeHotelTerm(option.boardName, input.locale) : option.mealPlan ?? null,
         refundable: option.refundable,
         cancellationPolicy: option.cancellationPolicy,
       };
