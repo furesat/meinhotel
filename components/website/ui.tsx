@@ -214,8 +214,9 @@ export function SiteImage({
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : "auto"}
           decoding="async"
+          draggable={false}
           sizes={sizes}
-          className="h-full w-full object-cover"
+          className="absolute inset-0 block h-full w-full object-cover object-center"
         />
       ) : (
         <ImagePlaceholder label={fallbackLabel} seed={seed} scene={scene} />
