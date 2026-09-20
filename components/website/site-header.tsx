@@ -72,7 +72,7 @@ export function SiteHeader({
       >
         <div
           className={`mx-auto flex w-full max-w-[1440px] items-center justify-between gap-6 px-6 transition-[height] duration-500 sm:px-10 ${
-            solid ? "h-16 sm:h-[72px]" : "h-20 sm:h-28"
+            solid ? "h-16 sm:h-[72px]" : "h-16 sm:h-[72px] xl:h-28"
           }`}
         >
           {/* Wordmark */}
