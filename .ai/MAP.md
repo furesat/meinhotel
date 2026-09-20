@@ -18,3 +18,5 @@ frontdesk: `app/(app)/reception/page.tsx` composes `reception-desk.tsx` (daily q
 - Reception product posting: `components/front-office/desk-product-charge.tsx` (server-action adapter), `desk-product-charge-form.tsx` (confirmed/retry intent UI); shared transaction implementation in `server/actions/folio.ts`.
 
 - Reception completion: `server/actions/desk-search.ts` + `lib/front-office/use-desk-search.ts`; read models in `202609070001_reception_read_models.sql`; `lib/front-office/account-snapshot.ts`; `components/front-office/desk-invoice-review.tsx` and `invoice-review-guard.tsx` reuse invoice actions.
+
+- Demo hotel photographs: `public/images/alpin-panorama/`; data seed `scripts/sql/alpin-panorama-generated-images.sql`; prompts and slot mapping `docs/alpin-panorama-image-prompts.json`. Uses existing website_media and website_stories; no new routes or schema.

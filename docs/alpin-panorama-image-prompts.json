@@ -1,0 +1,430 @@
+{
+  "generator": "Built-in image_gen",
+  "purpose": "AI-generated photographs for a fictional demo hotel; not documentation of actual properties or attractions.",
+  "images": [
+    {
+      "key": "exterior",
+      "prompt": "Use case: photorealistic-natural. Create one premium editorial architectural photograph for fictional Alpin Panorama Grand Resort, Maria Alm in Austrian Alps. Modern Alpine Minimalism: substantial 65-room mountain resort with four floors, warm weathered oak balconies, pale limestone base, charcoal pitched roofs and floor-to-ceiling glazing; believable contemporary Austrian design, no fantasy architecture. Wide landscape 1536x1024. Elevated three-quarter view across alpine meadow at golden hour, hotel occupies center-right, deep forest lower left leaves room for white website heading, pale rugged limestone massif in background. Restrained warm cream, forest green, copper tones, natural sunlight, realistic glass reflections, detailed timber and grass. Polished luxury travel photography, no oversaturation, no render look, no text, signage, watermark, logos or people. Single full-frame photograph, no collage.",
+      "file": "public/images/alpin-panorama/exterior.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 266958,
+      "alt": {
+        "de": "Alpines Resort mit Holzfassade vor den Bergen (KI-Demobild)",
+        "en": "Alpine resort with timber facade and mountains (AI demo image)",
+        "tr": "Dağların önünde ahşap cepheli Alp oteli (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "double",
+      "prompt": "Use case: photorealistic-natural. Single full-frame luxury hotel editorial interior photograph, landscape 1536x1024, for fictional Alpin Panorama Grand Resort in Austrian Alps. Consistent Modern Alpine Minimalism: natural oak and Swiss pine, cream linen, muted forest-green loden upholstery, pale limestone, brushed copper lights, quiet understated design. Realistic architectural photography with straight verticals, 28mm lens, natural window light, realistic scale and tactile details. No text, logos, watermark, people, collage or CGI look. A compact 26 square metre double room, 180cm double bed in natural Swiss pine with off-white bedding, small bedside lamps, floor-to-ceiling window looking onto dense mountain forest. Welcoming lived-in neatness, no excessive luxury, no bathtub.",
+      "file": "public/images/alpin-panorama/double.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 222230,
+      "alt": {
+        "de": "Doppelzimmer mit Zirbenholz und Waldblick (KI-Demobild)",
+        "en": "Swiss pine double room with forest view (AI demo image)",
+        "tr": "Çam ahşaplı ve orman manzaralı çift kişilik oda (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "comfort",
+      "prompt": "Use case: photorealistic-natural. Single full-frame luxury hotel editorial interior photograph, landscape 1536x1024, for fictional Alpin Panorama Grand Resort in Austrian Alps. Consistent Modern Alpine Minimalism: natural oak and Swiss pine, cream linen, muted forest-green loden upholstery, pale limestone, brushed copper lights, quiet understated design. Realistic architectural photography with straight verticals, 28mm lens, natural window light, realistic scale and tactile details. No text, logos, watermark, people, collage or CGI look. A 32 square metre comfort bedroom with double bed, a tasteful forest-green sofa bed in seating corner, large doors opening to a sunny south-facing oak balcony above alpine valley. Warm daylight, inviting armchair and folded wool throw.",
+      "file": "public/images/alpin-panorama/comfort.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 181754,
+      "alt": {
+        "de": "Komfortzimmer mit Sitzecke und Südbalkon (KI-Demobild)",
+        "en": "Comfort room with seating area and south balcony (AI demo image)",
+        "tr": "Oturma köşesi ve güney balkonlu konfor oda (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "deluxe",
+      "prompt": "Use case: photorealistic-natural. Single full-frame luxury hotel editorial interior photograph, landscape 1536x1024, for fictional Alpin Panorama Grand Resort in Austrian Alps. Consistent Modern Alpine Minimalism: natural oak and Swiss pine, cream linen, muted forest-green loden upholstery, pale limestone, brushed copper lights, quiet understated design. Realistic architectural photography with straight verticals, 28mm lens, natural window light, realistic scale and tactile details. No text, logos, watermark, people, collage or CGI look. A 38 square metre panorama deluxe bedroom with 200cm king bed, floor-to-ceiling south windows with dramatic limestone alpine mountain view, an adjoining clearly separated limestone bathroom visible through open doorway with freestanding bathtub by its own mountain window. Spacious but believable.",
+      "file": "public/images/alpin-panorama/deluxe.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 164944,
+      "alt": {
+        "de": "Panorama Deluxe mit Bergblick und freistehender Badewanne (KI-Demobild)",
+        "en": "Panorama Deluxe with mountain view and freestanding bath (AI demo image)",
+        "tr": "Dağ manzaralı ve bağımsız küvetli Panorama Deluxe (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "junior",
+      "prompt": "Use case: photorealistic-natural. Single full-frame luxury hotel editorial interior photograph, landscape 1536x1024, for fictional Alpin Panorama Grand Resort in Austrian Alps. Consistent Modern Alpine Minimalism: natural oak and Swiss pine, cream linen, muted forest-green loden upholstery, pale limestone, brushed copper lights, quiet understated design. Realistic architectural photography with straight verticals, 28mm lens, natural window light, realistic scale and tactile details. No text, logos, watermark, people, collage or CGI look. A 45 square metre junior suite, foreground cosy living room with sofa bed and oak coffee table, separate bedroom with king bed clearly visible through wide open oak sliding partition, south-facing balcony overlooking alpine valley. Distinct sleeping and living zones.",
+      "file": "public/images/alpin-panorama/junior.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 218174,
+      "alt": {
+        "de": "Junior Suite mit getrenntem Wohn- und Schlafbereich (KI-Demobild)",
+        "en": "Junior suite with separate living and sleeping areas (AI demo image)",
+        "tr": "Ayrı oturma ve yatak bölümlü Junior Süit (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "penthouse",
+      "prompt": "Use case: photorealistic-natural. Single full-frame luxury hotel editorial interior photograph, landscape 1536x1024, for fictional Alpin Panorama Grand Resort in Austrian Alps. Consistent Modern Alpine Minimalism: natural oak and Swiss pine, cream linen, muted forest-green loden upholstery, pale limestone, brushed copper lights, quiet understated design. Realistic architectural photography with straight verticals, 28mm lens, natural window light, realistic scale and tactile details. No text, logos, watermark, people, collage or CGI look. A 78 square metre penthouse suite under pitched charcoal roof with exposed oak rafters, open living room with stone fireplace and large cream sofa, doorways to two bedrooms, wide glazing opens onto private roof terrace over alpine valley. Late afternoon mountain sunlight.",
+      "file": "public/images/alpin-panorama/penthouse.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 223214,
+      "alt": {
+        "de": "Penthouse mit Kamin und privater Dachterrasse (KI-Demobild)",
+        "en": "Penthouse with fireplace and private roof terrace (AI demo image)",
+        "tr": "Şömineli ve özel çatı teraslı penthouse (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "indoor-pool",
+      "prompt": "Use case: photorealistic-natural. One single full-frame editorial photograph for fictional Alpin Panorama Grand Resort in Austrian Alps, landscape 1536x1024. Consistent Modern Alpine Minimalism architecture: warm oak, pale natural limestone, cream textiles, muted forest green accents, copper lighting. Natural luxury travel magazine photography, realistic straight architecture and textures, no people, no logos, no text, no collage, no watermark, not a CGI rendering. A serene long indoor lap pool in pale limestone, floor-to-ceiling windows along the right with snow falling beyond over alpine forest and limestone peaks. Warm oak ceiling, turquoise water reflecting afternoon daylight, neatly spaced cream loungers, soft restrained lighting.",
+      "file": "public/images/alpin-panorama/indoor-pool.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 200162,
+      "alt": {
+        "de": "Innenpool mit Panoramafenstern (KI-Demobild)",
+        "en": "Indoor pool with panorama windows (AI demo image)",
+        "tr": "Panoramik pencereli kapalı havuz (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "infinity-pool",
+      "prompt": "Use case: photorealistic-natural. One single full-frame editorial photograph for fictional Alpin Panorama Grand Resort in Austrian Alps, landscape 1536x1024. Consistent Modern Alpine Minimalism architecture: warm oak, pale natural limestone, cream textiles, muted forest green accents, copper lighting. Natural luxury travel magazine photography, realistic straight architecture and textures, no people, no logos, no text, no collage, no watermark, not a CGI rendering. An outdoor heated infinity pool on a limestone terrace over a vast alpine valley and pale limestone peaks. The pool's far edge merges into the mountain panorama, faint steam, oak loungers with cream cushions at the side, warm late afternoon light, no building facade. Low pool-edge viewpoint.",
+      "file": "public/images/alpin-panorama/infinity-pool.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 160304,
+      "alt": {
+        "de": "Infinity Pool über dem Alpental (KI-Demobild)",
+        "en": "Infinity pool above the alpine valley (AI demo image)",
+        "tr": "Alp vadisine bakan sonsuzluk havuzu (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "sauna",
+      "prompt": "Use case: photorealistic-natural. One single full-frame editorial photograph for fictional Alpin Panorama Grand Resort in Austrian Alps, landscape 1536x1024. Consistent Modern Alpine Minimalism architecture: warm oak, pale natural limestone, cream textiles, muted forest green accents, copper lighting. Natural luxury travel magazine photography, realistic straight architecture and textures, no people, no logos, no text, no collage, no watermark, not a CGI rendering. An empty spacious Finnish panorama sauna, stepped Swiss pine benches, a professional black sauna heater filled with stones, floor-to-ceiling window showing alpine valley, warm concealed amber lights, folded white towels, wooden water bucket, natural uncluttered elegance.",
+      "file": "public/images/alpin-panorama/sauna.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 139424,
+      "alt": {
+        "de": "Zirbensauna mit Bergpanorama (KI-Demobild)",
+        "en": "Swiss pine sauna with mountain panorama (AI demo image)",
+        "tr": "Dağ manzaralı çam ahşaplı sauna (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "relaxation",
+      "prompt": "Use case: photorealistic-natural. One single full-frame editorial photograph for fictional Alpin Panorama Grand Resort in Austrian Alps, landscape 1536x1024. Consistent Modern Alpine Minimalism architecture: warm oak, pale natural limestone, cream textiles, muted forest green accents, copper lighting. Natural luxury travel magazine photography, realistic straight architecture and textures, no people, no logos, no text, no collage, no watermark, not a CGI rendering. A beautiful quiet spa relaxation room with individual cream daybeds, sheep-wool blankets, softly glowing traditional dark green tiled stove, oak walls and wide alpine mountain window, evening light, serene believable boutique resort.",
+      "file": "public/images/alpin-panorama/relaxation.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 131666,
+      "alt": {
+        "de": "Ruheraum mit Liegen und Kachelofen (KI-Demobild)",
+        "en": "Relaxation room with loungers and tiled stove (AI demo image)",
+        "tr": "Şezlonglu ve çini sobalı dinlenme alanı (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "treatments",
+      "prompt": "Use case: photorealistic-natural. One single full-frame editorial photograph for fictional Alpin Panorama Grand Resort in Austrian Alps, landscape 1536x1024. Consistent Modern Alpine Minimalism architecture: warm oak, pale natural limestone, cream textiles, muted forest green accents, copper lighting. Natural luxury travel magazine photography, realistic straight architecture and textures, no people, no logos, no text, no collage, no watermark, not a CGI rendering. An intimate alpine massage room with single professional massage table dressed in cream linen, rolled towels, small bowls of mountain pine herbs, neutral ceramic oil bottles with no labels, oak and limestone surfaces, soft indirect daylight through sheer curtain.",
+      "file": "public/images/alpin-panorama/treatments.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 167598,
+      "alt": {
+        "de": "Alpiner Massageraum mit Naturmaterialien (KI-Demobild)",
+        "en": "Alpine treatment room with natural materials (AI demo image)",
+        "tr": "Doğal malzemelerle tasarlanmış Alp masaj odası (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "fitness",
+      "prompt": "Use case: photorealistic-natural. One single full-frame editorial photograph for fictional Alpin Panorama Grand Resort in Austrian Alps, landscape 1536x1024. Consistent Modern Alpine Minimalism architecture: warm oak, pale natural limestone, cream textiles, muted forest green accents, copper lighting. Natural luxury travel magazine photography, realistic straight architecture and textures, no people, no logos, no text, no collage, no watermark, not a CGI rendering. A compact premium hotel fitness and yoga room with one treadmill, one exercise bike, organised dumbbell rack and two rolled yoga mats. Warm oak floor, pale limestone accent wall, broad window onto alpine forest. Realistic equipment and generous safe spacing.",
+      "file": "public/images/alpin-panorama/fitness.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 228796,
+      "alt": {
+        "de": "Fitnessraum mit Bergblick (KI-Demobild)",
+        "en": "Fitness room with mountain view (AI demo image)",
+        "tr": "Dağ manzaralı spor salonu (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "breakfast",
+      "prompt": "Use case: photorealistic-natural. One full-frame premium editorial travel photograph, landscape 1536x1024, fictional Austrian Alpin Panorama Grand Resort. Modern Alpine Minimalism, natural oak, pale limestone, cream linen, muted forest green and copper, realistic tactile detail, natural soft light, no text, logos, watermarks, collage or CGI look. Breakfast at an oak table by a wide mountain-view window in a warm alpine hotel restaurant: ceramic coffee cups, farm eggs, fresh sourdough bread, mountain cheese, local jam, butter, cream linen napkins; beautifully arranged but believable generous breakfast for two. Background softly blurred oak dining room and limestone peaks.",
+      "file": "public/images/alpin-panorama/breakfast.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 134866,
+      "alt": {
+        "de": "Regionales Frühstück am Panoramafenster (KI-Demobild)",
+        "en": "Regional breakfast by the panorama window (AI demo image)",
+        "tr": "Panoramik pencere yanında yöresel kahvaltı (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "jause",
+      "prompt": "Use case: photorealistic-natural. One full-frame premium editorial travel photograph, landscape 1536x1024, fictional Austrian Alpin Panorama Grand Resort. Modern Alpine Minimalism, natural oak, pale limestone, cream linen, muted forest green and copper, realistic tactile detail, natural soft light, no text, logos, watermarks, collage or CGI look. Afternoon Austrian alpine Jause on an oak table: a wooden board with sliced speck, mountain cheese, rustic bread, herb spreads, small bowl of soup and homemade apple cake. Cream ceramic dishes and muted green linen, cosy hotel restaurant window in soft afternoon light.",
+      "file": "public/images/alpin-panorama/jause.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 183340,
+      "alt": {
+        "de": "Alpine Nachmittagsjause mit Brot und Bergkäse (KI-Demobild)",
+        "en": "Alpine afternoon snack with bread and mountain cheese (AI demo image)",
+        "tr": "Ekmek ve dağ peyniriyle Alp ikindi sofrası (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "dinner",
+      "prompt": "Use case: photorealistic-natural. One full-frame premium editorial travel photograph, landscape 1536x1024, fictional Austrian Alpin Panorama Grand Resort. Modern Alpine Minimalism, natural oak, pale limestone, cream linen, muted forest green and copper, realistic tactile detail, natural soft light, no text, logos, watermarks, collage or CGI look. Refined regional alpine dinner in a contemporary oak and limestone restaurant: foreground handmade pale ceramic plate of perfectly cooked beef with seasonal root vegetables and herbs, a second vegetarian dish across the table, candle and cream napkins, background warm copper lights and mountain silhouettes at dusk. Food is appetizing and realistically portioned.",
+      "file": "public/images/alpin-panorama/dinner.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 154686,
+      "alt": {
+        "de": "Regionales Abendmenü im Panoramarestaurant (KI-Demobild)",
+        "en": "Regional dinner in the panorama restaurant (AI demo image)",
+        "tr": "Panorama restoranda yöresel akşam yemeği (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "bar",
+      "prompt": "Use case: photorealistic-natural. One full-frame premium editorial travel photograph, landscape 1536x1024, fictional Austrian Alpin Panorama Grand Resort. Modern Alpine Minimalism, natural oak, pale limestone, cream linen, muted forest green and copper, realistic tactile detail, natural soft light, no text, logos, watermarks, collage or CGI look. Atmospheric alpine hotel bar and wine cellar, oak shelves with unlabeled wine bottles, deep forest-green chairs, limestone open fireplace, long oak tasting table set with fine glassware and cream napkins for dinner, intimate amber light, no people.",
+      "file": "public/images/alpin-panorama/bar.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 223428,
+      "alt": {
+        "de": "Bar und Weinkeller mit offenem Kamin (KI-Demobild)",
+        "en": "Bar and wine cellar with an open fireplace (AI demo image)",
+        "tr": "Şömineli bar ve şarap mahzeni (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "summer",
+      "prompt": "Use case: photorealistic-natural. One full-frame premium editorial travel photograph, landscape 1536x1024, fictional Austrian Alpin Panorama Grand Resort. Modern Alpine Minimalism, natural oak, pale limestone, cream linen, muted forest green and copper, realistic tactile detail, natural soft light, no text, logos, watermarks, collage or CGI look. Wide panoramic Austrian alpine summer landscape near Maria Alm: winding hiking trail across green meadow with tiny wildflowers, spruce forests falling into a valley, monumental pale limestone ridge, early morning mist between hills, quiet warm sunrise, no buildings or people. Cinematic yet natural travel photography.",
+      "file": "public/images/alpin-panorama/summer.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 249776,
+      "alt": {
+        "de": "Sommerlicher Bergpfad im Morgenlicht (KI-Demobild)",
+        "en": "Summer mountain trail in morning light (AI demo image)",
+        "tr": "Sabah ışığında yazlık dağ patikası (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "winter",
+      "prompt": "Use case: photorealistic-natural. One full-frame premium editorial travel photograph, landscape 1536x1024, fictional Austrian Alpin Panorama Grand Resort. Modern Alpine Minimalism, natural oak, pale limestone, cream linen, muted forest green and copper, realistic tactile detail, natural soft light, no text, logos, watermarks, collage or CGI look. Wide Austrian alpine ski landscape in winter: beautifully groomed piste descending between snow-covered spruce trees towards a broad valley, pale limestone mountain peaks beyond, crisp morning sun, blue shadows, a small realistic cable car lift in distance, no logos or people. Premium winter holiday editorial photograph.",
+      "file": "public/images/alpin-panorama/winter.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 238616,
+      "alt": {
+        "de": "Verschneite Skipiste mit Bergpanorama (KI-Demobild)",
+        "en": "Snow-covered ski slope with mountain panorama (AI demo image)",
+        "tr": "Dağ manzaralı karlı kayak pisti (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "mountain-breakfast",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 editorial luxury travel photograph for fictional Alpin Panorama Grand Resort in Austrian Alps. Natural colors, warm sunlight, muted forest green, limestone peaks, realistic fine details, no text, watermark, logos, collage, or CGI. A rustic oak table laid for breakfast outside an alpine timber hut in a meadow high above valley. Bread, butter, jam, mountain cheese and two ceramic cups. Morning light on limestone massif, wildflowers in foreground. No people.",
+      "file": "public/images/alpin-panorama/mountain-breakfast.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 211336,
+      "alt": {
+        "de": "Frühstück auf der Alm (KI-Demobild)",
+        "en": "Breakfast at an alpine hut (AI demo image)",
+        "tr": "Dağ kulübesinde kahvaltı (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "hiking",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 editorial luxury travel photograph for fictional Alpin Panorama Grand Resort in Austrian Alps. Natural colors, warm sunlight, muted forest green, limestone peaks, realistic fine details, no text, watermark, logos, collage, or CGI. A local hiking guide and two adult guests seen from behind walking on a safe broad marked alpine meadow trail, modest trekking clothes in earth tones, realistic backpacks and poles, vast limestone mountains in soft morning light, faces not visible, environmental composition.",
+      "file": "public/images/alpin-panorama/hiking.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 280272,
+      "alt": {
+        "de": "Geführte Wanderung auf einem Almenweg (KI-Demobild)",
+        "en": "Guided hike on an alpine meadow trail (AI demo image)",
+        "tr": "Alp yaylasında rehberli yürüyüş (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "winter-picnic",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 editorial luxury travel photograph for fictional Alpin Panorama Grand Resort in Austrian Alps. Natural colors, warm sunlight, muted forest green, limestone peaks, realistic fine details, no text, watermark, logos, collage, or CGI. A cosy winter forest picnic: rustic timber table, two benches with wool blankets, steaming bowls of soup, a thermos, traditional wooden sled nearby and contained small firepit at a safe distance. Snow-draped spruce forest and soft snowfall, warm lantern glow, no people.",
+      "file": "public/images/alpin-panorama/winter-picnic.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 286374,
+      "alt": {
+        "de": "Winterpicknick mit Schlitten und heißer Suppe (KI-Demobild)",
+        "en": "Winter picnic with a sled and hot soup (AI demo image)",
+        "tr": "Kızak ve sıcak çorbayla kış pikniği (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "lake",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 editorial luxury travel photograph for fictional Alpin Panorama Grand Resort in Austrian Alps. Natural colors, warm sunlight, muted forest green, limestone peaks, realistic fine details, no text, watermark, logos, collage, or CGI. A pristine alpine swimming lake in summer, clear turquoise water, small timber bathing jetty with folded cream towels, green shoreline and limestone mountain reflections, calm inviting morning light, no people, no buildings.",
+      "file": "public/images/alpin-panorama/lake.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 323680,
+      "alt": {
+        "de": "Klarer Bergsee mit Badesteg (KI-Demobild)",
+        "en": "Clear mountain lake with a bathing jetty (AI demo image)",
+        "tr": "İskeleli berrak dağ gölü (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "golf",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 editorial luxury travel photograph for fictional Alpin Panorama Grand Resort in Austrian Alps. Natural colors, warm sunlight, muted forest green, limestone peaks, realistic fine details, no text, watermark, logos, collage, or CGI. A beautifully maintained Austrian alpine golf course, gently undulating putting green and a simple white flag, lake and distant glaciated mountains, soft afternoon light, forest green grass, tranquil premium travel photograph, no people.",
+      "file": "public/images/alpin-panorama/golf.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 251576,
+      "alt": {
+        "de": "Golfplatz zwischen See und Bergen (KI-Demobild)",
+        "en": "Golf course between lake and mountains (AI demo image)",
+        "tr": "Göl ve dağlar arasında golf sahası (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "bike",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 editorial luxury travel photograph for fictional Alpin Panorama Grand Resort in Austrian Alps. Natural colors, warm sunlight, muted forest green, limestone peaks, realistic fine details, no text, watermark, logos, collage, or CGI. Two realistic premium mountain bikes leaning securely at a timber alpine hut beside a wide gravel mountain trail, helmets hanging from handlebars, green meadows, forest and pale limestone ridge, warm summer morning. No people.",
+      "file": "public/images/alpin-panorama/bike.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 374970,
+      "alt": {
+        "de": "Mountainbikes an einer Almhütte (KI-Demobild)",
+        "en": "Mountain bikes beside an alpine hut (AI demo image)",
+        "tr": "Dağ kulübesi yanında dağ bisikletleri (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "winter-trail",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 premium travel editorial photograph for fictional Alpin Panorama Grand Resort in Austria, warm natural colors and believable fine details, no text, logos, watermark or collage, no CGI appearance. A groomed cross-country ski trail with parallel classic tracks and wide skating lane through snow-covered spruce forest in an Austrian alpine valley, adjacent cleared winter footpath, soft winter sunlight and limestone peaks, no people.",
+      "file": "public/images/alpin-panorama/winter-trail.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 311770,
+      "alt": {
+        "de": "Langlaufloipe und Winterweg im Wald (KI-Demobild)",
+        "en": "Cross-country ski trail and winter forest path (AI demo image)",
+        "tr": "Ormanda kayaklı koşu parkuru ve kış yolu (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "family",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 premium travel editorial photograph for fictional Alpin Panorama Grand Resort in Austria, warm natural colors and believable fine details, no text, logos, watermark or collage, no CGI appearance. A beautiful sunlit children's playroom in an alpine hotel, natural oak floor and low timber shelves with wooden toys, small drawing table with child-size chairs, soft cream and forest-green cushions and a safe low indoor wooden climbing structure, large window facing alpine garden, no people.",
+      "file": "public/images/alpin-panorama/family.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 186378,
+      "alt": {
+        "de": "Heller Kinderclub mit Holzspielzeug (KI-Demobild)",
+        "en": "Bright kids club with wooden toys (AI demo image)",
+        "tr": "Ahşap oyuncaklı aydınlık çocuk kulübü (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "cable-car",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 premium travel editorial photograph for fictional Alpin Panorama Grand Resort in Austria, warm natural colors and believable fine details, no text, logos, watermark or collage, no CGI appearance. A modern enclosed mountain cable-car cabin suspended correctly on a taut overhead cable above green alpine meadow and spruce forest, dramatic Austrian limestone peaks and broad valley behind, summer morning sunlight, tasteful charcoal cabin without logos or text, physically realistic cable and suspension.",
+      "file": "public/images/alpin-panorama/cable-car.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 251416,
+      "alt": {
+        "de": "Bergbahn über grünen Almwiesen (KI-Demobild)",
+        "en": "Cable car above green alpine meadows (AI demo image)",
+        "tr": "Yeşil Alp yaylalarının üzerinde teleferik (yapay zekâ demo görseli)"
+      }
+    },
+    {
+      "key": "ski-touring",
+      "prompt": "Use case: photorealistic-natural. Single full-frame landscape 1536x1024 premium travel editorial photograph for fictional Alpin Panorama Grand Resort in Austria, warm natural colors and believable fine details, no text, logos, watermark or collage, no CGI appearance. Two adult ski tourers seen far away from behind ascending a gentle safe snowy alpine slope on touring skis with poles and backpacks, broad zigzag ski tracks, dawn glow on distant peaks, serene expansive composition, realistic winter sports photography.",
+      "file": "public/images/alpin-panorama/ski-touring.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 120666,
+      "alt": {
+        "de": "Skitour im ersten Morgenlicht (KI-Demobild)",
+        "en": "Ski touring in the first morning light (AI demo image)",
+        "tr": "Günün ilk ışığında kayak turu (yapay zekâ demo görseli)"
+      }
+    }
+  ],
+  "mapping": {
+    "hero": [
+      "exterior",
+      "summer",
+      "infinity-pool"
+    ],
+    "rooms": {
+      "alpin-doppelzimmer": "double",
+      "alpin-komfortzimmer": "comfort",
+      "panorama-deluxe": "deluxe",
+      "junior-suite-alpenblick": "junior",
+      "panorama-penthouse-suite": "penthouse"
+    },
+    "stories": {
+      "wellness": {
+        "indoor-pool": "indoor-pool",
+        "infinity-pool": "infinity-pool",
+        "sauna": "sauna",
+        "ruheraeume": "relaxation",
+        "treatments": "treatments",
+        "fitness": "fitness"
+      },
+      "culinary": {
+        "fruehstueck": "breakfast",
+        "jause": "jause",
+        "abendmenue": "dinner",
+        "bar": "bar"
+      },
+      "season": {
+        "summer": "summer",
+        "winter": "winter"
+      },
+      "experience": {
+        "sonnenaufgang": "summer",
+        "private-spa": "sauna",
+        "fruehstueck-am-berg": "mountain-breakfast",
+        "gefuehrte-wanderung": "hiking",
+        "wine-and-dine": "bar",
+        "winter-picknick": "winter-picnic"
+      },
+      "highlight": {
+        "baden": "lake",
+        "bergbahnen": "cable-car",
+        "familie": "family",
+        "golf": "golf",
+        "langlauf": "winter-trail",
+        "mountainbike": "bike",
+        "rodeln": "winter-picnic",
+        "skifahren": "winter",
+        "skitouren": "ski-touring",
+        "wandern": "hiking",
+        "winterwandern": "winter-trail"
+      }
+    },
+    "offers": {
+      "alpin-fruehbucher": "exterior",
+      "alpin-spa-paket": "treatments",
+      "familienzeit": "family"
+    }
+  }
+}
