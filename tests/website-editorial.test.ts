@@ -263,3 +263,32 @@ test("the route link prefers the hotel's own map, then coordinates, then the add
   // Nothing configured → no button at all, rather than a link to nowhere.
   assert.equal(mapsDirectionsUrl({}), null);
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The demo tenant's seed
+// ─────────────────────────────────────────────────────────────────────────────
+
+test("the editorial seed stays tenant-safe, idempotent and fully translated", async () => {
+  const { readFileSync } = await import("node:fs");
+  const sql = readFileSync("supabase/migrations/20260920100000_demo_hotel_editorial_content.sql", "utf8");
+
+  // The hotel is resolved from the demo user's membership, never pinned to a
+  // UUID that only exists in one environment.
+  assert.match(sql, /lower\(u\.email\) = 'demo@fures\.tech'/);
+  assert.equal(/'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'/.test(sql), false);
+
+  // Re-running must update in place, not duplicate the site's content.
+  assert.match(sql, /on conflict \(hotel_id, kind, slug\) do update set/);
+  // Merged into the existing JSONB, so hotel edits survive a re-run.
+  assert.match(sql, /content = coalesce\(content, '\{\}'::jsonb\)/);
+
+  // Every story line that carries German must carry English next to it: the
+  // demo site publishes de + en, and a page that falls back mid-sentence reads
+  // worse than one that is not offered in that language at all.
+  const german = sql.match(/"de":"[^"]+"/g) ?? [];
+  assert.ok(german.length > 60, `expected substantial German copy, found ${german.length}`);
+  for (const [index, line] of sql.split("\n").entries()) {
+    if (!line.includes('"de":')) continue;
+    assert.ok(line.includes('"en":'), `line ${index + 1} has German without English: ${line.trim().slice(0, 80)}`);
+  }
+});

@@ -42,10 +42,22 @@ create table if not exists public.website_stories (
 );
 
 -- A slug is unique only WITHIN a kind: "summer" may be a season and, later, an
--- offer-like highlight without colliding.
-create unique index if not exists website_stories_kind_slug_key
-  on public.website_stories (hotel_id, kind, slug)
-  where slug is not null;
+-- offer-like highlight without colliding. A plain constraint rather than a
+-- partial index, because ON CONFLICT cannot use a partial index without
+-- repeating its predicate — and Postgres already treats NULL slugs as distinct,
+-- so rows identified only by their position (FAQ entries, guest voices) are
+-- unaffected.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'website_stories_kind_slug_key'
+      AND conrelid = 'public.website_stories'::regclass
+  ) THEN
+    ALTER TABLE public.website_stories
+      ADD CONSTRAINT website_stories_kind_slug_key UNIQUE (hotel_id, kind, slug);
+  END IF;
+END $$;
 
 create index if not exists website_stories_hotel_kind_idx
   on public.website_stories (hotel_id, kind, sort_order);

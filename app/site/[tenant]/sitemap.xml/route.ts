@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
-import { loadWebsiteOffers, loadWebsitePages, loadWebsiteRooms, loadWebsiteTenant } from "@/server/website/service";
+import {
+  loadWebsiteOffers,
+  loadWebsitePages,
+  loadWebsiteRooms,
+  loadWebsiteSections,
+  loadWebsiteTenant,
+} from "@/server/website/service";
 import { websiteUrl, WEBSITE_ROUTES, type WebsiteRouting } from "@/lib/website/urls";
 
 // Per-tenant sitemap: every published page in every published language, with
@@ -22,18 +28,29 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
     mode,
   };
 
-  const [rooms, offers, pages] = await Promise.all([
+  const [rooms, offers, pages, sections] = await Promise.all([
     loadWebsiteRooms(config.hotelId, config.defaultLocale, config.defaultLocale),
     loadWebsiteOffers(config.hotelId, config.defaultLocale, config.defaultLocale, resolved.today),
     loadWebsitePages(config.hotelId, config.defaultLocale, config.defaultLocale),
+    loadWebsiteSections(config.hotelId),
   ]);
 
+  // Only pages this hotel actually has content for. A chapter page without
+  // content answers 404, and a sitemap full of 404s costs crawl budget.
+  const has = (key: string) => sections.includes(key);
   const paths = [
     WEBSITE_ROUTES.home,
     WEBSITE_ROUTES.rooms,
     ...rooms.map((room) => WEBSITE_ROUTES.room(room.slug)),
     ...(offers.length ? [WEBSITE_ROUTES.offers] : []),
     WEBSITE_ROUTES.hotel,
+    ...(has("wellness") ? [WEBSITE_ROUTES.wellness] : []),
+    ...(has("culinary") ? [WEBSITE_ROUTES.culinary] : []),
+    ...(has("summer") ? [WEBSITE_ROUTES.summer] : []),
+    ...(has("winter") ? [WEBSITE_ROUTES.winter] : []),
+    ...(has("experiences") ? [WEBSITE_ROUTES.experiences] : []),
+    ...(has("journey") ? [WEBSITE_ROUTES.journey] : []),
+    ...(has("faq") ? [WEBSITE_ROUTES.faq] : []),
     WEBSITE_ROUTES.facilities,
     WEBSITE_ROUTES.gallery,
     WEBSITE_ROUTES.contact,
