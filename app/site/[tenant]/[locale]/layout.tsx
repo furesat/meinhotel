@@ -49,7 +49,7 @@ export default async function TenantWebsiteLayout({
   const { config } = ctx.tenant;
   const headerList = await headers();
   const path = headerList.get("x-website-path") ?? "";
-  const onBookingFlow = /\/(book|booking)(\/|$)/.test(path);
+  const onBookingFlow = /\/(book|buchen|rezervasyon|booking)(\/|$)/i.test(path);
   // Which pages open on a full-bleed photograph. Only those may let the header
   // float transparently over their first screen; anywhere else it would sit as
   // white type on white paper.
@@ -94,7 +94,7 @@ export default async function TenantWebsiteLayout({
         // photograph; the booking engine has no hero and needs a solid bar.
         transparent={onHeroPage}
       />
-      <main id="content" className={onHeroPage ? "" : "pt-16 sm:pt-[72px]"}>
+      <main id="content" className={onHeroPage && !onBookingFlow ? "pt-16 sm:pt-[72px] xl:pt-0" : "pt-16 sm:pt-[72px]"}>
         {children}
       </main>
       <SiteFooter config={config} nav={ctx.nav} dict={ctx.dict} />
