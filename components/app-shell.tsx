@@ -140,6 +140,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.finance,
     },
     {
+      href: "/reports/manager",
+      label: nav.managerReport,
+      icon: BarChart3,
+      section: nav.sections.management,
+    },
+    {
       href: "/reports/revenue",
       label: nav.revenueReport,
       icon: BarChart3,
