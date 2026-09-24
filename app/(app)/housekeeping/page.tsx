@@ -1,26 +1,36 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingBoard } from "@/components/housekeeping/HousekeepingBoard";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { RoomBlocksPanel } from "@/components/housekeeping/RoomBlocksPanel";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
+import { roomBlockStrings } from "@/lib/housekeeping/room-blocks-i18n";
+import type { RoomBlock } from "@/lib/housekeeping/room-blocks";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { buildHkRooms, type HkReservationInput, type HkRoomInput } from "@/lib/housekeeping/room-state";
 import type { HkLabels } from "@/lib/housekeeping/status";
 
-export default async function HousekeepingPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function HousekeepingPage({ searchParams }: { searchParams: Promise<{ error?: string; notice?: string }> }) {
   const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
-  const { error } = await searchParams;
+  const membership = await getCurrentMembership(user.id);
+  const hotel = membership?.hotel ?? null;
+  const { error, notice } = await searchParams;
   if (!hotel) return <NoHotelState />;
+  const blockStrings = roomBlockStrings[await getAppLanguage()];
   const t = await getTranslations();
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
-  const [roomsResult, reservationsResult] = await Promise.all([
+  const [roomsResult, reservationsResult, blocksResult] = await Promise.all([
     supabase.from("rooms").select("id, number, floor, housekeeping_status, room_categories(id, name, code)").eq("hotel_id", hotel.id).order("floor", { ascending: true, nullsFirst: false }).order("number"),
     supabase.from("reservations").select("room_id, status, check_in, check_out, guests(first_name, last_name)").eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).gte("check_out", today).order("check_in").limit(2000),
+    (supabase.from("room_blocks" as never) as any).select("id, room_id, start_date, end_date, kind, reason, released_at").eq("hotel_id", hotel.id).is("released_at", null).gt("end_date", today).order("start_date").limit(500),
   ]);
+  const blocksAvailable = !blocksResult.error;
+  const roomBlocks = (blocksResult.data ?? []) as RoomBlock[];
   const queryError = roomsResult.error ?? reservationsResult.error;
   const roomRows = (roomsResult.data ?? []) as HkRoomInput[];
   const reservationRows = (reservationsResult.data ?? []) as HkReservationInput[];
@@ -72,12 +82,23 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
         <p className="text-muted-foreground">{t.housekeeping.subtitle}</p>
       </header>
       {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p> : null}
       {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.housekeeping.loadError(queryError.message)}</p> : null}
       {!rooms.length ? (
         <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">{t.housekeeping.noRooms} <Link className="underline" href="/rooms">{t.housekeeping.createRoomsFirst}</Link></p></CardContent></Card>
       ) : (
         <HousekeepingBoard rooms={rooms} labels={labels} floors={floors} categories={categories} />
       )}
+      {roomRows.length ? (
+        <RoomBlocksPanel
+          blocks={roomBlocks}
+          rooms={roomRows.map((room) => ({ id: room.id, number: room.number }))}
+          today={today}
+          canEdit={hasPermission(membership?.role, "room.update_housekeeping")}
+          available={blocksAvailable}
+          t={blockStrings}
+        />
+      ) : null}
     </div>
   );
 }

@@ -46,6 +46,7 @@ function makeDb(tables: Record<string, Row[]>) {
       lt: (col: string, val: any) => (preds.push((r) => r[col] < val), api),
       gt: (col: string, val: any) => (preds.push((r) => r[col] > val), api),
       gte: (col: string, val: any) => (preds.push((r) => r[col] >= val), api),
+      is: (col: string, val: any) => (preds.push((r) => (r[col] ?? null) === val), api),
       limit: (n: number) => ((limit = n), api),
       maybeSingle: () => Promise.resolve({ data: applied()[0] ?? null, error: null }),
       single: () => {

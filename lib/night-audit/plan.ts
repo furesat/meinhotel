@@ -51,6 +51,8 @@ export type NightAuditInput = {
   nightPrices: AuditNightPrice[];
   rooms: AuditRoom[];
   openPosChecks: number;
+  /** Rooms under an active out-of-order block on the business date (room_blocks). */
+  blockedRoomIds?: readonly string[];
 };
 
 export type NightAuditIssueKind =
@@ -181,7 +183,8 @@ export function planNightAudit(input: NightAuditInput): NightAuditPlan {
 
   // Rooms: sellable inventory and the day-end housekeeping sweep.
   const activeRooms = input.rooms.filter((room) => room.is_active !== false);
-  const outOfOrder = activeRooms.filter((room) => room.housekeeping_status === "out_of_order");
+  const blocked = new Set(input.blockedRoomIds ?? []);
+  const outOfOrder = activeRooms.filter((room) => room.housekeeping_status === "out_of_order" || blocked.has(room.id));
   const sellableRooms = activeRooms.length - outOfOrder.length;
   const occupiedRoomIds = new Set(inHouse.map((r) => r.room_id).filter((id): id is string => Boolean(id)));
   const roomsToMark = policy.markOccupiedRooms

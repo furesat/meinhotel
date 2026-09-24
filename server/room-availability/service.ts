@@ -11,6 +11,7 @@
 //   - reservations (compat): confirmed/checked_in rows with a room_id, for
 //     transitional records not yet represented as a room_stay. Deduped against
 //     room_stays by owning reservation in the pure module.
+//   - room_blocks: active out-of-order/out-of-service periods → maintenance_block;
 //   - rooms.is_active + housekeeping_status; room_categories capacity fields;
 //     the hotel require_inspection_before_sellable setting.
 
@@ -22,6 +23,7 @@ import {
   type RoomInput,
   type StayBlock,
 } from "@/lib/front-office/room-availability";
+import { blockedRoomIds, type RoomBlock } from "@/lib/housekeeping/room-blocks";
 
 export type AvailabilityInput = {
   from: string;
@@ -71,6 +73,17 @@ export async function loadHotelAvailability(input: AvailabilityInput): Promise<A
       return { ok: false, code: "error" };
     }
     const rooms = (roomRows ?? []) as RoomInput[];
+
+    // Date-ranged out-of-order / out-of-service blocks (room_blocks). A missing
+    // table (migration not applied yet) simply means "no blocks".
+    const { data: blockRows } = await (supabase.from("room_blocks" as never) as any)
+      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+      .eq("hotel_id", hotelId)
+      .is("released_at", null)
+      .lt("start_date", input.to)
+      .gt("end_date", input.from);
+    const blocked = blockedRoomIds((blockRows ?? []) as RoomBlock[], input.from, input.to);
+    for (const room of rooms) if (blocked.has(room.id)) room.maintenance_blocked = true;
 
     const blocks: StayBlock[] = [];
 

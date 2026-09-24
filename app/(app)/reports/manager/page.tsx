@@ -7,6 +7,7 @@ import { addDays } from "@/lib/calendar/date-range";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
+import { outOfOrderRoomIdsOn, type RoomBlock } from "@/lib/housekeeping/room-blocks";
 import { resolveBusinessDate } from "@/lib/night-audit/business-date";
 import type { NightAuditStats } from "@/lib/night-audit/plan";
 import { buildForecast, summarizeForecast, summarizePeriod, type PeriodSummary } from "@/lib/reports/manager";
@@ -106,7 +107,7 @@ export default async function ManagerReportPage({ searchParams }: { searchParams
   const horizon = (HORIZONS as readonly number[]).includes(horizonParam) ? horizonParam : 14;
   const forecastEnd = addDays(businessDate, horizon);
 
-  const [auditsResult, roomsResult, reservationsResult] = await Promise.all([
+  const [auditsResult, roomsResult, reservationsResult, blocksResult] = await Promise.all([
     db
       .from("night_audits")
       .select("business_date, summary")
@@ -124,6 +125,13 @@ export default async function ManagerReportPage({ searchParams }: { searchParams
       .lt("check_in", forecastEnd)
       .gte("check_out", businessDate)
       .limit(5000),
+    db
+      .from("room_blocks")
+      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+      .eq("hotel_id", hotel.id)
+      .is("released_at", null)
+      .lt("start_date", forecastEnd)
+      .gt("end_date", businessDate),
   ]);
 
   const history = ((auditsResult.data ?? []) as { business_date: string; summary: { stats?: NightAuditStats } | null }[])
@@ -146,7 +154,11 @@ export default async function ManagerReportPage({ searchParams }: { searchParams
       .lt("stay_date", forecastEnd);
     nightPrices = (data ?? []).map((n: any) => ({ ...n, final_cents: Number(n.final_cents ?? 0) }));
   }
-  const forecast = buildForecast({ start: businessDate, days: horizon, sellableRooms, currency: hotel.currency, reservations, nightPrices });
+  // Date-ranged out-of-order blocks on rooms that are otherwise sellable.
+  const sellableIds = new Set(activeRooms.filter((room: any) => room.housekeeping_status !== "out_of_order").map((room: any) => room.id));
+  const roomBlocks = ((blocksResult.data ?? []) as RoomBlock[]).filter((b) => sellableIds.has(b.room_id));
+  const blockedRoomsOn = (date: string) => outOfOrderRoomIdsOn(roomBlocks, date).size;
+  const forecast = buildForecast({ start: businessDate, days: horizon, sellableRooms, currency: hotel.currency, reservations, nightPrices, blockedRoomsOn });
   const forecastSummary = summarizeForecast(forecast);
 
   const money = (cents: number) => formatMoneyCents(cents, hotel.currency, locale);

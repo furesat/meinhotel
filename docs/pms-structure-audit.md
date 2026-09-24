@@ -29,7 +29,7 @@ Modüller:
 |---|---|---|
 | Rezervasyon | Oluştur/değiştir/iptal/no-show, grup, opsiyon, depozit, iptal kuralları | ✅ Var (ayar güdümlü) |
 | Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — erken check-in koruması Bölüm 1'de eklendi |
-| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; arıza tarih aralığı / sebep, mobil yok |
+| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; tarihli arıza blokları Bölüm 4'te eklendi; görev atama yok |
 | Folyo / kasa | Harcama, ödeme, düzeltme, pencere, kilit, ön kasa | ✅ Var |
 | Fatura | Taslak, kesim, iptal, toplu, cari | ✅ Var |
 | POS | Adisyon, oda hesabına aktarma | ✅ Var |
@@ -50,6 +50,8 @@ Modüller:
 | H4 ✅ | Gelmeyen misafirler (no-show) hiçbir zaman otomatik işlenmiyor; oda envanteri bloke kalıyor | Satılabilir oda kaybı | 1 |
 | H5 ✅ | Gün sonu ayarları (`dayEnd.*`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) hiçbir akış tarafından okunmuyor | "Ölü tanım" | 1 |
 | H6 ✅ | Doluluk / ADR / RevPAR yönetici raporu yok; dashboard sadece anlık | Yönetim kararı verilemez | 2 |
+
+| H7 ✅ | Oda "arızalı" işaretlenince gelecekteki TÜM tarihler için satışa kapanıyordu; belirli bir tadilat dönemi tanımlanamıyordu | Envanter kaybı / fazla satış | 4 |
 
 ## 3. Bölüm planı
 
@@ -74,5 +76,14 @@ Modüller:
   konaklayan listeleri (`lib/kbs/police-list.ts`), TCKN checksum ve eksik kimlik
   alanı kontrolü, CSV dışa aktarma (`/police-list/export`), Ayarlar → KBS
   bölümü artık placeholder değil. Kalan: KBS SOAP servisine otomatik gönderim.
-- **Bölüm 4 — Kat hizmetleri derinleştirme**: arıza (OOO) tarih aralığı + sebep,
-  mobil kat görevlisi görünümü.
+- **Bölüm 4 — Tarihli arıza / bakım blokları** ✅: `room_blocks` tablosu
+  ([başlangıç, bitiş) + sebep, OOO / OOS), Kat Hizmetleri ekranında liste +
+  ekleme/kaldırma paneli. Tek çakışma kontrolü `pms_room_has_conflict` blokları
+  da görür (oluşturma, düzenleme, oda atama, check-in); PMS oda seçici
+  `maintenance_block` durumu gösterir; booking engine / Google ARI envanteri,
+  gün sonu ve yönetici raporu OOO blokladığı geceleri satılabilir odadan düşer.
+
+  Bilinen boşluklar (sonraki tur): `create_public_booking` RPC'si yarış
+  kontrolünde blokları henüz saymıyor (arama zaten saydığı için pratikte yalnız
+  eşzamanlı yarışta etkili; oda atamasında yine yakalanır); oda planı / room
+  rack blokları görsel olarak göstermiyor; kat görevlisine görev atama yok.

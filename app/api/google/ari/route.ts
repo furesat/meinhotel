@@ -14,6 +14,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { buildAriSnapshot, googleMealPlanCode } from "@/lib/google-hotels/ari";
 import { readOnlineBookingSettings } from "@/lib/booking/settings";
 import { planAvailableForAgency } from "@/lib/booking/search";
+import { outOfOrderRangesByRoom, type RoomBlock } from "@/lib/housekeeping/room-blocks";
 import { fetchInventoryReservations } from "@/lib/booking/reservation-inventory";
 import { resolveBookingHotel } from "@/lib/booking/resolve-hotel";
 import { hotelToday } from "@/lib/front-office/metrics";
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
     .toISOString()
     .slice(0, 10);
 
-  const [roomTypesRes, categoriesRes, roomsRes, reservations, plansRes, ratesRes] = await Promise.all([
+  const [roomTypesRes, categoriesRes, roomsRes, reservations, plansRes, ratesRes, blocksRes] = await Promise.all([
     db.from("room_types").select("id, name").eq("hotel_id", hotel.id).eq("active", true),
     db.from("room_categories").select("id, room_type_id").eq("hotel_id", hotel.id),
     db.from("rooms").select("id, category_id, housekeeping_status").eq("hotel_id", hotel.id),
@@ -56,13 +57,17 @@ export async function GET(request: NextRequest) {
     // an absent column simply reads as undefined = generic plan.
     db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
     db.from("rate_calendar").select("*").eq("hotel_id", hotel.id).gte("date", start).lt("date", endExclusive),
+    // Out-of-order periods; a missing table (migration pending) reads as none.
+    db.from("room_blocks").select("room_id, start_date, end_date, kind, released_at").eq("hotel_id", hotel.id).is("released_at", null).lt("start_date", endExclusive).gt("end_date", start),
   ]);
+  const blockRanges = outOfOrderRangesByRoom((blocksRes.data ?? []) as RoomBlock[]);
 
   const categories = (categoriesRes.data ?? []) as any[];
   const rooms = ((roomsRes.data ?? []) as any[]).map((room) => ({
     id: room.id as string,
     categoryId: (room.category_id ?? null) as string | null,
     outOfOrder: room.housekeeping_status === "out_of_order",
+    blockedRanges: blockRanges.get(room.id) ?? [],
   }));
   const rateRows = ((ratesRes.data ?? []) as any[]).map((row) => ({
     roomTypeId: row.room_type_id as string,

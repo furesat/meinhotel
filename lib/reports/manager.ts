@@ -99,6 +99,8 @@ export function buildForecast(input: {
   currency: string;
   reservations: ForecastReservation[];
   nightPrices: ForecastNightPrice[];
+  /** Extra rooms out of inventory per date (date-ranged out-of-order blocks). */
+  blockedRoomsOn?: (date: string) => number;
 }): ForecastDay[] {
   const booked = input.reservations.filter((r) => ON_THE_BOOKS.has(r.status));
   const priceByNight = new Map<string, ForecastNightPrice>();
@@ -107,6 +109,7 @@ export function buildForecast(input: {
   return Array.from({ length: Math.max(0, input.days) }, (_, i) => {
     const date = addDays(input.start, i);
     const staying = booked.filter((r) => r.check_in <= date && date < r.check_out);
+    const sellableRooms = Math.max(0, input.sellableRooms - (input.blockedRoomsOn?.(date) ?? 0));
     let revenue = 0;
     let unpriced = 0;
     for (const r of staying) {
@@ -117,8 +120,8 @@ export function buildForecast(input: {
     return {
       date,
       roomsSold: staying.length,
-      sellableRooms: input.sellableRooms,
-      occupancyPct: pct(staying.length, input.sellableRooms),
+      sellableRooms,
+      occupancyPct: pct(staying.length, sellableRooms),
       arrivals: booked.filter((r) => r.check_in === date).length,
       departures: input.reservations.filter((r) => r.check_out === date && (ON_THE_BOOKS.has(r.status) || r.status === "checked_out")).length,
       guests: staying.reduce((sum, r) => sum + Number(r.adults ?? 0) + Number(r.children ?? 0), 0),

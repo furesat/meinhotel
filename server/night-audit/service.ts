@@ -8,6 +8,7 @@ import { getHotelDay } from "@/lib/dates/hotel-day";
 import { businessDateLagDays, resolveBusinessDate } from "@/lib/night-audit/business-date";
 import { planNightAudit, type AuditReservation, type NightAuditPlan, type NightAuditStats } from "@/lib/night-audit/plan";
 import { readNightAuditPolicy, type NightAuditPolicy } from "@/lib/night-audit/policy";
+import { outOfOrderRoomIdsOn, type RoomBlock } from "@/lib/housekeeping/room-blocks";
 
 export type NightAuditHistoryRow = {
   id: string;
@@ -86,7 +87,7 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
   const businessDate = resolveBusinessDate(lastClosed, calendarToday);
   const d = businessDate;
 
-  const [openStays, departedToday, rooms, pos] = await Promise.all([
+  const [openStays, departedToday, rooms, pos, blocks] = await Promise.all([
     // Everything still expected or in house up to the business date.
     supabase
       .from("reservations")
@@ -106,6 +107,14 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
       .limit(2000),
     supabase.from("rooms").select("id, number, housekeeping_status, is_active").eq("hotel_id", hotel.id),
     supabase.from("pos_checks").select("id", { count: "exact", head: true }).eq("hotel_id", hotel.id).eq("status", "open"),
+    // Out-of-order periods covering the night (missing table → none).
+    supabase
+      .from("room_blocks" as never)
+      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+      .eq("hotel_id", hotel.id)
+      .is("released_at", null)
+      .lte("start_date", d)
+      .gt("end_date", d),
   ]);
 
   const reservations = [...(openStays.data ?? []), ...(departedToday.data ?? [])].map(toAuditReservation);
@@ -131,6 +140,7 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     nightPrices,
     rooms: rooms.data ?? [],
     openPosChecks: pos.error ? 0 : Number(pos.count ?? 0),
+    blockedRoomIds: [...outOfOrderRoomIdsOn((blocks.data ?? []) as RoomBlock[], d)],
   });
 
   return {
