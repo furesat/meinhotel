@@ -18,13 +18,13 @@ test("core front-office dictionaries expose German and Turkish labels independen
   assert.equal(receptionStrings.de.newReservation, "Neue Reservierung");
   assert.equal(receptionStrings.tr.newReservation, "Yeni rezervasyon");
 
-  assert.equal(reservationsCenterStrings.de.title, "Reservierungszentrale");
+  assert.equal(reservationsCenterStrings.de.title, "Reservierungsübersicht");
   assert.equal(reservationsCenterStrings.tr.title, "Rezervasyon Merkezi");
   assert.equal(reservationsCenterStrings.de.housekeeping.clean, "Sauber");
   assert.equal(reservationsCenterStrings.tr.housekeeping.clean, "Temiz");
 
   assert.equal(getWindowStrings("de").modules.reception, "Rezeption");
-  assert.equal(getWindowStrings("tr").modules.reception, "Resepsiyon");
+  assert.equal(getWindowStrings("tr").modules.reception, "Ön Büro");
   assert.equal(getWindowStrings("tr").modules.housekeeping, "Kat Hizmetleri");
 });
 
@@ -76,10 +76,10 @@ test("new front-office surfaces do not reintroduce the hardcoded Turkish labels 
 });
 
 test("additional PMS screens have distinct DE/TR/EN labels", () => {
-  assert.equal(rateManagementStrings.de.plans.title, "Preispläne");
-  assert.equal(rateManagementStrings.tr.plans.title, "Fiyat Planları");
-  assert.equal(rateManagementStrings.en.plans.title, "Rate plans");
-  assert.equal(rateManagementStrings.de.calendar.title, "Preiskalender");
+  assert.equal(rateManagementStrings.de.plans.title, "Ratencodes");
+  assert.equal(rateManagementStrings.tr.plans.title, "Fiyat Kodları");
+  assert.equal(rateManagementStrings.en.plans.title, "Rate Codes");
+  assert.equal(rateManagementStrings.de.calendar.title, "Ratenkalender");
   assert.equal(rateManagementStrings.tr.calendar.title, "Fiyat Takvimi");
   assert.equal(rateManagementStrings.de.children.title, "Kinderpreise");
   assert.equal(rateManagementStrings.tr.children.title, "Çocuk Fiyatları");

@@ -1,0 +1,65 @@
+# PMS Yapı Denetimi — Olması Gereken vs. Mevcut (2026-09)
+
+Bu doküman, bir otel PMS'inin (Eptera / ElektraWeb / Opera sınıfı) olması gereken
+çekirdek yapısını tarif eder, MeinHotel'deki mevcut durumu buna karşı işaretler
+ve eksikleri/hataları **bölüm bölüm** giderme planını verir. Her bölüm ayrı commit
+olarak `claude/pms-structure-fixes-*` dalına ve aynı PR'a eklenir.
+
+## 1. Bir PMS'in omurgası (hedef model)
+
+Bir PMS'in her şeyi bağlayan üç kavramı vardır:
+
+1. **İşletme tarihi (business / program date)** — Otelin "bugünü" takvim günü
+   değil, en son kapanan gün sonunun ertesi günüdür. Check-in, no-show, gecelik
+   oda ücreti, kasa raporları ve faturalar bu tarihe bağlanır. Gün sonu yapılmadan
+   tarih ilerlemez.
+2. **Gün sonu (night audit)** — Her gecenin kapanış işlemi:
+   - Kontroller: gelmesi beklenen ama gelmeyen rezervasyonlar, çıkışı geçmiş ama
+     hâlâ konaklayanlar, açık POS adisyonları, fiyatı sıfır konaklamalar.
+   - İşlemler: konaklayan her oda için o gecenin oda ücretini folyoya postala,
+     gelmeyenleri no-show / iptal yap (ayara göre), dolu odaları kirli yap (ayara
+     göre), günün özetini (doluluk, ADR, RevPAR, gelir) sakla, tarihi ilerlet.
+   - Denetim izi: kim, ne zaman, hangi sonuçla kapattı.
+3. **Folyo defteri** — Tüm para hareketleri (oda, ekstra, ödeme, düzeltme) tek
+   yerde, geriye dönük silinmez, sadece düzeltme kaydıyla değişir.
+
+Modüller:
+
+| Modül | Olması gereken | Durum |
+|---|---|---|
+| Rezervasyon | Oluştur/değiştir/iptal/no-show, grup, opsiyon, depozit, iptal kuralları | ✅ Var (ayar güdümlü) |
+| Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — **erken check-in koruması yok** |
+| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; arıza tarih aralığı / sebep, mobil yok |
+| Folyo / kasa | Harcama, ödeme, düzeltme, pencere, kilit, ön kasa | ✅ Var |
+| Fatura | Taslak, kesim, iptal, toplu, cari | ✅ Var |
+| POS | Adisyon, oda hesabına aktarma | ✅ Var |
+| **Gün sonu** | Yukarıdaki süreç + işletme tarihi | ❌ **Yok** — ayarlar (`hotelDefinition.dayEnd`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) ölü |
+| Fiyat / müsaitlik | Plan, takvim, kısıtlar, çocuk | ✅ Var |
+| **Raporlar** | Yönetici raporu (doluluk/ADR/RevPAR), geliş-ayrılış-konaklayan listeleri, polis listesi, kasa raporu | 🟡 Sadece gelir + folyo işlemleri |
+| KBS | Emniyet/Jandarma bildirim listesi | ❌ Ayar ekranı placeholder |
+| Kullanıcı / yetki | Rol matrisi, DB tarafı RLS | ✅ Var |
+| Kanal / booking engine | Web sitesi + motor, ARI feed | ✅ Var |
+
+## 2. Tespit edilen hatalar
+
+| # | Hata | Etki | Bölüm |
+|---|---|---|---|
+| H1 | Test takımında 17 kırmızı test (terminoloji normalizasyonu ve yeni `roomPreviews` prop'u sonrası güncellenmemiş beklentiler) | CI/doğrulama güvenilmez | 0 ✅ |
+| H2 | Gelecek tarihli bir rezervasyona **bugünden check-in** yapılabiliyor (UI, toplu check-in ve DB fonksiyonu tarih kontrolü yapmıyor) | Doluluk, gecelik ücret ve polis bildirimi yanlış güne düşer | 1 |
+| H3 | Gecelik oda ücreti sadece elle "postala" ile folyoya düşüyor; unutulursa konaklama gelirsiz kalıyor | Gelir kaybı, çıkışta sürpriz bakiye | 1 |
+| H4 | Gelmeyen misafirler (no-show) hiçbir zaman otomatik işlenmiyor; oda envanteri bloke kalıyor | Satılabilir oda kaybı | 1 |
+| H5 | Gün sonu ayarları (`dayEnd.*`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) hiçbir akış tarafından okunmuyor | "Ölü tanım" | 1 |
+| H6 | Doluluk / ADR / RevPAR yönetici raporu yok; dashboard sadece anlık | Yönetim kararı verilemez | 2 |
+
+## 3. Bölüm planı
+
+- **Bölüm 0 — Sağlam zemin** ✅: kırmızı testler düzeltildi, bu denetim yazıldı.
+- **Bölüm 1 — Gün sonu + işletme tarihi**: `night_audits` tablosu (işletme
+  tarihi = son kapanan gün + 1), saf kontrol modülü `lib/night-audit/*`, sunucu
+  aksiyonu, `/night-audit` ekranı, erken check-in koruması (H2–H5).
+- **Bölüm 2 — Operasyon raporları**: yönetici raporu (gün sonu anlık
+  görüntülerinden doluluk/ADR/RevPAR), geliş/ayrılış/konaklayan listeleri.
+- **Bölüm 3 — KBS / polis listesi**: konaklayan misafir bildirim listesi (CSV)
+  ve KBS ayar ekranının canlandırılması.
+- **Bölüm 4 — Kat hizmetleri derinleştirme**: arıza (OOO) tarih aralığı + sebep,
+  mobil kat görevlisi görünümü.
