@@ -122,6 +122,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.finance,
     },
     {
+      href: "/night-audit",
+      label: nav.nightAudit,
+      icon: Calendar,
+      section: nav.sections.finance,
+    },
+    {
       href: "/pos",
       label: nav.pos,
       icon: ShoppingCart,

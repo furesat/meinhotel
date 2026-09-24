@@ -71,6 +71,7 @@ export type HotelPermission =
   | "invoice.issue"
   | "invoice.credit"
   | "checkout.override_balance"
+  | "night_audit.run"
   | "view_profile.personal_manage"
   | "view_profile.hotel_manage";
 
@@ -150,6 +151,10 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "invoice.credit": ["owner", "manager", "accounting"],
   // ── checkout override ─────────────────────────────────────────────────────
   "checkout.override_balance": ["owner", "manager", "accounting"],
+  // ── night audit (gün sonu) ─────────────────────────────────────────────────
+  // Closing the day is a desk duty (night auditor = front office) and mirrors
+  // the night_audits RLS in 20260924120000_night_audit.sql.
+  "night_audit.run": ["owner", "manager", "front_office"],
   // ── view profiles ─────────────────────────────────────────────────────────
   // Everyone manages their OWN personal view (RLS-scoped to the user).
   "view_profile.personal_manage": ALL_ROLES,

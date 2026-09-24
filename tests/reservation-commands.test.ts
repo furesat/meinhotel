@@ -469,3 +469,21 @@ test("every command declares a permission (no ungated command)", () => {
     assert.ok(command.permission, `${command.id} must declare a permission`);
   }
 });
+
+test("check-in and no-show stay disabled before the arrival day (mirrors the DB arrival guard)", () => {
+  const checkIn = getReservationCommand("check-in")!;
+  const noShow = getReservationCommand("no-show")!;
+  const future = ctx([reservation({ id: "f", checkIn: "2036-06-11" })]);
+  assert.equal(checkIn.isEnabled(future), false);
+  assert.match(checkIn.disabledReason!(future) ?? "", /giriş gününde/);
+  assert.equal(noShow.isEnabled(future), false);
+  assert.match(noShow.disabledReason!(future) ?? "", /giriş gününde/);
+
+  const due = ctx([reservation({ id: "d", checkIn: TODAY })]);
+  assert.equal(checkIn.isEnabled(due), true);
+  assert.equal(checkIn.disabledReason!(due), null);
+  assert.equal(noShow.isEnabled(due), true);
+
+  // A mixed bulk selection stays enabled for the arrivals that are due.
+  assert.equal(checkIn.isEnabled(ctx([reservation({ id: "f", checkIn: "2036-06-11" }), reservation({ id: "d" })])), true);
+});

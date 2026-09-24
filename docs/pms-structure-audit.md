@@ -28,12 +28,12 @@ Modüller:
 | Modül | Olması gereken | Durum |
 |---|---|---|
 | Rezervasyon | Oluştur/değiştir/iptal/no-show, grup, opsiyon, depozit, iptal kuralları | ✅ Var (ayar güdümlü) |
-| Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — **erken check-in koruması yok** |
+| Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — erken check-in koruması Bölüm 1'de eklendi |
 | Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; arıza tarih aralığı / sebep, mobil yok |
 | Folyo / kasa | Harcama, ödeme, düzeltme, pencere, kilit, ön kasa | ✅ Var |
 | Fatura | Taslak, kesim, iptal, toplu, cari | ✅ Var |
 | POS | Adisyon, oda hesabına aktarma | ✅ Var |
-| **Gün sonu** | Yukarıdaki süreç + işletme tarihi | ❌ **Yok** — ayarlar (`hotelDefinition.dayEnd`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) ölü |
+| **Gün sonu** | Yukarıdaki süreç + işletme tarihi | ✅ Bölüm 1 — `/night-audit` |
 | Fiyat / müsaitlik | Plan, takvim, kısıtlar, çocuk | ✅ Var |
 | **Raporlar** | Yönetici raporu (doluluk/ADR/RevPAR), geliş-ayrılış-konaklayan listeleri, polis listesi, kasa raporu | 🟡 Sadece gelir + folyo işlemleri |
 | KBS | Emniyet/Jandarma bildirim listesi | ❌ Ayar ekranı placeholder |
@@ -45,18 +45,27 @@ Modüller:
 | # | Hata | Etki | Bölüm |
 |---|---|---|---|
 | H1 | Test takımında 17 kırmızı test (terminoloji normalizasyonu ve yeni `roomPreviews` prop'u sonrası güncellenmemiş beklentiler) | CI/doğrulama güvenilmez | 0 ✅ |
-| H2 | Gelecek tarihli bir rezervasyona **bugünden check-in** yapılabiliyor (UI, toplu check-in ve DB fonksiyonu tarih kontrolü yapmıyor) | Doluluk, gecelik ücret ve polis bildirimi yanlış güne düşer | 1 |
-| H3 | Gecelik oda ücreti sadece elle "postala" ile folyoya düşüyor; unutulursa konaklama gelirsiz kalıyor | Gelir kaybı, çıkışta sürpriz bakiye | 1 |
-| H4 | Gelmeyen misafirler (no-show) hiçbir zaman otomatik işlenmiyor; oda envanteri bloke kalıyor | Satılabilir oda kaybı | 1 |
-| H5 | Gün sonu ayarları (`dayEnd.*`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) hiçbir akış tarafından okunmuyor | "Ölü tanım" | 1 |
+| H2 ✅ | Gelecek tarihli bir rezervasyona **bugünden check-in** yapılabiliyor (UI, toplu check-in ve DB fonksiyonu tarih kontrolü yapmıyor) | Doluluk, gecelik ücret ve polis bildirimi yanlış güne düşer | 1 |
+| H3 ✅ | Gecelik oda ücreti sadece elle "postala" ile folyoya düşüyor; unutulursa konaklama gelirsiz kalıyor | Gelir kaybı, çıkışta sürpriz bakiye | 1 |
+| H4 ✅ | Gelmeyen misafirler (no-show) hiçbir zaman otomatik işlenmiyor; oda envanteri bloke kalıyor | Satılabilir oda kaybı | 1 |
+| H5 ✅ | Gün sonu ayarları (`dayEnd.*`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) hiçbir akış tarafından okunmuyor | "Ölü tanım" | 1 |
 | H6 | Doluluk / ADR / RevPAR yönetici raporu yok; dashboard sadece anlık | Yönetim kararı verilemez | 2 |
 
 ## 3. Bölüm planı
 
 - **Bölüm 0 — Sağlam zemin** ✅: kırmızı testler düzeltildi, bu denetim yazıldı.
-- **Bölüm 1 — Gün sonu + işletme tarihi**: `night_audits` tablosu (işletme
-  tarihi = son kapanan gün + 1), saf kontrol modülü `lib/night-audit/*`, sunucu
-  aksiyonu, `/night-audit` ekranı, erken check-in koruması (H2–H5).
+- **Bölüm 1 — Gün sonu + işletme tarihi** ✅: `night_audits` tablosu (işletme
+  tarihi = son kapanan gün + 1), saf planlayıcı `lib/night-audit/*` (kontroller,
+  no-show/iptal, gecelik posting, kat hizmeti taraması, doluluk/ADR/RevPAR),
+  `server/actions/night-audit.ts`, `/night-audit` ekranı, `night_audit.run`
+  yetkisi, `reservations_arrival_due_guard` tetikleyicisi (H2–H5).
+
+  Canlanan ayarlar: `dayEnd.deExpectedArrivalStatus`, `deRoomPriceZeroStop`,
+  `deDayEndPosOpenTableControl`, `deExtendNotCheckedOutInhouse`,
+  `housekeeping.hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`.
+  Hâlâ okunmayanlar (sonraki tur): `deAsync`, `dePrepaidFolioBalanceStop`,
+  `deCheckoutFoliosControl`, `deCancelRoomChangePlans`, `deRepriceDailyEntries`,
+  `deUpdateNotCheckedInReservations`, `deOptionsNotEditable`.
 - **Bölüm 2 — Operasyon raporları**: yönetici raporu (gün sonu anlık
   görüntülerinden doluluk/ADR/RevPAR), geliş/ayrılış/konaklayan listeleri.
 - **Bölüm 3 — KBS / polis listesi**: konaklayan misafir bildirim listesi (CSV)
