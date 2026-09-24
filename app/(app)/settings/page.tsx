@@ -151,7 +151,7 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
       {section === "pos-definitions" && <PosDefinitions outlets={posOutlets ?? []} tables={posTables ?? []} departments={departments ?? []} revenueCodes={revenueCodes ?? []} hotelId={hotel.id} canManage={canManagePos} s={s}/>}
       {section === "agencies" && <Agencies rows={agencies ?? []} rateTypes={rateTypes ?? []} hotelId={hotel.id} s={s}/>}
       {section === "channels" && <Channels rows={channels ?? []} agencies={agencies ?? []} hotelId={hotel.id} s={s}/>}
-      {section === "kbs" && <Placeholder title={s.sections.kbs} text={s.placeholders.kbs}/>}
+      {section === "kbs" && <Card><CardHeader><CardTitle>{s.sections.kbs}</CardTitle><CardDescription>{s.placeholders.kbs}</CardDescription></CardHeader><CardContent className="flex flex-wrap gap-2"><Link className="inline-flex h-10 items-center rounded-xl bg-primary px-4 text-sm text-primary-foreground" href="/police-list">{s.placeholders.kbsList}</Link><Link className="inline-flex h-10 items-center rounded-xl border px-4 text-sm" href="/settings?section=hotel-defaults&open=notification">{s.placeholders.kbsSettings}</Link></CardContent></Card>}
       {section === "einvoice" && <Placeholder title={s.sections.einvoice} text={s.placeholders.einvoice}/>}
       {section === "team" && <Team members={members ?? []} s={s}/>}
       {section === "system-health" && <ErrorLogExport rows={errorLogs ?? []}/>}

@@ -36,7 +36,7 @@ Modüller:
 | **Gün sonu** | Yukarıdaki süreç + işletme tarihi | ✅ Bölüm 1 — `/night-audit` |
 | Fiyat / müsaitlik | Plan, takvim, kısıtlar, çocuk | ✅ Var |
 | **Raporlar** | Yönetici raporu (doluluk/ADR/RevPAR), geliş-ayrılış-konaklayan listeleri, polis listesi, kasa raporu | 🟡 Yönetici raporu ✅ (Bölüm 2), polis listesi Bölüm 3 |
-| KBS | Emniyet/Jandarma bildirim listesi | ❌ Ayar ekranı placeholder |
+| KBS | Emniyet/Jandarma bildirim listesi | 🟡 Bölüm 3: liste + kimlik kontrolü + CSV ✅; web servisi gönderimi bekliyor (otelin KBS hesabı gerekli) |
 | Kullanıcı / yetki | Rol matrisi, DB tarafı RLS | ✅ Var |
 | Kanal / booking engine | Web sitesi + motor, ARI feed | ✅ Var |
 
@@ -70,7 +70,9 @@ Modüller:
   anlık görüntüleri) için doluluk/ADR/RevPAR/oda geliri + dönem toplamı ve
   ileriye dönük on-the-books tahmini (`lib/reports/manager.ts`). Geliş/ayrılış/
   konaklayan listeleri Rezervasyon Merkezi filtrelerinde zaten mevcut.
-- **Bölüm 3 — KBS / polis listesi**: konaklayan misafir bildirim listesi (CSV)
-  ve KBS ayar ekranının canlandırılması.
+- **Bölüm 3 — KBS / polis listesi** ✅: `/police-list` — günlük giriş, çıkış ve
+  konaklayan listeleri (`lib/kbs/police-list.ts`), TCKN checksum ve eksik kimlik
+  alanı kontrolü, CSV dışa aktarma (`/police-list/export`), Ayarlar → KBS
+  bölümü artık placeholder değil. Kalan: KBS SOAP servisine otomatik gönderim.
 - **Bölüm 4 — Kat hizmetleri derinleştirme**: arıza (OOO) tarih aralığı + sebep,
   mobil kat görevlisi görünümü.

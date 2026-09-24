@@ -86,6 +86,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.frontOffice,
     },
     {
+      href: "/police-list",
+      label: nav.policeList,
+      icon: ClipboardList,
+      section: nav.sections.frontOffice,
+    },
+    {
       href: "/reservations/groups",
       label: nav.groups,
       icon: Users,
