@@ -61,6 +61,7 @@ export type HotelPermission =
   | "room.unassign"
   | "room.change"
   | "room.update_housekeeping"
+  | "housekeeping.assign"
   | "folio.read"
   | "folio.add_charge"
   | "folio.lock"
@@ -139,6 +140,8 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "room.change": ["owner", "manager", "front_office"],
   // Front office manages housekeeping state at the desk; housekeeping owns it.
   "room.update_housekeeping": ["owner", "manager", "front_office", "housekeeping"],
+  // Distributing the day's rooms between attendants — supervisor/desk duty.
+  "housekeeping.assign": ["owner", "manager", "front_office"],
   // ── folio ─────────────────────────────────────────────────────────────────
   "folio.read": ["owner", "manager", "front_office", "accounting"],
   "folio.add_charge": ["owner", "manager", "front_office", "accounting"],

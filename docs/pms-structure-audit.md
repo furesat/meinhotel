@@ -29,7 +29,7 @@ Modüller:
 |---|---|---|
 | Rezervasyon | Oluştur/değiştir/iptal/no-show, grup, opsiyon, depozit, iptal kuralları | ✅ Var (ayar güdümlü) |
 | Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — erken check-in koruması Bölüm 1'de eklendi |
-| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; tarihli arıza blokları Bölüm 4'te eklendi; görev atama yok |
+| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | ✅ Pano, tarihli arıza blokları (Bölüm 4), görev atama + mobil 'Odalarım' (Bölüm 8) |
 | Folyo / kasa | Harcama, ödeme, düzeltme, pencere, kilit, ön kasa | ✅ Var |
 | Fatura | Taslak, kesim, iptal, toplu, cari | ✅ Var |
 | POS | Adisyon, oda hesabına aktarma | ✅ Var |
@@ -115,4 +115,12 @@ Modüller:
   sürüklemeyi yakalamaz. Sürükle-bırak ve sürükleyerek yeni rezervasyon
   bloklu geceye bırakılınca anında "oda dolu" uyarısı verir (sunucu zaten
   reddediyordu). Masaüstü davranışı bloksuz odalarda değişmedi.
+- **Bölüm 8 — Kat hizmetleri görev atama** ✅: `housekeeping_assignments`
+  (oda × gün, görev türü, görevli, durum). Kat Hizmetleri ekranında dağıtım
+  paneli (önerilen görev: çıkış / konaklayan / boş kirli / kontrol) ve kat
+  sırasına göre adil "Otomatik dağıt" (`lib/housekeeping/assignments.ts`,
+  puanlı yük). Görevliler için mobil `/housekeeping/my` "Odalarım": Başla →
+  Bitti; "Bitti" oda durumunu temiz / kontrol edildi yapar.
+  Ek hata düzeltmesi: Ayarlar → Ekip üyeleri ham kullanıcı kimliğiyle (UUID)
+  gösteriyordu; `hotel_member_directory` ile artık e-posta görünür.
 

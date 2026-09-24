@@ -68,6 +68,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.operations,
     },
     {
+      href: "/housekeeping/my",
+      label: nav.myRooms,
+      icon: Sparkles,
+      section: nav.sections.operations,
+    },
+    {
       href: "/guests",
       label: nav.guests,
       icon: Users,
