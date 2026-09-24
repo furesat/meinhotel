@@ -11,6 +11,7 @@
 // The server action executes this plan step by step; every step is idempotent,
 // so re-running a half-finished audit is safe.
 
+import { addDays } from "@/lib/calendar/date-range";
 import { canAuditDate } from "@/lib/night-audit/business-date";
 import type { NightAuditPolicy } from "@/lib/night-audit/policy";
 
@@ -53,6 +54,8 @@ export type NightAuditInput = {
   openPosChecks: number;
   /** Rooms under an active out-of-order block on the business date (room_blocks). */
   blockedRoomIds?: readonly string[];
+  /** Legal folio balance (calculate_reservation_balance) of stays that checked out on the date. */
+  checkoutBalances?: readonly { reservationId: string; openCents: number }[];
 };
 
 export type NightAuditIssueKind =
@@ -61,7 +64,8 @@ export type NightAuditIssueKind =
   | "pending_arrival"
   | "missing_room_price"
   | "zero_room_price"
-  | "open_pos_checks";
+  | "open_pos_checks"
+  | "open_checkout_folio";
 
 export type NightAuditIssue = {
   kind: NightAuditIssueKind;
@@ -105,6 +109,10 @@ export type NightAuditPlan = {
   /** Expected arrivals that never checked in, with the action the policy applies. */
   arrivalAction: NightAuditPolicy["expectedArrivalAction"];
   pendingArrivals: AuditReservation[];
+  /** Pending arrivals whose arrival moves to the next day (deUpdateNotCheckedInReservations). */
+  arrivalRolls: AuditReservation[];
+  /** Overdue in-house stays extended by one night (deExtendNotCheckedOutInhouse). */
+  extensions: AuditReservation[];
   postings: NightAuditPosting[];
   roomsToMark: string[];
   stats: NightAuditStats;
@@ -125,18 +133,30 @@ export function planNightAudit(input: NightAuditInput): NightAuditPlan {
 
   if (!canAuditDate(d, input.calendarToday)) issues.push({ kind: "future_date", severity: "blocker" });
 
+  const next = addDays(d, 1);
+
   // Guests who were due by the business date but never arrived.
   const pendingArrivals = input.reservations.filter((r) => r.status === "confirmed" && r.check_in <= d);
+  // "Keep" + deUpdateNotCheckedInReservations: the arrival moves to tomorrow
+  // (only while at least one night is left), so the booking keeps holding its
+  // room without counting as a stay that never started.
+  const arrivalRolls =
+    policy.expectedArrivalAction === "keep" && policy.rollPendingArrivals
+      ? pendingArrivals.filter((r) => r.check_out > next)
+      : [];
+  const rolledIds = new Set(arrivalRolls.map((r) => r.id));
   if (policy.expectedArrivalAction === "keep") {
-    for (const r of pendingArrivals)
+    for (const r of pendingArrivals.filter((r) => !rolledIds.has(r.id)))
       issues.push({ kind: "pending_arrival", severity: "warning", reservationId: r.id, roomNumber: r.room_number, guestName: r.guest_name });
   }
 
   const checkedIn = input.reservations.filter((r) => r.status === "checked_in");
 
-  // A guest still in house on/after the departure day: either check them out
-  // or extend the stay before the day can close (unless the hotel allows it).
-  for (const r of checkedIn.filter((r) => r.check_out <= d)) {
+  // A guest still in house on/after the departure day: check out before the day
+  // can close, or — when the hotel says so — the stay is extended by one night.
+  const overdue = checkedIn.filter((r) => r.check_out <= d);
+  const extensions = policy.allowOverdueDepartures ? overdue : [];
+  for (const r of overdue) {
     issues.push({
       kind: "overdue_departure",
       severity: policy.allowOverdueDepartures ? "warning" : "blocker",
@@ -146,7 +166,21 @@ export function planNightAudit(input: NightAuditInput): NightAuditPlan {
     });
   }
 
-  const inHouse = checkedIn.filter((r) => staysOn(r, d));
+  // Checked-out folios that still carry a balance (deCheckoutFoliosControl).
+  if (policy.checkCheckoutFolios) {
+    const departed = new Map(input.reservations.filter((r) => r.status === "checked_out").map((r) => [r.id, r]));
+    for (const b of input.checkoutBalances ?? []) {
+      const r = departed.get(b.reservationId);
+      if (!r || b.openCents === 0) continue;
+      issues.push({ kind: "open_checkout_folio", severity: "blocker", reservationId: r.id, roomNumber: r.room_number, guestName: r.guest_name, count: b.openCents });
+    }
+  }
+
+  // Tonight's in-house stays, including the ones the audit extends.
+  const inHouse = [
+    ...checkedIn.filter((r) => staysOn(r, d)),
+    ...extensions.map((r) => ({ ...r, check_out: next })),
+  ];
   const inHouseIds = new Set(inHouse.map((r) => r.id));
 
   // Accommodation postings: tonight plus any earlier unposted night of a stay
@@ -224,6 +258,8 @@ export function planNightAudit(input: NightAuditInput): NightAuditPlan {
     issues,
     arrivalAction: policy.expectedArrivalAction,
     pendingArrivals,
+    arrivalRolls,
+    extensions,
     postings,
     roomsToMark,
     stats,

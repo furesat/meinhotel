@@ -19,6 +19,8 @@ type Strings = {
   planPostings: string;
   planArrivals: Record<"keep" | "noShow" | "cancel", string>;
   planRooms: string;
+  planExtensions: string;
+  planRolls: string;
   planNoRooms: string;
   roomStatus: Record<"dirty" | "clean" | "inspected", string>;
   settingsHint: string;
@@ -76,6 +78,7 @@ const tr: Strings = {
     missing_room_price: "Bu gece için oda fiyatı yok — folyoya ücret işlenmeyecek.",
     zero_room_price: "Bu gece oda fiyatı sıfır (ayar gereği engel).",
     open_pos_checks: "Açık POS adisyonu var: {n}",
+    open_checkout_folio: "Çıkış yapmış ama folyo bakiyesi kapanmamış (ayar gereği engel).",
   },
   plan: "Gün sonunda yapılacaklar",
   planPostings: "{n} gece oda ücreti folyoya işlenecek ({amount})",
@@ -85,6 +88,8 @@ const tr: Strings = {
     cancel: "{n} gelmeyen rezervasyon iptal edilecek",
   },
   planRooms: "{n} dolu oda '{status}' durumuna alınacak",
+  planExtensions: "{n} çıkışı geçmiş konaklama bir gece uzatılacak",
+  planRolls: "{n} gelmeyen rezervasyonun girişi ertesi güne kaydırılacak",
   planNoRooms: "Oda durumları değişmeyecek",
   roomStatus: { dirty: "Kirli", clean: "Temiz", inspected: "Kontrol edildi" },
   settingsHint: "Davranış Ayarlar → Otel tanımları → Gün sonu ve Kat hizmetleri gruplarından gelir.",
@@ -142,6 +147,7 @@ const de: Strings = {
     missing_room_price: "Kein Zimmerpreis für diese Nacht — es wird nichts gebucht.",
     zero_room_price: "Zimmerpreis dieser Nacht ist 0 (laut Einstellung ein Hindernis).",
     open_pos_checks: "Offene POS-Rechnungen: {n}",
+    open_checkout_folio: "Ausgecheckt, aber Folio-Saldo offen (laut Einstellung ein Hindernis).",
   },
   plan: "Was der Tagesabschluss erledigt",
   planPostings: "{n} Logisnacht/-nächte werden gebucht ({amount})",
@@ -151,6 +157,8 @@ const de: Strings = {
     cancel: "{n} nicht angereiste Reservierung(en) werden storniert",
   },
   planRooms: "{n} belegte Zimmer werden auf '{status}' gesetzt",
+  planExtensions: "{n} überfällige Aufenthalt(e) werden um eine Nacht verlängert",
+  planRolls: "{n} nicht angereiste Reservierung(en) werden auf morgen verschoben",
   planNoRooms: "Zimmerstatus bleibt unverändert",
   roomStatus: { dirty: "Schmutzig", clean: "Sauber", inspected: "Inspiziert" },
   settingsHint: "Verhalten aus Einstellungen → Hoteldefinitionen → Tagesabschluss und Housekeeping.",
@@ -208,6 +216,7 @@ const en: Strings = {
     missing_room_price: "No room price for tonight — nothing will be posted.",
     zero_room_price: "Tonight's room price is zero (a blocker by hotel setting).",
     open_pos_checks: "Open POS checks: {n}",
+    open_checkout_folio: "Checked out but the folio balance is still open (a blocker by hotel setting).",
   },
   plan: "What the night audit will do",
   planPostings: "{n} room night(s) will be posted ({amount})",
@@ -217,6 +226,8 @@ const en: Strings = {
     cancel: "{n} reservation(s) that did not arrive are cancelled",
   },
   planRooms: "{n} occupied room(s) are set to '{status}'",
+  planExtensions: "{n} overdue stay(s) are extended by one night",
+  planRolls: "{n} reservation(s) that did not arrive move their arrival to tomorrow",
   planNoRooms: "Room statuses stay unchanged",
   roomStatus: { dirty: "Dirty", clean: "Clean", inspected: "Inspected" },
   settingsHint: "Behaviour comes from Settings → Hotel definitions → Day end and Housekeeping.",

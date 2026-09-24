@@ -96,3 +96,18 @@ Modüller:
   boşsa; yalnızca owner/manager). Her düzeltme neden ister ve
   `reservation_lifecycle_events` tablosuna yazılır. Komut menüsünde ve ortak
   neden diyaloğunda.
+- **Bölüm 6 — Önceki turdan kalan açıklar** ✅:
+  - `create_public_booking` yarış kontrolü OOO bloklarını gece gece sayar
+    (`20260925130000_public_booking_room_blocks.sql`, imza ve yetkiler aynı).
+  - Room rack kartları aktif / planlı bloğu gösterir.
+  - Gün sonu ayarları canlandı: `deCheckoutFoliosControl` (çıkış yapmış folyoda
+    açık bakiye → engel), `deExtendNotCheckedOutInhouse` (çıkışı geçmiş
+    konaklama gerçekten bir gece uzatılır), `deUpdateNotCheckedInReservations`
+    ("koru" modunda gelmeyenin girişi ertesi güne kayar), `deOptionsNotEditable`
+    (gün sonu ayarlarını yalnızca otel sahibi değiştirebilir).
+  - Bilinçli olarak okunmayanlar: `deAsync` (gün sonu zaten tek istekte
+    çalışıyor), `dePrepaidFolioBalanceStop` (sistemde "peşin folyo" kavramı
+    yok), `deCancelRoomChangePlans` (planlı oda değişimi kavramı yok),
+    `deRepriceDailyEntries` (anlaşılan gecelik fiyat sözleşmedir; gün sonunda
+    sessizce yeniden fiyatlamak yanlış olur).
+

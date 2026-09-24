@@ -80,3 +80,14 @@ export function outOfOrderRangesByRoom(blocks: readonly RoomBlock[]): Map<string
   }
   return map;
 }
+
+/**
+ * The block a room card should show: the one covering `today`, else the
+ * earliest upcoming one. Released blocks are ignored.
+ */
+export function currentOrNextBlock(blocks: readonly RoomBlock[], roomId: string, today: string): RoomBlock | null {
+  const mine = blocks
+    .filter((b) => b.room_id === roomId && isActiveBlock(b) && b.end_date > today)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  return mine.find((b) => b.start_date <= today) ?? mine[0] ?? null;
+}

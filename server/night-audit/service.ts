@@ -25,6 +25,8 @@ export type NightAuditResults = {
   postedNights: number;
   postedCents: number;
   roomsMarked: number;
+  extendedStays?: number;
+  rolledArrivals?: number;
   failures: string[];
 };
 
@@ -131,6 +133,18 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     nightPrices = (data ?? []).map((n: any) => ({ ...n, final_cents: Number(n.final_cents ?? 0) }));
   }
 
+  // Legal folio balance of today's departures (deCheckoutFoliosControl only).
+  let checkoutBalances: { reservationId: string; openCents: number }[] = [];
+  if (policy.checkCheckoutFolios) {
+    const departed = reservations.filter((r) => r.status === "checked_out" && r.check_out === d);
+    checkoutBalances = await Promise.all(
+      departed.map(async (r) => {
+        const { data } = await supabase.rpc("calculate_reservation_balance" as never, { p_hotel_id: hotel.id, p_reservation_id: r.id } as never);
+        return { reservationId: r.id, openCents: Number((data as { open_cents?: number } | null)?.open_cents ?? 0) };
+      }),
+    );
+  }
+
   const plan = planNightAudit({
     businessDate: d,
     calendarToday,
@@ -140,6 +154,7 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     nightPrices,
     rooms: rooms.data ?? [],
     openPosChecks: pos.error ? 0 : Number(pos.count ?? 0),
+    checkoutBalances,
     blockedRoomIds: [...outOfOrderRoomIdsOn((blocks.data ?? []) as RoomBlock[], d)],
   });
 

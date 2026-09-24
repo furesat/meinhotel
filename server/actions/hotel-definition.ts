@@ -4,7 +4,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { dayEndSettingsLocked } from "@/lib/night-audit/policy";
 import { createClient } from "@/lib/supabase/server";
 import { hotelDefinitionSchemas } from "@/lib/validations/hotel-definition";
 import { setup03Schemas, SETUP03_GROUPS } from "@/lib/validations/hotel-definition-fields";
@@ -66,8 +67,11 @@ export async function saveHotelDefinitionGroupAction(formData: FormData) {
   const schema = allSchemas[group];
   if (!schema) fail("profile", "Unknown settings group.");
 
-  const hotel = await getCurrentHotel();
+  const membership = await getCurrentMembership();
+  const hotel = membership?.hotel;
   if (!hotel) fail(group, "Create a hotel first.");
+  if (group === "dayEnd" && dayEndSettingsLocked((hotel as any).settings, membership?.role))
+    fail(group, "Gün sonu ayarları kilitli (\"Gün sonu seçenekleri değiştirilemez\"). Yalnızca otel sahibi değiştirebilir.");
 
   const shape = schema.shape;
   const raw: Record<string, unknown> = {};

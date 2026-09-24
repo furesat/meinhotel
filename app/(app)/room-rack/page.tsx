@@ -12,7 +12,9 @@ import { ReservationBarMenu, RoomRackCardMenu } from "@/components/front-office/
 import { Card, CardContent } from "@/components/ui/card";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { currentOrNextBlock, type RoomBlock } from "@/lib/housekeeping/room-blocks";
+import { roomBlockStrings } from "@/lib/housekeeping/room-blocks-i18n";
 import {
   hotelToday,
   isArrivalToday,
@@ -44,7 +46,8 @@ export default async function RoomRackPage({
   const t = await getTranslations();
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
-  const [roomsResult, reservationsResult, roomStaysResult] = await Promise.all([
+  const blockStrings = roomBlockStrings[await getAppLanguage()];
+  const [roomsResult, reservationsResult, roomStaysResult, blocksResult] = await Promise.all([
     supabase
       .from("rooms")
       .select(
@@ -70,7 +73,16 @@ export default async function RoomRackPage({
       .lte("check_in", today)
       .gt("check_out", today)
       .in("status", ["reserved", "in_house"]),
+    // Current + upcoming out-of-order periods (missing table → none).
+    (supabase.from("room_blocks" as never) as any)
+      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+      .eq("hotel_id", hotel.id)
+      .is("released_at", null)
+      .gt("end_date", today)
+      .order("start_date")
+      .limit(1000),
   ]);
+  const roomBlocks = (blocksResult.data ?? []) as RoomBlock[];
   const queryError =
     roomsResult.error ?? reservationsResult.error ?? roomStaysResult.error;
   const reservations = (reservationsResult.data ??
@@ -182,6 +194,8 @@ export default async function RoomRackPage({
             today={today}
             hotelId={hotel.id}
             t={t}
+            block={currentOrNextBlock(roomBlocks, room.id, today)}
+            blockStrings={blockStrings}
           />
         ))}
       </div>
@@ -200,7 +214,11 @@ function RoomRackCard({
   today,
   hotelId,
   t,
+  block,
+  blockStrings,
 }: {
+  block: RoomBlock | null;
+  blockStrings: (typeof roomBlockStrings)["tr"];
   room: FrontOfficeRoom;
   stay?: FrontOfficeReservation & {
     roomStay?: any;
@@ -297,6 +315,18 @@ function RoomRackCard({
                 <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
                   {t.roomRack.departureToday}
                 </span>
+              ) : null}
+              {block ? (
+                <Link
+                  href="/housekeeping"
+                  title={block.reason ?? undefined}
+                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    block.start_date <= today ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {block.start_date <= today ? blockStrings.activeNow : blockStrings.upcoming}:{" "}
+                  {blockStrings.kinds[block.kind as keyof typeof blockStrings.kinds] ?? block.kind} · {block.start_date} → {block.end_date}
+                </Link>
               ) : null}
               {room.housekeeping_status === "out_of_order" ? (
                 <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">

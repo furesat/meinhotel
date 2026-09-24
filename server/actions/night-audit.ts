@@ -20,7 +20,8 @@ import { appErrorMessage, isAppError } from "@/lib/app-errors";
 import { getAppLanguage } from "@/lib/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { fillText, nightAuditStrings } from "@/lib/night-audit/i18n";
-import { pmsErrorMessage, transitionPmsReservation } from "@/lib/reservations/transactions";
+import { addDays } from "@/lib/calendar/date-range";
+import { pmsErrorMessage, setPmsReservationPlacement, transitionPmsReservation } from "@/lib/reservations/transactions";
 import { createClient } from "@/lib/supabase/server";
 import { actionError, actionErrorLogged, actionNotice, formString } from "@/server/actions/helpers";
 import { loadNightAuditContext, type NightAuditResults } from "@/server/night-audit/service";
@@ -66,7 +67,37 @@ export async function runNightAudit(formData: FormData) {
     auditId = inserted.id as string;
   }
 
-  const results: NightAuditResults = { noShows: 0, cancellations: 0, postedNights: 0, postedCents: 0, roomsMarked: 0, failures: [] };
+  const results: NightAuditResults = { noShows: 0, cancellations: 0, postedNights: 0, postedCents: 0, roomsMarked: 0, extendedStays: 0, rolledArrivals: 0, failures: [] };
+  const nextDay = addDays(plan.businessDate, 1);
+  const who = (r: { room_number?: string | null; guest_name?: string | null }) => `${r.room_number ?? "—"} ${r.guest_name ?? ""}`.trim();
+
+  // 1b) Overdue in-house stays extended by one night (deExtendNotCheckedOutInhouse).
+  for (const stay of plan.extensions) {
+    const outcome = await setPmsReservationPlacement(supabase, {
+      hotelId: hotel.id,
+      reservationId: stay.id,
+      roomId: stay.room_id,
+      checkIn: null,
+      checkOut: nextDay,
+      auto: false,
+    });
+    if (outcome.ok) results.extendedStays = (results.extendedStays ?? 0) + 1;
+    else results.failures.push(`${who(stay)}: ${pmsErrorMessage(outcome.code, outcome.detail)}`);
+  }
+
+  // 1c) Arrivals that did not show move to tomorrow (deUpdateNotCheckedInReservations).
+  for (const arrival of plan.arrivalRolls) {
+    const outcome = await setPmsReservationPlacement(supabase, {
+      hotelId: hotel.id,
+      reservationId: arrival.id,
+      roomId: arrival.room_id,
+      checkIn: nextDay,
+      checkOut: null,
+      auto: false,
+    });
+    if (outcome.ok) results.rolledArrivals = (results.rolledArrivals ?? 0) + 1;
+    else results.failures.push(`${who(arrival)}: ${pmsErrorMessage(outcome.code, outcome.detail)}`);
+  }
 
   // 2) Expected arrivals that never came.
   if (plan.arrivalAction !== "keep") {
