@@ -53,6 +53,8 @@ Modüller:
 
 | H7 ✅ | Oda "arızalı" işaretlenince gelecekteki TÜM tarihler için satışa kapanıyordu; belirli bir tadilat dönemi tanımlanamıyordu | Envanter kaybı / fazla satış | 4 |
 
+| H8 ✅ | Yaşam döngüsü tek yönlüydü: yanlış iptal / no-show, yanlış check-in veya yanlış check-out geri alınamıyordu; tek çare yeni rezervasyondu (folyo, kayıt kartı, fiyat geçmişi kaybolur) | Veri kaybı, çift kayıt | 5 |
+
 ## 3. Bölüm planı
 
 - **Bölüm 0 — Sağlam zemin** ✅: kırmızı testler düzeltildi, bu denetim yazıldı.
@@ -87,3 +89,10 @@ Modüller:
   kontrolünde blokları henüz saymıyor (arama zaten saydığı için pratikte yalnız
   eşzamanlı yarışta etkili; oda atamasında yine yakalanır); oda planı / room
   rack blokları görsel olarak göstermiyor; kat görevlisine görev atama yok.
+- **Bölüm 5 — Yaşam döngüsü düzeltmeleri** ✅: `reopen_pms_reservation` RPC'si
+  (mevcut geçiş fonksiyonuna dokunmadan): iptal/no-show'u geri al (oda satıldıysa
+  rezervasyon odasız aktif olur), check-in'i geri al (aynı gün, gecelik ücret
+  işlenmemişse), check-out'u geri al (aynı gün, fatura/folyo kilidi yoksa, oda
+  boşsa; yalnızca owner/manager). Her düzeltme neden ister ve
+  `reservation_lifecycle_events` tablosuna yazılır. Komut menüsünde ve ortak
+  neden diyaloğunda.

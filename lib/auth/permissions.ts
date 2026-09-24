@@ -38,6 +38,9 @@ export type HotelPermission =
   | "reservation.check_out"
   | "reservation.cancel"
   | "reservation.no_show"
+  | "reservation.reinstate"
+  | "reservation.undo_check_in"
+  | "reservation.undo_check_out"
   | "reservation.hard_delete"
   | "reservation.pricing_edit"
   | "reservation.pricing_override"
@@ -103,6 +106,11 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "reservation.check_out": ["owner", "manager", "front_office"],
   "reservation.cancel": ["owner", "manager", "front_office"],
   "reservation.no_show": ["owner", "manager", "front_office"],
+  // Lifecycle corrections (reopen_pms_reservation). Undoing a check-out reopens
+  // a settled folio, so it is manager-grade; the other two are desk duties.
+  "reservation.reinstate": ["owner", "manager", "front_office"],
+  "reservation.undo_check_in": ["owner", "manager", "front_office"],
+  "reservation.undo_check_out": ["owner", "manager"],
   "reservation.hard_delete": ["owner", "manager"],
   "reservation.pricing_edit": ["owner", "manager", "front_office"],
   "reservation.pricing_override": ["owner", "manager"],

@@ -62,6 +62,7 @@ export type PmsErrorCode =
   | "occupant_locked"
   | "reservation_update_conflict"
   | "arrival_not_due"
+  | "reopen_reason_required"
   | "forbidden"
   | "migration_unavailable"
   | "error";
@@ -92,6 +93,7 @@ const SQLSTATE_MAP: Record<string, PmsErrorCode> = {
   PT426: "occupant_locked",
   PT427: "reservation_update_conflict",
   PT434: "arrival_not_due",
+  PT435: "reopen_reason_required",
 };
 
 // Stable machine tokens (RAISE MESSAGE) — the secondary key when a proxy rewrites
@@ -113,6 +115,7 @@ const TOKEN_MAP: Record<string, PmsErrorCode> = {
   pms_occupant_locked: "occupant_locked",
   pms_reservation_update_conflict: "reservation_update_conflict",
   pms_arrival_not_due: "arrival_not_due",
+  pms_reopen_reason_required: "reopen_reason_required",
 };
 
 /**
@@ -125,7 +128,7 @@ export function isPmsMigrationUnavailable(error: DbError): boolean {
   if (error.code === "PGRST202" || error.code === "42883") return true;
   const msg = error.message ?? "";
   if (/could not find the function|schema cache/i.test(msg)) return true;
-  if (/function[^]*(?:create|update|set|transition|add|remove)_pms[^]*does not exist/i.test(msg)) return true;
+  if (/function[^]*(?:create|update|set|transition|add|remove|reopen)_pms[^]*does not exist/i.test(msg)) return true;
   return false;
 }
 
@@ -360,6 +363,26 @@ export function transitionPmsReservation(
   );
 }
 
+// ── 4b) Lifecycle corrections: reinstate / undo check-in / undo check-out ────
+export type ReopenAction = "reinstate" | "undo_check_in" | "undo_check_out";
+
+export function reopenPmsReservation(
+  db: any,
+  input: { hotelId: string; reservationId: string; action: ReopenAction; reason: string },
+): Promise<PmsResult<{ reservationId: string; status: string; roomReleased: boolean }>> {
+  return callRpc(
+    db,
+    "reopen_pms_reservation",
+    {
+      p_hotel_id: input.hotelId,
+      p_reservation_id: input.reservationId,
+      p_action: input.action,
+      p_reason: input.reason,
+    },
+    (data) => ({ reservationId: data.reservation_id, status: data.status, roomReleased: Boolean(data.room_released) }),
+  );
+}
+
 // ── 5) Add an additional guest ───────────────────────────────────────────────
 export function addPmsReservationGuest(
   db: any,
@@ -437,6 +460,8 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
       return detail === "no_show"
         ? "No-show can only be recorded from the arrival day on."
         : "Check-in is only possible from the arrival day on. Move the arrival date first for an early arrival.";
+    case "reopen_reason_required":
+      return "A reason is required for this correction.";
     case "forbidden":
       return "You are not a member of this hotel.";
     case "migration_unavailable":

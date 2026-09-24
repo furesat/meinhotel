@@ -15,6 +15,10 @@
 // same permission on every mutation (hiding a button is never authorization).
 
 import { hasPermission, type HotelPermission } from "@/lib/auth/permissions";
+import { canOfferReopen, type ReopenAction } from "@/lib/front-office/reservation-reopen";
+
+/** Targets of the shared reason dialog: cancel / no-show + lifecycle corrections. */
+export type StatusDialogTarget = "cancelled" | "no_show" | ReopenAction;
 
 export type ReservationCommandGroup =
   | "primary"
@@ -86,7 +90,7 @@ export type ReservationCommandRuntime = {
    *  requires one. */
   openStatusDialog: (
     reservationId: string,
-    targetStatus: "cancelled" | "no_show",
+    targetStatus: StatusDialogTarget,
   ) => void;
   bulkCheckIn: (
     reservationIds: string[],
@@ -303,6 +307,33 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
       return { ok: true };
     },
   },
+  ...(
+    [
+      ["reinstate", "Rezervasyonu geri al", "↺", "reservation.reinstate", 100],
+      ["undo-check-in", "Check-in'i geri al", "↶", "reservation.undo_check_in", 110],
+      ["undo-check-out", "Check-out'u geri al", "↷", "reservation.undo_check_out", 120],
+    ] as const
+  ).map(
+    ([id, label, glyph, permission, order]): ReservationCommand => {
+      const action = id.replace(/-/g, "_") as ReopenAction;
+      return {
+        id,
+        label,
+        glyph,
+        group: "stay",
+        order,
+        permission,
+        supportsSingle: true,
+        supportsMultiple: false,
+        isVisible: (ctx) => single(ctx) && Boolean(one(ctx)) && canOfferReopen(action, one(ctx), ctx.today),
+        isEnabled: () => true,
+        execute: (ctx, rt) => {
+          rt.openStatusDialog(ctx.reservationIds[0], action);
+          return { ok: true };
+        },
+      };
+    },
+  ),
   {
     id: "assign-room",
     label: "Oda ata (otomatik)",

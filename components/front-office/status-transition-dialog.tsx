@@ -22,9 +22,15 @@ import {
   loadCancellationReasons,
   type CancellationReasonOption,
 } from "@/server/actions/cancellation";
-import { changeReservationStatus } from "@/server/actions/reservations";
+import { changeReservationStatus, reopenReservation } from "@/server/actions/reservations";
+import { REOPEN_LABELS, type ReopenAction } from "@/lib/front-office/reservation-reopen";
+import type { StatusDialogTarget } from "@/lib/front-office/reservation-commands";
 
-type TargetStatus = "cancelled" | "no_show";
+type TargetStatus = StatusDialogTarget;
+
+function isReopen(target: TargetStatus): target is ReopenAction {
+  return target === "reinstate" || target === "undo_check_in" || target === "undo_check_out";
+}
 
 type OpenArgs = { reservationId: string; targetStatus: TargetStatus; onDone?: () => void };
 
@@ -43,6 +49,9 @@ export function useStatusTransitionDialog(): DialogApi {
 const LABEL: Record<TargetStatus, { title: string; verb: string }> = {
   cancelled: { title: "Rezervasyonu iptal et", verb: "İptal et" },
   no_show: { title: "No-show işaretle", verb: "No-show işaretle" },
+  reinstate: REOPEN_LABELS.reinstate,
+  undo_check_in: REOPEN_LABELS.undo_check_in,
+  undo_check_out: REOPEN_LABELS.undo_check_out,
 };
 
 function reasonsFor(status: TargetStatus, reasons: CancellationReasonOption[]): CancellationReasonOption[] {
@@ -74,7 +83,7 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
 
   // Load the hotel's active reasons + required-policy each time the dialog opens.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !args || isReopen(args.targetStatus)) return;
     let cancelled = false;
     loadCancellationReasons()
       .then((result) => {
@@ -91,7 +100,7 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, args]);
 
   const api = useMemo<DialogApi>(() => ({ openStatusDialog }), [openStatusDialog]);
 
@@ -106,6 +115,32 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
 
   function submit() {
     if (!args) return;
+    const current = args;
+    const reopenAction = current.targetStatus;
+    if (isReopen(reopenAction)) {
+      // Lifecycle corrections: a written reason is mandatory (audit trail).
+      if (!note.trim()) {
+        setError("Bir açıklama / neden yazın.");
+        return;
+      }
+      setError(null);
+      startTransition(async () => {
+        try {
+          const result = await reopenReservation({ id: current.reservationId, action: reopenAction, reason: note.trim() });
+          if (!result.ok) {
+            setError(result.error);
+            return;
+          }
+          current.onDone?.();
+          router.refresh();
+          close();
+          if (result.roomReleased) window.alert("Oda bu arada dolduğu için rezervasyon odasız aktif edildi. Yeni oda atayın.");
+        } catch {
+          setError("İşlem tamamlanamadı. Tekrar deneyin.");
+        }
+      });
+      return;
+    }
     if (mustPickReason && !reasonId) {
       setError("İptal nedeni seçilmesi gerekiyor.");
       return;
@@ -149,12 +184,14 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
           <div className="w-full max-w-sm rounded-2xl bg-[var(--pms-surface)] p-5 shadow-2xl">
             <h2 className="text-sm font-bold text-[var(--pms-text)]">{LABEL[target].title}</h2>
             <p className="mt-1 text-[12px] text-[var(--pms-text-dim)]">
-              {target === "cancelled"
-                ? "Rezervasyon iptal edilecek."
-                : "Rezervasyon no-show olarak işaretlenecek."}
+              {isReopen(target)
+                ? REOPEN_LABELS[target].body
+                : target === "cancelled"
+                  ? "Rezervasyon iptal edilecek."
+                  : "Rezervasyon no-show olarak işaretlenecek."}
             </p>
 
-            {options.length ? (
+            {!isReopen(target) && options.length ? (
               <label className="mt-4 block">
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--pms-text-faint)]">
                   Neden{mustPickReason ? " *" : ""}
@@ -179,13 +216,13 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
 
             <label className="mt-3 block">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--pms-text-faint)]">
-                Açıklama
+                {isReopen(target) ? "Neden *" : "Açıklama"}
               </span>
               <textarea
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={2}
-                placeholder="Opsiyonel açıklama"
+                placeholder={isReopen(target) ? "Örn. yanlış rezervasyon iptal edildi" : "Opsiyonel açıklama"}
                 className="mt-1 w-full resize-none rounded-lg border border-[var(--pms-border)] bg-[var(--pms-card)] px-2.5 py-2 text-[13px] text-[var(--pms-text)]"
               />
             </label>
@@ -207,7 +244,7 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
                 type="button"
                 onClick={submit}
                 disabled={pending}
-                className="rounded-lg bg-[var(--pms-red)] px-3 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
+                className={`rounded-lg px-3 py-2 text-[13px] font-semibold text-white disabled:opacity-60 ${isReopen(target) ? "bg-[var(--pms-accent)]" : "bg-[var(--pms-red)]"}`}
               >
                 {pending ? "İşleniyor…" : LABEL[target].verb}
               </button>
