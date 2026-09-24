@@ -139,6 +139,12 @@ const single = (ctx: ReservationCommandContext) => ctx.reservationIds.length ===
 const tab = (id: string, tabId: string, hash?: string) =>
   `/reservations?selected=${id}&tab=${tabId}${hash ? `#${hash}` : ""}`;
 const ACTIVE = new Set(["inquiry", "confirmed", "checked_in"]);
+// Mirrors the DB arrival guard (pms_assert_arrival_due): no check-in before the
+// arrival day. An unknown `today` never disables — the server stays authoritative.
+const arrivalDue = (r: ReservationCommandReservation, today: string) =>
+  !today || !r.checkIn || r.checkIn <= today;
+const checkInEligible = (r: ReservationCommandReservation, today: string) =>
+  r.status === "confirmed" && Boolean(r.roomId) && arrivalDue(r, today);
 
 /** The single source of truth. Every command here is REAL — it maps onto an
  *  implemented navigation target or hardened server action. Unimplemented
@@ -190,17 +196,18 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     supportsSingle: true,
     supportsMultiple: true,
     isVisible: (ctx) => ctx.reservations.some((r) => r.status === "confirmed"),
-    isEnabled: (ctx) =>
-      ctx.reservations.some((r) => r.status === "confirmed" && Boolean(r.roomId)),
+    isEnabled: (ctx) => ctx.reservations.some((r) => checkInEligible(r, ctx.today)),
     disabledReason: (ctx) => {
       const candidates = ctx.reservations.filter((r) => r.status === "confirmed");
       if (!candidates.length) return "Check-in yalnızca onaylı rezervasyonlar için yapılabilir.";
       if (!candidates.some((r) => r.roomId)) return "Check-in için önce oda atayın.";
+      if (!candidates.some((r) => r.roomId && arrivalDue(r, ctx.today)))
+        return "Check-in en erken giriş gününde yapılabilir. Erken gelişte önce giriş tarihini değiştirin.";
       return null;
     },
     execute: async (ctx, rt) => {
       const eligible = ctx.reservations
-        .filter((r) => r.status === "confirmed" && r.roomId)
+        .filter((r) => checkInEligible(r, ctx.today))
         .map((r) => r.id);
       if (ctx.reservationIds.length === 1) {
         return rt.changeStatus(ctx.reservationIds[0], "checked_in");
@@ -288,7 +295,9 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
     supportsMultiple: false,
     destructive: true,
     isVisible: (ctx) => single(ctx) && one(ctx)?.status === "confirmed",
-    isEnabled: () => true,
+    isEnabled: (ctx) => Boolean(one(ctx)) && arrivalDue(one(ctx), ctx.today),
+    disabledReason: (ctx) =>
+      one(ctx) && !arrivalDue(one(ctx), ctx.today) ? "No-show en erken giriş gününde işaretlenebilir." : null,
     execute: (ctx, rt) => {
       rt.openStatusDialog(ctx.reservationIds[0], "no_show");
       return { ok: true };

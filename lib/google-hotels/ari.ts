@@ -21,6 +21,8 @@ export type AriPhysicalRoom = {
   categoryId: string | null;
   /** Rooms out of order are excluded from sellable inventory. */
   outOfOrder?: boolean;
+  /** Date-ranged out-of-order periods [start, end): excluded on those nights only. */
+  blockedRanges?: { start: string; end: string }[];
 };
 
 export type AriReservation = {
@@ -131,9 +133,11 @@ export function buildAriSnapshot({
   rateRows: AriRateRow[];
 }): AriRoomTypeSnapshot {
   const categorySet = new Set(roomType.categoryIds);
-  const physical = rooms.filter(
+  const typeRooms = rooms.filter(
     (room) => room.categoryId && categorySet.has(room.categoryId) && !room.outOfOrder,
-  ).length;
+  );
+  const physicalOn = (date: string) =>
+    typeRooms.filter((room) => !(room.blockedRanges ?? []).some((b) => b.start <= date && date < b.end)).length;
   const relevantReservations = reservations.filter((reservation) => {
     if (!BLOCKING_STATUSES.has(reservation.status)) return false;
     // A reservation with a physical room consumes inventory through that room's
@@ -156,7 +160,7 @@ export function buildAriSnapshot({
     const rate = bestRate.get(date);
     return {
       date,
-      available: Math.max(0, physical - occupied),
+      available: Math.max(0, physicalOn(date) - occupied),
       priceCents: rate ? rate.priceCents : null,
       currency: rate ? rate.currency : null,
       minStay: rate?.minStay ?? null,

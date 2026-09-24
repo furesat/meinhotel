@@ -61,6 +61,7 @@ export type PmsErrorCode =
   | "occupant_context_invalid"
   | "occupant_locked"
   | "reservation_update_conflict"
+  | "arrival_not_due"
   | "forbidden"
   | "migration_unavailable"
   | "error";
@@ -90,6 +91,7 @@ const SQLSTATE_MAP: Record<string, PmsErrorCode> = {
   PT430: "occupant_context_invalid",
   PT426: "occupant_locked",
   PT427: "reservation_update_conflict",
+  PT434: "arrival_not_due",
 };
 
 // Stable machine tokens (RAISE MESSAGE) — the secondary key when a proxy rewrites
@@ -110,6 +112,7 @@ const TOKEN_MAP: Record<string, PmsErrorCode> = {
   pms_occupant_context_invalid: "occupant_context_invalid",
   pms_occupant_locked: "occupant_locked",
   pms_reservation_update_conflict: "reservation_update_conflict",
+  pms_arrival_not_due: "arrival_not_due",
 };
 
 /**
@@ -430,6 +433,10 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
       return "An occupant has a completed registration and cannot be removed or changed. Cancel the registration first.";
     case "reservation_update_conflict":
       return "The reservation was changed by someone else. Reload and try again.";
+    case "arrival_not_due":
+      return detail === "no_show"
+        ? "No-show can only be recorded from the arrival day on."
+        : "Check-in is only possible from the arrival day on. Move the arrival date first for an early arrival.";
     case "forbidden":
       return "You are not a member of this hotel.";
     case "migration_unavailable":

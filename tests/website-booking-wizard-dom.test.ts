@@ -157,6 +157,7 @@ function setup(
       preselect: { roomTypeId: null, ratePlanId: null },
       askAddress: false,
       cancellationPolicy: "Kostenfrei bis 14 Tage vor Anreise.",
+      roomPreviews: [],
     }),
   );
 

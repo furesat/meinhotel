@@ -45,7 +45,7 @@ Next candidates (ask the owner which):
 2. Booking page multi-language (TR done; DE/EN via hotel default_language).
 3. Real Google Hotel Center hookup (needs owner's Google account; ARI feed is ready to be adapted to Transaction/OTA messages).
 4. Online payment on booking (deposit/prepayment).
-5. KBS (police reporting), day-end (gün sonu), housekeeping mobile — settings exist, modules unbuilt.
+5. KBS (police reporting), housekeeping mobile — settings exist, modules unbuilt. (Day-end/night audit is built: `/night-audit`, `lib/night-audit/*`, `night_audits` table; business date = last closed audit + 1.)
 6. Custom domain / real subdomain routing for the booking page (currently same-domain `/book/...`).
 
 ## Owner Workflow Notes

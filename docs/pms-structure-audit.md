@@ -1,0 +1,89 @@
+# PMS Yapı Denetimi — Olması Gereken vs. Mevcut (2026-09)
+
+Bu doküman, bir otel PMS'inin (Eptera / ElektraWeb / Opera sınıfı) olması gereken
+çekirdek yapısını tarif eder, MeinHotel'deki mevcut durumu buna karşı işaretler
+ve eksikleri/hataları **bölüm bölüm** giderme planını verir. Her bölüm ayrı commit
+olarak `claude/pms-structure-fixes-*` dalına ve aynı PR'a eklenir.
+
+## 1. Bir PMS'in omurgası (hedef model)
+
+Bir PMS'in her şeyi bağlayan üç kavramı vardır:
+
+1. **İşletme tarihi (business / program date)** — Otelin "bugünü" takvim günü
+   değil, en son kapanan gün sonunun ertesi günüdür. Check-in, no-show, gecelik
+   oda ücreti, kasa raporları ve faturalar bu tarihe bağlanır. Gün sonu yapılmadan
+   tarih ilerlemez.
+2. **Gün sonu (night audit)** — Her gecenin kapanış işlemi:
+   - Kontroller: gelmesi beklenen ama gelmeyen rezervasyonlar, çıkışı geçmiş ama
+     hâlâ konaklayanlar, açık POS adisyonları, fiyatı sıfır konaklamalar.
+   - İşlemler: konaklayan her oda için o gecenin oda ücretini folyoya postala,
+     gelmeyenleri no-show / iptal yap (ayara göre), dolu odaları kirli yap (ayara
+     göre), günün özetini (doluluk, ADR, RevPAR, gelir) sakla, tarihi ilerlet.
+   - Denetim izi: kim, ne zaman, hangi sonuçla kapattı.
+3. **Folyo defteri** — Tüm para hareketleri (oda, ekstra, ödeme, düzeltme) tek
+   yerde, geriye dönük silinmez, sadece düzeltme kaydıyla değişir.
+
+Modüller:
+
+| Modül | Olması gereken | Durum |
+|---|---|---|
+| Rezervasyon | Oluştur/değiştir/iptal/no-show, grup, opsiyon, depozit, iptal kuralları | ✅ Var (ayar güdümlü) |
+| Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — erken check-in koruması Bölüm 1'de eklendi |
+| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; tarihli arıza blokları Bölüm 4'te eklendi; görev atama yok |
+| Folyo / kasa | Harcama, ödeme, düzeltme, pencere, kilit, ön kasa | ✅ Var |
+| Fatura | Taslak, kesim, iptal, toplu, cari | ✅ Var |
+| POS | Adisyon, oda hesabına aktarma | ✅ Var |
+| **Gün sonu** | Yukarıdaki süreç + işletme tarihi | ✅ Bölüm 1 — `/night-audit` |
+| Fiyat / müsaitlik | Plan, takvim, kısıtlar, çocuk | ✅ Var |
+| **Raporlar** | Yönetici raporu (doluluk/ADR/RevPAR), geliş-ayrılış-konaklayan listeleri, polis listesi, kasa raporu | 🟡 Yönetici raporu ✅ (Bölüm 2), polis listesi Bölüm 3 |
+| KBS | Emniyet/Jandarma bildirim listesi | 🟡 Bölüm 3: liste + kimlik kontrolü + CSV ✅; web servisi gönderimi bekliyor (otelin KBS hesabı gerekli) |
+| Kullanıcı / yetki | Rol matrisi, DB tarafı RLS | ✅ Var |
+| Kanal / booking engine | Web sitesi + motor, ARI feed | ✅ Var |
+
+## 2. Tespit edilen hatalar
+
+| # | Hata | Etki | Bölüm |
+|---|---|---|---|
+| H1 | Test takımında 17 kırmızı test (terminoloji normalizasyonu ve yeni `roomPreviews` prop'u sonrası güncellenmemiş beklentiler) | CI/doğrulama güvenilmez | 0 ✅ |
+| H2 ✅ | Gelecek tarihli bir rezervasyona **bugünden check-in** yapılabiliyor (UI, toplu check-in ve DB fonksiyonu tarih kontrolü yapmıyor) | Doluluk, gecelik ücret ve polis bildirimi yanlış güne düşer | 1 |
+| H3 ✅ | Gecelik oda ücreti sadece elle "postala" ile folyoya düşüyor; unutulursa konaklama gelirsiz kalıyor | Gelir kaybı, çıkışta sürpriz bakiye | 1 |
+| H4 ✅ | Gelmeyen misafirler (no-show) hiçbir zaman otomatik işlenmiyor; oda envanteri bloke kalıyor | Satılabilir oda kaybı | 1 |
+| H5 ✅ | Gün sonu ayarları (`dayEnd.*`, `hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`) hiçbir akış tarafından okunmuyor | "Ölü tanım" | 1 |
+| H6 ✅ | Doluluk / ADR / RevPAR yönetici raporu yok; dashboard sadece anlık | Yönetim kararı verilemez | 2 |
+
+| H7 ✅ | Oda "arızalı" işaretlenince gelecekteki TÜM tarihler için satışa kapanıyordu; belirli bir tadilat dönemi tanımlanamıyordu | Envanter kaybı / fazla satış | 4 |
+
+## 3. Bölüm planı
+
+- **Bölüm 0 — Sağlam zemin** ✅: kırmızı testler düzeltildi, bu denetim yazıldı.
+- **Bölüm 1 — Gün sonu + işletme tarihi** ✅: `night_audits` tablosu (işletme
+  tarihi = son kapanan gün + 1), saf planlayıcı `lib/night-audit/*` (kontroller,
+  no-show/iptal, gecelik posting, kat hizmeti taraması, doluluk/ADR/RevPAR),
+  `server/actions/night-audit.ts`, `/night-audit` ekranı, `night_audit.run`
+  yetkisi, `reservations_arrival_due_guard` tetikleyicisi (H2–H5).
+
+  Canlanan ayarlar: `dayEnd.deExpectedArrivalStatus`, `deRoomPriceZeroStop`,
+  `deDayEndPosOpenTableControl`, `deExtendNotCheckedOutInhouse`,
+  `housekeeping.hkMarkAllDirtyAtDayEnd`, `hkDayEndOccupiedRoomStatus`.
+  Hâlâ okunmayanlar (sonraki tur): `deAsync`, `dePrepaidFolioBalanceStop`,
+  `deCheckoutFoliosControl`, `deCancelRoomChangePlans`, `deRepriceDailyEntries`,
+  `deUpdateNotCheckedInReservations`, `deOptionsNotEditable`.
+- **Bölüm 2 — Yönetici raporu** ✅: `/reports/manager` — kapanan günler (gün sonu
+  anlık görüntüleri) için doluluk/ADR/RevPAR/oda geliri + dönem toplamı ve
+  ileriye dönük on-the-books tahmini (`lib/reports/manager.ts`). Geliş/ayrılış/
+  konaklayan listeleri Rezervasyon Merkezi filtrelerinde zaten mevcut.
+- **Bölüm 3 — KBS / polis listesi** ✅: `/police-list` — günlük giriş, çıkış ve
+  konaklayan listeleri (`lib/kbs/police-list.ts`), TCKN checksum ve eksik kimlik
+  alanı kontrolü, CSV dışa aktarma (`/police-list/export`), Ayarlar → KBS
+  bölümü artık placeholder değil. Kalan: KBS SOAP servisine otomatik gönderim.
+- **Bölüm 4 — Tarihli arıza / bakım blokları** ✅: `room_blocks` tablosu
+  ([başlangıç, bitiş) + sebep, OOO / OOS), Kat Hizmetleri ekranında liste +
+  ekleme/kaldırma paneli. Tek çakışma kontrolü `pms_room_has_conflict` blokları
+  da görür (oluşturma, düzenleme, oda atama, check-in); PMS oda seçici
+  `maintenance_block` durumu gösterir; booking engine / Google ARI envanteri,
+  gün sonu ve yönetici raporu OOO blokladığı geceleri satılabilir odadan düşer.
+
+  Bilinen boşluklar (sonraki tur): `create_public_booking` RPC'si yarış
+  kontrolünde blokları henüz saymıyor (arama zaten saydığı için pratikte yalnız
+  eşzamanlı yarışta etkili; oda atamasında yine yakalanır); oda planı / room
+  rack blokları görsel olarak göstermiyor; kat görevlisine görev atama yok.

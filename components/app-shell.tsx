@@ -86,6 +86,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.frontOffice,
     },
     {
+      href: "/police-list",
+      label: nav.policeList,
+      icon: ClipboardList,
+      section: nav.sections.frontOffice,
+    },
+    {
       href: "/reservations/groups",
       label: nav.groups,
       icon: Users,
@@ -122,6 +128,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.finance,
     },
     {
+      href: "/night-audit",
+      label: nav.nightAudit,
+      icon: Calendar,
+      section: nav.sections.finance,
+    },
+    {
       href: "/pos",
       label: nav.pos,
       icon: ShoppingCart,
@@ -132,6 +144,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       label: nav.barPos,
       icon: ShoppingCart,
       section: nav.sections.finance,
+    },
+    {
+      href: "/reports/manager",
+      label: nav.managerReport,
+      icon: BarChart3,
+      section: nav.sections.management,
     },
     {
       href: "/reports/revenue",

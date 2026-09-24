@@ -8,6 +8,7 @@
 
 import { buildAriSnapshot } from "@/lib/google-hotels/ari";
 import { fetchInventoryReservations } from "@/lib/booking/reservation-inventory";
+import { outOfOrderRangesByRoom, type RoomBlock } from "@/lib/housekeeping/room-blocks";
 import { calculateQuote } from "@/lib/rate-engine/calculateQuote";
 import type { OnlineBookingSettings } from "@/lib/booking/settings";
 
@@ -56,7 +57,7 @@ export async function searchBookingOptions(
   online: OnlineBookingSettings,
   input: BookingSearchInput,
 ): Promise<BookingOption[]> {
-  const [roomTypesRes, categoriesRes, roomsRes, reservations, plansRes, ratesRes, bandsRes, childRulesRes, promoRes, taxRes, boardsRes] =
+  const [roomTypesRes, categoriesRes, roomsRes, reservations, plansRes, ratesRes, bandsRes, childRulesRes, promoRes, taxRes, boardsRes, blocksRes] =
     await Promise.all([
       db.from("room_types").select("*").eq("hotel_id", hotel.id).eq("active", true),
       db.from("room_categories").select("id, room_type_id").eq("hotel_id", hotel.id),
@@ -74,7 +75,16 @@ export async function searchBookingOptions(
       db.from("promotion_rules").select("*").eq("hotel_id", hotel.id).eq("active", true),
       db.from("tax_rules").select("*").eq("hotel_id", hotel.id).eq("active", true),
       db.from("board_types").select("id, name").eq("hotel_id", hotel.id),
+      // Out-of-order periods; a missing table (migration pending) reads as none.
+      db
+        .from("room_blocks")
+        .select("room_id, start_date, end_date, kind, released_at")
+        .eq("hotel_id", hotel.id)
+        .is("released_at", null)
+        .lt("start_date", input.checkOut)
+        .gt("end_date", input.checkIn),
     ]);
+  const blockRanges = outOfOrderRangesByRoom((blocksRes.data ?? []) as RoomBlock[]);
 
   const roomTypes = (roomTypesRes.data ?? []) as any[];
   const categories = (categoriesRes.data ?? []) as any[];
@@ -82,6 +92,7 @@ export async function searchBookingOptions(
     id: room.id as string,
     categoryId: (room.category_id ?? null) as string | null,
     outOfOrder: room.housekeeping_status === "out_of_order",
+    blockedRanges: blockRanges.get(room.id) ?? [],
   }));
   const plans = (plansRes.data ?? []) as any[];
   const rateRows = (ratesRes.data ?? []) as any[];

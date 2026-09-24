@@ -29,7 +29,7 @@ test('desk product keyboard selection previews major units and posts only produc
   assert.equal(calls[0].has('amount_cents'),false);
   assert.equal(calls[0].has('tax_rate_percent'),false);
   assert.match(String(calls[0].get('idempotency_key')),/^[a-f0-9-]{36}$/);
-  assert.match(ctx.container.textContent ?? '',/Charge recorded/);
+  assert.match(ctx.container.textContent ?? '',/Posting recorded/);
   ctx.unmount();
 });
 
@@ -43,7 +43,7 @@ test('pending locks editing and prevents double submission; refresh keeps the op
   ctx.rerender(view(action,{products:[{...props.products[0],price_gross_cents:500}]}));
   assert.equal(calls,1);
   finish();await flush();
-  assert.ok(ctx.getByRole('button',{name:'Add another charge'}));ctx.unmount();
+  assert.ok(ctx.getByRole('button',{name:'New posting'}));ctx.unmount();
 });
 
 for (const mode of ['thrown','returned'] as const) test(`uncertain ${mode} response retries identical payload after a catalog refresh`, async () => {
@@ -64,7 +64,7 @@ test('only explicit another charge after confirmed success creates a new token',
   const ctx=render(view(action));click(ctx.getByRole('button',{name:/Water/}));click(ctx.getByRole('button',{name:'Post'}));await flush();
   ctx.rerender(view(action));
   fireEvent.submit(ctx.container.querySelector('form')!);await flush();assert.equal(calls.length,1);
-  click(ctx.getByRole('button',{name:'Add another charge'}));
+  click(ctx.getByRole('button',{name:'New posting'}));
   click(ctx.getByRole('button',{name:/Water/}));click(ctx.getByRole('button',{name:'Post'}));await flush();
   assert.equal(calls.length,2);assert.notEqual(calls[0].get('idempotency_key'),calls[1].get('idempotency_key'));ctx.unmount();
 });

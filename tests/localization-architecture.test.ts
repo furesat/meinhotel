@@ -14,9 +14,11 @@ const root = resolve(import.meta.dirname, "..");
 const source = (path: string) => readFileSync(resolve(root, path), "utf8");
 
 test("central locale registry matches the runtime language list", () => {
-  const i18n = source("lib/i18n.ts");
-  const match = i18n.match(/export const languages = \[([^\]]+)\] as const;/);
-  assert.ok(match, "lib/i18n.ts must expose a literal languages list");
+  // lib/i18n.ts re-exports the list from the language-detection module.
+  assert.match(source("lib/i18n.ts"), /export const languages = AUTO_LANGUAGE_VALUES;/);
+  const detection = source("lib/language-detection.ts");
+  const match = detection.match(/export const AUTO_LANGUAGE_VALUES = \[([^\]]+)\] as const;/);
+  assert.ok(match, "lib/language-detection.ts must expose a literal languages list");
   const runtime = [...match[1].matchAll(/[\"']([^\"']+)[\"']/g)].map((m) => m[1]);
   assert.deepEqual(runtime, [...SUPPORTED_LOCALES]);
   assert.ok(SUPPORTED_LOCALES.includes(DEFAULT_LOCALE));
