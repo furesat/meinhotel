@@ -110,4 +110,9 @@ Modüller:
     yok), `deCancelRoomChangePlans` (planlı oda değişimi kavramı yok),
     `deRepriceDailyEntries` (anlaşılan gecelik fiyat sözleşmedir; gün sonunda
     sessizce yeniden fiyatlamak yanlış olur).
+- **Bölüm 7 — Resepsiyon takviminde arıza blokları** ✅: oda satırında bloklu
+  geceler taralı kırmızı çubukla (tür + sebep) görünür; çubuk tıklama /
+  sürüklemeyi yakalamaz. Sürükle-bırak ve sürükleyerek yeni rezervasyon
+  bloklu geceye bırakılınca anında "oda dolu" uyarısı verir (sunucu zaten
+  reddediyordu). Masaüstü davranışı bloksuz odalarda değişmedi.
 

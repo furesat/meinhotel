@@ -53,6 +53,11 @@ import { defaultGuestPickerAdapters } from "@/components/front-office/guest-pick
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
 import { receptionStrings } from "@/lib/front-office/reception-i18n";
+import { blocksByRoomInView, type RoomBlock } from "@/lib/housekeeping/room-blocks";
+import { roomBlockStrings } from "@/lib/housekeeping/room-blocks-i18n";
+
+// Stable default so memoised block lookups do not recompute on every render.
+const NO_ROOM_BLOCKS: RoomBlock[] = [];
 
 type ReceptionScreenProps = {
   today: string;
@@ -64,6 +69,8 @@ type ReceptionScreenProps = {
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
   guestReq?: GuestRequirements;
   defaultAdults?: number;
+  /** Active out-of-order / out-of-service periods (room_blocks). */
+  roomBlocks?: RoomBlock[];
 };
 
 type ViewMode = "timeline" | "grid" | "list";
@@ -162,6 +169,7 @@ export function ReceptionScreen({
   folioBalances,
   guestReq = EMPTY_GUEST_REQUIREMENTS,
   defaultAdults = 1,
+  roomBlocks = NO_ROOM_BLOCKS,
 }: ReceptionScreenProps) {
   const router = useRouter();
   const language = useAppLanguage();
@@ -633,6 +641,7 @@ export function ReceptionScreen({
                   currency={currency}
                   folioBalances={folioBalances}
                   highlightId={highlightId}
+                  roomBlocks={roomBlocks}
                 />
               ) : null}
               {view === "grid" ? (
@@ -768,7 +777,9 @@ function Timeline({
   currency,
   folioBalances,
   highlightId = null,
+  roomBlocks = NO_ROOM_BLOCKS,
 }: {
+  roomBlocks?: RoomBlock[];
   rooms: FrontOfficeRoom[];
   reservationsByRoom: Map<string, FrontOfficeReservation[]>;
   dates: string[];
@@ -786,7 +797,10 @@ function Timeline({
   folioBalances: Record<string, { paid: number; charges: number; refunds: number; balance: number }>;
   highlightId?: string | null;
 }) {
-  const ui = receptionStrings[useAppLanguage()];
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
+  const blockUi = roomBlockStrings[language];
+  const blocksByRoom = useMemo(() => blocksByRoomInView(roomBlocks, dates), [roomBlocks, dates]);
   const baseReservations = useMemo(
     () => Array.from(reservationsByRoom.values()).flat(),
     [reservationsByRoom],
@@ -962,13 +976,19 @@ function Timeline({
     checkOut: string,
     ignoreId?: string,
   ) {
-    return effectiveReservations.some(
-      (reservation) =>
-        reservation.id !== ignoreId &&
-        reservation.room_id === roomId &&
-        activeStatuses.includes(reservation.status) &&
-        reservation.check_in < checkOut &&
-        reservation.check_out > checkIn,
+    return (
+      effectiveReservations.some(
+        (reservation) =>
+          reservation.id !== ignoreId &&
+          reservation.room_id === roomId &&
+          activeStatuses.includes(reservation.status) &&
+          reservation.check_in < checkOut &&
+          reservation.check_out > checkIn,
+      ) ||
+      // Mirrors pms_room_has_conflict: an active room block also blocks the room.
+      roomBlocks.some(
+        (block) => block.room_id === roomId && !block.released_at && block.start_date < checkOut && block.end_date > checkIn,
+      )
     );
   }
   function dragPreviewPlacement() {
@@ -1354,6 +1374,30 @@ function Timeline({
                   />
                 );
               })()}
+              {(blocksByRoom.get(room.id) ?? []).map((block) => {
+                const metrics = reservationTimelineMetrics(
+                  { check_in: block.start_date, check_out: block.end_date } as FrontOfficeReservation,
+                  dates,
+                  timelineWidth,
+                );
+                const label = `${blockUi.kinds[block.kind as keyof typeof blockUi.kinds] ?? block.kind} · ${block.reason ?? ""}`;
+                return (
+                  <div
+                    key={`block-${block.id}`}
+                    data-room-block={block.id}
+                    aria-label={label}
+                    className="pointer-events-none absolute bottom-2 top-2 z-[1] flex items-center overflow-hidden rounded-lg border border-[var(--pms-red)] px-2 text-[11px] font-semibold text-[var(--pms-red)]"
+                    style={{
+                      left: `${metrics.left + 2}px`,
+                      width: `${Math.max(metrics.width - 4, 12)}px`,
+                      background:
+                        "repeating-linear-gradient(135deg, var(--pms-red-soft) 0 6px, transparent 6px 12px)",
+                    }}
+                  >
+                    <span className="truncate">⊘ {label}</span>
+                  </div>
+                );
+              })}
               {(effectiveReservationsByRoom.get(room.id) ?? []).map(
                 (reservation) => (
                   <ReservationBar

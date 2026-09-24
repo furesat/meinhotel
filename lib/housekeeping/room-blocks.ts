@@ -91,3 +91,18 @@ export function currentOrNextBlock(blocks: readonly RoomBlock[], roomId: string,
     .sort((a, b) => a.start_date.localeCompare(b.start_date));
   return mine.find((b) => b.start_date <= today) ?? mine[0] ?? null;
 }
+
+/** Active blocks per room that overlap the visible timeline window [first, last]. */
+export function blocksByRoomInView(blocks: readonly RoomBlock[], dates: readonly string[]): Map<string, RoomBlock[]> {
+  const map = new Map<string, RoomBlock[]>();
+  if (!dates.length) return map;
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  for (const b of blocks) {
+    if (!isActiveBlock(b) || b.start_date > last || b.end_date <= first) continue;
+    const list = map.get(b.room_id) ?? [];
+    list.push(b);
+    map.set(b.room_id, list);
+  }
+  return map;
+}
