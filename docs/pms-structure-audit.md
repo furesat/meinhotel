@@ -186,3 +186,12 @@ Modüller:
     Avusturya'da gece yarısı ile 01:00/02:00 arasındaki ödemeler önceki güne
     yazılıyordu. Artık otelin günü (saat dilimi) kullanılıyor; fiyat takvimi
     de otelin bugününden başlıyor.
+- **Bölüm 14 — RKSV hazır (imza sağlayıcısı bekleniyor)** ✅:
+  - Hata (yasal): kart ödemeleri `not_required` sayılıyordu; §131b BAO'ya göre
+    kart da Barumsatz'dır ve imzalanmalıdır. Artık nakit gibi.
+  - Hata (güvenlik): sağlayıcı erişim bilgisi tüm üyelerin okuyabildiği
+    `hotels.settings` içindeydi ve ayarlar sayfasına düz metin basılıyordu.
+    Artık `fiscal_provider_secrets` tablosunda, yalnızca yazılabilir.
+  - Fiş verisi (KDV grupları, Kassen-ID, fiş türü), hazırlık kontrol listesi,
+    bekleyen fişleri toplu imzalama, gün sonunda Monats-/Jahresbeleg uyarısı.
+  - Eksik olan tek şey: sertifikalı sağlayıcı adaptörü (hesap gerekir).

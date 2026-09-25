@@ -7,7 +7,9 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getFiscalizationProvider, fiscalSettings } from "@/lib/fiscalization";
-import type { FiscalizationPayment } from "@/lib/fiscalization/provider";
+import { buildPaymentReceipt, isBarumsatz, readRksvSettings, rksvMissing } from "@/lib/fiscalization/rksv";
+import { loadPaymentTaxBase } from "@/server/fiscalization/receipt-source";
+import { getRksvStrings } from "@/lib/fiscalization/rksv-i18n";
 import { createPaymentTransaction, paymentOutcomeMessage, shouldResumeFiscalization } from "@/lib/payments/transactions";
 import { paymentSchema } from "@/lib/validations/payments";
 import { formString } from "@/server/actions/helpers";
@@ -69,7 +71,7 @@ async function authorizePayment(hotelId: string, permission: HotelPermission, er
 }
 function revalidatePayments() { ["/payments", "/invoices", "/reservations", "/reception", "/front-cash", "/dashboard", "/room-rack"].forEach((p) => revalidatePath(p)); }
 
-type FiscalPaymentRow = { id: string; hotel_id: string; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; fiscal_status: string | null; fiscal_provider_request_key: string | null };
+type FiscalPaymentRow = { id: string; hotel_id: string; type: "charge" | "refund"; method: "cash" | "card" | "bank_transfer" | "online"; amount_cents: number; currency: string; paid_at: string; reference: string | null; fiscal_status: string | null; fiscal_provider_request_key: string | null; invoice_id?: string | null; pos_check_id?: string | null };
 type ServiceRpc = { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }> };
 
 async function loadFiscalPaymentRow(
@@ -79,15 +81,34 @@ async function loadFiscalPaymentRow(
 ): Promise<FiscalPaymentRow | null> {
   const { data } = await (supabase as any)
     .from("payments")
-    .select("id, hotel_id, type, method, amount_cents, currency, paid_at, reference, fiscal_status, fiscal_provider_request_key")
+    .select("id, hotel_id, type, method, amount_cents, currency, paid_at, reference, fiscal_status, fiscal_provider_request_key, invoice_id, pos_check_id")
     .eq("id", paymentId)
     .eq("hotel_id", hotelId)
     .maybeSingle();
   return (data as FiscalPaymentRow | null) ?? null;
 }
 
-async function finalizeFiscalization(payment: FiscalPaymentRow, mode: "none" | "provider", lang: AppLanguage) {
+/**
+ * Sign a cash/card payment through the configured provider. While the RKSV
+ * setup is incomplete (no provider / credentials / Kassen-ID / registration)
+ * or the VAT mix cannot be mapped to the RKSV buckets, the payment is NOT
+ * claimed: it stays 'pending' and is signed later ("sign pending receipts"),
+ * instead of being finalised as not_fiscalized with no way back.
+ */
+async function finalizeFiscalization(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  payment: FiscalPaymentRow,
+  hotelSettings: unknown,
+  lang: AppLanguage,
+) {
   const t = ui[lang];
+  if (!isBarumsatz(payment.method)) return { ok: true };
+  const mode = fiscalSettings(hotelSettings).fiscalization_mode;
+  const { data: status } = await (supabase as any).rpc("fiscal_provider_status", { p_hotel_id: payment.hotel_id });
+  const rksv = readRksvSettings(hotelSettings, Boolean((status as { configured?: boolean } | null)?.configured));
+  const { base, unmappedRates } = await loadPaymentTaxBase(supabase, payment);
+  const baseTotal = Object.values(base).reduce((sum, v) => sum + v, 0);
+  if (mode === "provider" && (rksvMissing(rksv, unmappedRates).length || baseTotal <= 0)) return { ok: true, deferred: true };
   const service = createServiceClient() as unknown as ServiceRpc | null;
   if (!service) return { ok: false, message: t.fiscalAccess };
   const claim = await service.rpc("claim_pms_payment_fiscalization", { p_payment_id: payment.id });
@@ -96,12 +117,17 @@ async function finalizeFiscalization(payment: FiscalPaymentRow, mode: "none" | "
   if (!claimed?.claimed) return { ok: true };
   const provider = getFiscalizationProvider(mode);
   try {
-    const input: FiscalizationPayment = {
-      id: payment.id, providerRequestKey: payment.fiscal_provider_request_key ?? `payment:${payment.hotel_id}:${payment.id}`,
-      type: payment.type, method: payment.method, amount_cents: payment.amount_cents, currency: payment.currency,
-      paid_at: payment.paid_at, reference: payment.reference,
-    };
-    const result = payment.type === "refund" ? await provider.refundCashTransaction(input) : await provider.signCashTransaction(input);
+    const receipt = buildPaymentReceipt({
+      paymentId: payment.id,
+      type: payment.type,
+      method: payment.method as "cash" | "card",
+      amountCents: payment.amount_cents,
+      paidAt: payment.paid_at,
+      currency: payment.currency,
+      cashRegisterId: rksv.cashRegisterId,
+      base,
+    });
+    const result = await provider.signReceipt(receipt);
     const final = await service.rpc("finalize_pms_payment_fiscalization", {
       p_payment_id: payment.id, p_status: result.status, p_receipt_id: result.receiptId,
       p_signature: result.signature, p_qr: result.qr, p_error: null,
@@ -133,7 +159,7 @@ export async function recordPayment(formData: FormData) {
   if (shouldResumeFiscalization(outcome)) {
     const data = await loadFiscalPaymentRow(supabase, outcome.paymentId, hotel.id);
     if (!data) fail(returnTo, t.fiscalLoad);
-    const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode, lang);
+    const fiscal = await finalizeFiscalization(supabase, data, hotel.settings, lang);
     revalidatePayments();
     if (!fiscal.ok) fail(returnTo, fiscal.message ?? t.fiscalFailed);
   }
@@ -148,9 +174,41 @@ export async function retryPaymentFiscalization(formData: FormData) {
   await authorizePayment(hotel.id, "payment.create", returnTo, lang);
   const supabase = await createClient();
   const data = await loadFiscalPaymentRow(supabase, paymentId, hotel.id);
-  if (!data || data.method !== "cash" || !["pending", "failed"].includes(data.fiscal_status ?? "")) fail(returnTo, t.cannotRetry);
-  const fiscal = await finalizeFiscalization(data, fiscalSettings(hotel.settings).fiscalization_mode, lang);
+  if (!data || !isBarumsatz(data.method) || !["pending", "failed"].includes(data.fiscal_status ?? "")) fail(returnTo, t.cannotRetry);
+  const fiscal = await finalizeFiscalization(supabase, data, hotel.settings, lang);
   revalidatePayments();
   if (!fiscal.ok) fail(returnTo, fiscal.message ?? t.fiscalFailed);
   redirect(returnTo);
+}
+
+/**
+ * Settings → RKSV "sign waiting receipts": once the provider is ready, sign
+ * every cash/card payment that was recorded while the setup was incomplete
+ * (fiscal_status pending) or whose signing failed. Oldest first, bounded.
+ */
+export async function signPendingReceipts() {
+  const lang = await getAppLanguage();
+  const t = ui[lang];
+  const back = "/settings?section=operations";
+  const user = await requireUser(); const hotel = await getCurrentHotel(user.id); if (!hotel) fail(back, t.noHotel);
+  await authorizePayment(hotel.id, "cash.review", back, lang);
+  const supabase = await createClient();
+  const { data } = await (supabase as any)
+    .from("payments")
+    .select("id")
+    .eq("hotel_id", hotel.id)
+    .in("method", ["cash", "card"])
+    .in("fiscal_status", ["pending", "failed"])
+    .order("paid_at", { ascending: true })
+    .limit(200);
+  let processed = 0;
+  for (const row of (data ?? []) as { id: string }[]) {
+    const payment = await loadFiscalPaymentRow(supabase, row.id, hotel.id);
+    if (!payment) continue;
+    const result = await finalizeFiscalization(supabase, payment, hotel.settings, lang);
+    if (result.ok && !("deferred" in result && result.deferred)) processed += 1;
+  }
+  revalidatePayments();
+  revalidatePath("/settings");
+  redirect(`${back}&message=${encodeURIComponent(getRksvStrings(lang).signed.replace("{n}", String(processed)))}`);
 }

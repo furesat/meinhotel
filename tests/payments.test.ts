@@ -37,7 +37,10 @@ describe("payments and fiscalization", () => {
   });
   it("NullProvider never signs or fakes fiscal receipts", async () => {
     const provider = new NullFiscalizationProvider();
-    const result = await provider.signCashTransaction({ id: "payment-1", providerRequestKey: "payment:hotel:payment-1", type: "charge", method: "cash", amount_cents: 100, currency: "EUR", paid_at: "2026-01-01T00:00:00Z" });
+    const result = await provider.signReceipt({
+      kind: "sale", cashRegisterId: "KASSE-1", reference: "payment:payment-1", occurredAt: "2026-01-01T00:00:00Z",
+      currency: "EUR", paymentMethod: "cash", amounts: { normal: 100, ermaessigt1: 0, ermaessigt2: 0, null: 0, besonders: 0 }, totalCents: 100,
+    });
     assert.equal(result.status, "not_fiscalized");
     assert.equal(result.signature, null);
     assert.equal((await provider.status()).ready, false);

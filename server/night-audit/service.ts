@@ -9,6 +9,7 @@ import { businessDateLagDays, resolveBusinessDate } from "@/lib/night-audit/busi
 import { planNightAudit, type AuditReservation, type NightAuditPlan, type NightAuditStats } from "@/lib/night-audit/plan";
 import { readNightAuditPolicy, type NightAuditPolicy } from "@/lib/night-audit/policy";
 import { outOfOrderRoomIdsOn, type RoomBlock } from "@/lib/housekeeping/room-blocks";
+import { fiscalSettings } from "@/lib/fiscalization";
 
 export type NightAuditHistoryRow = {
   id: string;
@@ -156,6 +157,8 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     openPosChecks: pos.error ? 0 : Number(pos.count ?? 0),
     checkoutBalances,
     blockedRoomIds: [...outOfOrderRoomIdsOn((blocks.data ?? []) as RoomBlock[], d)],
+    // Cash / card are taken unless the hotel switched cash handling off.
+    rksvReminders: fiscalSettings(hotel.settings).cash_handling_enabled,
   });
 
   return {

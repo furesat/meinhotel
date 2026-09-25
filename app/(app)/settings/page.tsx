@@ -23,6 +23,9 @@ import { BookingEngineSection } from "@/components/settings/booking-engine";
 import { WebsiteSection } from "@/components/settings/website";
 import { getWebsiteSettingsStrings } from "@/lib/website-settings-i18n";
 import { headers } from "next/headers";
+import { RksvPanel } from "@/components/settings/rksv-panel";
+import { readRksvSettings, rksvMissing, taxBreakdown } from "@/lib/fiscalization/rksv";
+import { getRksvStrings } from "@/lib/fiscalization/rksv-i18n";
 import { createRoomAction, deleteRoomAction, updateRoomAction } from "@/server/actions/rooms";
 import { createRoomCategoryAction, deleteRoomCategoryAction, updateRoomCategoryAction } from "@/server/actions/room-categories";
 import { addMemberByEmailAction, applyCountryDefaultsAction, createTaxRateAction, deleteProductAction, deleteTaxRateAction, removeMemberAction, updateBillingSettingsAction, updateMemberRoleAction, updateOperationalSettingsAction, updatePropertySettingsAction, updateTaxRateAction, createBoardTypeAction, updateBoardTypeAction, deleteBoardTypeAction, createRateTypeAction, updateRateTypeAction, deleteRateTypeAction, createDepartmentAction, updateDepartmentAction, deleteDepartmentAction, createDepartmentGroupAction, updateDepartmentGroupAction, deleteDepartmentGroupAction, createRevenueCodeAction, updateRevenueCodeAction, deleteRevenueCodeAction, createDefinitionProductAction, updateDefinitionProductAction, createAgencyAction, updateAgencyAction, deleteAgencyAction, createChannelAction, updateChannelAction, deleteChannelAction, createMarketAction, updateMarketAction, deleteMarketAction, createSegmentGroupAction, updateSegmentGroupAction, deleteSegmentGroupAction, createSegmentAction, updateSegmentAction, deleteSegmentAction, createSourceCodeAction, updateSourceCodeAction, deleteSourceCodeAction, createReasonAction, updateReasonAction, deleteReasonAction, createCancellationRuleAction, updateCancellationRuleAction, deleteCancellationRuleAction } from "@/server/actions/settings";
@@ -109,6 +112,30 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
   const h = hotel as typeof hotel & Record<string, unknown>;
   const cityTax = readCityTaxPolicy(hotel as { city_tax_cents?: number | null; settings?: unknown });
   const ops = settingsObj(h.settings);
+  // RKSV readiness (operations section only): credential status comes from a
+  // SECURITY DEFINER RPC — the secret itself is never read here.
+  let rksvPanel: Parameters<typeof RksvPanel>[0] | null = null;
+  if (section === "operations") {
+    const [statusRes, ratesRes, pendingRes, unsignedRes] = await Promise.all([
+      (supabase as any).rpc("fiscal_provider_status", { p_hotel_id: hotel.id }),
+      supabase.from("tax_rates").select("rate_percent, is_active").eq("hotel_id", hotel.id),
+      (supabase.from("payments") as any).select("id", { count: "exact", head: true }).eq("hotel_id", hotel.id).in("method", ["cash", "card"]).in("fiscal_status", ["pending", "failed"]),
+      (supabase.from("payments") as any).select("id", { count: "exact", head: true }).eq("hotel_id", hotel.id).in("method", ["cash", "card"]).eq("fiscal_status", "not_fiscalized"),
+    ]);
+    const status = (statusRes?.data ?? null) as { configured?: boolean; updated_at?: string | null } | null;
+    const rksv = readRksvSettings(h.settings, Boolean(status?.configured));
+    const activeRates = ((ratesRes.data ?? []) as { rate_percent: number; is_active: boolean }[]).filter((r) => r.is_active);
+    const { unmappedRates } = taxBreakdown(activeRates.map((r) => ({ grossCents: 0, taxRatePercent: Number(r.rate_percent) })));
+    rksvPanel = {
+      t: getRksvStrings(language),
+      settings: rksv,
+      credentialsUpdatedAt: status?.updated_at ?? null,
+      missing: rksvMissing(rksv, unmappedRates),
+      pendingCount: pendingRes.count ?? 0,
+      unsignedCount: unsignedRes.count ?? 0,
+      canEdit: ["owner", "manager"].includes(membership?.role ?? ""),
+    };
+  }
   const countryOptions = getCountryOptions(language);
   const hd = getHotelDefinitionStrings(language);
   const hd2 = getSetup03Strings(language);
@@ -157,7 +184,8 @@ export default async function SettingsPage({ searchParams }: { searchParams?: Pr
       {section === "einvoice" && <Placeholder title={s.sections.einvoice} text={s.placeholders.einvoice}/>}
       {section === "team" && <Team members={await withMemberEmails(supabase, hotel.id, members ?? [])} s={s}/>}
       {section === "system-health" && <ErrorLogExport rows={errorLogs ?? []}/>}
-      {section === "operations" && <Card><CardHeader><CardTitle>{s.sections.operations}</CardTitle></CardHeader><CardContent><form action={updateOperationalSettingsAction} className="space-y-4"><Check name="auto_dirty_on_checkout" label={s.ops.autoDirty} defaultChecked={ops.auto_dirty_on_checkout !== false}/><Check name="require_inspection_before_sellable" label={s.ops.inspect} defaultChecked={ops.require_inspection_before_sellable === true}/><Select name="default_reservation_status" label={s.fields.defaultStatus} defaultValue={txt(ops.default_reservation_status,"confirmed")} options={[["confirmed",s.ops.defaultConfirmed],["inquiry",s.ops.defaultInquiry]]}/><div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{s.ops.cashWarning}</div><Check name="cash_handling_enabled" label={s.fields.cashEnabled} defaultChecked={ops.cash_handling_enabled !== false}/><Select name="fiscalization_mode" label={s.fields.fiscalMode} defaultValue={txt(ops.fiscalization_mode,"none")} options={[["none",s.ops.fiscalNone],["provider",s.ops.fiscalProvider]]}/><Field name="fiscal_provider_name" label={s.fields.providerName} defaultValue={txt(ops.fiscal_provider_name)}/><Field name="fiscal_provider_credentials" label={s.fields.providerCredentials} defaultValue={txt(ops.fiscal_provider_credentials)}/><Button>{s.actions.save}</Button></form></CardContent></Card>}
+      {section === "operations" && <Card><CardHeader><CardTitle>{s.sections.operations}</CardTitle></CardHeader><CardContent><form action={updateOperationalSettingsAction} className="space-y-4"><Check name="auto_dirty_on_checkout" label={s.ops.autoDirty} defaultChecked={ops.auto_dirty_on_checkout !== false}/><Check name="require_inspection_before_sellable" label={s.ops.inspect} defaultChecked={ops.require_inspection_before_sellable === true}/><Select name="default_reservation_status" label={s.fields.defaultStatus} defaultValue={txt(ops.default_reservation_status,"confirmed")} options={[["confirmed",s.ops.defaultConfirmed],["inquiry",s.ops.defaultInquiry]]}/><div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{s.ops.cashWarning}</div><Check name="cash_handling_enabled" label={s.fields.cashEnabled} defaultChecked={ops.cash_handling_enabled !== false}/><Select name="fiscalization_mode" label={s.fields.fiscalMode} defaultValue={txt(ops.fiscalization_mode,"none")} options={[["none",s.ops.fiscalNone],["provider",s.ops.fiscalProvider]]}/><Field name="fiscal_provider_name" label={s.fields.providerName} defaultValue={txt(ops.fiscal_provider_name)}/><Button>{s.actions.save}</Button></form></CardContent></Card>}
+      {section === "operations" && rksvPanel ? <RksvPanel {...rksvPanel} /> : null}
       <Card className="opacity-70"><CardHeader><CardTitle>{s.later}</CardTitle><CardDescription>{s.future}</CardDescription></CardHeader></Card>
     </div></div></div>;
 }
