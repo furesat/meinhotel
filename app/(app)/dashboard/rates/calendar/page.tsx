@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { getAppLanguage } from "@/lib/i18n";
 import { rateManagementStrings } from "@/lib/rates/management-i18n";
+import { hotelToday } from "@/lib/front-office/metrics";
 
 export async function generateMetadata() {
   const language = await getAppLanguage();
@@ -27,7 +28,7 @@ export default async function Page() {
           .from("rate_calendar")
           .select("*, room_types(name), rate_plans(code)")
           .eq("hotel_id", hotel.id)
-          .gte("date", new Date().toISOString().slice(0, 10))
+          .gte("date", hotelToday(hotel.timezone))
           .order("date", { ascending: true })
           .limit(60),
       ])

@@ -5,6 +5,8 @@ import { getAppLanguage } from "@/lib/i18n";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { methodSummary } from "@/lib/payments/balances";
+import { hotelDayWindow } from "@/lib/payments/cash-closing";
+import { hotelToday } from "@/lib/front-office/metrics";
 import type { Payment } from "@/types/domain";
 import { fiscalSettings } from "@/lib/fiscalization";
 import { recordPayment } from "@/server/actions/payments";
@@ -20,14 +22,20 @@ export default async function PaymentsPage({ searchParams }: { searchParams?: Pr
   const params = (await searchParams) ?? {};
   if (!hotel) return null;
   const supabase = await createClient();
-  const today = new Date().toISOString().slice(0, 10);
+  // The hotel's day, not the UTC day: payments between midnight and 01:00/02:00
+  // in Austria were counted on the previous day's totals.
+  const today = hotelToday(hotel.timezone);
+  const dayWindow = hotelDayWindow(today, hotel.timezone);
   const [{ data: paymentsData }, { data: reservationsData }, { data: invoicesData }] = await Promise.all([
     supabase.from("payments").select("*, reservations(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices(id, invoice_number, bill_to_name)").eq("hotel_id", hotel.id).order("paid_at", { ascending: false }).limit(100),
     supabase.from("reservations").select("id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)").eq("hotel_id", hotel.id).order("check_in", { ascending: false }).limit(250),
     supabase.from("invoices").select("id, invoice_number, bill_to_name, total_gross_cents, currency, reservation_id, payments(type, amount_cents)").eq("hotel_id", hotel.id).order("created_at", { ascending: false }).limit(250),
   ]);
   const payments = (paymentsData ?? []) as (Payment & { reservations?: PaymentReservation | null; invoices?: PaymentInvoice | null })[];
-  const daily = payments.filter((p) => String(p.paid_at).slice(0, 10) === today);
+  const daily = payments.filter((p) => {
+    const at = new Date(String(p.paid_at)).toISOString();
+    return at >= dayWindow.start && at < dayWindow.end;
+  });
   const summary = methodSummary(daily);
   const refundTotal = daily.filter((p) => p.type === "refund").reduce((sum, p) => sum + p.amount_cents, 0);
   const receivedTotal = daily.filter((p) => p.type === "charge").reduce((sum, p) => sum + p.amount_cents, 0);

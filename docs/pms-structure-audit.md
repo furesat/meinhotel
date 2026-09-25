@@ -182,3 +182,7 @@ Modüller:
   - Hata: rezervasyon detayında "Kaydet" ve "Tarihleri taşı" kullanıcıyı açık
     rezervasyondan atıp listeye döndürüyordu (hata mesajları da orada
     kayboluyordu). Artık aynı rezervasyona dönülür.
+  - Hata: Ödemeler ekranındaki "bugün" toplamları UTC gününe göreydi;
+    Avusturya'da gece yarısı ile 01:00/02:00 arasındaki ödemeler önceki güne
+    yazılıyordu. Artık otelin günü (saat dilimi) kullanılıyor; fiyat takvimi
+    de otelin bugününden başlıyor.
