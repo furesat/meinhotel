@@ -123,4 +123,13 @@ Modüller:
   Bitti; "Bitti" oda durumunu temiz / kontrol edildi yapar.
   Ek hata düzeltmesi: Ayarlar → Ekip üyeleri ham kullanıcı kimliğiyle (UUID)
   gösteriyordu; `hotel_member_directory` ile artık e-posta görünür.
+- **Bölüm 9 — Kasa raporu ve kasa kapanışı** ✅: `/front-cash` yeniden yazıldı.
+  Hata düzeltmeleri: kasiyer sütunu sabit "Kasiyer kaydı yok" yazıyordu
+  (`payments.created_by` hep vardı); gün filtresi otel saat dilimini değil
+  UTC'yi kullanıyor ve 23:59:59–24:00 arasını kaçırıyordu; farklı para
+  birimleri tek toplamda karışıyordu. Yeni: kasiyer × para birimi × ödeme
+  yöntemi toplamları, ön büro yalnızca kendi kasasını, yönetici/muhasebe
+  herkesi görür; `cash_closings` ile değiştirilemez kasa kapanışı (devir +
+  net nakit = beklenen, sayılan, fazla/eksik), kapanıştan sonra girilen işlem
+  uyarısı. Yetkiler: `cash.close`, `cash.review`.
 

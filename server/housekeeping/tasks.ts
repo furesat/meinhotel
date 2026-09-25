@@ -4,6 +4,7 @@ import "server-only";
 // Housekeeping day loader: rooms with their operational state, today's task
 // rows and the hotel's member directory (for the attendant picker).
 
+import { loadMemberDirectory, type MemberDirectoryEntry } from "@/server/members/directory";
 import { buildHkRooms, type HkReservationInput, type HkRoom, type HkRoomInput } from "@/lib/housekeeping/room-state";
 
 export type HkAssignmentRow = {
@@ -17,7 +18,7 @@ export type HkAssignmentRow = {
   completed_at: string | null;
 };
 
-export type HkMember = { user_id: string; role: string; email: string };
+export type HkMember = MemberDirectoryEntry;
 
 export function isMissingAssignmentsTable(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
@@ -53,9 +54,5 @@ export async function loadHkAssignments(
   return { available: true, rows: (data ?? []) as HkAssignmentRow[] };
 }
 
-/** Members with their e-mail (hotel_member_directory); [] before the migration. */
-export async function loadHkMembers(supabase: any, hotelId: string): Promise<HkMember[]> {
-  const { data, error } = await supabase.rpc("hotel_member_directory", { p_hotel_id: hotelId });
-  if (error) return [];
-  return ((data ?? []) as any[]).map((m) => ({ user_id: m.user_id, role: m.role, email: m.email ?? "" }));
-}
+/** Members with their e-mail — see server/members/directory.ts. */
+export const loadHkMembers = loadMemberDirectory;
