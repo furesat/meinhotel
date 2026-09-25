@@ -13,6 +13,10 @@ import { parseIcalBusyRanges } from "@/lib/vacation-rentals/ical";
 import { planIcalSync } from "@/lib/vacation-rentals/portfolio";
 import { getVacationRentalStrings } from "@/lib/vacation-rentals/i18n";
 import { fetchIcalFeed } from "@/server/vacation-rentals/ical-fetch";
+import { ensureTurnoverJobs } from "@/server/vacation-rentals/turnover";
+import { loadMemberDirectory } from "@/server/members/directory";
+import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
+import { hasPermission } from "@/lib/auth/permissions";
 import { formString } from "@/server/actions/helpers";
 import type { Json } from "@/types/database";
 
@@ -90,8 +94,19 @@ export async function saveVacationProperty(formData: FormData) {
     cleaning_fee_cents: cleaningFee,
     notes: optional(formString(formData, "notes")),
   };
-  const table = supabase.from("vr_properties" as never) as any;
-  const { error } = id ? await table.update(row).eq("id", id).eq("hotel_id", hotel.id) : await table.insert(row);
+  const cleaner = formString(formData, "cleaner_user_id");
+  const members = cleaner ? await loadMemberDirectory(supabase, hotel.id) : [];
+  const phase2 = {
+    cleaner_user_id: cleaner && members.some((m) => m.user_id === cleaner) ? cleaner : null,
+    cleaning_contact: optional(formString(formData, "cleaning_contact")),
+  };
+  const write = (values: Record<string, unknown>) => {
+    const table = supabase.from("vr_properties" as never) as any;
+    return id ? table.update(values).eq("id", id).eq("hotel_id", hotel.id) : table.insert(values);
+  };
+  let { error } = await write({ ...row, ...phase2 });
+  // Phase-2 columns not migrated yet: save the rest.
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ error } = await write(row));
   if (error) redirect(back({ error: error.message }));
   done(t.saved);
 }
@@ -211,4 +226,73 @@ async function syncFeeds(supabase: any, hotel: { id: string; timezone: string },
       .eq("id", feed.id);
   }
   return totals;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2: turnover cleaning (jobs = housekeeping_assignments rows).
+
+const CLEANING_PATH = "/apartments/cleaning";
+const cleaningBack = (params: Record<string, string>) => `${CLEANING_PATH}?${new URLSearchParams(params).toString()}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function cleaningContext() {
+  const tt = getTurnoverStrings(await getAppLanguage());
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) redirect("/dashboard");
+  if (!hasPermission(membership.role, "housekeeping.assign")) redirect(cleaningBack({ error: tt.forbidden }));
+  return { tt, user, hotel: membership.hotel, supabase: await createClient() };
+}
+
+function cleaningDone(message: string): never {
+  for (const p of [CLEANING_PATH, "/housekeeping", "/housekeeping/my"]) revalidatePath(p);
+  redirect(cleaningBack({ message }));
+}
+
+/** Create missing turnover jobs for the next 14 days and drop cancelled ones. */
+export async function refreshTurnoverPlan() {
+  const { tt, user, hotel, supabase } = await cleaningContext();
+  let result;
+  try {
+    result = await ensureTurnoverJobs(supabase, hotel.id, hotelToday(hotel.timezone), user.id);
+  } catch (error) {
+    redirect(cleaningBack({ error: error instanceof Error ? error.message : tt.invalid }));
+  }
+  if (!result.available) redirect(cleaningBack({ error: tt.unavailable }));
+  cleaningDone(tt.refreshed.replace("{created}", String(result.created)).replace("{removed}", String(result.removed)));
+}
+
+/** Assign (or re-assign) one apartment's cleaning job on a day; creates the job if missing. */
+export async function assignTurnover(formData: FormData) {
+  const { tt, user, hotel, supabase } = await cleaningContext();
+  const roomId = formString(formData, "room_id");
+  const workDate = formString(formData, "work_date");
+  const assignee = formString(formData, "assignee");
+  if (!UUID.test(roomId) || !DATE.test(workDate) || (assignee && !UUID.test(assignee))) redirect(cleaningBack({ error: tt.invalid }));
+  if (assignee) {
+    const members = await loadMemberDirectory(supabase, hotel.id);
+    if (!members.some((m) => m.user_id === assignee)) redirect(cleaningBack({ error: tt.invalid }));
+  }
+  const db = supabase as any;
+  const { data: existing } = await db
+    .from("housekeeping_assignments")
+    .select("id")
+    .eq("hotel_id", hotel.id)
+    .eq("work_date", workDate)
+    .eq("room_id", roomId)
+    .maybeSingle();
+  const { error } = existing
+    ? await db.from("housekeeping_assignments").update({ assignee_user_id: assignee || null }).eq("hotel_id", hotel.id).eq("id", existing.id)
+    : await db.from("housekeeping_assignments").insert({
+        hotel_id: hotel.id,
+        work_date: workDate,
+        room_id: roomId,
+        assignee_user_id: assignee || null,
+        task_type: "departure",
+        source: "vr_turnover",
+        created_by: user.id,
+      });
+  if (error) redirect(cleaningBack({ error: error.message }));
+  cleaningDone(tt.assigned);
 }
