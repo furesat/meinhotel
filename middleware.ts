@@ -93,7 +93,9 @@ export async function middleware(request: NextRequest) {
     // Ferienwohnungen: secret per-apartment calendar links for Airbnb / Booking.com.
     pathname.startsWith("/api/ical/") ||
     // Ferienwohnungen self check-in: secret per-reservation guest link.
-    pathname.startsWith("/checkin/");
+    pathname.startsWith("/checkin/") ||
+    // Scheduled jobs authenticate with their own bearer token.
+    pathname.startsWith("/api/cron/");
 
   if (isPublic) return supabaseResponse;
 

@@ -133,9 +133,12 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
       </section>
 
       {canSync && data.feeds.length ? (
-        <form action={syncIcalFeeds}>
-          <button className={secondary}>{t.syncAll}</button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={syncIcalFeeds}>
+            <button className={secondary}>{t.syncAll}</button>
+          </form>
+          <p className="text-xs text-muted-foreground">{t.autoSync}</p>
+        </div>
       ) : null}
 
       {!data.properties.length ? <p className="rounded-xl border bg-white p-3 text-sm text-muted-foreground">{t.noProperties}</p> : null}

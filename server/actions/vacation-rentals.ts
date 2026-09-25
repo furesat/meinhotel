@@ -9,10 +9,8 @@ import { getAppLanguage } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { validateFeedUrl } from "@/lib/vacation-rentals/feed-url";
-import { parseIcalBusyRanges } from "@/lib/vacation-rentals/ical";
-import { planIcalSync } from "@/lib/vacation-rentals/portfolio";
 import { getVacationRentalStrings } from "@/lib/vacation-rentals/i18n";
-import { fetchIcalFeed } from "@/server/vacation-rentals/ical-fetch";
+import { syncFeeds } from "@/server/vacation-rentals/sync";
 import { ensureTurnoverJobs } from "@/server/vacation-rentals/turnover";
 import { loadMemberDirectory } from "@/server/members/directory";
 import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
@@ -196,59 +194,6 @@ export async function syncIcalFeeds(formData: FormData) {
   }
   const result = await syncFeeds(supabase, hotel, ids);
   done(t.synced.replace("{ok}", String(result.ok)).replace("{inserted}", String(result.inserted)).replace("{released}", String(result.released)).replace("{failed}", String(result.failed)));
-}
-
-/** Pull each feed and reconcile its channel blocks (insert new, release cancelled / moved). */
-async function syncFeeds(supabase: any, hotel: { id: string; timezone: string }, feedIds: string[]) {
-  const today = hotelToday(hotel.timezone);
-  const totals = { ok: 0, failed: 0, inserted: 0, released: 0 };
-  for (const feedId of feedIds) {
-    const { data: feed } = await supabase.from("vr_ical_feeds").select("id, room_id, label, url").eq("id", feedId).eq("hotel_id", hotel.id).maybeSingle();
-    if (!feed) continue;
-    const fetched = await fetchIcalFeed(feed.url);
-    if (!fetched.ok) {
-      totals.failed += 1;
-      await supabase.from("vr_ical_feeds").update({ last_synced_at: new Date().toISOString(), last_status: "error", last_error: fetched.error }).eq("id", feed.id);
-      continue;
-    }
-    const events = parseIcalBusyRanges(fetched.text);
-    const { data: existing } = await supabase
-      .from("room_blocks")
-      .select("id, external_uid, start_date, end_date")
-      .eq("hotel_id", hotel.id)
-      .eq("source_feed_id", feed.id)
-      .is("released_at", null);
-    const plan = planIcalSync(existing ?? [], events, today);
-    if (plan.release.length) {
-      await supabase.from("room_blocks").update({ released_at: new Date().toISOString() }).eq("hotel_id", hotel.id).in("id", plan.release);
-    }
-    if (plan.insert.length) {
-      const rows = plan.insert.map((e) => ({
-        hotel_id: hotel.id,
-        room_id: feed.room_id,
-        start_date: e.start,
-        end_date: e.end,
-        kind: "channel",
-        reason: `${feed.label}: ${e.summary || "Reservierung"}`.slice(0, 240),
-        source_feed_id: feed.id,
-        external_uid: e.uid,
-      }));
-      const { error } = await supabase.from("room_blocks").insert(rows);
-      if (error) {
-        totals.failed += 1;
-        await supabase.from("vr_ical_feeds").update({ last_synced_at: new Date().toISOString(), last_status: "error", last_error: error.message.slice(0, 300) }).eq("id", feed.id);
-        continue;
-      }
-    }
-    totals.ok += 1;
-    totals.inserted += plan.insert.length;
-    totals.released += plan.release.length;
-    await supabase
-      .from("vr_ical_feeds")
-      .update({ last_synced_at: new Date().toISOString(), last_status: "ok", last_error: null, last_event_count: events.length })
-      .eq("id", feed.id);
-  }
-  return totals;
 }
 
 // ---------------------------------------------------------------------------

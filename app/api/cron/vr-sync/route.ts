@@ -1,0 +1,66 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { NextResponse, type NextRequest } from "next/server";
+import { hotelToday } from "@/lib/front-office/metrics";
+import { createServiceClient } from "@/lib/supabase/service";
+import { pickDueFeeds, runWithBudget, verifyCronAuthorization } from "@/lib/vacation-rentals/cron";
+import { syncFeed } from "@/server/vacation-rentals/sync";
+import { ensureTurnoverJobs } from "@/server/vacation-rentals/turnover";
+
+export const dynamic = "force-dynamic";
+
+// Scheduled Ferienwohnungen job, every 15 minutes (netlify/functions/vr-sync.mts):
+// 1) pull the stalest iCal feeds of every hotel within a time budget — the
+//    rest follow in the next run;
+// 2) refresh each Objekt hotel's turnover cleaning plan from the new bookings.
+const BUDGET_MS = 7_000;
+const FEED_TIMEOUT_MS = 6_000;
+
+async function run(request: NextRequest) {
+  if (!verifyCronAuthorization(request.headers.get("authorization"), { serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY, cronSecret: process.env.CRON_SECRET })) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  const service = createServiceClient() as any;
+  if (!service) return NextResponse.json({ error: "service_role_missing" }, { status: 503 });
+  const started = Date.now();
+
+  const { data: feedRows, error: feedError } = await service
+    .from("vr_ical_feeds")
+    .select("id, hotel_id, room_id, label, url, last_synced_at")
+    .eq("is_active", true)
+    .limit(2000);
+  if (feedError) return NextResponse.json({ error: "feeds_unavailable" }, { status: 503 });
+  const feeds = pickDueFeeds((feedRows ?? []) as any[], new Date());
+  const hotelIds = [...new Set(feeds.map((f) => f.hotel_id as string))];
+  const { data: hotelRows } = hotelIds.length ? await service.from("hotels").select("id, timezone").in("id", hotelIds) : { data: [] };
+  const timezone = new Map(((hotelRows ?? []) as any[]).map((h) => [h.id, h.timezone as string]));
+  const totals = { due: feeds.length, synced: 0, failed: 0, inserted: 0, released: 0 };
+  await runWithBudget(feeds, 6, started + BUDGET_MS, async (feed: any) => {
+    const result = await syncFeed(service, feed, hotelToday(timezone.get(feed.hotel_id) ?? "Europe/Vienna"), FEED_TIMEOUT_MS);
+    if (result.ok) totals.synced += 1;
+    else totals.failed += 1;
+    totals.inserted += result.inserted;
+    totals.released += result.released;
+  });
+
+  // Turnover plans: hotels with at least one Objekt.
+  const { data: propertyHotels } = await service.from("vr_properties").select("hotel_id").eq("is_active", true).limit(5000);
+  const planHotels = [...new Set(((propertyHotels ?? []) as any[]).map((p) => p.hotel_id as string))];
+  const { data: planTz } = planHotels.length ? await service.from("hotels").select("id, timezone").in("id", planHotels) : { data: [] };
+  const turnover = { hotels: 0, created: 0, removed: 0 };
+  for (const hotel of (planTz ?? []) as any[]) {
+    if (Date.now() > started + BUDGET_MS + 1_500) break;
+    try {
+      const result = await ensureTurnoverJobs(service, hotel.id, hotelToday(hotel.timezone), null);
+      if (!result.available) continue;
+      turnover.hotels += 1;
+      turnover.created += result.created;
+      turnover.removed += result.removed;
+    } catch {
+      // One hotel's failure must not stop the others; the next run retries.
+    }
+  }
+  return NextResponse.json({ ok: true, feeds: totals, turnover, ms: Date.now() - started });
+}
+
+export const POST = run;
+export const GET = run;
