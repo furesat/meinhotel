@@ -24,6 +24,11 @@ import { buildCheckinLinkMail } from "@/lib/vacation-rentals/checkin-mail";
 import { getCheckinAdminStrings } from "@/lib/vacation-rentals/checkin-admin-i18n";
 import { resolveCheckinLanguage } from "@/lib/vacation-rentals/self-checkin-i18n";
 import { createGuestCardsForReservation } from "@/server/actions/guest-cards";
+import { formatMoneyCents } from "@/lib/invoices/money";
+import { isMonth, OWNER_ENTRY_KINDS } from "@/lib/vacation-rentals/owner-statement";
+import { getOwnerStatementStrings } from "@/lib/vacation-rentals/owner-statement-i18n";
+import { buildOwnerStatementMail } from "@/lib/vacation-rentals/owner-statement-mail";
+import { loadOwnerStatement } from "@/server/vacation-rentals/owner-statement";
 import { formString } from "@/server/actions/helpers";
 import type { Json } from "@/types/database";
 
@@ -386,4 +391,84 @@ async function appOrigin(): Promise<string> {
   if (configured) return configured;
   const h = await headers();
   return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "app.fures.tech"}`;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: owner statements (Eigentümerabrechnung).
+
+const OWNERS_PATH = "/apartments/owners";
+const ownersBack = (params: Record<string, string>) => `${OWNERS_PATH}?${new URLSearchParams(params).toString()}`;
+
+async function ownersContext() {
+  const to = getOwnerStatementStrings(await getAppLanguage());
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) redirect("/dashboard");
+  if (!["owner", "manager"].includes(membership.role)) redirect(ownersBack({ error: to.forbidden }));
+  return { to, user, hotel: membership.hotel, supabase: await createClient() };
+}
+
+export async function addOwnerEntry(formData: FormData) {
+  const { to, user, hotel, supabase } = await ownersContext();
+  const propertyId = formString(formData, "property_id");
+  const month = formString(formData, "month");
+  const kind = formString(formData, "kind");
+  const description = formString(formData, "description").trim().slice(0, 200);
+  const amount = cents(formString(formData, "amount"));
+  const taxRaw = formString(formData, "tax_rate_percent").trim().replace(",", ".");
+  const tax = taxRaw ? Number(taxRaw) : 0;
+  const ctx = { property: propertyId, month };
+  if (!UUID.test(propertyId) || !isMonth(month) || !(OWNER_ENTRY_KINDS as readonly string[]).includes(kind) || !description || !amount || Number.isNaN(amount) || !(tax >= 0 && tax <= 100)) {
+    redirect(ownersBack({ ...ctx, error: to.invalid }));
+  }
+  const { error } = await (supabase.from("vr_owner_entries" as never) as any).insert({
+    hotel_id: hotel.id,
+    property_id: propertyId,
+    month,
+    kind,
+    description,
+    amount_cents: amount,
+    tax_rate_percent: kind === "revenue" ? tax : 0,
+    created_by: user.id,
+  });
+  if (error) redirect(ownersBack({ ...ctx, error: error.message }));
+  revalidatePath(OWNERS_PATH);
+  redirect(ownersBack({ ...ctx, message: to.saved }));
+}
+
+export async function deleteOwnerEntry(formData: FormData) {
+  const { to, hotel, supabase } = await ownersContext();
+  const id = formString(formData, "id");
+  const ctx = { property: formString(formData, "property_id"), month: formString(formData, "month") };
+  if (!UUID.test(id)) redirect(ownersBack({ ...ctx, error: to.invalid }));
+  const { error } = await (supabase.from("vr_owner_entries" as never) as any).delete().eq("hotel_id", hotel.id).eq("id", id);
+  if (error) redirect(ownersBack({ ...ctx, error: error.message }));
+  revalidatePath(OWNERS_PATH);
+  redirect(ownersBack({ ...ctx, message: to.saved }));
+}
+
+export async function sendOwnerStatement(formData: FormData) {
+  const { to, hotel, supabase } = await ownersContext();
+  const propertyId = formString(formData, "property_id");
+  const month = formString(formData, "month");
+  const ctx = { property: propertyId, month };
+  if (!UUID.test(propertyId) || !isMonth(month)) redirect(ownersBack({ ...ctx, error: to.invalid }));
+  if (!mailConfigured()) redirect(ownersBack({ ...ctx, error: to.mailOff }));
+  const { data: property } = await (supabase.from("vr_properties" as never) as any).select("*").eq("hotel_id", hotel.id).eq("id", propertyId).maybeSingle();
+  if (!property) redirect(ownersBack({ ...ctx, error: to.invalid }));
+  if (!property.owner_email) redirect(ownersBack({ ...ctx, error: to.noOwnerEmail }));
+  const language = await getAppLanguage();
+  const locale = language === "tr" ? "tr-TR" : language === "en" ? "en-GB" : "de-AT";
+  const { statement } = await loadOwnerStatement(supabase, hotel.id, property, month);
+  const mail = buildOwnerStatementMail({
+    statement,
+    t: to,
+    money: (c) => formatMoneyCents(c, hotel.currency ?? "EUR", locale),
+    propertyName: property.name,
+    monthLabel: new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`)),
+    senderName: hotel.name,
+  });
+  const sent = await sendMail({ to: property.owner_email, ...mail, replyTo: resolveHotelRecipient(hotel.settings, (hotel as { contact_email?: string | null }).contact_email) });
+  if (!sent.sent) redirect(ownersBack({ ...ctx, error: sent.error ?? to.mailOff }));
+  redirect(ownersBack({ ...ctx, message: to.emailed.replace("{email}", property.owner_email) }));
 }

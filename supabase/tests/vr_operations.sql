@@ -65,3 +65,33 @@ begin
   assert (select code_reveal_hours from public.vr_properties where name = 'Turnover Haus') = 24, 'VO7 default reveal lead time 24 h';
   raise notice 'PASS VO reveal hours';
 end $$;
+
+-- Phase 4: owner statement entries — valid month / kind / amount, same-hotel Objekt.
+do $$
+declare
+  ha uuid := 'aaaaaaaa-0000-0000-0000-00000000000a';
+  hb uuid := 'bbbbbbbb-0000-0000-0000-00000000000b';
+  prop uuid; caught boolean;
+begin
+  perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', true);
+  select id into prop from public.vr_properties where hotel_id = ha and name = 'Turnover Haus';
+  insert into public.vr_owner_entries (hotel_id, property_id, month, kind, description, amount_cents, tax_rate_percent)
+  values (ha, prop, '2031-07', 'revenue', 'Airbnb payout', 55000, 10);
+  caught := false;
+  begin
+    insert into public.vr_owner_entries (hotel_id, property_id, month, kind, description, amount_cents) values (ha, prop, '2031-13', 'expense', 'x', 100);
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO8 month format enforced';
+  caught := false;
+  begin
+    insert into public.vr_owner_entries (hotel_id, property_id, month, kind, description, amount_cents) values (ha, prop, '2031-07', 'expense', 'x', 0);
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO9 zero amount rejected';
+  caught := false;
+  begin
+    perform set_config('request.jwt.claim.sub', '', true);
+    insert into public.vr_owner_entries (hotel_id, property_id, month, kind, description, amount_cents) values (hb, prop, '2031-07', 'expense', 'x', 100);
+  exception when foreign_key_violation then caught := true; end;
+  assert caught, 'VO10 entry cannot point at another hotel''s Objekt';
+  raise notice 'PASS VO owner entries';
+end $$;
