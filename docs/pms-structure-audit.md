@@ -132,4 +132,14 @@ Modüller:
   herkesi görür; `cash_closings` ile değiştirilemez kasa kapanışı (devir +
   net nakit = beklenen, sayılan, fazla/eksik), kapanıştan sonra girilen işlem
   uyarısı. Yetkiler: `cash.close`, `cash.review`.
+- **Bölüm 10 — Online ödeme = otelde ödeme; Ortstaxe (Avusturya)** ✅:
+  - Online rezervasyon yalnızca otelde ödeme; diğer modlar ayarlarda kilitli.
+  - Hata: onaylı fiyatlandırmalı her rezervasyonun faturasında Ortstaxe hiç
+    çıkmıyordu (vergisiz onaylı fiyat da "vergi zaten var" sayılıyordu).
+  - Hata: toplu fatura, anlaşılmış fiyat yerine kategori taban fiyatını
+    faturalıyordu.
+  - `lib/city-tax/city-tax.ts`: kişi-gece sabit tutar veya net konaklamanın
+    yüzdesi (Viyana), çocuk muafiyeti, konaklama başına gece tavanı; ayarı
+    Ayarlar → Fatura & Vergi.
+- **Yön:** hedef pazar Avusturya. KBS (Türkiye) beklemede.
 

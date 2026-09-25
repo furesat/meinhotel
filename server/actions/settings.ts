@@ -55,7 +55,19 @@ export async function updateBillingSettingsAction(formData: FormData) {
   const parsed = billingSettingsSchema.safeParse(Object.fromEntries(["legal_name","legal_address","tax_id","commercial_register","iban","bic","invoice_footer","city_tax_cents"].map((k) => [k, f(formData, k)])));
   if (!parsed.success) fail("billing", parsed.error.issues[0]?.message ?? "Invalid billing data.");
   const supabase = await createClient();
-  const { error } = await supabase.from("hotels").update(parsed.data!).eq("id", hotel.id);
+  // Ortstaxe mode / percent / exemption / cap live in settings.cityTax; the
+  // per-person-night amount stays in the city_tax_cents column.
+  const mode = f(formData, "city_tax_mode") === "percent_of_accommodation" ? "percent_of_accommodation" : "per_person_night";
+  const percent = Number(String(f(formData, "city_tax_percent") ?? "0").replace(",", "."));
+  const maxNights = Number(f(formData, "city_tax_max_nights") ?? "0");
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) fail("billing", "City tax % must be between 0 and 100.");
+  if (!Number.isInteger(maxNights) || maxNights < 0) fail("billing", "Max. nights must be a whole number ≥ 0.");
+  const currentSettings = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, unknown>) : {};
+  const settings = {
+    ...currentSettings,
+    cityTax: { mode, percent, maxNights, childrenExempt: formData.get("city_tax_children_exempt") === "on" },
+  };
+  const { error } = await supabase.from("hotels").update({ ...parsed.data!, settings: settings as never }).eq("id", hotel.id);
   if (error) fail("billing", error.message);
   revalidateSettings(); redirect(ok("billing"));
 }

@@ -2,6 +2,7 @@
 
 Multi-tenant hotel PMS (Eptera/ElektraWeb parity goal) + public booking engine.
 Owner communicates in Turkish; UI is Turkish-first (some German/English legacy).
+**Target market: Austrian hotels.** Legal/fiscal features follow Austrian rules (Ortstaxe/Nächtigungsabgabe per Bundesland, Gästeverzeichnis/Meldewesen, RKSV cash-register signing, AT VAT). Turkish KBS is parked (the `/police-list` screen stays as-is; do not extend it).
 Read this before working — it captures the flow, conventions and roadmap.
 
 ## Stack & Commands
@@ -44,7 +45,7 @@ Next candidates (ask the owner which):
 1. Room photos on the booking page (Supabase storage upload per room category).
 2. Booking page multi-language (TR done; DE/EN via hotel default_language).
 3. Real Google Hotel Center hookup (needs owner's Google account; ARI feed is ready to be adapted to Transaction/OTA messages).
-4. Online payment on booking (deposit/prepayment).
+4. Online payment on booking (deposit/prepayment) — deferred by the owner: online bookings are pay-at-hotel only; the other modes are shown locked in Settings → Website.
 5. KBS (police reporting), housekeeping mobile — settings exist, modules unbuilt. (Day-end/night audit is built: `/night-audit`, `lib/night-audit/*`, `night_audits` table; business date = last closed audit + 1.)
 6. Custom domain / real subdomain routing for the booking page (currently same-domain `/book/...`).
 
