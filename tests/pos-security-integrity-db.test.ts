@@ -44,7 +44,7 @@ run("POS security: RLS, authoritative prices, payment ledger, lifecycle and audi
   const out = `${res.stdout ?? ""}${res.stderr ?? ""}`;
   assert.equal(res.status, 0, `psql exited ${res.status}:\n${out}`);
   assert.match(out, /ALL POS SECURITY INTEGRITY TESTS COMPLETED/);
-  for (let i = 1; i <= 9; i += 1) {
+  for (let i = 1; i <= 10; i += 1) {
     assert.match(out, new RegExp(`PASS PS${i}\\b`), `missing PS${i}`);
   }
 });

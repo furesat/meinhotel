@@ -173,3 +173,12 @@ Modüller:
     serbest bırakır; folyo görünümü faturalanmış ekstrayı iki kez saymaz.
   - Hata: satırı olan taslak fatura silinemiyordu ("invoice_item_forbidden"):
     cascade silmede satır tetikleyicisi faturayı bulamıyordu.
+- **Bölüm 13 — Hata avı: POS ve rezervasyon düzenleme** ✅:
+  - Hata (para): odaya bağlı bir bar adisyonu NAKİT/KART ile kapatılınca
+    ödeme kaydı rezervasyona bağlanıyordu; bar tutarı folyoya hiç yazılmadığı
+    hâlde oda hesabına "ödeme" sayılıyor, checkout'taki açık bakiye bar tutarı
+    kadar düşüyordu. Ödeme artık yalnızca adisyona bağlı
+    (`20260927130000_pos_cash_payment_not_on_room.sql`).
+  - Hata: rezervasyon detayında "Kaydet" ve "Tarihleri taşı" kullanıcıyı açık
+    rezervasyondan atıp listeye döndürüyordu (hata mesajları da orada
+    kayboluyordu). Artık aynı rezervasyona dönülür.
