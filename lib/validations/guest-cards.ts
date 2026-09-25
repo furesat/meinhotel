@@ -14,6 +14,8 @@ export const guestCardUpdateSchema = z.object({
   nationality: optionalText,
   document_type: optionalText,
   document_number: optionalText,
+  document_issue_date: optionalDate,
+  document_issued_by: optionalText,
   address_line: optionalText,
   city: optionalText,
   zip: optionalText,

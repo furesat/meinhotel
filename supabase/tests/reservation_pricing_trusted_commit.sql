@@ -20,7 +20,7 @@ do $$ begin
   if to_regclass('public.agency_contracts') is not null then
     insert into public.agency_contracts(id, hotel_id, agency_id, contract_code, contract_name, currency, stay_start, stay_end, status)
     values ('b7111111-0000-0000-0000-0000000000b2', 'bbbbbbbb-0000-0000-0000-00000000000b', 'b8111111-0000-0000-0000-0000000000b1',
-            'CTB', 'Contract B', 'EUR', date '2072-01-01', date '2072-12-31', 'draft')
+            'CTB', 'Contract B', 'EUR', date '2016-01-01', date '2016-12-31', 'draft')
     on conflict do nothing;
   end if;
 end $$;
@@ -47,13 +47,13 @@ $$;
 do $$
 declare v_res uuid; v_sqlstate text;
 begin
-  v_res := pg_temp.mk_res(date '2072-01-10', date '2072-01-12');
+  v_res := pg_temp.mk_res(date '2016-01-10', date '2016-01-12');
   -- (a) a MISSING night
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-      'EUR','EUR',1,'booking_date',date '2072-01-01','commercial-1','draft',null,'{}'::jsonb,
-      jsonb_build_array(jsonb_build_object('stay_date','2072-01-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
+      'EUR','EUR',1,'booking_date',date '2016-01-01','commercial-1','draft',null,'{}'::jsonb,
+      jsonb_build_array(jsonb_build_object('stay_date','2016-01-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
     raise exception 'P1 missing night should have been rejected';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -63,8 +63,8 @@ begin
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-      'EUR','EUR',1,'booking_date',date '2072-01-01','commercial-1','draft',null,'{}'::jsonb,
-      pg_temp.nights(date '2072-01-10', date '2072-01-12') || jsonb_build_array(jsonb_build_object('stay_date','2072-01-12','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
+      'EUR','EUR',1,'booking_date',date '2016-01-01','commercial-1','draft',null,'{}'::jsonb,
+      pg_temp.nights(date '2016-01-10', date '2016-01-12') || jsonb_build_array(jsonb_build_object('stay_date','2016-01-12','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
     raise exception 'P1 extra night should have been rejected';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -74,10 +74,10 @@ begin
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-      'EUR','EUR',1,'booking_date',date '2072-01-01','commercial-1','draft',null,'{}'::jsonb,
+      'EUR','EUR',1,'booking_date',date '2016-01-01','commercial-1','draft',null,'{}'::jsonb,
       jsonb_build_array(
-        jsonb_build_object('stay_date','2072-01-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine'),
-        jsonb_build_object('stay_date','2072-01-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
+        jsonb_build_object('stay_date','2016-01-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine'),
+        jsonb_build_object('stay_date','2016-01-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
     raise exception 'P1 duplicate night should have been rejected';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -91,13 +91,13 @@ end $$;
 do $$
 declare v_res uuid; v_sqlstate text;
 begin
-  v_res := pg_temp.mk_res(date '2072-02-10', date '2072-02-12');
+  v_res := pg_temp.mk_res(date '2016-02-10', date '2016-02-12');
   -- Hotel B's agency on a hotel-A reservation.
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,
       'b8111111-0000-0000-0000-0000000000b1',null,null,
-      'EUR','EUR',1,'booking_date',date '2072-02-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2072-02-10', date '2072-02-12'));
+      'EUR','EUR',1,'booking_date',date '2016-02-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2016-02-10', date '2016-02-12'));
     raise exception 'P2 cross-hotel agency should have been rejected';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -108,7 +108,7 @@ begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,
       null,'b7111111-0000-0000-0000-0000000000b2',null,
-      'EUR','EUR',1,'booking_date',date '2072-02-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2072-02-10', date '2072-02-12'));
+      'EUR','EUR',1,'booking_date',date '2016-02-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2016-02-10', date '2016-02-12'));
     raise exception 'P2 cross-hotel contract should have been rejected';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -123,15 +123,15 @@ declare v_res uuid; v_sqlstate text; v_out jsonb;
 begin
   -- One child occupant, age 7 at check-in.
   -- The payload must list EVERY legal accompanying slot (adult-1 unnamed + child-0).
-  v_res := pg_temp.mk_res(date '2072-03-10', date '2072-03-12', 1,
+  v_res := pg_temp.mk_res(date '2016-03-10', date '2016-03-12', 1,
     '[{"slot_key":"adult-1","kind":"adult","ordinal":1},{"slot_key":"child-0","kind":"child","ordinal":0,"age_at_checkin":7}]'::jsonb);
   -- A snapshot claiming a DIFFERENT age is rejected.
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-      'EUR','EUR',1,'booking_date',date '2072-03-01','commercial-1','draft',null,
+      'EUR','EUR',1,'booking_date',date '2016-03-01','commercial-1','draft',null,
       jsonb_build_object('childAgeBySlot', jsonb_build_array(jsonb_build_object('slotKey','child-0','age',2))),
-      pg_temp.nights(date '2072-03-10', date '2072-03-12'));
+      pg_temp.nights(date '2016-03-10', date '2016-03-12'));
     raise exception 'P3 fabricated child age should have been rejected';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -140,9 +140,9 @@ begin
   -- The age actually stored on reservation_occupants is accepted.
   v_out := public.pms_commit_reservation_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-    'EUR','EUR',1,'booking_date',date '2072-03-01','commercial-1','draft',null,
+    'EUR','EUR',1,'booking_date',date '2016-03-01','commercial-1','draft',null,
     jsonb_build_object('childAgeBySlot', jsonb_build_array(jsonb_build_object('slotKey','child-0','age',7))),
-    pg_temp.nights(date '2072-03-10', date '2072-03-12'));
+    pg_temp.nights(date '2016-03-10', date '2016-03-12'));
   if (v_out->>'total_cents')::integer <> 20000 then raise exception 'P3 accepted commit total wrong'; end if;
   raise notice 'P3 child ages are re-derived from reservation_occupants: a fabricated age is rejected (PT422), the persisted age commits';
 end $$;
@@ -151,10 +151,10 @@ end $$;
 do $$
 declare v_res uuid; v_sqlstate text; v_night uuid; v_total integer;
 begin
-  v_res := pg_temp.mk_res(date '2072-04-10', date '2072-04-12');
+  v_res := pg_temp.mk_res(date '2016-04-10', date '2016-04-12');
   perform public.pms_commit_reservation_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-    'EUR','EUR',1,'booking_date',date '2072-04-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2072-04-10', date '2072-04-12'));
+    'EUR','EUR',1,'booking_date',date '2016-04-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2016-04-10', date '2016-04-12'));
   -- Post one night to the folio.
   select id into v_night from public.reservation_night_prices where reservation_id=v_res order by stay_date limit 1;
   perform public.post_reservation_accommodation_night('aaaaaaaa-0000-0000-0000-00000000000a', v_night, null);
@@ -164,10 +164,10 @@ begin
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,1,null,null,null,
-      'EUR','EUR',1,'booking_date',date '2072-04-01','commercial-1','draft',null,'{}'::jsonb,
+      'EUR','EUR',1,'booking_date',date '2016-04-01','commercial-1','draft',null,'{}'::jsonb,
       jsonb_build_array(
-        jsonb_build_object('stay_date','2072-04-10','original_base_cents',50000,'discount_cents',0,'tax_cents',0,'final_cents',50000,'source','rate_engine'),
-        jsonb_build_object('stay_date','2072-04-11','original_base_cents',50000,'discount_cents',0,'tax_cents',0,'final_cents',50000,'source','rate_engine')));
+        jsonb_build_object('stay_date','2016-04-10','original_base_cents',50000,'discount_cents',0,'tax_cents',0,'final_cents',50000,'source','rate_engine'),
+        jsonb_build_object('stay_date','2016-04-11','original_base_cents',50000,'discount_cents',0,'tax_cents',0,'final_cents',50000,'source','rate_engine')));
     raise exception 'P4 repricing over a posted night should have been blocked';
   exception when others then
     get stacked diagnostics v_sqlstate = returned_sqlstate;
@@ -186,16 +186,16 @@ end $$;
 do $$
 declare v_res uuid; v_v1 integer; v_v2 integer; v_count integer; v_current uuid; v_first_total integer;
 begin
-  v_res := pg_temp.mk_res(date '2072-07-10', date '2072-07-12');
+  v_res := pg_temp.mk_res(date '2016-07-10', date '2016-07-12');
   v_v1 := (public.pms_commit_reservation_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-    'EUR','EUR',1,'booking_date',date '2072-07-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2072-07-10', date '2072-07-12'))->>'version')::integer;
+    'EUR','EUR',1,'booking_date',date '2016-07-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2016-07-10', date '2016-07-12'))->>'version')::integer;
   v_v2 := (public.pms_commit_reservation_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,v_v1,null,null,null,
-    'EUR','EUR',1,'booking_date',date '2072-07-01','commercial-1','draft',null,'{}'::jsonb,
+    'EUR','EUR',1,'booking_date',date '2016-07-01','commercial-1','draft',null,'{}'::jsonb,
     jsonb_build_array(
-      jsonb_build_object('stay_date','2072-07-10','original_base_cents',12000,'discount_cents',0,'tax_cents',0,'final_cents',12000,'source','rate_engine'),
-      jsonb_build_object('stay_date','2072-07-11','original_base_cents',12000,'discount_cents',0,'tax_cents',0,'final_cents',12000,'source','rate_engine')))->>'version')::integer;
+      jsonb_build_object('stay_date','2016-07-10','original_base_cents',12000,'discount_cents',0,'tax_cents',0,'final_cents',12000,'source','rate_engine'),
+      jsonb_build_object('stay_date','2016-07-11','original_base_cents',12000,'discount_cents',0,'tax_cents',0,'final_cents',12000,'source','rate_engine')))->>'version')::integer;
   if v_v1 <> 1 or v_v2 <> 2 then raise exception 'P5 versions not sequential: % / %', v_v1, v_v2; end if;
   select count(*) into v_count from public.reservation_pricing_snapshots where reservation_id=v_res;
   if v_count <> 2 then raise exception 'P5 snapshot rows not appended: %', v_count; end if;
@@ -210,7 +210,7 @@ begin
   begin
     perform public.pms_commit_reservation_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,1,null,null,null,
-      'EUR','EUR',1,'booking_date',date '2072-07-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2072-07-10', date '2072-07-12'));
+      'EUR','EUR',1,'booking_date',date '2016-07-01','commercial-1','draft',null,'{}'::jsonb, pg_temp.nights(date '2016-07-10', date '2016-07-12'));
     raise exception 'P5 stale version should have been rejected';
   exception when others then null;
   end;
@@ -221,33 +221,33 @@ end $$;
 do $$
 declare v_out jsonb; v_res uuid; v_before integer; v_after integer; v_occ integer;
 begin
-  select count(*) into v_before from public.reservations where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a' and check_in=date '2072-05-10';
+  select count(*) into v_before from public.reservations where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a' and check_in=date '2016-05-10';
   -- A pricing rejection (night dates that do not match the stay) must undo the
   -- reservation as well — nothing is left behind.
   begin
     perform public.pms_create_reservation_with_pricing_internal(
       '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-      'confirmed', date '2072-05-10', date '2072-05-12', 2, 0, null, 'overnight',
+      'confirmed', date '2016-05-10', date '2016-05-12', 2, 0, null, 'overnight',
       null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,'[]'::jsonb,
-      null,'EUR','EUR',1,'booking_date',date '2072-05-01','commercial-1','draft',null,'{}'::jsonb,
-      jsonb_build_array(jsonb_build_object('stay_date','2099-01-01','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
+      null,'EUR','EUR',1,'booking_date',date '2016-05-01','commercial-1','draft',null,'{}'::jsonb,
+      jsonb_build_array(jsonb_build_object('stay_date','2043-01-01','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
     raise exception 'P6 bad pricing should have failed the whole create';
   exception when others then null;
   end;
-  select count(*) into v_after from public.reservations where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a' and check_in=date '2072-05-10';
+  select count(*) into v_after from public.reservations where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a' and check_in=date '2016-05-10';
   if v_after <> v_before then raise exception 'P6 failed pricing left a reservation behind: % -> %', v_before, v_after; end if;
 
   -- The valid path commits reservation + occupants + pricing together.
   v_out := public.pms_create_reservation_with_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2072-06-10', date '2072-06-12', 2, 1, null, 'overnight',
+    'confirmed', date '2016-06-10', date '2016-06-12', 2, 1, null, 'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,
     '[{"slot_key":"adult-1","kind":"adult","ordinal":1},{"slot_key":"child-0","kind":"child","ordinal":0,"age_at_checkin":6}]'::jsonb,
-    null,'EUR','EUR',1,'booking_date',date '2072-06-01','commercial-1','draft',null,
+    null,'EUR','EUR',1,'booking_date',date '2016-06-01','commercial-1','draft',null,
     jsonb_build_object('childAgeBySlot', jsonb_build_array(jsonb_build_object('slotKey','child-0','age',6))),
     jsonb_build_array(
-      jsonb_build_object('stay_date','2072-06-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine'),
-      jsonb_build_object('stay_date','2072-06-11','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
+      jsonb_build_object('stay_date','2016-06-10','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine'),
+      jsonb_build_object('stay_date','2016-06-11','original_base_cents',10000,'discount_cents',0,'tax_cents',0,'final_cents',10000,'source','rate_engine')));
   v_res := (v_out->>'reservation_id')::uuid;
   if (v_out->'pricing'->>'total_cents')::integer <> 20000 then raise exception 'P6 combined create priced wrong'; end if;
   select count(*) into v_occ from public.reservation_occupants where reservation_id=v_res and kind='child';
@@ -262,11 +262,11 @@ end $$;
 do $$
 declare v_res uuid; v_snap uuid; v_sqlstate text; v_total integer; v_fp text; v_rows integer;
 begin
-  v_res := pg_temp.mk_res(date '2072-08-10', date '2072-08-12');
+  v_res := pg_temp.mk_res(date '2016-08-10', date '2016-08-12');
   perform public.pms_commit_reservation_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,0,null,null,null,
-    'EUR','EUR',1,'booking_date',date '2072-08-01','commercial-1','draft',null,'{}'::jsonb,
-    pg_temp.nights(date '2072-08-10', date '2072-08-12'));
+    'EUR','EUR',1,'booking_date',date '2016-08-01','commercial-1','draft',null,'{}'::jsonb,
+    pg_temp.nights(date '2016-08-10', date '2016-08-12'));
   select id, total_cents, calculation_fingerprint into v_snap, v_total, v_fp
     from public.reservation_pricing_snapshots where reservation_id=v_res and version=1;
 
@@ -299,8 +299,8 @@ begin
   -- After a legitimate reprice, version 1 is byte-for-byte what it was.
   perform public.pms_commit_reservation_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a',v_res,1,null,null,null,
-    'EUR','EUR',1,'booking_date',date '2072-08-01','commercial-1','draft',null,'{}'::jsonb,
-    pg_temp.nights(date '2072-08-10', date '2072-08-12', 33000));
+    'EUR','EUR',1,'booking_date',date '2016-08-01','commercial-1','draft',null,'{}'::jsonb,
+    pg_temp.nights(date '2016-08-10', date '2016-08-12', 33000));
   if (select total_cents from public.reservation_pricing_snapshots where id=v_snap) <> v_total
      or (select calculation_fingerprint from public.reservation_pricing_snapshots where id=v_snap) <> v_fp then
     raise exception 'P7 version 1 changed after a reprice';
@@ -326,10 +326,10 @@ begin
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   v_out := public.pms_create_reservation_with_pricing_internal(
     '11111111-0000-0000-0000-000000000001','aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2072-09-10', date '2072-09-12', 2, 0, null, 'overnight',
+    'confirmed', date '2016-09-10', date '2016-09-12', 2, 0, null, 'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,'[]'::jsonb,
-    null,'EUR','EUR',1,'booking_date',date '2072-09-01','commercial-1','draft',null,'{}'::jsonb,
-    pg_temp.nights(date '2072-09-10', date '2072-09-12'));
+    null,'EUR','EUR',1,'booking_date',date '2016-09-01','commercial-1','draft',null,'{}'::jsonb,
+    pg_temp.nights(date '2016-09-10', date '2016-09-12'));
   v_res := (v_out->>'reservation_id')::uuid;
 
   -- The follow-up transition the reception action performs after a priced create.

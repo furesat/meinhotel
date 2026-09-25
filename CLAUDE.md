@@ -2,6 +2,7 @@
 
 Multi-tenant hotel PMS (Eptera/ElektraWeb parity goal) + public booking engine.
 Owner communicates in Turkish; UI is Turkish-first (some German/English legacy).
+**Target market: Austrian hotels.** Legal/fiscal features follow Austrian rules (Ortstaxe/Nächtigungsabgabe per Bundesland, Gästeverzeichnis/Meldewesen, RKSV cash-register signing, AT VAT). Turkish KBS is parked (the `/police-list` screen stays as-is; do not extend it).
 Read this before working — it captures the flow, conventions and roadmap.
 
 ## Stack & Commands
@@ -13,7 +14,7 @@ Read this before working — it captures the flow, conventions and roadmap.
 ## Hard Conventions (do not break)
 
 - **Tenancy**: every table row carries `hotel_id`; RLS via `public.is_hotel_member(hotel_id)`. New tables copy the RLS/trigger pattern from `202607030002_reservation_classification.sql`.
-- **Migrations**: `supabase/migrations/` — the owner applies them MANUALLY in the Supabase SQL editor. They must be idempotent (guards around constraints), PG-version-safe (no `ON DELETE SET NULL (col)` syntax), and listed for the owner in the PR body.
+- **Migrations**: `supabase/migrations/` — applied AUTOMATICALLY after merge to main by `.github/workflows/db-migrate.yml` → `scripts/db-migrate.sh` (own ledger `meinhotel_meta.schema_migrations`, each file once, in name order, one transaction; needs repo secret `SUPABASE_DB_URL`; never use `supabase db push` — the live history uses different names). Use 14-digit timestamp names later than every existing file. They must be idempotent (guards around constraints), PG-version-safe (no `ON DELETE SET NULL (col)` syntax), and listed for the owner in the PR body.
 - **Cross-tenant safety**: reference columns use same-hotel composite FKs `(hotel_id, x_id) REFERENCES t(hotel_id, id)` (needs `unique(hotel_id, id)` on the target).
 - **Untyped tables**: generated types are stale; new tables/columns are accessed via `(supabase.from("x" as never) as any)` — do NOT regenerate types.
 - **Schema resilience**: writes that include newly-migrated columns catch the missing-column PostgREST error and retry without them (see `isMissingClassificationColumnError` in `server/actions/reservations.ts`). Keep this pattern so deploys never depend on migration order.
@@ -44,11 +45,11 @@ Next candidates (ask the owner which):
 1. Room photos on the booking page (Supabase storage upload per room category).
 2. Booking page multi-language (TR done; DE/EN via hotel default_language).
 3. Real Google Hotel Center hookup (needs owner's Google account; ARI feed is ready to be adapted to Transaction/OTA messages).
-4. Online payment on booking (deposit/prepayment).
+4. Online payment on booking (deposit/prepayment) — deferred by the owner: online bookings are pay-at-hotel only; the other modes are shown locked in Settings → Website.
 5. KBS (police reporting), housekeeping mobile — settings exist, modules unbuilt. (Day-end/night audit is built: `/night-audit`, `lib/night-audit/*`, `night_audits` table; business date = last closed audit + 1.)
 6. Custom domain / real subdomain routing for the booking page (currently same-domain `/book/...`).
 
 ## Owner Workflow Notes
 
 - Deployment is **Netlify** (`netlify.toml`, `@netlify/plugin-nextjs`); the PMS runs on `app.fures.tech` and tenant websites on `<slug>.fures.tech` (wildcard) or a custom domain. The owner tests there and on a phone — always check mobile viewport for UI work.
-- After each phase: verify, commit (Turkish-friendly messages fine, body explains WHY), push, and tell the owner exactly which migrations/env vars they must apply. They merge PRs themselves ("marj ettim" = merged).
+- After each phase: verify, commit (Turkish-friendly messages fine, body explains WHY), push, and tell the owner which migrations will auto-apply on merge and which env vars they must set. They merge PRs themselves ("marj ettim" = merged).

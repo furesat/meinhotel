@@ -10,7 +10,7 @@
 // instead of sentences, so the UI stays translatable.
 
 import { WEBSITE_LOCALES, type WebsiteLocale } from "@/lib/website/locale";
-import { PAYMENT_MODES } from "@/lib/website/payment";
+import { PAYMENT_MODES, PAYMENT_MODES_WITHOUT_PROVIDER } from "@/lib/website/payment";
 
 export type WebsiteFieldType =
   | "text"
@@ -295,7 +295,13 @@ export function parseWebsiteGroup(groupKey: string, values: FormValues): ParsedG
         for (const mode of selected) {
           if (!(PAYMENT_MODES as readonly string[]).includes(mode)) return { ok: false, field: field.key, error: "invalid_payment_mode" };
         }
-        result[field.key] = selected.length ? [...new Set(selected)] : ["pay_at_hotel"];
+        // Until a payment provider is connected only the provider-free modes
+        // are stored (pay at hotel), so the saved config never promises a
+        // payment flow the booking engine cannot run.
+        const usable = [...new Set(selected)].filter((mode) =>
+          (PAYMENT_MODES_WITHOUT_PROVIDER as readonly string[]).includes(mode),
+        );
+        result[field.key] = usable.length ? usable : ["pay_at_hotel"];
         break;
       }
       case "url":

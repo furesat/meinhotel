@@ -11,6 +11,7 @@ import { nightsBetween } from "@/lib/dates";
 import {
   computeInvoiceTotals,
   lineGrossCents,
+  netFromGross,
   resolveTaxRatePercent,
 } from "@/lib/invoices/money";
 import {
@@ -45,6 +46,7 @@ import {
   commercialPricingMessage,
 } from "@/lib/commercial-pricing/errors";
 import { getAppLanguage } from "@/lib/i18n";
+import { computeCityTax, readCityTaxPolicy } from "@/lib/city-tax/city-tax";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError, toSafeErrorMessage } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
@@ -448,7 +450,6 @@ export async function createInvoiceFromReservation(formData: FormData) {
     (r.guests ?? null) as Record<string, unknown> | null,
   );
   const nights = nightsBetween(reservation.check_in, reservation.check_out);
-  const persons = (reservation.adults ?? 0) + (reservation.children ?? 0);
   const rates = await loadTaxRates(hotel.id);
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
@@ -588,24 +589,14 @@ export async function createInvoiceFromReservation(formData: FormData) {
     });
   }
 
-  // The rate engine already added its own taxes above; don't also add the flat city tax.
-  const engineTaxApplied = Boolean(
-    (stayAccommodation && stayAccommodation.taxCents > 0) || confirmedPricing,
-  );
-  const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
-  if (!engineTaxApplied && cityTaxUnit > 0 && persons > 0 && nights > 0) {
-    const cityTaxRate = rateFor("city_tax", rates);
-    const qty = persons * nights;
-    items.push({
-      description: labels.kinds.city_tax,
-      kind: "city_tax",
-      quantity: qty,
-      unit_price_gross_cents: cityTaxUnit,
-      tax_rate_percent: cityTaxRate,
-      line_gross_cents: lineGrossCents(qty, cityTaxUnit),
-      sort_order: items.length,
-    });
-  }
+  // City tax (Ortstaxe). Skipped only when the pricing itself already carries
+  // add-on taxes (rate-engine tax rules). A confirmed pricing WITHOUT taxes
+  // used to suppress it too, so every reservation priced through the modern
+  // path was invoiced without Ortstaxe.
+  const cityTaxItem = buildCityTaxItem(hotel, reservation, nights, items, rates, labels.kinds.city_tax, stayAccommodation
+    ? stayAccommodation.taxCents
+    : (confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0));
+  if (cityTaxItem) items.push(cityTaxItem);
 
   // Header + items are created in ONE transaction AND under one operation key:
   // a retry of the same logical request replays the original invoice instead of
@@ -974,6 +965,41 @@ export async function bulkCreateInvoices(formData: FormData) {
   redirect("/invoices?filter=draft");
 }
 
+/**
+ * The Ortstaxe / city-tax invoice line for a stay (see lib/city-tax). Omitted
+ * when the pricing already carries add-on taxes, so it is never billed twice.
+ */
+function buildCityTaxItem(
+  hotel: { city_tax_cents?: number | null; settings?: unknown },
+  reservation: { adults?: number | null; children?: number | null },
+  nights: number,
+  items: { kind: string; line_gross_cents: number; tax_rate_percent: number }[],
+  rates: Parameters<typeof rateFor>[1],
+  description: string,
+  pricingTaxCents: number,
+) {
+  if (pricingTaxCents > 0) return null;
+  const accommodationNetCents = items
+    .filter((item) => item.kind === "accommodation")
+    .reduce((sum, item) => sum + netFromGross(item.line_gross_cents, item.tax_rate_percent), 0);
+  const cityTax = computeCityTax(readCityTaxPolicy(hotel), {
+    adults: reservation.adults ?? 0,
+    children: reservation.children ?? 0,
+    nights,
+    accommodationNetCents,
+  });
+  if (!cityTax) return null;
+  return {
+    description,
+    kind: "city_tax" as const,
+    quantity: cityTax.quantity,
+    unit_price_gross_cents: cityTax.unitCents,
+    tax_rate_percent: rateFor("city_tax", rates),
+    line_gross_cents: lineGrossCents(cityTax.quantity, cityTax.unitCents),
+    sort_order: items.length,
+  };
+}
+
 type CurrentHotel = Awaited<ReturnType<typeof currentHotel>>;
 async function createDraftInvoiceForReservation(
   hotel: CurrentHotel,
@@ -1005,40 +1031,51 @@ async function createDraftInvoiceForReservation(
     (r.guests ?? null) as Record<string, unknown> | null,
   );
   const stayNights = nightsBetween(reservation.check_in, reservation.check_out);
-  const persons = (reservation.adults ?? 0) + (reservation.children ?? 0);
   const rates = await loadTaxRates(hotel.id);
   const lang = (hotel.default_language ?? "de") as AppLanguage;
   const labels = getInvoiceStrings(lang);
   const accommodationRate = rateFor("accommodation", rates);
+  // The agreed (confirmed) price wins over the category base price — bulk
+  // invoicing used to bill the static base price even for priced stays.
+  const confirmedPricing = await loadConfirmedReservationPricing(supabase, hotel.id, reservation.id);
   const unitGross = category?.base_price_cents ?? 0;
-  const items: any[] = [
-    {
-      description: [
-        labels.kinds.accommodation,
-        room?.number ? `${room.number}` : null,
-        `${reservation.check_in} – ${reservation.check_out}`,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      kind: "accommodation",
-      quantity: stayNights,
-      unit_price_gross_cents: unitGross,
-      tax_rate_percent: accommodationRate,
-      line_gross_cents: lineGrossCents(stayNights, unitGross),
-      sort_order: 0,
-    },
-  ];
-  const cityTaxUnit = Number(hotel.city_tax_cents ?? 0);
-  if (cityTaxUnit > 0 && persons > 0 && stayNights > 0)
-    items.push({
-      description: labels.kinds.city_tax,
-      kind: "city_tax",
-      quantity: persons * stayNights,
-      unit_price_gross_cents: cityTaxUnit,
-      tax_rate_percent: rateFor("city_tax", rates),
-      line_gross_cents: lineGrossCents(persons * stayNights, cityTaxUnit),
-      sort_order: 1,
-    });
+  const items: any[] = confirmedPricing
+    ? confirmedPricing.nights.map((night, index) => ({
+        description: [labels.kinds.accommodation, room?.number ? `${room.number}` : null, night.stay_date].filter(Boolean).join(" · "),
+        kind: "accommodation",
+        quantity: 1,
+        unit_price_gross_cents: night.final_cents,
+        tax_rate_percent: accommodationRate,
+        line_gross_cents: lineGrossCents(1, night.final_cents),
+        sort_order: index,
+      }))
+    : [
+        {
+          description: [
+            labels.kinds.accommodation,
+            room?.number ? `${room.number}` : null,
+            `${reservation.check_in} – ${reservation.check_out}`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          kind: "accommodation",
+          quantity: stayNights,
+          unit_price_gross_cents: unitGross,
+          tax_rate_percent: accommodationRate,
+          line_gross_cents: lineGrossCents(stayNights, unitGross),
+          sort_order: 0,
+        },
+      ];
+  const cityTaxItem = buildCityTaxItem(
+    hotel,
+    reservation,
+    stayNights,
+    items,
+    rates,
+    labels.kinds.city_tax,
+    confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0,
+  );
+  if (cityTaxItem) items.push(cityTaxItem);
   // Header + items in ONE transaction and under one operation key: a failure
   // leaves zero header rows and zero item rows, and retrying the batch replays
   // the reservations that already completed instead of duplicating them.

@@ -9,6 +9,14 @@ const de = {
   title: "Website",
   subtitle:
     "Die öffentliche Website dieses Hotels: Inhalte, Marke, Fotos und Buchungsoptionen. Zimmer, Preise und Verfügbarkeit kommen unverändert aus dem PMS.",
+  paymentModeLabels: {
+    pay_at_hotel: "Zahlung im Hotel",
+    card_guarantee: "Kreditkartengarantie",
+    deposit: "Anzahlung",
+    prepaid: "Vorauszahlung",
+  },
+  paymentModeSoon: "folgt – benötigt einen Zahlungsanbieter",
+  paymentModeHint: "Online-Buchungen werden derzeit immer mit Zahlung im Hotel angenommen.",
   openSite: "Website öffnen",
   serviceKeyMissing:
     "Die öffentliche Website kann derzeit keine Daten lesen: SUPABASE_SERVICE_ROLE_KEY fehlt in der Deployment-Umgebung.",
@@ -143,6 +151,14 @@ const en: WebsiteSettingsStrings = {
   title: "Website",
   subtitle:
     "This hotel's public website: content, brand, photos and booking options. Rooms, rates and availability come straight from the PMS.",
+  paymentModeLabels: {
+    pay_at_hotel: "Pay at the hotel",
+    card_guarantee: "Card guarantee",
+    deposit: "Deposit",
+    prepaid: "Prepayment",
+  },
+  paymentModeSoon: "coming – needs a payment provider",
+  paymentModeHint: "Online bookings are currently always accepted with payment at the hotel.",
   openSite: "Open website",
   serviceKeyMissing:
     "The public website cannot read any data right now: SUPABASE_SERVICE_ROLE_KEY is missing in the deployment environment.",
@@ -273,6 +289,14 @@ const tr: WebsiteSettingsStrings = {
   title: "Web Sitesi",
   subtitle:
     "Bu otelin herkese açık web sitesi: içerik, marka, fotoğraflar ve rezervasyon seçenekleri. Oda, fiyat ve müsaitlik doğrudan PMS'ten gelir.",
+  paymentModeLabels: {
+    pay_at_hotel: "Otelde ödeme",
+    card_guarantee: "Kart garantisi",
+    deposit: "Depozito",
+    prepaid: "Ön ödeme",
+  },
+  paymentModeSoon: "yakında – ödeme sağlayıcısı gerekiyor",
+  paymentModeHint: "Online rezervasyonlar şu an her zaman otelde ödeme ile alınır.",
   openSite: "Siteyi aç",
   serviceKeyMissing:
     "Genel web sitesi şu anda veri okuyamıyor: dağıtım ortamında SUPABASE_SERVICE_ROLE_KEY tanımlı değil.",

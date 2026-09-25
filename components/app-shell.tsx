@@ -92,6 +92,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.frontOffice,
     },
     {
+      href: "/guest-register",
+      label: nav.guestRegister,
+      icon: ClipboardList,
+      section: nav.sections.frontOffice,
+    },
+    {
       href: "/police-list",
       label: nav.policeList,
       icon: ClipboardList,

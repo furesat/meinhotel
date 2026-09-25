@@ -1,0 +1,35 @@
+name: Database migrations
+
+# Applies new supabase/migrations/*.sql files to the live Supabase database
+# after they land on main (scripts/db-migrate.sh keeps the ledger).
+# Needs the repository secret SUPABASE_DB_URL (Supabase → Connect →
+# "Session pooler" connection string). Without it the job only prints a notice.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/db-migrate.sh"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply migrations to Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install psql
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Apply pending migrations
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: scripts/db-migrate.sh

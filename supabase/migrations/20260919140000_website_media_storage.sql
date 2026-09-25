@@ -11,6 +11,15 @@
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 1) The bucket. Public read, 10 MB per file, images only.
 -- ─────────────────────────────────────────────────────────────────────────────
+-- The storage schema exists only on Supabase; plain PostgreSQL (CI regression
+-- database) has no storage.buckets, so the Supabase-specific parts are guarded.
+do $guard$
+begin
+  if to_regclass('storage.buckets') is null then
+    raise notice 'storage.buckets not present (not a Supabase database) — bucket skipped';
+    return;
+  end if;
+  execute $sql$
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'website-media',
@@ -22,7 +31,10 @@ values (
 on conflict (id) do update
   set public = true,
       file_size_limit = 10485760,
-      allowed_mime_types = array['image/jpeg','image/png','image/webp','image/avif','image/svg+xml'];
+      allowed_mime_types = array['image/jpeg','image/png','image/webp','image/avif','image/svg+xml']
+  $sql$;
+end
+$guard$;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 2) Path → tenant. A SECURITY DEFINER helper so a malformed path can never
@@ -55,26 +67,31 @@ grant execute on function public.owns_website_media_path(text) to authenticated;
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 3) Storage policies: members write their own hotel's folder, everyone reads.
 -- ─────────────────────────────────────────────────────────────────────────────
-drop policy if exists "website media public read" on storage.objects;
-create policy "website media public read"
+do $guard$
+begin
+  if to_regclass('storage.objects') is null then
+    raise notice 'storage.objects not present (not a Supabase database) — policies skipped';
+    return;
+  end if;
+  execute $sql$drop policy if exists "website media public read" on storage.objects$sql$;
+  execute $sql$create policy "website media public read"
   on storage.objects for select
-  using (bucket_id = 'website-media');
-
-drop policy if exists "website media member insert" on storage.objects;
-create policy "website media member insert"
+  using (bucket_id = 'website-media')$sql$;
+  execute $sql$drop policy if exists "website media member insert" on storage.objects$sql$;
+  execute $sql$create policy "website media member insert"
   on storage.objects for insert to authenticated
-  with check (bucket_id = 'website-media' and public.owns_website_media_path(name));
-
-drop policy if exists "website media member update" on storage.objects;
-create policy "website media member update"
+  with check (bucket_id = 'website-media' and public.owns_website_media_path(name))$sql$;
+  execute $sql$drop policy if exists "website media member update" on storage.objects$sql$;
+  execute $sql$create policy "website media member update"
   on storage.objects for update to authenticated
   using (bucket_id = 'website-media' and public.owns_website_media_path(name))
-  with check (bucket_id = 'website-media' and public.owns_website_media_path(name));
-
-drop policy if exists "website media member delete" on storage.objects;
-create policy "website media member delete"
+  with check (bucket_id = 'website-media' and public.owns_website_media_path(name))$sql$;
+  execute $sql$drop policy if exists "website media member delete" on storage.objects$sql$;
+  execute $sql$create policy "website media member delete"
   on storage.objects for delete to authenticated
-  using (bucket_id = 'website-media' and public.owns_website_media_path(name));
+  using (bucket_id = 'website-media' and public.owns_website_media_path(name))$sql$;
+end
+$guard$;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 4) Remember where an image lives so deleting the row can delete the file too.

@@ -15,7 +15,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id in ('a0111111-0000-0000-0000-000000000101','a0111111-0000-0000-0000-000000000102');
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2031-01-10','2031-01-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2003-01-10','2003-01-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   select id into sgid from public.stay_guests where reservation_id=v and role='PRIMARY' and occupant_status<>'REMOVED';
@@ -23,7 +23,7 @@ begin
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id,
     legal_first_name, legal_last_name, arrival_date, departure_date, completion_status, completed_at)
   values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sgid, 'a9111111-0000-0000-0000-000000000001',
-    'Ada','Lovelace','2031-01-10','2031-01-12','COMPLETED', now())
+    'Ada','Lovelace','2003-01-10','2003-01-12','COMPLETED', now())
   returning id into cid;
   begin
     -- same dates, DIFFERENT room (102)
@@ -51,7 +51,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id in ('a0111111-0000-0000-0000-000000000101','a0111111-0000-0000-0000-000000000102');
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2031-02-10','2031-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2003-02-10','2003-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   select id into sgid from public.stay_guests where reservation_id=v and role='PRIMARY' and occupant_status<>'REMOVED';
@@ -59,7 +59,7 @@ begin
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id,
     arrival_date, departure_date, completion_status, verified_at)
   values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sgid, 'a9111111-0000-0000-0000-000000000001',
-    '2031-02-10','2031-02-12','VERIFIED', now());
+    '2003-02-10','2003-02-12','VERIFIED', now());
   begin
     perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
       'a0111111-0000-0000-0000-000000000101', null, null, false);
@@ -82,7 +82,7 @@ begin
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   -- primary GA1 + additional GA2 on room 101
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2031-03-10','2031-03-12',2,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2003-03-10','2003-03-12',2,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001',
     null, '[{"guest_id":"a9111111-0000-0000-0000-000000000002"}]'::jsonb);
   v := (r->>'reservation_id')::uuid;
@@ -91,9 +91,9 @@ begin
   select id into sg2 from public.stay_guests where reservation_id=v and guest_id='a9111111-0000-0000-0000-000000000002' and occupant_status<>'REMOVED';
   -- pre-arrival DRAFT registration cards for both occupants
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id, arrival_date, departure_date, completion_status)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sg1, 'a9111111-0000-0000-0000-000000000001','2031-03-10','2031-03-12','DRAFT') returning id into c1;
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sg1, 'a9111111-0000-0000-0000-000000000001','2003-03-10','2003-03-12','DRAFT') returning id into c1;
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id, arrival_date, departure_date, completion_status)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sg2, 'a9111111-0000-0000-0000-000000000002','2031-03-10','2031-03-12','DRAFT') returning id into c2;
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sg2, 'a9111111-0000-0000-0000-000000000002','2003-03-10','2003-03-12','DRAFT') returning id into c2;
 
   -- clear → archive (DRAFT present), occupants soft-removed
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v, null, null, null, false);
@@ -101,7 +101,7 @@ begin
 
   -- reassign the EXACT same room + dates
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
-    'a0111111-0000-0000-0000-000000000101', '2031-03-10','2031-03-12', false);
+    'a0111111-0000-0000-0000-000000000101', '2003-03-10','2003-03-12', false);
 
   -- (4) same archived room_stay id reused
   select id into rid2 from public.room_stays where reservation_id=v and status in ('reserved','in_house');
@@ -142,17 +142,17 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id in ('a0111111-0000-0000-0000-000000000101','a0111111-0000-0000-0000-000000000102');
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2031-04-10','2031-04-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2003-04-10','2003-04-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   select id into rid from public.room_stays where reservation_id=v and status in ('reserved','in_house');
   select id into sgid from public.stay_guests where reservation_id=v and role='PRIMARY';
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id, arrival_date, departure_date, completion_status)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sgid, 'a9111111-0000-0000-0000-000000000001','2031-04-10','2031-04-12','DRAFT') returning id into cid;
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sgid, 'a9111111-0000-0000-0000-000000000001','2003-04-10','2003-04-12','DRAFT') returning id into cid;
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v, null, null, null, false); -- archive 101
   -- reassign to a DIFFERENT room 102 (same dates)
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
-    'a0111111-0000-0000-0000-000000000102', '2031-04-10','2031-04-12', false);
+    'a0111111-0000-0000-0000-000000000102', '2003-04-10','2003-04-12', false);
   select id into rid_new from public.room_stays where reservation_id=v and status in ('reserved','in_house');
   assert rid_new<>rid, 'R9 reused archived stay for a different room';
   assert (select room_id from public.room_stays where id=rid_new)='a0111111-0000-0000-0000-000000000102', 'R9 new stay wrong room';
