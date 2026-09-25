@@ -8,6 +8,13 @@
 // (occupancy, booking engine, ARI), out-of-service blocks only stop assignment.
 
 export const ROOM_BLOCK_KINDS = ["out_of_order", "out_of_service"] as const;
+/**
+ * Kinds that take a room out of sellable inventory for the booking engine and
+ * the ARI feed: out of order, and 'channel' — a booking imported over iCal
+ * from Airbnb / Booking.com / … (Ferienwohnungen module; created by the sync,
+ * never by hand, so it is not in ROOM_BLOCK_KINDS).
+ */
+export const INVENTORY_BLOCK_KINDS = ["out_of_order", "channel"] as const;
 export type RoomBlockKind = (typeof ROOM_BLOCK_KINDS)[number];
 
 export type RoomBlock = {
@@ -69,11 +76,11 @@ export function validateRoomBlock(input: RoomBlockInput, today: string): RoomBlo
   return null;
 }
 
-/** Active out-of-order ranges per room — the inventory feed (booking engine, ARI). */
+/** Active out-of-order / channel-booked ranges per room — the inventory feed (booking engine, ARI). */
 export function outOfOrderRangesByRoom(blocks: readonly RoomBlock[]): Map<string, { start: string; end: string }[]> {
   const map = new Map<string, { start: string; end: string }[]>();
   for (const b of blocks) {
-    if (!isActiveBlock(b) || b.kind !== "out_of_order") continue;
+    if (!isActiveBlock(b) || !(INVENTORY_BLOCK_KINDS as readonly string[]).includes(b.kind)) continue;
     const list = map.get(b.room_id) ?? [];
     list.push({ start: b.start_date, end: b.end_date });
     map.set(b.room_id, list);

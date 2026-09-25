@@ -48,7 +48,6 @@ export const operationalSettingsSchema = z.object({
   cash_handling_enabled: checkbox,
   fiscalization_mode: z.enum(["none", "provider"]),
   fiscal_provider_name: nullableTrimmed,
-  fiscal_provider_credentials: nullableTrimmed,
 });
 
 export const productSchema = z.object({

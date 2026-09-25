@@ -14,6 +14,7 @@
 import { addDays } from "@/lib/calendar/date-range";
 import { canAuditDate } from "@/lib/night-audit/business-date";
 import type { NightAuditPolicy } from "@/lib/night-audit/policy";
+import { closingReceiptsDue } from "@/lib/fiscalization/rksv";
 
 export type AuditReservation = {
   id: string;
@@ -56,6 +57,8 @@ export type NightAuditInput = {
   blockedRoomIds?: readonly string[];
   /** Legal folio balance (calculate_reservation_balance) of stays that checked out on the date. */
   checkoutBalances?: readonly { reservationId: string; openCents: number }[];
+  /** The hotel takes cash/card (RKSV applies): remind the Monats-/Jahresbeleg at month / year end. */
+  rksvReminders?: boolean;
 };
 
 export type NightAuditIssueKind =
@@ -65,7 +68,9 @@ export type NightAuditIssueKind =
   | "missing_room_price"
   | "zero_room_price"
   | "open_pos_checks"
-  | "open_checkout_folio";
+  | "open_checkout_folio"
+  | "rksv_month_receipt"
+  | "rksv_year_receipt";
 
 export type NightAuditIssue = {
   kind: NightAuditIssueKind;
@@ -132,6 +137,11 @@ export function planNightAudit(input: NightAuditInput): NightAuditPlan {
   const issues: NightAuditIssue[] = [];
 
   if (!canAuditDate(d, input.calendarToday)) issues.push({ kind: "future_date", severity: "blocker" });
+  if (input.rksvReminders) {
+    for (const due of closingReceiptsDue(d)) {
+      issues.push({ kind: due === "year" ? "rksv_year_receipt" : "rksv_month_receipt", severity: "warning" });
+    }
+  }
 
   const next = addDays(d, 1);
 

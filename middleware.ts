@@ -87,7 +87,11 @@ export async function middleware(request: NextRequest) {
   // Guest-facing surfaces are public by design: the rewritten website routes,
   // the legacy booking link and the Google ARI feed.
   const isPublic =
-    pathname.startsWith("/site") || pathname.startsWith("/book") || pathname.startsWith("/api/google/ari");
+    pathname.startsWith("/site") ||
+    pathname.startsWith("/book") ||
+    pathname.startsWith("/api/google/ari") ||
+    // Ferienwohnungen: secret per-apartment calendar links for Airbnb / Booking.com.
+    pathname.startsWith("/api/ical/");
 
   if (isPublic) return supabaseResponse;
 

@@ -36,8 +36,14 @@ begin
   -- Invoice-derived currency, reservation derivation, non-cash fiscal state.
   r := public.create_pms_payment(ha,null,ia,'charge','card',1234,' Ref ','', 'same-key');
   p1 := (r->>'payment_id')::uuid;
-  if r->>'fiscal_status' <> 'not_required' or (select currency from public.payments where id=p1) <> 'USD' then
-    raise exception 'invoice currency / noncash state failed'; end if;
+  -- Card is a Barumsatz under the Austrian RKSV: it is fiscalized like cash
+  -- (no provider configured here → not_fiscalized), never 'not_required'.
+  if r->>'fiscal_status' <> 'not_fiscalized' or (select currency from public.payments where id=p1) <> 'USD' then
+    raise exception 'invoice currency / card fiscal state failed (got %)', r->>'fiscal_status'; end if;
+  -- A bank transfer is not a Barumsatz: nothing to sign.
+  r := public.create_pms_payment(ha,null,ia,'charge','bank_transfer',100,null,null,'bank-transfer-key');
+  if r->>'fiscal_status' <> 'not_required' then raise exception 'bank transfer fiscal state failed (got %)', r->>'fiscal_status'; end if;
+  r := public.create_pms_payment(ha,null,ia,'charge','card',1234,' Ref ','', 'same-key');
   if (select reservation_id from public.payments where id=p1) <> ra then raise exception 'invoice reservation derivation failed'; end if;
 
   -- Same key + same fingerprint => idempotent replay of the SAME payment.

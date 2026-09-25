@@ -3,7 +3,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
+import { getAppLanguage } from "@/lib/i18n";
+import { getRksvStrings } from "@/lib/fiscalization/rksv-i18n";
 import { createClient } from "@/lib/supabase/server";
 import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, updateProductSchema, definitionProductSchema, updateDefinitionProductSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
@@ -111,7 +113,7 @@ export async function deleteProductAction(formData: FormData) {
 
 export async function updateOperationalSettingsAction(formData: FormData) {
   const { hotel } = await hotelId("operations");
-  const parsed = operationalSettingsSchema.safeParse({ auto_dirty_on_checkout: formData.get("auto_dirty_on_checkout") ?? false, require_inspection_before_sellable: formData.get("require_inspection_before_sellable") ?? false, default_reservation_status: f(formData,"default_reservation_status") || "confirmed", cash_handling_enabled: formData.get("cash_handling_enabled") ?? false, fiscalization_mode: f(formData,"fiscalization_mode") || "none", fiscal_provider_name: f(formData,"fiscal_provider_name"), fiscal_provider_credentials: f(formData,"fiscal_provider_credentials") });
+  const parsed = operationalSettingsSchema.safeParse({ auto_dirty_on_checkout: formData.get("auto_dirty_on_checkout") ?? false, require_inspection_before_sellable: formData.get("require_inspection_before_sellable") ?? false, default_reservation_status: f(formData,"default_reservation_status") || "confirmed", cash_handling_enabled: formData.get("cash_handling_enabled") ?? false, fiscalization_mode: f(formData,"fiscalization_mode") || "none", fiscal_provider_name: f(formData,"fiscal_provider_name") });
   if (!parsed.success) fail("operations", parsed.error.issues[0]?.message ?? "Invalid operational settings.");
   const supabase = await createClient();
   const currentSettings: Record<string, Json | undefined> = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? hotel.settings : {};
@@ -120,10 +122,47 @@ export async function updateOperationalSettingsAction(formData: FormData) {
       ...currentSettings,
       ...parsed.data!,
       posTheme: currentSettings.posTheme,
+      // Credentials never live in the member-readable settings JSON.
+      fiscal_provider_credentials: undefined,
     },
   }).eq("id", hotel.id);
   if (error) fail("operations", error.message);
   revalidateSettings(); redirect(ok("operations"));
+}
+
+/**
+ * RKSV setup (owner/manager): Kassen-ID and FinanzOnline registration date in
+ * settings; the provider credentials go write-only to fiscal_provider_secrets
+ * through the set_fiscal_provider_credentials RPC — never into settings.
+ */
+export async function saveRksvSettingsAction(formData: FormData) {
+  const t = getRksvStrings(await getAppLanguage());
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) fail("operations", "Create a hotel first.");
+  if (!["owner", "manager"].includes(membership!.role)) fail("operations", t.forbidden);
+  const hotel = membership!.hotel;
+  const cashRegisterId = f(formData, "rksv_cash_register_id");
+  const registeredOn = f(formData, "rksv_registered_on");
+  if (cashRegisterId && !/^[A-Za-z0-9._-]{1,64}$/.test(cashRegisterId)) fail("operations", t.checks.cashRegisterId);
+  if (registeredOn && !/^\d{4}-\d{2}-\d{2}$/.test(registeredOn)) fail("operations", t.checks.registered);
+  const supabase = await createClient();
+  const currentSettings: Record<string, Json | undefined> = hotel.settings && typeof hotel.settings === "object" && !Array.isArray(hotel.settings) ? (hotel.settings as Record<string, Json | undefined>) : {};
+  const { error } = await supabase.from("hotels").update({
+    settings: { ...currentSettings, rksv_cash_register_id: cashRegisterId || null, rksv_registered_on: registeredOn || null },
+  }).eq("id", hotel.id);
+  if (error) fail("operations", error.message);
+  const credentials = f(formData, "fiscal_provider_credentials");
+  const clear = formData.get("clear_fiscal_provider_credentials") === "on";
+  if (credentials || clear) {
+    const { error: secretError } = await (supabase as any).rpc("set_fiscal_provider_credentials", {
+      p_hotel_id: hotel.id,
+      p_credentials: clear ? "" : credentials,
+    });
+    if (secretError) fail("operations", toSafeErrorMessage(new Error(secretError.message ?? "")));
+  }
+  revalidateSettings();
+  redirect(`${path}?section=operations&message=${encodeURIComponent(t.saved)}`);
 }
 
 async function ensureOwner(hotel_id: string, user_id: string) {
