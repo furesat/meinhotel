@@ -189,9 +189,12 @@ export function getVacationRentalStrings(language: AppLanguage): Strings {
 }
 export type VacationRentalStrings = Strings;
 
-/** The module switch lives in hotels.settings.modules.vacationRentals. */
+/**
+ * The module switch lives in hotels.settings.modules.vacationRentals. ON by
+ * default (owner's choice): only an explicit `false` hides it from the menu.
+ */
 export function vacationRentalsEnabled(settings: unknown): boolean {
   const s = settings && typeof settings === "object" && !Array.isArray(settings) ? (settings as Record<string, unknown>) : {};
   const modules = s.modules && typeof s.modules === "object" ? (s.modules as Record<string, unknown>) : {};
-  return modules.vacationRentals === true;
+  return modules.vacationRentals !== false;
 }

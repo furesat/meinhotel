@@ -132,3 +132,11 @@ test("iCal sync plan: insert new, release cancelled, move changed, keep history"
   assert.deepEqual(plan.insert.map((e) => e.uid).sort(), ["moved", "new"]);
   assert.deepEqual(plan.release.sort(), ["b2", "b3"]);
 });
+
+test("the module is on by default; only an explicit switch-off hides it", async () => {
+  const { vacationRentalsEnabled } = await import("../lib/vacation-rentals/i18n");
+  assert.equal(vacationRentalsEnabled({}), true);
+  assert.equal(vacationRentalsEnabled(null), true);
+  assert.equal(vacationRentalsEnabled({ modules: { vacationRentals: true } }), true);
+  assert.equal(vacationRentalsEnabled({ modules: { vacationRentals: false } }), false);
+});
