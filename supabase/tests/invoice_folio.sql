@@ -325,6 +325,12 @@ begin
         and confdeltype='n' and pg_get_constraintdef(oid) ilike '%on delete set null%') <> 2 then
     raise exception 'single-column invoice/payment folio FK is not SET NULL'; end if;
 
+  -- (12) links are released by a BEFORE DELETE trigger, so the RI trigger order
+  -- (OID-dependent) cannot make the composite NO ACTION check fire first.
+  if (select count(*) from pg_trigger
+      where tgname in ('release_folio_invoice_link','release_folio_payment_link') and not tgisinternal) <> 2 then
+    raise exception 'folio link release triggers missing'; end if;
+
   raise notice 'I7 composite FK: same/cross-hotel invoice+payment+reservation links, delete nulls only the linked id, catalog confdeltype a/a/a + n/n';
 
   -- ============ I8 checkout override authorization matrix (isolated per role) ============
