@@ -9,7 +9,7 @@ import { addDays } from "@/lib/vacation-rentals/portfolio";
 import { vacationRentalTabs } from "@/lib/vacation-rentals/tabs";
 import { cleaningWindow, type TurnoverJob } from "@/lib/vacation-rentals/turnover";
 import { getTurnoverStrings, type TurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
-import { assignTurnover, refreshTurnoverPlan } from "@/server/actions/vacation-rentals";
+import { assignTurnover, refreshTurnoverPlan, sendCleaningDigestNow } from "@/server/actions/vacation-rentals";
 import { loadMemberDirectory, type MemberDirectoryEntry } from "@/server/members/directory";
 import type { VrProperty } from "@/server/vacation-rentals/portfolio";
 import { loadTurnovers, type TurnoverTask } from "@/server/vacation-rentals/turnover";
@@ -66,9 +66,15 @@ export default async function ApartmentCleaningPage({ searchParams }: { searchPa
       {!data.available ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{tt.unavailable}</p> : null}
 
       {canAssign && data.available ? (
-        <form action={refreshTurnoverPlan}>
-          <button className={button}>{tt.refresh}</button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={refreshTurnoverPlan}>
+            <button className={button}>{tt.refresh}</button>
+          </form>
+          <form action={sendCleaningDigestNow}>
+            <button className="inline-flex h-10 items-center rounded-xl border bg-white px-4 text-sm">{tt.sendDigest}</button>
+          </form>
+          <p className="text-xs text-muted-foreground">{tt.digestAuto}</p>
+        </div>
       ) : null}
 
       {!data.jobs.length ? <p className="rounded-xl border bg-white p-4 text-sm text-muted-foreground">{tt.noJobs}</p> : null}

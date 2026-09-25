@@ -28,6 +28,7 @@ import { isMonth, OWNER_ENTRY_KINDS } from "@/lib/vacation-rentals/owner-stateme
 import { getOwnerStatementStrings } from "@/lib/vacation-rentals/owner-statement-i18n";
 import { buildOwnerStatementMail } from "@/lib/vacation-rentals/owner-statement-mail";
 import { loadOwnerStatement } from "@/server/vacation-rentals/owner-statement";
+import { sendCleaningDigest } from "@/server/vacation-rentals/cleaning-digest";
 import { formString } from "@/server/actions/helpers";
 import type { Json } from "@/types/database";
 
@@ -125,6 +126,7 @@ export async function saveVacationProperty(formData: FormData) {
     city_tax_percent: cityTaxPercent,
     deposit_cents: depositCents || null,
     deposit_before_code: formData.get("deposit_before_code") === "on",
+    cleaning_email: optional(formString(formData, "cleaning_email"))?.toLowerCase() ?? null,
   };
   const write = (values: Record<string, unknown>) => {
     const table = supabase.from("vr_properties" as never) as any;
@@ -474,4 +476,24 @@ export async function settleDeposit(formData: FormData) {
   if (error) redirect(checkinBack({ error: error.message }));
   revalidatePath(CHECKIN_PATH);
   redirect(checkinBack({ message: tc.depositSaved }));
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8: cleaning e-mails.
+
+export async function sendCleaningDigestNow() {
+  const { tt, hotel, supabase } = await cleaningContext();
+  if (!mailConfigured()) redirect(cleaningBack({ error: tt.mailOff }));
+  const members = await loadMemberDirectory(supabase, hotel.id);
+  const byId = new Map(members.map((m) => [m.user_id, m.email]));
+  const result = await sendCleaningDigest(
+    supabase,
+    hotel,
+    hotelToday(hotel.timezone),
+    async (ids) => new Map(ids.filter((id) => byId.get(id)).map((id) => [id, byId.get(id) as string])),
+    { onceViaLog: false },
+  );
+  if (result.error === "unavailable") redirect(cleaningBack({ error: tt.unavailable }));
+  if (!result.recipients) redirect(cleaningBack({ error: tt.digestNone }));
+  redirect(cleaningBack({ message: tt.digestSent.replace("{n}", String(result.sent)) }));
 }

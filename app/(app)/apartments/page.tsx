@@ -92,7 +92,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const conflicts = doubleBookings(data.occupancy, today);
   const unitNumber = new Map(data.units.map((u) => [u.id, u.number]));
   const tt = getTurnoverStrings(language);
-  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode };
+  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, cleaningEmail: tt.cleaningEmail, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode };
   const unassigned = data.units.filter((u) => !u.propertyId || !data.properties.some((p) => p.id === u.propertyId));
 
   const unitCard = (unit: VrUnit, property: VrProperty | null) => (
@@ -333,7 +333,7 @@ function PropertyForm({
   t: VacationRentalStrings;
   property: VrProperty | null;
   members: MemberDirectoryEntry[];
-  cleanerLabels: { defaultCleaner: string; cleaningContact: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string };
+  cleanerLabels: { defaultCleaner: string; cleaningContact: string; cleaningEmail: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string };
 }) {
   const f = t.fields;
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
@@ -384,6 +384,7 @@ function PropertyForm({
         </select>
       </label>
       {field("cleaning_contact", cleanerLabels.cleaningContact, property?.cleaning_contact)}
+      {field("cleaning_email", cleanerLabels.cleaningEmail, property?.cleaning_email, { type: "email" })}
       {field("code_reveal_hours", cleanerLabels.revealHours, String(property?.code_reveal_hours ?? 24), { type: "number", min: 0, max: 168 })}
       {field("deposit", cleanerLabels.depositAmount, money(property?.deposit_cents ?? null), { inputMode: "decimal" })}
       <label className="flex items-center gap-2 text-sm">

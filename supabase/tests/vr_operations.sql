@@ -150,3 +150,17 @@ begin
   assert caught, 'VO16 unknown method rejected';
   raise notice 'PASS VO deposits';
 end $$;
+
+-- Phase 8: the evening digest goes to each recipient once per day.
+do $$
+declare caught boolean := false;
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  insert into public.vr_notification_log (hotel_id, kind, recipient, ref_date) values ('aaaaaaaa-0000-0000-0000-00000000000a', 'cleaning_digest', 'putz@firma.at', '2031-10-03');
+  begin
+    insert into public.vr_notification_log (hotel_id, kind, recipient, ref_date) values ('aaaaaaaa-0000-0000-0000-00000000000a', 'cleaning_digest', 'putz@firma.at', '2031-10-03');
+  exception when unique_violation then caught := true; end;
+  assert caught, 'VO17 digest logged once per recipient and day';
+  update public.vr_properties set cleaning_email = 'putz@firma.at' where name = 'Turnover Haus';
+  raise notice 'PASS VO cleaning digest log';
+end $$;

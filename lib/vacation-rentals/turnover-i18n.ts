@@ -31,6 +31,23 @@ const tr = {
   address: "Adres",
   accessCode: "Kapı / anahtar kutusu kodu",
   checkInAt: "Misafir girişi {time}",
+  cleaningEmail: "Temizlik e-postası (dış firma)",
+  sendDigest: "Yarının listesini e-postala",
+  digestSent: "Yarının temizlik listesi {n} alıcıya gönderildi.",
+  digestNone: "Yarın için e-posta gönderilecek temizlik yok (atanmış kişi veya objede temizlik e-postası gerekli).",
+  digestAuto: "Temizlikçiler her akşam 17:00'den sonra ertesi günün listesini e-postayla alır.",
+  mailOff: "E-posta gönderimi ayarlı değil (RESEND_API_KEY / MAIL_FROM).",
+  mail: {
+    subject: "Temizlik {date}: {n} daire",
+    intro: "{date} için temizlik listeniz:",
+    code: "Kod",
+    urgent: "ACİL (aynı gün giriş)",
+    footer: "Bu e-posta kapı kodları içerir, lütfen paylaşmayın.",
+    windowUntil: "{from}–{until}",
+    windowFrom: "{from} sonrası",
+    noArrival: "sonraki giriş yok",
+    arrival: "sonraki giriş {date}",
+  },
 };
 
 type Strings = typeof tr;
@@ -66,6 +83,23 @@ const de: Strings = {
   address: "Adresse",
   accessCode: "Tür- / Schlüsselboxcode",
   checkInAt: "Gästeanreise {time}",
+  cleaningEmail: "Reinigungs-E-Mail (externe Firma)",
+  sendDigest: "Liste für morgen mailen",
+  digestSent: "Reinigungsliste für morgen an {n} Empfänger gesendet.",
+  digestNone: "Für morgen gibt es keine Reinigung mit E-Mail-Empfänger (zugewiesene Person oder Reinigungs-E-Mail am Objekt nötig).",
+  digestAuto: "Reinigungskräfte erhalten jeden Abend ab 17:00 die Liste für den nächsten Tag per E-Mail.",
+  mailOff: "E-Mail-Versand ist nicht eingerichtet (RESEND_API_KEY / MAIL_FROM).",
+  mail: {
+    subject: "Reinigung {date}: {n} Wohnungen",
+    intro: "Ihre Reinigungen am {date}:",
+    code: "Code",
+    urgent: "DRINGEND (Anreise am selben Tag)",
+    footer: "Diese E-Mail enthält Türcodes – bitte nicht weitergeben.",
+    windowUntil: "{from}–{until}",
+    windowFrom: "ab {from}",
+    noArrival: "keine Folgeanreise",
+    arrival: "nächste Anreise {date}",
+  },
 };
 
 const en: Strings = {
@@ -99,6 +133,23 @@ const en: Strings = {
   address: "Address",
   accessCode: "Door / key box code",
   checkInAt: "Guest arrival {time}",
+  cleaningEmail: "Cleaning e-mail (external company)",
+  sendDigest: "E-mail tomorrow's list",
+  digestSent: "Tomorrow's cleaning list sent to {n} recipients.",
+  digestNone: "No cleaning tomorrow with an e-mail recipient (an assigned member or the property's cleaning e-mail is needed).",
+  digestAuto: "Cleaners get the next day's list by e-mail every evening after 17:00.",
+  mailOff: "E-mail is not configured (RESEND_API_KEY / MAIL_FROM).",
+  mail: {
+    subject: "Cleaning {date}: {n} apartments",
+    intro: "Your cleaning jobs on {date}:",
+    code: "Code",
+    urgent: "URGENT (same-day arrival)",
+    footer: "This e-mail contains door codes – please do not share it.",
+    windowUntil: "{from}–{until}",
+    windowFrom: "from {from}",
+    noArrival: "no next arrival",
+    arrival: "next arrival {date}",
+  },
 };
 
 export type TurnoverStrings = Strings;

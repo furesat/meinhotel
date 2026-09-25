@@ -30,6 +30,7 @@ export type VrProperty = {
   city_tax_percent?: number | string | null;
   deposit_cents?: number | null;
   deposit_before_code?: boolean | null;
+  cleaning_email?: string | null;
   notes: string | null;
 };
 

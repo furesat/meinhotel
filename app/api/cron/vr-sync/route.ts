@@ -5,13 +5,17 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { pickDueFeeds, runWithBudget, verifyCronAuthorization } from "@/lib/vacation-rentals/cron";
 import { syncFeed } from "@/server/vacation-rentals/sync";
 import { ensureTurnoverJobs } from "@/server/vacation-rentals/turnover";
+import { mailConfigured } from "@/lib/mail/send";
+import { DIGEST_HOUR, localHour } from "@/lib/vacation-rentals/cleaning-digest";
+import { sendCleaningDigest, serviceEmailResolver } from "@/server/vacation-rentals/cleaning-digest";
 
 export const dynamic = "force-dynamic";
 
 // Scheduled Ferienwohnungen job, every 15 minutes (netlify/functions/vr-sync.mts):
 // 1) pull the stalest iCal feeds of every hotel within a time budget — the
 //    rest follow in the next run;
-// 2) refresh each Objekt hotel's turnover cleaning plan from the new bookings.
+// 2) refresh each Objekt hotel's turnover cleaning plan from the new bookings;
+// 3) from 17:00 hotel time, e-mail tomorrow's cleaning list (once per day).
 const BUDGET_MS = 7_000;
 const FEED_TIMEOUT_MS = 6_000;
 
@@ -45,8 +49,9 @@ async function run(request: NextRequest) {
   // Turnover plans: hotels with at least one Objekt.
   const { data: propertyHotels } = await service.from("vr_properties").select("hotel_id").eq("is_active", true).limit(5000);
   const planHotels = [...new Set(((propertyHotels ?? []) as any[]).map((p) => p.hotel_id as string))];
-  const { data: planTz } = planHotels.length ? await service.from("hotels").select("id, timezone").in("id", planHotels) : { data: [] };
+  const { data: planTz } = planHotels.length ? await service.from("hotels").select("id, name, timezone, default_language").in("id", planHotels) : { data: [] };
   const turnover = { hotels: 0, created: 0, removed: 0 };
+  const digest = { hotels: 0, sent: 0 };
   for (const hotel of (planTz ?? []) as any[]) {
     if (Date.now() > started + BUDGET_MS + 1_500) break;
     try {
@@ -55,11 +60,19 @@ async function run(request: NextRequest) {
       turnover.hotels += 1;
       turnover.created += result.created;
       turnover.removed += result.removed;
+      // 3) Evening: tomorrow's cleaning list to each cleaner, once per day.
+      if (mailConfigured() && localHour(new Date(), hotel.timezone) >= DIGEST_HOUR) {
+        const sent = await sendCleaningDigest(service, hotel, hotelToday(hotel.timezone), serviceEmailResolver(service), { onceViaLog: true });
+        if (sent.sent) {
+          digest.hotels += 1;
+          digest.sent += sent.sent;
+        }
+      }
     } catch {
       // One hotel's failure must not stop the others; the next run retries.
     }
   }
-  return NextResponse.json({ ok: true, feeds: totals, turnover, ms: Date.now() - started });
+  return NextResponse.json({ ok: true, feeds: totals, turnover, digest, ms: Date.now() - started });
 }
 
 export const POST = run;
