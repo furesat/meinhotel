@@ -195,3 +195,7 @@ Modüller:
   - Fiş verisi (KDV grupları, Kassen-ID, fiş türü), hazırlık kontrol listesi,
     bekleyen fişleri toplu imzalama, gün sonunda Monats-/Jahresbeleg uyarısı.
   - Eksik olan tek şey: sertifikalı sağlayıcı adaptörü (hesap gerekir).
+- **Bölüm 15 — Ferienwohnungen modülü, faz 1** ✅: araştırma ve plan
+  `docs/ferienwohnungen-modul.md`. Objekte, daire bağlama, AB kayıt numarası
+  ve Viyana 90 gece sayacı, iCal dışa/içe (Airbnb, Booking.com…), çift
+  rezervasyon uyarısı, kanal rezervasyonları online satışta dolu sayılır.

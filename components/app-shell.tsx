@@ -35,8 +35,8 @@ type NavItem = {
   count?: string;
 };
 
-function buildNav(nav: NavStrings): NavItem[] {
-  return [
+function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean } = {}): NavItem[] {
+  const items: NavItem[] = [
     {
       href: "/dashboard",
       label: nav.dashboard,
@@ -212,6 +212,12 @@ function buildNav(nav: NavStrings): NavItem[] {
       section: nav.sections.management,
     },
   ];
+  // Optional modules appear only when switched on (Settings / module page).
+  if (modules.vacationRentals) {
+    const at = items.findIndex((item) => item.href === "/guest-register");
+    items.splice(at + 1, 0, { href: "/apartments", label: nav.apartments, icon: Home, section: nav.sections.frontOffice });
+  }
+  return items;
 }
 
 const THEME_KEY = "meinhotel_design_theme";
@@ -225,6 +231,7 @@ export function AppShell({
   language,
   nav,
   shell,
+  modules,
 }: {
   children: React.ReactNode;
   userEmail: string;
@@ -232,6 +239,7 @@ export function AppShell({
   language: AppLanguage;
   nav: NavStrings;
   shell: ShellStrings;
+  modules?: { vacationRentals?: boolean };
 }) {
   const pathname = usePathname();
   const { openWindow } = useWindows();
@@ -251,7 +259,8 @@ export function AppShell({
   // When a screen is embedded inside a floating window (iframe), drop the shell
   // chrome so only the page content shows inside the window.
   const [embedded, setEmbedded] = useState(false);
-  const navItems = useMemo(() => buildNav(nav), [nav]);
+  const vacationRentals = modules?.vacationRentals === true;
+  const navItems = useMemo(() => buildNav(nav, { vacationRentals }), [nav, vacationRentals]);
 
   useEffect(() => {
     try {

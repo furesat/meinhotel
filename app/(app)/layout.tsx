@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/app-shell";
+import { vacationRentalsEnabled } from "@/lib/vacation-rentals/i18n";
 import { GlobalErrorBoundary } from "@/components/system/global-error-boundary";
 import { WindowHost } from "@/components/windows/window-host";
 import { WindowProvider } from "@/components/windows/window-context";
@@ -29,6 +30,7 @@ export default async function ProtectedLayout({
           language={language}
           nav={dictionary.nav}
           shell={dictionary.shell}
+          modules={{ vacationRentals: vacationRentalsEnabled(currentHotel?.settings) }}
         >
           <CurrentRoleProvider role={membership?.role ?? ""}>
             <LanguageProvider language={language}>

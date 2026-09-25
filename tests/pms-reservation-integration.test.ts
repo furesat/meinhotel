@@ -54,6 +54,7 @@ const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "pay
 const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio.sql");
 const INVOICE_FOLIO_EXTRAS_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio_extras.sql");
 const RKSV_READY_SQL = path.join(process.cwd(), "supabase", "tests", "rksv_ready.sql");
+const VACATION_RENTALS_SQL = path.join(process.cwd(), "supabase", "tests", "vacation_rentals.sql");
 const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
 const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
 const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
@@ -482,6 +483,16 @@ run("RKSV readiness: write-only provider credentials, card is a Barumsatz", () =
   assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
   assert.match(output, /PASS RK credentials write-only/);
   assert.match(output, /PASS RK POS card fiscal state/);
+});
+
+run("Ferienwohnungen: portfolio, https iCal feeds, channel bookings block PMS and online inventory", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", VACATION_RENTALS_SQL], { encoding: "utf8" });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /PASS VR portfolio, https feeds, channel blocks/);
+  assert.match(output, /PASS VR public booking respects channel bookings/);
+  assert.match(output, /PASS VR export tokens/);
 });
 
 // Seed a checked-in reservation with a single-item draft invoice; returns the invoice id.
