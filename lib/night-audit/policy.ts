@@ -15,8 +15,12 @@ export type NightAuditPolicy = {
   stopOnZeroRoomPrice: boolean;
   /** deDayEndPosOpenTableControl: open POS checks block the audit. */
   stopOnOpenPosChecks: boolean;
-  /** deExtendNotCheckedOutInhouse: overdue departures only warn (stay is extended by the desk). */
+  /** deExtendNotCheckedOutInhouse: overdue departures are extended by one night instead of blocking. */
   allowOverdueDepartures: boolean;
+  /** deUpdateNotCheckedInReservations: with "keep", a no-show's arrival moves to the next day. */
+  rollPendingArrivals: boolean;
+  /** deCheckoutFoliosControl: a checked-out folio with an open balance blocks the audit. */
+  checkCheckoutFolios: boolean;
   /** hkMarkAllDirtyAtDayEnd: occupied rooms get a new housekeeping status. */
   markOccupiedRooms: boolean;
   /** hkDayEndOccupiedRoomStatus: that status (default dirty). */
@@ -28,6 +32,8 @@ export const DEFAULT_NIGHT_AUDIT_POLICY: NightAuditPolicy = {
   stopOnZeroRoomPrice: false,
   stopOnOpenPosChecks: false,
   allowOverdueDepartures: false,
+  rollPendingArrivals: false,
+  checkCheckoutFolios: false,
   markOccupiedRooms: false,
   occupiedRoomStatus: "dirty",
 };
@@ -50,7 +56,18 @@ export function readNightAuditPolicy(settings: unknown): NightAuditPolicy {
     stopOnZeroRoomPrice: dayEnd.deRoomPriceZeroStop === true,
     stopOnOpenPosChecks: dayEnd.deDayEndPosOpenTableControl === true,
     allowOverdueDepartures: dayEnd.deExtendNotCheckedOutInhouse === true,
+    rollPendingArrivals: dayEnd.deUpdateNotCheckedInReservations === true,
+    checkCheckoutFolios: dayEnd.deCheckoutFoliosControl === true,
     markOccupiedRooms: hk.hkMarkAllDirtyAtDayEnd === true,
     occupiedRoomStatus: pick(hk.hkDayEndOccupiedRoomStatus, DAY_END_ROOM_STATUSES, "dirty"),
   };
+}
+
+/**
+ * deOptionsNotEditable: once the hotel locks its day-end options, only the
+ * owner may change the "dayEnd" settings group (including lifting the lock).
+ */
+export function dayEndSettingsLocked(settings: unknown, role: string | null | undefined): boolean {
+  const dayEnd = asObject(asObject(asObject(settings).hotelDefinition).dayEnd);
+  return dayEnd.deOptionsNotEditable === true && role !== "owner";
 }

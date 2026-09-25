@@ -80,3 +80,29 @@ export function outOfOrderRangesByRoom(blocks: readonly RoomBlock[]): Map<string
   }
   return map;
 }
+
+/**
+ * The block a room card should show: the one covering `today`, else the
+ * earliest upcoming one. Released blocks are ignored.
+ */
+export function currentOrNextBlock(blocks: readonly RoomBlock[], roomId: string, today: string): RoomBlock | null {
+  const mine = blocks
+    .filter((b) => b.room_id === roomId && isActiveBlock(b) && b.end_date > today)
+    .sort((a, b) => a.start_date.localeCompare(b.start_date));
+  return mine.find((b) => b.start_date <= today) ?? mine[0] ?? null;
+}
+
+/** Active blocks per room that overlap the visible timeline window [first, last]. */
+export function blocksByRoomInView(blocks: readonly RoomBlock[], dates: readonly string[]): Map<string, RoomBlock[]> {
+  const map = new Map<string, RoomBlock[]>();
+  if (!dates.length) return map;
+  const first = dates[0];
+  const last = dates[dates.length - 1];
+  for (const b of blocks) {
+    if (!isActiveBlock(b) || b.start_date > last || b.end_date <= first) continue;
+    const list = map.get(b.room_id) ?? [];
+    list.push(b);
+    map.set(b.room_id, list);
+  }
+  return map;
+}

@@ -77,7 +77,9 @@ export default async function NightAuditPage({ searchParams }: { searchParams: P
           <h2 className="font-semibold">{t.plan}</h2>
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
             <li>{fillText(t.planPostings, { n: plan.postings.length, amount: money(postingCents) })}</li>
-            <li>{fillText(t.planArrivals[plan.arrivalAction], { n: plan.pendingArrivals.length })}</li>
+            <li>{fillText(t.planArrivals[plan.arrivalAction], { n: plan.pendingArrivals.length - plan.arrivalRolls.length })}</li>
+            {plan.arrivalRolls.length ? <li>{fillText(t.planRolls, { n: plan.arrivalRolls.length })}</li> : null}
+            {plan.extensions.length ? <li>{fillText(t.planExtensions, { n: plan.extensions.length })}</li> : null}
             <li>
               {ctx.policy.markOccupiedRooms
                 ? fillText(t.planRooms, { n: plan.roomsToMark.length, status: t.roomStatus[ctx.policy.occupiedRoomStatus] })

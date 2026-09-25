@@ -17,6 +17,7 @@ import {
   type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import { createClient } from "@/lib/supabase/server";
+import type { RoomBlock } from "@/lib/housekeeping/room-blocks";
 import { readGuestRequirements } from "@/lib/front-office/guest-requirements";
 import { readReservationDefaults } from "@/lib/front-office/reservation-defaults";
 import { getAppLanguage } from "@/lib/i18n";
@@ -42,7 +43,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   const supabase = await createClient();
   const queryStart =
     process.env.NODE_ENV === "development" ? performance.now() : 0;
-  const [roomsResult, reservationsResult, guestsResult] = await Promise.all([
+  const [roomsResult, reservationsResult, guestsResult, blocksResult] = await Promise.all([
     supabase
       .from("rooms")
       .select(
@@ -68,7 +69,19 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       .eq("hotel_id", hotel.id)
       .order("last_name")
       .limit(1000),
+    // Active out-of-order periods for the timeline (the date picker can move
+    // months ahead, so every current/future block is loaded; missing table →
+    // none, never an error on this screen).
+    (supabase.from("room_blocks" as never) as unknown as {
+      select: (columns: string) => ReturnType<typeof supabase.from>;
+    })
+      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+      .eq("hotel_id", hotel.id)
+      .is("released_at", null)
+      .gt("end_date", addDays(today, -31))
+      .limit(1000),
   ]);
+  const roomBlocks = (blocksResult.error ? [] : (blocksResult.data ?? [])) as RoomBlock[];
   // Folio balances are only shown for the reservations in the visible window,
   // so scope the payments/folio queries to those ids instead of fetching the
   // hotel's entire payment history (which grows without bound over time).
@@ -136,6 +149,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
         folioBalances={folioBalances}
         guestReq={readGuestRequirements((hotel as { settings?: unknown }).settings)}
         defaultAdults={readReservationDefaults((hotel as { settings?: unknown }).settings).adults ?? 1}
+        roomBlocks={roomBlocks}
       />
       </ReceptionDesk>
       {selectedId && <DeskAccount hotelId={hotel.id} currency={hotel.currency} settings={hotel.settings} timezone={hotel.timezone} selectedId={selectedId} filter={filter} errorMessage={params.error} invoiceId={params.invoice && /^[0-9a-f-]{36}$/i.test(params.invoice) ? params.invoice : undefined} />}

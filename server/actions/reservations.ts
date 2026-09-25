@@ -29,11 +29,14 @@ import {
   type GuestRequirements,
 } from "@/lib/front-office/guest-requirements";
 import { readReservationRequirements } from "@/lib/front-office/reservation-defaults";
+import { reopenErrorMessage } from "@/lib/front-office/reservation-reopen";
 import {
   addPmsReservationGuest,
   createPmsReservation,
   pmsErrorMessage,
   removePmsReservationGuest,
+  reopenPmsReservation,
+  type ReopenAction,
   setPmsReservationPlacement,
   transitionPmsReservation,
   updatePmsReservation,
@@ -412,6 +415,47 @@ export async function changeReservationStatus(formData: FormData) {
   });
   if (!outcome.ok) await failReservation(returnTo, outcome, "Change reservation status");
   revalidateFrontOffice();
+}
+
+const REOPEN_PERMISSION: Record<ReopenAction, HotelPermission> = {
+  reinstate: "reservation.reinstate",
+  undo_check_in: "reservation.undo_check_in",
+  undo_check_out: "reservation.undo_check_out",
+};
+
+/**
+ * Lifecycle corrections (reinstate / undo check-in / undo check-out). Returns a
+ * typed result for the shared status dialog instead of redirecting; the RPC
+ * enforces every rule and writes the audit row with the operator's reason.
+ */
+export async function reopenReservation(input: {
+  id: string;
+  action: ReopenAction;
+  reason: string;
+}): Promise<{ ok: true; roomReleased: boolean } | { ok: false; error: string }> {
+  const action = input.action;
+  if (!(action in REOPEN_PERMISSION)) return { ok: false, error: reopenErrorMessage("error") };
+  const reason = (input.reason ?? "").trim();
+  if (!reason) return { ok: false, error: reopenErrorMessage("reopen_reason_required") };
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  if (!hotel) return { ok: false, error: reopenErrorMessage("not_found") };
+  try {
+    await requireHotelPermission(hotel.id, REOPEN_PERMISSION[action]);
+  } catch (error) {
+    if (isAppError(error)) return { ok: false, error: reopenErrorMessage("permission_denied") };
+    throw error;
+  }
+  const supabase = await createClient();
+  const outcome = await reopenPmsReservation(supabase, {
+    hotelId: hotel.id,
+    reservationId: input.id,
+    action,
+    reason: reason.slice(0, 500),
+  });
+  if (!outcome.ok) return { ok: false, error: reopenErrorMessage(outcome.code, outcome.detail) };
+  revalidateFrontOffice();
+  return { ok: true, roomReleased: outcome.data.roomReleased };
 }
 
 export async function addReservationGuest(formData: FormData) {

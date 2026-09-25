@@ -6,7 +6,7 @@ import {
   isArrivalDue,
   resolveBusinessDate,
 } from "../lib/night-audit/business-date";
-import { DEFAULT_NIGHT_AUDIT_POLICY, readNightAuditPolicy, type NightAuditPolicy } from "../lib/night-audit/policy";
+import { DEFAULT_NIGHT_AUDIT_POLICY, dayEndSettingsLocked, readNightAuditPolicy, type NightAuditPolicy } from "../lib/night-audit/policy";
 import { planNightAudit, type AuditNightPrice, type AuditReservation, type AuditRoom } from "../lib/night-audit/plan";
 
 const D = "2026-09-24";
@@ -44,6 +44,8 @@ test("policy reader brings the dayEnd + housekeeping settings to life with safe 
         deRoomPriceZeroStop: true,
         deDayEndPosOpenTableControl: true,
         deExtendNotCheckedOutInhouse: true,
+        deUpdateNotCheckedInReservations: true,
+        deCheckoutFoliosControl: true,
       },
       housekeeping: { hkMarkAllDirtyAtDayEnd: true, hkDayEndOccupiedRoomStatus: "clean" },
     },
@@ -53,6 +55,8 @@ test("policy reader brings the dayEnd + housekeeping settings to life with safe 
     stopOnZeroRoomPrice: true,
     stopOnOpenPosChecks: true,
     allowOverdueDepartures: true,
+    rollPendingArrivals: true,
+    checkCheckoutFolios: true,
     markOccupiedRooms: true,
     occupiedRoomStatus: "clean",
   });
@@ -145,16 +149,53 @@ test("expected arrivals: keep warns, noShow / cancel act and count", () => {
   assert.equal(plan({ expectedArrivalAction: "cancel" }).stats.cancellations, 1);
 });
 
-test("an overdue departure blocks the audit unless the hotel allows extending", () => {
+test("an overdue departure blocks the audit unless the hotel extends such stays", () => {
   const reservations = [res("overdue", "checked_in", "2026-09-20", D, "r1")];
   const blocked = plan({}, { reservations });
   assert.equal(blocked.canRun, false);
   assert.equal(blocked.issues[0].kind, "overdue_departure");
   assert.equal(blocked.issues[0].severity, "blocker");
-  const allowed = plan({ allowOverdueDepartures: true }, { reservations });
-  assert.equal(allowed.canRun, true);
-  // An overdue guest is not "in house tonight" — no room night is posted for them.
-  assert.equal(allowed.postings.length, 0);
+  assert.deepEqual(blocked.extensions, []);
+  const extended = plan({ allowOverdueDepartures: true }, { reservations });
+  assert.equal(extended.canRun, true);
+  assert.deepEqual(extended.extensions.map((r) => r.id), ["overdue"]);
+  // Extended by one night → in house tonight, but no agreed price for it yet.
+  assert.equal(extended.stats.inHouseReservations, 1);
+  assert.equal(extended.stats.occupiedRooms, 1);
+  assert.equal(extended.postings.length, 0);
+  assert.ok(extended.issues.some((i) => i.kind === "missing_room_price" && i.reservationId === "overdue"));
+});
+
+test("keep + roll moves a no-show's arrival to tomorrow while a night is left", () => {
+  const reservations = [
+    res("rolls", "confirmed", D, "2026-09-27", "r1"),
+    res("last-night", "confirmed", D, "2026-09-25", "r2"),
+  ];
+  const p = plan({ rollPendingArrivals: true }, { reservations });
+  assert.deepEqual(p.arrivalRolls.map((r) => r.id), ["rolls"]);
+  assert.deepEqual(p.issues.filter((i) => i.kind === "pending_arrival").map((i) => i.reservationId), ["last-night"]);
+  // Only applies to "keep": noShow still no-shows everyone.
+  assert.deepEqual(plan({ rollPendingArrivals: true, expectedArrivalAction: "noShow" }, { reservations }).arrivalRolls, []);
+});
+
+test("an open checked-out folio blocks only when deCheckoutFoliosControl is on", () => {
+  const overrides = { checkoutBalances: [{ reservationId: "left-today", openCents: 4_500 }, { reservationId: "stay-a", openCents: 900 }] };
+  assert.equal(plan({}, overrides).canRun, true);
+  const p = plan({ checkCheckoutFolios: true }, overrides);
+  assert.equal(p.canRun, false);
+  assert.deepEqual(
+    p.issues.filter((i) => i.kind === "open_checkout_folio").map((i) => [i.reservationId, i.count]),
+    [["left-today", 4_500]],
+    "only checked-out stays count",
+  );
+  assert.equal(plan({ checkCheckoutFolios: true }, { checkoutBalances: [{ reservationId: "left-today", openCents: 0 }] }).canRun, true);
+});
+
+test("locked day-end options can only be changed by the owner", () => {
+  const locked = { hotelDefinition: { dayEnd: { deOptionsNotEditable: true } } };
+  assert.equal(dayEndSettingsLocked(locked, "manager"), true);
+  assert.equal(dayEndSettingsLocked(locked, "owner"), false);
+  assert.equal(dayEndSettingsLocked({}, "manager"), false);
 });
 
 test("zero room price and open POS checks block only when the hotel says so", () => {

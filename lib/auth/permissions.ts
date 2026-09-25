@@ -38,6 +38,9 @@ export type HotelPermission =
   | "reservation.check_out"
   | "reservation.cancel"
   | "reservation.no_show"
+  | "reservation.reinstate"
+  | "reservation.undo_check_in"
+  | "reservation.undo_check_out"
   | "reservation.hard_delete"
   | "reservation.pricing_edit"
   | "reservation.pricing_override"
@@ -58,6 +61,7 @@ export type HotelPermission =
   | "room.unassign"
   | "room.change"
   | "room.update_housekeeping"
+  | "housekeeping.assign"
   | "folio.read"
   | "folio.add_charge"
   | "folio.lock"
@@ -65,6 +69,8 @@ export type HotelPermission =
   | "payment.read"
   | "payment.create"
   | "payment.refund"
+  | "cash.close"
+  | "cash.review"
   | "invoice.read"
   | "invoice.create_draft"
   | "invoice.edit_draft"
@@ -103,6 +109,11 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "reservation.check_out": ["owner", "manager", "front_office"],
   "reservation.cancel": ["owner", "manager", "front_office"],
   "reservation.no_show": ["owner", "manager", "front_office"],
+  // Lifecycle corrections (reopen_pms_reservation). Undoing a check-out reopens
+  // a settled folio, so it is manager-grade; the other two are desk duties.
+  "reservation.reinstate": ["owner", "manager", "front_office"],
+  "reservation.undo_check_in": ["owner", "manager", "front_office"],
+  "reservation.undo_check_out": ["owner", "manager"],
   "reservation.hard_delete": ["owner", "manager"],
   "reservation.pricing_edit": ["owner", "manager", "front_office"],
   "reservation.pricing_override": ["owner", "manager"],
@@ -131,6 +142,8 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "room.change": ["owner", "manager", "front_office"],
   // Front office manages housekeeping state at the desk; housekeeping owns it.
   "room.update_housekeeping": ["owner", "manager", "front_office", "housekeeping"],
+  // Distributing the day's rooms between attendants — supervisor/desk duty.
+  "housekeeping.assign": ["owner", "manager", "front_office"],
   // ── folio ─────────────────────────────────────────────────────────────────
   "folio.read": ["owner", "manager", "front_office", "accounting"],
   "folio.add_charge": ["owner", "manager", "front_office", "accounting"],
@@ -141,6 +154,10 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "payment.read": ["owner", "manager", "front_office", "accounting"],
   "payment.create": ["owner", "manager", "front_office", "accounting"],
   "payment.refund": ["owner", "manager", "accounting"],
+  // Counting and closing one's own cash drawer; reviewing every cashier's
+  // report and over/short is management + accounting.
+  "cash.close": ["owner", "manager", "front_office", "accounting"],
+  "cash.review": ["owner", "manager", "accounting"],
   // ── invoices ──────────────────────────────────────────────────────────────
   "invoice.read": ["owner", "manager", "front_office", "accounting"],
   // Draft manipulation is pre-fiscal; front office builds drafts at the desk

@@ -5,6 +5,7 @@ import {
   blockedRoomIds,
   outOfOrderRangesByRoom,
   outOfOrderRoomIdsOn,
+  currentOrNextBlock,
   validateRoomBlock,
   type RoomBlock,
 } from "../lib/housekeeping/room-blocks";
@@ -113,4 +114,33 @@ test("migration extends the single conflict check and keeps the tenancy guards",
   assert.match(sql, /from public\.room_blocks b[\s\S]*b\.released_at is null/);
   assert.match(sql, /foreign key \(hotel_id, room_id\) references public\.rooms\(hotel_id, id\)/);
   assert.doesNotMatch(sql, /set null \(/i);
+});
+
+test("the atomic public booking recheck keeps its guarantees and now counts blocks per night", async () => {
+  const { readFileSync } = await import("node:fs");
+  const original = readFileSync("supabase/migrations/202607170001_booking_inventory_and_atomic_public_booking.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20260925130000_public_booking_room_blocks.sql", "utf8");
+  // Same signature as the original (create or replace, never a second overload).
+  const signature = (text: string) => text.slice(text.indexOf("create or replace function public.create_public_booking("), text.indexOf("returns uuid"));
+  assert.equal(signature(sql), signature(original));
+  for (const guard of [/pg_advisory_xact_lock/, /invalid_room_type/, /invalid_rate_plan/, /insert into public\.guests/, /insert into public\.reservations/]) {
+    assert.match(sql, guard);
+  }
+  assert.match(sql, /to_regclass\('public\.room_blocks'\)/, "degrades when room_blocks is not migrated yet");
+  assert.match(sql, /b\.released_at is null[\s\S]*b\.kind = 'out_of_order'[\s\S]*b\.start_date <= gs::date[\s\S]*b\.end_date > gs::date/);
+  assert.equal((sql.match(/booking_sold_out/g) ?? []).length, 2);
+});
+
+test("room rack shows the block covering today, else the next one", () => {
+  const list: RoomBlock[] = [
+    { id: "late", room_id: "r1", start_date: "2026-11-01", end_date: "2026-11-03", kind: "out_of_order", reason: "b" },
+    { id: "now", room_id: "r1", start_date: "2026-10-01", end_date: "2026-10-05", kind: "out_of_service", reason: "a" },
+    { id: "done", room_id: "r1", start_date: "2026-09-01", end_date: "2026-09-10", kind: "out_of_order", reason: "c" },
+    { id: "released", room_id: "r2", start_date: "2026-10-01", end_date: "2026-10-05", kind: "out_of_order", reason: "d", released_at: "x" },
+  ];
+  assert.equal(currentOrNextBlock(list, "r1", "2026-10-02")?.id, "now");
+  assert.equal(currentOrNextBlock(list, "r1", "2026-10-05")?.id, "late");
+  assert.equal(currentOrNextBlock(list, "r1", "2026-09-20")?.id, "now");
+  assert.equal(currentOrNextBlock(list, "r2", "2026-10-02"), null);
+  assert.equal(currentOrNextBlock(list, "r1", "2026-11-03"), null);
 });

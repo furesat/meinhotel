@@ -29,7 +29,7 @@ Modüller:
 |---|---|---|
 | Rezervasyon | Oluştur/değiştir/iptal/no-show, grup, opsiyon, depozit, iptal kuralları | ✅ Var (ayar güdümlü) |
 | Ön büro | Check-in/out, oda atama/değiştirme, walk-in, kayıt kartı | ✅ Var — erken check-in koruması Bölüm 1'de eklendi |
-| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | 🟡 Pano var; tarihli arıza blokları Bölüm 4'te eklendi; görev atama yok |
+| Kat hizmetleri | Kirli/temiz/kontrol/arıza, görev atama, mobil | ✅ Pano, tarihli arıza blokları (Bölüm 4), görev atama + mobil 'Odalarım' (Bölüm 8) |
 | Folyo / kasa | Harcama, ödeme, düzeltme, pencere, kilit, ön kasa | ✅ Var |
 | Fatura | Taslak, kesim, iptal, toplu, cari | ✅ Var |
 | POS | Adisyon, oda hesabına aktarma | ✅ Var |
@@ -52,6 +52,8 @@ Modüller:
 | H6 ✅ | Doluluk / ADR / RevPAR yönetici raporu yok; dashboard sadece anlık | Yönetim kararı verilemez | 2 |
 
 | H7 ✅ | Oda "arızalı" işaretlenince gelecekteki TÜM tarihler için satışa kapanıyordu; belirli bir tadilat dönemi tanımlanamıyordu | Envanter kaybı / fazla satış | 4 |
+
+| H8 ✅ | Yaşam döngüsü tek yönlüydü: yanlış iptal / no-show, yanlış check-in veya yanlış check-out geri alınamıyordu; tek çare yeni rezervasyondu (folyo, kayıt kartı, fiyat geçmişi kaybolur) | Veri kaybı, çift kayıt | 5 |
 
 ## 3. Bölüm planı
 
@@ -87,3 +89,47 @@ Modüller:
   kontrolünde blokları henüz saymıyor (arama zaten saydığı için pratikte yalnız
   eşzamanlı yarışta etkili; oda atamasında yine yakalanır); oda planı / room
   rack blokları görsel olarak göstermiyor; kat görevlisine görev atama yok.
+- **Bölüm 5 — Yaşam döngüsü düzeltmeleri** ✅: `reopen_pms_reservation` RPC'si
+  (mevcut geçiş fonksiyonuna dokunmadan): iptal/no-show'u geri al (oda satıldıysa
+  rezervasyon odasız aktif olur), check-in'i geri al (aynı gün, gecelik ücret
+  işlenmemişse), check-out'u geri al (aynı gün, fatura/folyo kilidi yoksa, oda
+  boşsa; yalnızca owner/manager). Her düzeltme neden ister ve
+  `reservation_lifecycle_events` tablosuna yazılır. Komut menüsünde ve ortak
+  neden diyaloğunda.
+- **Bölüm 6 — Önceki turdan kalan açıklar** ✅:
+  - `create_public_booking` yarış kontrolü OOO bloklarını gece gece sayar
+    (`20260925130000_public_booking_room_blocks.sql`, imza ve yetkiler aynı).
+  - Room rack kartları aktif / planlı bloğu gösterir.
+  - Gün sonu ayarları canlandı: `deCheckoutFoliosControl` (çıkış yapmış folyoda
+    açık bakiye → engel), `deExtendNotCheckedOutInhouse` (çıkışı geçmiş
+    konaklama gerçekten bir gece uzatılır), `deUpdateNotCheckedInReservations`
+    ("koru" modunda gelmeyenin girişi ertesi güne kayar), `deOptionsNotEditable`
+    (gün sonu ayarlarını yalnızca otel sahibi değiştirebilir).
+  - Bilinçli olarak okunmayanlar: `deAsync` (gün sonu zaten tek istekte
+    çalışıyor), `dePrepaidFolioBalanceStop` (sistemde "peşin folyo" kavramı
+    yok), `deCancelRoomChangePlans` (planlı oda değişimi kavramı yok),
+    `deRepriceDailyEntries` (anlaşılan gecelik fiyat sözleşmedir; gün sonunda
+    sessizce yeniden fiyatlamak yanlış olur).
+- **Bölüm 7 — Resepsiyon takviminde arıza blokları** ✅: oda satırında bloklu
+  geceler taralı kırmızı çubukla (tür + sebep) görünür; çubuk tıklama /
+  sürüklemeyi yakalamaz. Sürükle-bırak ve sürükleyerek yeni rezervasyon
+  bloklu geceye bırakılınca anında "oda dolu" uyarısı verir (sunucu zaten
+  reddediyordu). Masaüstü davranışı bloksuz odalarda değişmedi.
+- **Bölüm 8 — Kat hizmetleri görev atama** ✅: `housekeeping_assignments`
+  (oda × gün, görev türü, görevli, durum). Kat Hizmetleri ekranında dağıtım
+  paneli (önerilen görev: çıkış / konaklayan / boş kirli / kontrol) ve kat
+  sırasına göre adil "Otomatik dağıt" (`lib/housekeeping/assignments.ts`,
+  puanlı yük). Görevliler için mobil `/housekeeping/my` "Odalarım": Başla →
+  Bitti; "Bitti" oda durumunu temiz / kontrol edildi yapar.
+  Ek hata düzeltmesi: Ayarlar → Ekip üyeleri ham kullanıcı kimliğiyle (UUID)
+  gösteriyordu; `hotel_member_directory` ile artık e-posta görünür.
+- **Bölüm 9 — Kasa raporu ve kasa kapanışı** ✅: `/front-cash` yeniden yazıldı.
+  Hata düzeltmeleri: kasiyer sütunu sabit "Kasiyer kaydı yok" yazıyordu
+  (`payments.created_by` hep vardı); gün filtresi otel saat dilimini değil
+  UTC'yi kullanıyor ve 23:59:59–24:00 arasını kaçırıyordu; farklı para
+  birimleri tek toplamda karışıyordu. Yeni: kasiyer × para birimi × ödeme
+  yöntemi toplamları, ön büro yalnızca kendi kasasını, yönetici/muhasebe
+  herkesi görür; `cash_closings` ile değiştirilemez kasa kapanışı (devir +
+  net nakit = beklenen, sayılan, fazla/eksik), kapanıştan sonra girilen işlem
+  uyarısı. Yetkiler: `cash.close`, `cash.review`.
+

@@ -4,6 +4,9 @@ import { NoHotelState } from "@/components/no-hotel-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { HousekeepingBoard } from "@/components/housekeeping/HousekeepingBoard";
 import { RoomBlocksPanel } from "@/components/housekeeping/RoomBlocksPanel";
+import { HousekeepingTasksPanel } from "@/components/housekeeping/HousekeepingTasksPanel";
+import { hkTaskStrings } from "@/lib/housekeeping/assignments-i18n";
+import { loadHkAssignments, loadHkMembers } from "@/server/housekeeping/tasks";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth/permissions";
 import { roomBlockStrings } from "@/lib/housekeeping/room-blocks-i18n";
@@ -20,7 +23,10 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
   const hotel = membership?.hotel ?? null;
   const { error, notice } = await searchParams;
   if (!hotel) return <NoHotelState />;
-  const blockStrings = roomBlockStrings[await getAppLanguage()];
+  const language = await getAppLanguage();
+  const blockStrings = roomBlockStrings[language];
+  const taskStrings = hkTaskStrings[language];
+  const canAssign = hasPermission(membership?.role, "housekeeping.assign");
   const t = await getTranslations();
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
@@ -35,6 +41,9 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
   const roomRows = (roomsResult.data ?? []) as HkRoomInput[];
   const reservationRows = (reservationsResult.data ?? []) as HkReservationInput[];
   const rooms = buildHkRooms(roomRows, reservationRows, today);
+  const [assignments, members] = canAssign
+    ? await Promise.all([loadHkAssignments(supabase, hotel.id, today), loadHkMembers(supabase, hotel.id)])
+    : [{ available: true, rows: [] }, []];
   const floors = Array.from(new Set(roomRows.map((room) => room.floor).filter((floor): floor is string => Boolean(floor)))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const categories = roomRows.reduce<{ id: string; name: string }[]>((items, room) => {
     const category = room.room_categories;
@@ -80,6 +89,9 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{t.housekeeping.eyebrow}</p>
         <h1 className="text-2xl font-bold sm:text-3xl">{t.housekeeping.title}</h1>
         <p className="text-muted-foreground">{t.housekeeping.subtitle}</p>
+        <Link href="/housekeeping/my" className="mt-2 inline-flex h-10 items-center rounded-xl border px-4 text-sm font-medium">
+          {taskStrings.myLink}
+        </Link>
       </header>
       {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
       {notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p> : null}
@@ -89,6 +101,9 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
       ) : (
         <HousekeepingBoard rooms={rooms} labels={labels} floors={floors} categories={categories} />
       )}
+      {canAssign && rooms.length ? (
+        <HousekeepingTasksPanel rooms={rooms} assignments={assignments.rows} members={members} available={assignments.available} t={taskStrings} />
+      ) : null}
       {roomRows.length ? (
         <RoomBlocksPanel
           blocks={roomBlocks}
