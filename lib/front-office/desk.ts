@@ -40,3 +40,22 @@ export function readDeskBalance(value: unknown): DeskBalance | null {
 export function canCompleteDeskCheckout(input: {status: string; balance: DeskBalance | null; billingReview: boolean; fiscalPending: boolean}) {
   return input.status === 'checked_in' && input.balance !== null && input.balance.open_cents === 0 && !input.billingReview && !input.fiscalPending;
 }
+
+export type StayAlert = { kind: 'overdue'; days: number } | { kind: 'departs_today' } | { kind: 'arrives_today' } | null;
+
+/**
+ * What the desk must act on for one stay today: an in-house guest past their
+ * departure (not checked out), a departure today, or an arrival today.
+ */
+export function stayAlert(r: Pick<FrontOfficeReservation, 'status' | 'check_in' | 'check_out'>, today: string): StayAlert {
+  if (r.status === 'checked_in') {
+    if (r.check_out < today) {
+      const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.check_out}T00:00:00Z`)) / 86_400_000);
+      return { kind: 'overdue', days };
+    }
+    if (r.check_out === today) return { kind: 'departs_today' };
+    return null;
+  }
+  if (r.status === 'confirmed' && r.check_in === today) return { kind: 'arrives_today' };
+  return null;
+}

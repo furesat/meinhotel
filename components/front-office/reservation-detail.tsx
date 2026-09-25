@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { stayAlert } from "@/lib/front-office/desk";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import {
@@ -193,6 +194,7 @@ export function ReservationDetail({
   return (
     <div className="space-y-4">
       {/* Mobile-only compact workspace summary (the desktop aside is hidden below lg). */}
+      <StayAlertBanner reservation={reservation} folio={folio} today={today} ui={ui} />
       <MobileWorkspaceSummary
         reservation={reservation}
         folio={folio}
@@ -643,7 +645,7 @@ function ReservationInfoTab({
             <ActionCard
               icon={<Icon name="bed" />}
               label={t.calendarMenu.moveRoom}
-              href={`#reservation-form-${reservation.id}`}
+              href={`#room-change-${reservation.id}`}
             />
             <ActionCard
               icon={<Icon name="userPlus" />}
@@ -770,7 +772,7 @@ function ReservationInfoTab({
               icon={<Icon name="bed" />}
               tone="blue"
               label={t.calendarMenu.moveRoom}
-              href={`#reservation-form-${reservation.id}`}
+              href={`#room-change-${reservation.id}`}
             />
             <ActionCard
               icon={<Icon name="mail" />}
@@ -1441,8 +1443,8 @@ function MobileWorkspaceSummary({
           value={String(nights(reservation.check_in, reservation.check_out))}
         />
         <SummaryCell
-          label={t.reservations.headers.adults}
-          value={String(reservation.adults + reservation.children)}
+          label={ui.guests}
+          value={reservation.children ? `${reservation.adults}+${reservation.children}` : String(reservation.adults)}
         />
         <SummaryCell
           label={t.workspace.fields.room}
@@ -1991,8 +1993,9 @@ function AvailableRooms({
   const assigned = Boolean(reservation.room_id);
   return (
     <details
+      id={`room-change-${reservation.id}`}
       open={!assigned}
-      className="rounded-2xl border border-blue-200 bg-blue-50 p-3"
+      className="scroll-mt-20 rounded-2xl border border-blue-200 bg-blue-50 p-3"
     >
       <summary className="cursor-pointer font-semibold">
         {assigned ? d.changeRoom : d.freeRooms}
@@ -2223,4 +2226,45 @@ function reservationTouchesBirthday(
       return true;
   }
   return false;
+}
+
+/**
+ * What the desk must act on for this stay: an in-house guest past the
+ * departure date, a departure today, or nights already stayed with nothing
+ * posted to the folio (a 0 balance there only means "not charged yet").
+ */
+function StayAlertBanner({
+  reservation,
+  folio,
+  today,
+  ui,
+}: {
+  reservation: FrontOfficeReservation;
+  folio: ReturnType<typeof buildFolio>;
+  today?: string;
+  ui: (typeof reservationDetailStrings)["de"];
+}) {
+  if (!today || reservation.status !== "checked_in") return null;
+  const alert = stayAlert(reservation, today);
+  const stayedUntil = reservation.check_out < today ? reservation.check_out : today;
+  const stayedNights = nights(reservation.check_in, stayedUntil);
+  const unposted = stayedNights > 0 && folio.totalChargesCents === 0;
+  if (!alert && !unposted) return null;
+  const date = `${reservation.check_out.slice(8, 10)}.${reservation.check_out.slice(5, 7)}.${reservation.check_out.slice(0, 4)}`;
+  return (
+    <div className="space-y-2">
+      {alert?.kind === "overdue" ? (
+        <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm font-medium text-red-800">
+          ⚠ {ui.overdue.replace("{n}", String(alert.days)).replace("{date}", date)}
+        </p>
+      ) : alert?.kind === "departs_today" ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{ui.departsToday}</p>
+      ) : null}
+      {unposted ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          {ui.notPosted.replace("{n}", String(stayedNights))}
+        </p>
+      ) : null}
+    </div>
+  );
 }

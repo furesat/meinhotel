@@ -655,11 +655,13 @@ export function ReservationsCenter({
     const inHouse = rows.filter((r) => r.status === "checked_in").length;
     const arrToday = rows.filter((r) => r.checkIn === today && (r.status === "confirmed" || r.status === "checked_in")).length;
     const depToday = rows.filter((r) => r.checkOut === today).length;
+    const overdue = rows.filter((r) => r.status === "checked_in" && r.checkOut < today).length;
     const openBal = rows.filter((r) => r.balanceCents > 0 && r.status !== "cancelled").length;
     return [
       { label: ui.total, value: rows.length, tok: "accent" as Tone, view: "all" },
       { label: ui.arrivalsToday, value: arrToday, tok: "green" as Tone, view: "arrivals-today" },
       { label: ui.departuresToday, value: depToday, tok: "amber" as Tone, view: "departures-today" },
+      ...(overdue ? [{ label: ui.overdueDepartures, value: overdue, tok: "red" as Tone, view: "overdue-departures" }] : []),
       { label: ui.inHouse, value: inHouse, tok: "blue" as Tone, view: "in-house" },
       { label: ui.openBalance, value: openBal, tok: "red" as Tone, view: "open-balances" },
     ];

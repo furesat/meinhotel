@@ -29,6 +29,7 @@ import {
   type GuestRequirements,
 } from "@/lib/front-office/guest-requirements";
 import { readReservationRequirements } from "@/lib/front-office/reservation-defaults";
+import { resolveBoardForPlan } from "@/lib/front-office/board-plan";
 import { reopenErrorMessage } from "@/lib/front-office/reservation-reopen";
 import {
   addPmsReservationGuest,
@@ -186,6 +187,41 @@ function resolvePrimaryGuestInput(
 
 /** Turn a failed transaction outcome into the user-facing redirect. Never falls
  *  back to a direct table write — the aggregate is only ever touched by the RPC. */
+/**
+ * Align the board with the chosen rate plan (see lib/front-office/board-plan):
+ * empty board → the plan's board; a different board → a clear error instead
+ * of silently pricing the wrong package. Missing column / table → no check.
+ */
+async function alignBoardWithPlan<T extends { board_type_id?: string | null; rate_plan_id?: string | null }>(
+  hotelId: string,
+  p: T,
+  back: string,
+): Promise<T> {
+  if (!p.rate_plan_id) return p;
+  const supabase = await createClient();
+  const { data: plan, error } = await (supabase.from("rate_plans" as never) as any)
+    .select("board_type_id, code, name")
+    .eq("hotel_id", hotelId)
+    .eq("id", p.rate_plan_id)
+    .maybeSingle();
+  if (error || !plan) return p;
+  const resolved = resolveBoardForPlan(p.board_type_id, plan.board_type_id);
+  if (resolved.ok) return { ...p, board_type_id: resolved.boardTypeId };
+  const { data: boards } = await (supabase.from("board_types" as never) as any)
+    .select("id, code, name")
+    .eq("hotel_id", hotelId)
+    .in("id", [resolved.boardTypeId, resolved.planBoardTypeId]);
+  const label = (id: string) => {
+    const b = ((boards ?? []) as { id: string; code?: string | null; name: string }[]).find((x) => x.id === id);
+    return b ? [b.code, b.name].filter(Boolean).join(" · ") : "?";
+  };
+  const planLabel = [plan.code, plan.name].filter(Boolean).join(" · ");
+  actionError(
+    back,
+    `Rate code "${planLabel}" is priced for board "${label(resolved.planBoardTypeId)}", but the reservation has board "${label(resolved.boardTypeId)}". Choose a matching board or rate code.`,
+  );
+}
+
 async function failReservation(
   errorPath: string,
   outcome: PmsResult<unknown> & { ok: false },
@@ -232,6 +268,7 @@ export async function createReservation(formData: FormData) {
   if (requirements.source && !p.source_id && (await hasActiveDefinitions("source_codes", hotelId)))
     await actionErrorLogged(origin, "Source is required for a reservation.", "Create reservation requirement");
 
+  const aligned = await alignBoardWithPlan(hotelId, p, origin);
   const supabase = await createClient();
   const outcome = await createPmsReservation(supabase, {
     hotelId,
@@ -243,7 +280,7 @@ export async function createReservation(formData: FormData) {
     children: p.children,
     notes: p.notes,
     reservationType: p.reservation_type,
-    boardTypeId: p.board_type_id,
+    boardTypeId: aligned.board_type_id,
     rateTypeId: p.rate_type_id,
     agencyId: p.agency_id,
     marketId: p.market_id,
@@ -282,6 +319,7 @@ export async function updateReservation(formData: FormData) {
     throw new Error("Invalid reservation data.");
   }
   const p = parsed.data;
+  const aligned = await alignBoardWithPlan(hotelId, p, back);
   const supabase = await createClient();
   const outcome = await updatePmsReservation(supabase, {
     hotelId,
@@ -293,7 +331,7 @@ export async function updateReservation(formData: FormData) {
     children: p.children,
     notes: p.notes,
     reservationType: p.reservation_type,
-    boardTypeId: p.board_type_id,
+    boardTypeId: aligned.board_type_id,
     rateTypeId: p.rate_type_id,
     agencyId: p.agency_id,
     marketId: p.market_id,

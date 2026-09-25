@@ -424,6 +424,8 @@ export function pmsErrorMessage(code: PmsErrorCode, detail?: string): string {
       if (detail === "primary_as_additional") return "Primary guest cannot be added as an additional guest.";
       return "This status change is not allowed.";
     case "room_unavailable":
+      if (detail === "still_occupied")
+        return "The previous guest in this room has not checked out yet. Check them out (or move them) before checking in the next guest.";
       return "Room is not available for these dates.";
     case "room_not_sellable":
       if (detail === "inactive") return "Room is inactive and cannot be booked.";
