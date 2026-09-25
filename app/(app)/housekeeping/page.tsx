@@ -32,7 +32,7 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
   const supabase = await createClient();
   const [roomsResult, reservationsResult, blocksResult] = await Promise.all([
     supabase.from("rooms").select("id, number, floor, housekeeping_status, room_categories(id, name, code)").eq("hotel_id", hotel.id).order("floor", { ascending: true, nullsFirst: false }).order("number"),
-    supabase.from("reservations").select("room_id, status, check_in, check_out, guests(first_name, last_name)").eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).gte("check_out", today).order("check_in").limit(2000),
+    supabase.from("reservations").select("room_id, status, check_in, check_out, guests(first_name, last_name)").eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).or(`check_out.gte.${today},status.eq.checked_in`).order("check_in").limit(2000),
     (supabase.from("room_blocks" as never) as any).select("id, room_id, start_date, end_date, kind, reason, released_at").eq("hotel_id", hotel.id).is("released_at", null).gt("end_date", today).order("start_date").limit(500),
   ]);
   const blocksAvailable = !blocksResult.error;

@@ -22,7 +22,7 @@ const en = {
   paymentAttention: 'Payment needs fiscalization review. Open payment history before retrying.',
   locked: 'Folio locked: posting is unavailable.', offline: 'Offline. Reconnect before recording an operation.',
   states: { inquiry: 'Inquiry', confirmed: 'Expected', checked_in: 'In house', checked_out: 'Departed', cancelled: 'Cancelled', no_show: 'No-show' },
-  overdue: 'Departure overdue · {n} d', departsToday: 'Departs today', arrivesToday: 'Arrives today', nights: '{n} nights',
+  overdue: 'Departure overdue · {n} d', missedArrival: 'No-show? · {n} d', departsToday: 'Departs today', arrivesToday: 'Arrives today', nights: '{n} nights',
 };
 type Strings = { [K in keyof typeof en]: K extends 'states' ? Record<keyof typeof en.states, string> : string };
 const de: Strings = {
@@ -48,7 +48,7 @@ const de: Strings = {
   paymentAttention: 'Fiskalisierung prüfen. Vor erneutem Versuch den Zahlungsverlauf öffnen.',
   locked: 'Folio gesperrt: Buchen nicht möglich.', offline: 'Offline. Vor einer Buchung Verbindung wiederherstellen.',
   states: { inquiry: 'Anfrage', confirmed: 'Erwartet', checked_in: 'Im Haus', checked_out: 'Abgereist', cancelled: 'Storniert', no_show: 'No-show' },
-  overdue: 'Abreise überfällig · {n} T.', departsToday: 'Reist heute ab', arrivesToday: 'Reist heute an', nights: '{n} Nächte',
+  overdue: 'Abreise überfällig · {n} T.', missedArrival: 'Nicht angereist? · {n} T.', departsToday: 'Reist heute ab', arrivesToday: 'Reist heute an', nights: '{n} Nächte',
 };
 const tr: Strings = {
   screenLoadError: 'Resepsiyon verileri yüklenemedi', allDates: 'Tüm tarihlerde ara', searchFailed: 'Arama başarısız. Tekrar deneyin veya yüklenen konaklamalara dönün.', searching: 'Tüm konaklamalar aranıyor…', previous: 'Önceki', next: 'Sonraki', settlement: 'Folyoyu kapat', settlementBilling: 'Faturalanmamış harcamaları ve taslakları inceleyin. Rezervasyon faturası ekstraları otomatik içermez.', settlementBillingDone: 'Faturalama kontrol edildi: açık harcama veya taslak yok.', settlementPayment: 'Faturalanan borcu tahsil edin veya misafir alacağını inceleyin.', settlementPaymentDone: 'Faturalanan bakiye kapandı.', settlementCheckout: 'Belgeleri kontrol edip aşağıdan çıkışı tamamlayın.',
@@ -73,6 +73,6 @@ const tr: Strings = {
   paymentAttention: 'Ödemenin fiskalizasyonu kontrol edilmeli. Tekrar denemeden önce ödeme geçmişini açın.',
   locked: 'Folyo kilitli: kayıt eklenemez.', offline: 'Çevrimdışı. İşlem kaydetmeden önce yeniden bağlanın.',
   states: { inquiry: 'Ön rezervasyon', confirmed: 'Onaylı', checked_in: 'Konaklıyor', checked_out: 'Çıkış yaptı', cancelled: 'İptal', no_show: 'No-show' },
-  overdue: 'Çıkış gecikti · {n} gün', departsToday: 'Bugün çıkış', arrivesToday: 'Bugün giriş', nights: '{n} gece',
+  overdue: 'Çıkış gecikti · {n} gün', missedArrival: 'Gelmedi mi? · {n} gün', departsToday: 'Bugün çıkış', arrivesToday: 'Bugün giriş', nights: '{n} gece',
 };
 export const deskStrings: Record<AppLanguage, Strings> = { en, de, tr };

@@ -8,7 +8,8 @@
 --
 -- A reservation entering checked_in (or an in-house stay moved to another
 -- room) now fails with pms_room_unavailable / PT410, DETAIL still_occupied,
--- when another reservation of the same hotel is checked in to that room. The
+-- when another reservation of the same hotel is checked in to that room and
+-- its departure is at most 30 days before the new arrival. The
 -- room row is locked first so two simultaneous check-ins cannot both pass.
 -- Additive: no existing function is replaced.
 --
@@ -34,6 +35,11 @@ begin
       and r.room_id = new.room_id
       and r.status = 'checked_in'
       and r.id <> new.id
+      -- Only a stay that is plausibly still in the room: overlapping, or
+      -- overdue by at most 30 days. Long-forgotten records (imports, test
+      -- data) must not lock the room forever.
+      and r.check_out >= new.check_in - 30
+      and r.check_in <= new.check_out
   ) then
     raise exception 'pms_room_unavailable' using errcode = 'PT410', detail = 'still_occupied';
   end if;

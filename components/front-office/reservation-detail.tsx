@@ -202,6 +202,7 @@ export function ReservationDetail({
         source={source}
         t={t}
         ui={ui}
+        today={today}
       />
       <div className="grid gap-4 lg:grid-cols-[20rem_1fr]">
         <aside className="hidden rounded-2xl border bg-slate-50 p-4 text-sm lg:block">
@@ -290,6 +291,7 @@ export function ReservationDetail({
               folioBalanceCents={folio.openBalanceCents}
               cancelReasons={cancelReasons}
               cancelReasonRequired={cancelReasonRequired}
+              today={today}
             />
           </div>
           <div className="hidden flex-wrap items-center gap-2 rounded-2xl border bg-white p-3 lg:flex">
@@ -300,7 +302,7 @@ export function ReservationDetail({
                 type="submit"
                 size="sm"
                 disabled={
-                  reservation.status !== "confirmed" || !reservation.room_id
+                  reservation.status !== "confirmed" || !reservation.room_id || (Boolean(today) && reservation.check_in > (today as string))
                 }
               >
                 {t.calendarMenu.checkIn}
@@ -509,6 +511,7 @@ function ReservationWorkspaceTabs({
             segments={segments}
             sources={sources}
             resRequirements={resRequirements}
+            today={today}
           />
         ),
         guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} hotelId={hotelId} guestReq={guestReq} editOccupants={editOccupants} editOccupantsPricing={editOccupantsPricing} />,
@@ -565,7 +568,9 @@ function ReservationInfoTab({
   segments,
   sources,
   resRequirements,
+  today,
 }: {
+  today?: string;
   reservation: FrontOfficeReservation;
   rooms: RoomOption[];
   guests: FrontOfficeGuest[];
@@ -757,7 +762,7 @@ function ReservationInfoTab({
               <button
                 type="submit"
                 disabled={
-                  reservation.status !== "confirmed" || !reservation.room_id
+                  reservation.status !== "confirmed" || !reservation.room_id || (Boolean(today) && reservation.check_in > (today as string))
                 }
                 className="text-left disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -1410,7 +1415,9 @@ function MobileWorkspaceSummary({
   source,
   t,
   ui,
+  today,
 }: {
+  today?: string;
   reservation: FrontOfficeReservation;
   folio: ReturnType<typeof buildFolio>;
   ps: ReturnType<typeof getPaymentStrings>;
@@ -1472,6 +1479,7 @@ function MobileWorkspaceSummary({
           t={t}
           ui={ui}
           folioBalanceCents={folio.openBalanceCents}
+          today={today}
         />
       </div>
     </div>
@@ -1863,6 +1871,7 @@ function StatusActions({
   folioBalanceCents,
   cancelReasons = [],
   cancelReasonRequired = false,
+  today,
 }: {
   reservation: FrontOfficeReservation;
   t: Dictionary;
@@ -1870,8 +1879,12 @@ function StatusActions({
   folioBalanceCents: number;
   cancelReasons?: CancelReasonOption[];
   cancelReasonRequired?: boolean;
+  today?: string;
 }) {
-  const allowed = transitions[reservation.status];
+  // Check-in and no-show only once the arrival day has come (the server
+  // refuses them earlier with "arrival not due" — don't offer a dead button).
+  const early = Boolean(today) && reservation.check_in > (today as string);
+  const allowed = transitions[reservation.status].filter((s) => !(early && (s === "checked_in" || s === "no_show")));
   if (!allowed.length)
     return (
       <span className="rounded-xl bg-muted px-3 py-1.5 text-xs text-muted-foreground">
@@ -2244,8 +2257,17 @@ function StayAlertBanner({
   today?: string;
   ui: (typeof reservationDetailStrings)["de"];
 }) {
-  if (!today || reservation.status !== "checked_in") return null;
+  if (!today) return null;
   const alert = stayAlert(reservation, today);
+  if (alert?.kind === "missed_arrival") {
+    const arrival = `${reservation.check_in.slice(8, 10)}.${reservation.check_in.slice(5, 7)}.${reservation.check_in.slice(0, 4)}`;
+    return (
+      <p role="alert" className="rounded-xl border border-orange-300 bg-orange-50 p-3 text-sm font-medium text-orange-900">
+        ⚠ {ui.missedArrival.replace("{n}", String(alert.days)).replace("{date}", arrival)}
+      </p>
+    );
+  }
+  if (reservation.status !== "checked_in") return null;
   const stayedUntil = reservation.check_out < today ? reservation.check_out : today;
   const stayedNights = nights(reservation.check_in, stayedUntil);
   const unposted = stayedNights > 0 && folio.totalChargesCents === 0;

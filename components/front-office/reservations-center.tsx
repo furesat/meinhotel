@@ -775,20 +775,21 @@ export function ReservationsCenter({
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      {/* Phone: three compact tiles per row (they took half the screen). */}
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
         {kpis.map((k) => (
           <button
             key={k.label}
             type="button"
             onClick={() => applyQuickView(k.view)}
-            className="rounded-[13px] border bg-[var(--pms-card)] p-[14px_16px] text-left transition hover:border-[var(--pms-border-strong)]"
+            className="min-w-0 rounded-[13px] border bg-[var(--pms-card)] p-[10px_10px] text-left transition hover:border-[var(--pms-border-strong)] sm:p-[14px_16px]"
             style={{ borderColor: activeQuickView === k.view && k.view !== "all" ? "var(--pms-accent)" : "var(--pms-border)" }}
           >
-            <div className="mb-2 flex items-center gap-2">
-              <span className="h-2 w-2 rounded-full" style={{ background: v(k.tok), boxShadow: `0 0 0 3px ${soft(k.tok)}` }} />
-              <span className="text-[10.5px] uppercase tracking-[0.7px] text-[var(--pms-text-dim)]">{k.label}</span>
+            <div className="mb-1.5 flex items-center gap-1.5 sm:mb-2 sm:gap-2">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: v(k.tok), boxShadow: `0 0 0 3px ${soft(k.tok)}` }} />
+              <span className="truncate text-[9.5px] uppercase tracking-[0.4px] text-[var(--pms-text-dim)] sm:text-[10.5px] sm:tracking-[0.7px]">{k.label}</span>
             </div>
-            <div className="text-[26px] font-bold leading-none tabular-nums">{k.value}</div>
+            <div className="text-[20px] font-bold leading-none tabular-nums sm:text-[26px]">{k.value}</div>
           </button>
         ))}
       </div>

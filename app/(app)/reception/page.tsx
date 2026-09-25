@@ -59,7 +59,9 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       )
       .eq("hotel_id", hotel.id)
       .lt("check_in", visibleEnd)
-      .or(`check_out.gte.${today},status.eq.checked_in`)
+      // Also expected guests whose whole stay is already in the past: they
+      // were never checked in nor marked no-show and would otherwise vanish.
+      .or(`check_out.gte.${today},status.eq.checked_in,and(status.eq.confirmed,check_in.lt.${today})`)
       .order("check_in", { ascending: true }),
     supabase
       .from("guests")

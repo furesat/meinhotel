@@ -32,5 +32,16 @@ begin
 
   -- Other updates of an in-house stay (notes) are not affected.
   update public.reservations set notes = 'late checkout' where id = next_stay;
+  -- A stale in-house record from long ago does not lock the room.
+  update public.reservations set status = 'checked_out' where id = next_stay;
+  insert into public.reservations (hotel_id, room_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+  values (ha, room, 'a9111111-0000-0000-0000-000000000001', 'confirmed', '2019-01-02', '2019-01-05', 1, 0, 'overnight')
+  returning id into first_stay;
+  update public.reservations set status = 'checked_in' where id = first_stay;
+  insert into public.reservations (hotel_id, room_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+  values (ha, room, 'a9111111-0000-0000-0000-000000000002', 'confirmed', '2019-09-20', '2019-09-25', 1, 0, 'overnight')
+  returning id into next_stay;
+  update public.reservations set status = 'checked_in' where id = next_stay;
+  assert (select status from public.reservations where id = next_stay) = 'checked_in', 'CO3 stale stay ignored';
   raise notice 'PASS CO room occupied check-in';
 end $$;

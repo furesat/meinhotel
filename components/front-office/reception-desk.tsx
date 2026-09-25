@@ -75,7 +75,7 @@ export function ReceptionDesk({ reservations, today, hotelId, children }: { rese
         {rows.map(r => {
           const alert = stayAlert(r, today);
           return <li key={r.id}>
-            <Link data-desk-reservation={r.id} href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false} className={'block rounded-xl border p-3 active:bg-[var(--pms-card2)] ' + (alert?.kind === 'overdue' ? 'border-red-300 bg-red-50/60' : 'border-[var(--pms-border)]')}>
+            <Link data-desk-reservation={r.id} href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false} className={'block rounded-xl border p-3 active:bg-[var(--pms-card2)] ' + (alert?.kind === 'overdue' ? 'border-red-300 bg-red-50/60' : alert?.kind === 'missed_arrival' ? 'border-orange-300 bg-orange-50/60' : 'border-[var(--pms-border)]')}>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{guestDisplayName(r.guests)}</p>
@@ -125,6 +125,7 @@ function StatusPill({ status, label }: { status: string; label: string }) {
 
 function AlertPill({ alert, s }: { alert: Exclude<StayAlert, null>; s: (typeof deskStrings)['tr'] }) {
   if (alert.kind === 'overdue') return <span className="whitespace-nowrap rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{s.overdue.replace('{n}', String(alert.days))}</span>;
+  if (alert.kind === 'missed_arrival') return <span className="whitespace-nowrap rounded-full bg-orange-500 px-2 py-0.5 text-xs font-semibold text-white">{s.missedArrival.replace('{n}', String(alert.days))}</span>;
   if (alert.kind === 'departs_today') return <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{s.departsToday}</span>;
   return <span className="whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">{s.arrivesToday}</span>;
 }

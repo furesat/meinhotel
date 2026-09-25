@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stayAlert } from "../lib/front-office/desk";
+import { occupiedUntil, stayAlert } from "../lib/front-office/desk";
 
 test("stayAlert: overdue in-house, departure today, arrival today", () => {
   const today = "2026-09-25";
@@ -20,4 +20,18 @@ test("resolveBoardForPlan: keep, fill from plan, or reject a mismatch", () => {
   assert.deepEqual(resolveBoardForPlan(null, "hb"), { ok: true, boardTypeId: "hb" });
   assert.deepEqual(resolveBoardForPlan("hb", "hb"), { ok: true, boardTypeId: "hb" });
   assert.deepEqual(resolveBoardForPlan("bb", "hb"), { ok: false, planBoardTypeId: "hb", boardTypeId: "bb" });
+});
+
+test("stayAlert: expected guest past the arrival day is a possible no-show", () => {
+  assert.deepEqual(stayAlert({ status: "confirmed", check_in: "2026-09-20", check_out: "2026-09-22" }, "2026-09-25"), { kind: "missed_arrival", days: 5 });
+  assert.deepEqual(stayAlert({ status: "confirmed", check_in: "2026-09-24", check_out: "2026-09-28" }, "2026-09-25"), { kind: "missed_arrival", days: 1 });
+});
+
+test("occupiedUntil: an overdue in-house stay occupies the room until tomorrow", () => {
+  const today = "2026-09-30";
+  assert.equal(occupiedUntil({ status: "checked_in", check_out: "2026-09-28" }, today), "2026-10-01");
+  // Departing today keeps its own date: same-day turnover stays possible.
+  assert.equal(occupiedUntil({ status: "checked_in", check_out: "2026-09-30" }, today), "2026-09-30");
+  assert.equal(occupiedUntil({ status: "checked_in", check_out: "2026-10-03" }, today), "2026-10-03");
+  assert.equal(occupiedUntil({ status: "confirmed", check_out: "2026-09-28" }, today), "2026-09-28");
 });
