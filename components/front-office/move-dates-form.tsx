@@ -12,6 +12,8 @@ export function MoveDatesForm({
   return (
     <form action={moveReservationDates} className="space-y-5">
       <input type="hidden" name="id" value={reservation.id} />
+      {/* Land on the moved reservation, not the bare list. */}
+      <input type="hidden" name="redirect_to" value={`/reservations?selected=${reservation.id}`} />
       <p className="text-sm text-muted-foreground">
         {t.reservationForm.room}{" "}
         <strong>{reservation.rooms?.number ?? "—"}</strong>

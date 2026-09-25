@@ -797,6 +797,7 @@ function ReservationInfoTab({
         rooms={rooms}
         guests={guests}
         reservation={reservation}
+        redirectTo={`/reservations?selected=${reservation.id}`}
         submitLabel={t.reservations.save}
         t={t}
         boardTypes={boardTypes}

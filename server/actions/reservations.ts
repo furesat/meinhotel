@@ -260,11 +260,13 @@ export async function createReservation(formData: FormData) {
 }
 
 export async function updateReservation(formData: FormData) {
-  const hotelId = await currentHotelId();
-  await authorize(hotelId, "reservation.edit");
+  // Back to where the edit started (the open reservation), not the bare list.
+  const back = safeRedirectPath(formString(formData, "redirect_to"), path);
+  const hotelId = await currentHotelId(back);
+  await authorize(hotelId, "reservation.edit", back);
   const resolved = resolvePrimaryGuestInput(formData, EMPTY_GUEST_REQUIREMENTS);
   if ("error" in resolved) {
-    await actionErrorLogged(path, resolved.error, "Update reservation guest");
+    await actionErrorLogged(back, resolved.error, "Update reservation guest");
     throw new Error(resolved.error);
   }
   const parsed = updateReservationSchema.safeParse({
@@ -273,7 +275,7 @@ export async function updateReservation(formData: FormData) {
   });
   if (!parsed.success) {
     await actionErrorLogged(
-      path,
+      back,
       parsed.error.issues[0]?.message ?? "Invalid reservation data.",
       "Update reservation validation",
     );
@@ -301,9 +303,9 @@ export async function updateReservation(formData: FormData) {
     primaryGuestId: resolved.primaryGuestId,
     guest: resolved.guest,
   });
-  if (!outcome.ok) await failReservation(path, outcome, "Update reservation");
+  if (!outcome.ok) await failReservation(back, outcome, "Update reservation");
   revalidateFrontOffice();
-  redirect(path);
+  redirect(back);
 }
 
 /**
@@ -560,16 +562,17 @@ export async function clearRoomAssignment(formData: FormData) {
 }
 
 export async function moveReservationDates(formData: FormData) {
-  const hotelId = await currentHotelId();
-  await authorize(hotelId, "reservation.edit");
+  const back = safeRedirectPath(formString(formData, "redirect_to"), path);
+  const hotelId = await currentHotelId(back);
+  await authorize(hotelId, "reservation.edit", back);
   const id = formString(formData, "id");
   const check_in = formString(formData, "check_in");
   const check_out = formString(formData, "check_out");
-  if (!id) actionError(path, "Reservation not found.");
+  if (!id) actionError(back, "Reservation not found.");
   if (!check_in || !check_out)
-    actionError(path, "Check-in and check-out dates are required.");
+    actionError(back, "Check-in and check-out dates are required.");
   if (check_in >= check_out)
-    actionError(path, "Check-out must be after check-in.");
+    actionError(back, "Check-out must be after check-in.");
   const supabase = await createClient();
   // Keep the current room, only change the dates. Fetch the current room so the
   // placement RPC does not interpret a null room as "clear".
@@ -579,8 +582,8 @@ export async function moveReservationDates(formData: FormData) {
     .eq("id", id)
     .eq("hotel_id", hotelId)
     .maybeSingle();
-  if (error) actionError(path, error.message);
-  if (!reservation) actionError(path, "Reservation not found.");
+  if (error) actionError(back, error.message);
+  if (!reservation) actionError(back, "Reservation not found.");
   const outcome = await setPmsReservationPlacement(supabase, {
     hotelId,
     reservationId: id,
@@ -589,9 +592,9 @@ export async function moveReservationDates(formData: FormData) {
     checkOut: check_out,
     auto: false,
   });
-  if (!outcome.ok) await failReservation(path, outcome, "Move reservation dates");
+  if (!outcome.ok) await failReservation(back, outcome, "Move reservation dates");
   revalidateFrontOffice();
-  redirect(path);
+  redirect(back);
 }
 
 export async function lockFolio(formData: FormData) {

@@ -137,6 +137,31 @@ do $$ begin
   raise notice 'PASS PS9';
 end $$;
 
+-- PS10 cash at the bar for a room-linked check is NOT a payment on the room bill.
+do $$
+declare v_res uuid := 'a9100000-0000-0000-0000-000000000010';
+begin
+  perform set_config('request.jwt.claim.sub','',true);
+  insert into public.reservations (id,hotel_id,room_id,primary_guest_id,status,check_in,check_out,adults,children,reservation_type)
+  values (v_res,'aaaaaaaa-0000-0000-0000-00000000000a',null,'a9111111-0000-0000-0000-000000000001','confirmed','2001-03-01','2001-03-03',1,0,'overnight');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','33333333-0000-0000-0000-000000000003',true);
+  insert into public.pos_checks(id,hotel_id,outlet_id,table_label,status,reservation_id)
+  values('a9000000-0000-0000-0000-000000000010','aaaaaaaa-0000-0000-0000-00000000000a','a7000000-0000-0000-0000-000000000001','T10','open',v_res);
+  insert into public.pos_check_items(hotel_id,check_id,product_id,description,quantity,unit_price_gross_cents,tax_rate_percent,line_gross_cents)
+  values('aaaaaaaa-0000-0000-0000-00000000000a','a9000000-0000-0000-0000-000000000010','a8000000-0000-0000-0000-000000000001','x',1,1000,0,1000);
+  update public.pos_checks set status='settled',settlement_method='cash',settled_at=now()
+   where id='a9000000-0000-0000-0000-000000000010';
+  reset role;
+  if not exists(select 1 from public.payments where pos_check_id='a9000000-0000-0000-0000-000000000010' and method='cash' and amount_cents=1000) then
+    raise exception 'PS10 FAIL: no ledger row';
+  end if;
+  if exists(select 1 from public.payments where pos_check_id='a9000000-0000-0000-0000-000000000010' and reservation_id is not null) then
+    raise exception 'PS10 FAIL: bar cash counted as a payment on the reservation';
+  end if;
+  raise notice 'PASS PS10';
+end $$;
+
 do $$ begin
   raise notice 'ALL POS SECURITY INTEGRITY TESTS COMPLETED';
 end $$;
