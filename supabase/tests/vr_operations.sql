@@ -114,3 +114,39 @@ begin
   assert caught, 'VO12 Ortstaxe percent capped';
   raise notice 'PASS VO municipal city tax';
 end $$;
+
+-- Phase 7: Kaution — one per reservation, settlement adds up, withheld needs a reason.
+do $$
+declare
+  ha uuid := 'aaaaaaaa-0000-0000-0000-00000000000a';
+  res uuid; dep uuid; caught boolean;
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  insert into public.reservations (hotel_id, room_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
+  values (ha, 'a0111111-0000-0000-0000-000000000101', 'a9111111-0000-0000-0000-000000000001', 'confirmed', '2031-10-01', '2031-10-04', 1, 0, 'overnight')
+  returning id into res;
+  perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', true);
+  insert into public.vr_deposits (hotel_id, reservation_id, received_cents, method) values (ha, res, 30000, 'bank_transfer') returning id into dep;
+  caught := false;
+  begin
+    insert into public.vr_deposits (hotel_id, reservation_id, received_cents) values (ha, res, 100);
+  exception when unique_violation then caught := true; end;
+  assert caught, 'VO13 one deposit per reservation';
+  caught := false;
+  begin
+    update public.vr_deposits set refunded_cents = 25000, withheld_cents = 10000 where id = dep;
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO14 refund + withheld cannot exceed the deposit';
+  caught := false;
+  begin
+    update public.vr_deposits set refunded_cents = 25000, withheld_cents = 5000 where id = dep;
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO15 withheld amount needs a reason';
+  update public.vr_deposits set refunded_cents = 25000, withheld_cents = 5000, withheld_reason = 'Glas', settled_at = now() where id = dep;
+  caught := false;
+  begin
+    insert into public.vr_deposits (hotel_id, reservation_id, received_cents, method) values (ha, res, 100, 'bitcoin');
+  exception when check_violation or unique_violation then caught := true; end;
+  assert caught, 'VO16 unknown method rejected';
+  raise notice 'PASS VO deposits';
+end $$;

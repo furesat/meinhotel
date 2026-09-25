@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createServiceClient } from "@/lib/supabase/service";
 import { hotelToday } from "@/lib/front-office/metrics";
+import { formatMoneyCents } from "@/lib/invoices/money";
+import { depositReference, depositState } from "@/lib/vacation-rentals/deposit";
 import { accessCodeGate, CHECKIN_DOCUMENT_TYPES, checkinFieldsFor, registrationComplete, type CheckinField } from "@/lib/vacation-rentals/self-checkin";
 import { getSelfCheckinStrings, resolveCheckinLanguage, type CheckinLanguage, type SelfCheckinStrings } from "@/lib/vacation-rentals/self-checkin-i18n";
 import { submitSelfCheckin } from "@/server/actions/self-checkin";
@@ -47,6 +49,8 @@ export default async function SelfCheckinPage({
   const checkOutTime = (p.check_out_time as string | null) || "10:00";
   const nights = Math.round((Date.parse(ctx.reservation.check_out) - Date.parse(ctx.reservation.check_in)) / 86_400_000);
   const date = (d: string) => new Intl.DateTimeFormat(locale, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+  const deposit = depositState(typeof p.deposit_cents === "number" ? p.deposit_cents : null, ctx.deposit);
+  const money = (c: number) => formatMoneyCents(c, ctx.hotel.currency ?? "EUR", locale);
   const gate = accessCodeGate({
     now: new Date(),
     arrivalDate: ctx.reservation.check_in,
@@ -57,6 +61,7 @@ export default async function SelfCheckinPage({
     reservationStatus: ctx.reservation.status,
     cards: ctx.cards,
     hasCode: Boolean(p.access_code),
+    depositDue: Boolean(p.deposit_before_code) && deposit.kind === "due",
   });
   const complete = registrationComplete(ctx.cards);
   const address = [p.address_line, [p.zip, p.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -135,6 +140,24 @@ export default async function SelfCheckinPage({
           </div>
         ) : null}
       </section>
+
+      {deposit.kind !== "none" ? (
+        <section className="rounded-2xl border bg-white p-5 text-sm">
+          <h2 className="text-lg font-semibold">{t.deposit}</h2>
+          {deposit.kind === "due" ? (
+            <>
+              <p className="mt-2">{t.depositDue.replace("{amount}", money(deposit.amountCents))}</p>
+              {ctx.hotel.iban ? (
+                <p className="mt-1 font-mono text-xs">{t.depositTransfer.replace("{iban}", ctx.hotel.iban).replace("{ref}", depositReference(ctx.reservation.id))}</p>
+              ) : null}
+            </>
+          ) : deposit.kind === "held" ? (
+            <p className="mt-2">{t.depositHeld.replace("{amount}", money(deposit.heldCents))}</p>
+          ) : (
+            <p className="mt-2">{t.depositSettled.replace("{refund}", money(deposit.refundedCents))}</p>
+          )}
+        </section>
+      ) : null}
 
       {!complete ? (
         <section className="rounded-2xl border bg-white p-5">

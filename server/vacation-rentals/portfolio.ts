@@ -28,6 +28,8 @@ export type VrProperty = {
   code_reveal_hours?: number | null;
   city_tax_mode?: string | null;
   city_tax_percent?: number | string | null;
+  deposit_cents?: number | null;
+  deposit_before_code?: boolean | null;
   notes: string | null;
 };
 

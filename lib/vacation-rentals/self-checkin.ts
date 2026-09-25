@@ -54,11 +54,13 @@ export type CodeGateInput = {
   reservationStatus: string;
   cards: readonly CardState[];
   hasCode: boolean;
+  /** The Objekt wants the Kaution before the code and it is not received yet. */
+  depositDue?: boolean;
 };
 
 export type CodeGate =
   | { visible: true }
-  | { visible: false; reason: "no_code" | "cancelled" | "registration" | "too_early" | "departed"; revealAt?: Date };
+  | { visible: false; reason: "no_code" | "cancelled" | "registration" | "deposit" | "too_early" | "departed"; revealAt?: Date };
 
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 
@@ -69,6 +71,7 @@ export function accessCodeGate(input: CodeGateInput): CodeGate {
   const departure = zonedInstant(input.departureDate, "23:59", input.timeZone);
   if (input.now.getTime() > departure.getTime()) return { visible: false, reason: "departed" };
   if (!registrationComplete(input.cards)) return { visible: false, reason: "registration" };
+  if (input.depositDue) return { visible: false, reason: "deposit" };
   if (input.reservationStatus === "checked_in") return { visible: true };
   const time = TIME.test((input.checkInTime ?? "").trim()) ? (input.checkInTime as string).trim() : "15:00";
   const hours = Math.min(168, Math.max(0, Math.floor(input.revealHours)));

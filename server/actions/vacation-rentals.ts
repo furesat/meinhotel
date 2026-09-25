@@ -23,6 +23,7 @@ import { getCheckinAdminStrings } from "@/lib/vacation-rentals/checkin-admin-i18
 import { resolveCheckinLanguage } from "@/lib/vacation-rentals/self-checkin-i18n";
 import { createGuestCardsForReservation } from "@/server/actions/guest-cards";
 import { formatMoneyCents } from "@/lib/invoices/money";
+import { checkSettlement, DEPOSIT_METHODS } from "@/lib/vacation-rentals/deposit";
 import { isMonth, OWNER_ENTRY_KINDS } from "@/lib/vacation-rentals/owner-statement";
 import { getOwnerStatementStrings } from "@/lib/vacation-rentals/owner-statement-i18n";
 import { buildOwnerStatementMail } from "@/lib/vacation-rentals/owner-statement-mail";
@@ -112,6 +113,8 @@ export async function saveVacationProperty(formData: FormData) {
   const percentRaw = formString(formData, "city_tax_percent").trim().replace(",", ".");
   const cityTaxPercent = percentRaw ? Number(percentRaw) : null;
   if (cityTaxPercent !== null && !(cityTaxPercent >= 0 && cityTaxPercent <= 100)) redirect(back({ error: t.invalid }));
+  const depositCents = cents(formString(formData, "deposit"));
+  if (Number.isNaN(depositCents)) redirect(back({ error: t.invalid }));
   const cleaner = formString(formData, "cleaner_user_id");
   const members = cleaner ? await loadMemberDirectory(supabase, hotel.id) : [];
   const phase2 = {
@@ -120,6 +123,8 @@ export async function saveVacationProperty(formData: FormData) {
     code_reveal_hours: revealHours(formString(formData, "code_reveal_hours")),
     city_tax_mode: formString(formData, "city_tax_mode") === "percent_of_accommodation" ? "percent_of_accommodation" : "per_person_night",
     city_tax_percent: cityTaxPercent,
+    deposit_cents: depositCents || null,
+    deposit_before_code: formData.get("deposit_before_code") === "on",
   };
   const write = (values: Record<string, unknown>) => {
     const table = supabase.from("vr_properties" as never) as any;
@@ -421,4 +426,52 @@ export async function sendOwnerStatement(formData: FormData) {
   const sent = await sendMail({ to: property.owner_email, ...mail, replyTo: resolveHotelRecipient(hotel.settings, (hotel as { contact_email?: string | null }).contact_email) });
   if (!sent.sent) redirect(ownersBack({ ...ctx, error: sent.error ?? to.mailOff }));
   redirect(ownersBack({ ...ctx, message: to.emailed.replace("{email}", property.owner_email) }));
+}
+
+// ---------------------------------------------------------------------------
+// Phase 7: Kaution (security deposit).
+
+export async function receiveDeposit(formData: FormData) {
+  const { tc, user, hotel, supabase } = await checkinContext();
+  const reservationId = formString(formData, "reservation_id");
+  const amount = cents(formString(formData, "amount"));
+  const method = formString(formData, "method");
+  if (!UUID.test(reservationId) || !amount || Number.isNaN(amount) || !(DEPOSIT_METHODS as readonly string[]).includes(method)) {
+    redirect(checkinBack({ error: tc.depositInvalid }));
+  }
+  const { data: reservation } = await (supabase as any).from("reservations").select("id").eq("hotel_id", hotel.id).eq("id", reservationId).maybeSingle();
+  if (!reservation) redirect(checkinBack({ error: tc.invalid }));
+  const { error } = await (supabase.from("vr_deposits" as never) as any).insert({
+    hotel_id: hotel.id,
+    reservation_id: reservationId,
+    received_cents: amount,
+    method,
+    created_by: user.id,
+  });
+  // 23505: already recorded (double click) — nothing to do.
+  if (error && error.code !== "23505") redirect(checkinBack({ error: tc.unavailable }));
+  revalidatePath(CHECKIN_PATH);
+  redirect(checkinBack({ message: tc.depositSaved }));
+}
+
+export async function settleDeposit(formData: FormData) {
+  const { tc, hotel, supabase } = await checkinContext();
+  const id = formString(formData, "deposit_id");
+  const refund = cents(formString(formData, "refund")) ?? 0;
+  const withheld = cents(formString(formData, "withheld")) ?? 0;
+  const reason = formString(formData, "reason").trim().slice(0, 300);
+  if (!UUID.test(id) || Number.isNaN(refund) || Number.isNaN(withheld)) redirect(checkinBack({ error: tc.depositInvalid }));
+  const table = () => supabase.from("vr_deposits" as never) as any;
+  const { data: deposit } = await table().select("id, received_cents, settled_at").eq("hotel_id", hotel.id).eq("id", id).maybeSingle();
+  if (!deposit || deposit.settled_at) redirect(checkinBack({ error: tc.invalid }));
+  const check = checkSettlement({ receivedCents: deposit.received_cents, refundCents: refund, withheldCents: withheld, reason });
+  if (!check.ok) redirect(checkinBack({ error: tc.depositInvalid }));
+  const { error } = await table()
+    .update({ refunded_cents: refund, withheld_cents: withheld, withheld_reason: withheld ? reason : null, settled_at: new Date().toISOString() })
+    .eq("hotel_id", hotel.id)
+    .eq("id", id)
+    .is("settled_at", null);
+  if (error) redirect(checkinBack({ error: error.message }));
+  revalidatePath(CHECKIN_PATH);
+  redirect(checkinBack({ message: tc.depositSaved }));
 }

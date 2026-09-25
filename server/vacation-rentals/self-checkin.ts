@@ -21,11 +21,13 @@ export type CheckinCard = {
 
 export type CheckinContext = {
   linkId: string;
-  hotel: { id: string; name: string; timezone: string; country: string | null; contact_email: string | null; contact_phone: string | null; checkin_time: string | null; default_language: string | null };
+  hotel: { id: string; name: string; timezone: string; country: string | null; contact_email: string | null; contact_phone: string | null; checkin_time: string | null; default_language: string | null; iban: string | null; currency: string | null };
   reservation: { id: string; status: string; check_in: string; check_out: string; adults: number; children: number; guestName: string };
   unitNumber: string | null;
   property: Record<string, any> | null;
   cards: CheckinCard[];
+  /** Recorded Kaution (null = none yet, or table not migrated). */
+  deposit: { received_cents: number; refunded_cents: number; withheld_cents: number; settled_at: string | null } | null;
 };
 
 const AUSTRIAN_COLUMNS = ["document_issue_date", "document_issued_by"];
@@ -39,7 +41,7 @@ export async function loadCheckinContext(service: any, token: string): Promise<C
   const [hotelRes, reservationRes, cardsRes] = await Promise.all([
     service
       .from("hotels")
-      .select("id, name, timezone, country, contact_email, contact_phone, checkin_time, default_language")
+      .select("id, name, timezone, country, contact_email, contact_phone, checkin_time, default_language, iban, currency")
       .eq("id", link.hotel_id)
       .maybeSingle(),
     service
@@ -68,6 +70,12 @@ export async function loadCheckinContext(service: any, token: string): Promise<C
       property = data ?? null;
     }
   }
+  const { data: deposit } = await service
+    .from("vr_deposits")
+    .select("received_cents, refunded_cents, withheld_cents, settled_at")
+    .eq("hotel_id", hotel.id)
+    .eq("reservation_id", reservation.id)
+    .maybeSingle();
   const cards: CheckinCard[] = ((cardsRes.data ?? []) as any[])
     .map((c) => {
       const sg = Array.isArray(c.stay_guests) ? c.stay_guests[0] : c.stay_guests;
@@ -98,6 +106,7 @@ export async function loadCheckinContext(service: any, token: string): Promise<C
     unitNumber,
     property,
     cards,
+    deposit: deposit ?? null,
   };
 }
 
