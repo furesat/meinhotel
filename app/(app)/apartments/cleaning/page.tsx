@@ -150,7 +150,7 @@ function JobCard({
       </dl>
       {canAssign && task?.status !== "done" ? (
         <form action={assignTurnover} className="flex gap-1">
-          <input type="hidden" name="room_id" value={job.roomId} />
+          <input type="hidden" name="unit_room_id" value={job.roomId} />
           <input type="hidden" name="work_date" value={job.date} />
           <select name="assignee" defaultValue={task?.assignee_user_id ?? ""} aria-label={tt.cleaner} className="h-9 min-w-0 flex-1 rounded-lg border bg-white px-2 text-xs">
             <option value="">{tt.none}</option>

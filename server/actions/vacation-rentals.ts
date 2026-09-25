@@ -234,7 +234,7 @@ export async function refreshTurnoverPlan() {
 /** Assign (or re-assign) one apartment's cleaning job on a day; creates the job if missing. */
 export async function assignTurnover(formData: FormData) {
   const { tt, user, hotel, supabase } = await cleaningContext();
-  const roomId = formString(formData, "room_id");
+  const roomId = formString(formData, "unit_room_id");
   const workDate = formString(formData, "work_date");
   const assignee = formString(formData, "assignee");
   if (!UUID.test(roomId) || !DATE.test(workDate) || (assignee && !UUID.test(assignee))) redirect(cleaningBack({ error: tt.invalid }));
