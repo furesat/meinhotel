@@ -3136,7 +3136,7 @@ function addMonths(date: string, months: number) {
   return next.toISOString().slice(0, 10);
 }
 function monthLabel(date: string, locale: string) {
-  return new Intl.DateTimeFormat(locale, { month: "short" }).format(
+  return new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }
@@ -3156,7 +3156,7 @@ function diffDays(start: string, end: string) {
   );
 }
 function weekday(date: string, locale: string) {
-  return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
+  return new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
     new Date(`${date}T00:00:00Z`),
   );
 }

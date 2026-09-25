@@ -52,6 +52,7 @@ const HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "pms_history
 const ROOM_HISTORY_SQL = path.join(process.cwd(), "supabase", "tests", "pms_room_history.sql");
 const PAYMENT_RECORDING_SQL = path.join(process.cwd(), "supabase", "tests", "payment_recording.sql");
 const INVOICE_FOLIO_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio.sql");
+const INVOICE_FOLIO_EXTRAS_SQL = path.join(process.cwd(), "supabase", "tests", "invoice_folio_extras.sql");
 const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
 const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
 const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
@@ -463,6 +464,14 @@ run("invoice/folio: issuance, snapshots, totals, credit notes, balances, checkou
   assert.match(output, /I6 credit idempotency/);
   assert.match(output, /I7 composite FK/);
   assert.match(output, /I8 checkout override/);
+});
+
+run("invoice: folio extras billed once, for their amount, released with the invoice", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", INVOICE_FOLIO_EXTRAS_SQL], { encoding: "utf8" });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /PASS FX folio extras/);
 });
 
 // Seed a checked-in reservation with a single-item draft invoice; returns the invoice id.

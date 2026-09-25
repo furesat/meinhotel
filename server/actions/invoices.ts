@@ -8,6 +8,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { nightsBetween } from "@/lib/dates";
+import { folioExtraItems, isFolioExtraUnsupportedError, takenFolioEntryIds, type BillableFolioEntry, type FolioExtraItem } from "@/lib/invoices/folio-extras";
 import {
   computeInvoiceTotals,
   lineGrossCents,
@@ -403,6 +404,53 @@ function recipientFromGuest(guest: Record<string, unknown> | null | undefined) {
   return { name, address: address || null, taxId: str(guest.tax_id) || null };
 }
 
+/**
+ * Invoice lines for the reservation's folio extras that are not yet on a
+ * draft or issued invoice. Empty when the invoice-folio link column does not
+ * exist yet (migration pending) — never double-bills.
+ */
+async function loadFolioExtraItems(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  hotelId: string,
+  reservationId: string,
+  firstSortOrder: number,
+): Promise<{ extras: FolioExtraItem[]; alreadyInvoiced: boolean }> {
+  const none = { extras: [] as FolioExtraItem[], alreadyInvoiced: false };
+  const [entriesResult, invoicesResult] = await Promise.all([
+    (supabase.from("folio_entries" as never) as any)
+      .select("id, entry_type, description, quantity, unit_price_gross_cents, amount_cents, tax_rate_percent, payment_id, source, posting_date")
+      .eq("hotel_id", hotelId)
+      .eq("reservation_id", reservationId)
+      .limit(1000),
+    (supabase.from("invoices") as any)
+      .select("id, type, status")
+      .eq("hotel_id", hotelId)
+      .eq("reservation_id", reservationId),
+  ]);
+  if (entriesResult.error || invoicesResult.error) return none;
+  const invoices = (invoicesResult.data ?? []) as { id: string; type: string; status: string }[];
+  // A live (draft or issued) invoice already bills the room and Ortstaxe.
+  const alreadyInvoiced = invoices.some((i) => i.type === "invoice" && (i.status === "draft" || i.status === "issued"));
+  const entries = (entriesResult.data ?? []) as BillableFolioEntry[];
+  if (!entries.length) return { extras: [], alreadyInvoiced };
+  let links: { invoice_id: string; folio_entry_id: string | null }[] = [];
+  if (invoices.length) {
+    const { data, error } = await (supabase.from("invoice_items" as never) as any)
+      .select("invoice_id, folio_entry_id")
+      .eq("hotel_id", hotelId)
+      .in("invoice_id", invoices.map((invoice) => invoice.id))
+      .not("folio_entry_id", "is", null);
+    if (error) return { extras: [], alreadyInvoiced };
+    links = data ?? [];
+  } else {
+    // Probe the column once so a pending migration never produces lines the
+    // RPC would reject.
+    const { error } = await (supabase.from("invoice_items" as never) as any).select("folio_entry_id").limit(1);
+    if (error) return none;
+  }
+  return { extras: folioExtraItems(entries, takenFolioEntryIds(invoices, links), firstSortOrder), alreadyInvoiced };
+}
+
 export async function createInvoiceFromReservation(formData: FormData) {
   const returnTo = safeRedirectPath(formString(formData,"return_to"),"/reservations");
   const hotel = await currentHotel(returnTo);
@@ -598,6 +646,16 @@ export async function createInvoiceFromReservation(formData: FormData) {
     : (confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0));
   if (cityTaxItem) items.push(cityTaxItem);
 
+  // Folio extras (minibar, restaurant, POS room charges…) go on the same
+  // invoice; before this only the room was ever invoiced.
+  const { extras, alreadyInvoiced } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);
+  // A follow-up invoice (the stay is already on a draft or issued invoice)
+  // bills only the extras posted since — never the room a second time.
+  if (alreadyInvoiced) {
+    if (!extras.length) actionError(returnTo, labels.nothingNewToInvoice);
+    items.splice(0, items.length);
+  }
+
   // Header + items are created in ONE transaction AND under one operation key:
   // a retry of the same logical request replays the original invoice instead of
   // creating a duplicate, and a concurrent duplicate is serialized server-side.
@@ -608,19 +666,22 @@ export async function createInvoiceFromReservation(formData: FormData) {
     bill_to_address: recipient.address,
     bill_to_tax_id: recipient.taxId,
   };
-  const operationKey =
-    validIdempotencyKey(formString(formData, "idempotency_key")) ??
-    stableOperationKey("resinv", [reservation.id, JSON.stringify(items)]);
-  const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
-    "create_reservation_invoice_atomic",
-    {
+  const allItems = [...items, ...extras];
+  const requestKey = validIdempotencyKey(formString(formData, "idempotency_key"));
+  const createDraft = (lines: typeof allItems) =>
+    (supabase as any).rpc("create_reservation_invoice_atomic", {
       p_hotel_id: hotel.id,
       p_reservation_id: reservation.id,
       p_header: header,
-      p_items: items,
-      p_idempotency_key: operationKey,
-    },
-  );
+      p_items: lines,
+      p_idempotency_key: requestKey ?? stableOperationKey("resinv", [reservation.id, JSON.stringify(lines)]),
+    });
+  let { data: rpcResult, error: rpcError } = await createDraft(allItems);
+  if (rpcError && extras.length && isFolioExtraUnsupportedError(rpcError)) {
+    // Invoice-folio migration not applied yet: keep the previous behaviour
+    // (accommodation only) instead of failing the invoice.
+    ({ data: rpcResult, error: rpcError } = await createDraft(items.length ? items : allItems));
+  }
   const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
   if (rpcError || !invoiceId) actionError(returnTo, toSafeErrorMessage(rpcError));
 
@@ -1076,12 +1137,12 @@ async function createDraftInvoiceForReservation(
     confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0,
   );
   if (cityTaxItem) items.push(cityTaxItem);
+  const { extras } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);
   // Header + items in ONE transaction and under one operation key: a failure
   // leaves zero header rows and zero item rows, and retrying the batch replays
   // the reservations that already completed instead of duplicating them.
-  const { data: rpcResult, error: rpcError } = await (supabase as any).rpc(
-    "create_reservation_invoice_atomic",
-    {
+  const createDraft = (lines: unknown[], key: string) =>
+    (supabase as any).rpc("create_reservation_invoice_atomic", {
       p_hotel_id: hotel.id,
       p_reservation_id: reservation.id,
       p_header: {
@@ -1091,10 +1152,14 @@ async function createDraftInvoiceForReservation(
         bill_to_address: recipient.address,
         bill_to_tax_id: recipient.taxId,
       },
-      p_items: items,
-      p_idempotency_key: operationKey,
-    },
-  );
+      p_items: lines,
+      p_idempotency_key: key,
+    });
+  let { data: rpcResult, error: rpcError } = await createDraft([...items, ...extras], operationKey);
+  if (rpcError && extras.length && isFolioExtraUnsupportedError(rpcError)) {
+    // Invoice-folio migration pending: accommodation only, as before.
+    ({ data: rpcResult, error: rpcError } = await createDraft(items, operationKey));
+  }
   const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
   if (rpcError || !invoiceId) actionError(errorPath, toSafeErrorMessage(rpcError));
   await recomputeDraftTotals(invoiceId, hotel.id);

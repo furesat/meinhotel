@@ -4,9 +4,12 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { logSystemError } from "@/lib/system-error-logging";
+import { reloadIfStaleDeployment } from "@/lib/system/stale-deployment";
 
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
+    // An outdated tab after a deploy: a fresh page load fixes it, no error UI.
+    if (reloadIfStaleDeployment(error)) return;
     // Surface the error to the browser console for support/debugging.
     console.error(error);
     logSystemError({

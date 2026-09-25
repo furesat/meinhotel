@@ -154,3 +154,22 @@ Modüller:
   - Sonraki adım: eyalete göre elektronik iletim (Tourismusverband /
     Gemeinde arayüzleri) ve RKSV (kasa imzası).
 
+- **Bölüm 12 — Genel hata avı (canlı hata kaydı + kod taraması)** ✅:
+  - Hata (canlı kayıt): iPhone Safari telefon numarası / adresleri React
+    yüklenmeden link'e çeviriyordu → rezervasyon detayı ve otel sitesinde
+    hydration hatası (#418). `formatDetection` kapatıldı.
+  - Hata (canlı kayıt): deploy sonrası açık sekme eski JS parçalarını /
+    server action kimliklerini istiyor ve hata ekranı görüyordu. Artık sayfa
+    bir kez kendiliğinden yenilenir (`lib/system/stale-deployment.ts`).
+  - Hata: rezervasyon detayı, liste kartı ve room rack menüsü konaklama
+    tarihlerini vermiyordu → "Rezervasyonu geri al" / "Check-out'u geri al"
+    bu ekranlarda hiç görünmüyordu; menüdeki "bugün" UTC idi (Avusturya'da
+    gece yarısından sonra bugünün gelişlerinde check-in gizleniyordu).
+  - Hata: folyodaki ekstralar (minibar, restoran, POS oda hesabı…) hiçbir
+    faturaya girmiyordu; misafirin Rechnung'u eksik, checkout'un baktığı
+    bakiye ekstraları içermiyordu. Rezervasyon faturası artık faturalanmamış
+    her ekstrayı satır satır içerir (`invoice_items.folio_entry_id`), bir
+    ekstra yalnızca bir kez faturalanır, iptal edilen / silinen fatura onu
+    serbest bırakır; folyo görünümü faturalanmış ekstrayı iki kez saymaz.
+  - Hata: satırı olan taslak fatura silinemiyordu ("invoice_item_forbidden"):
+    cascade silmede satır tetikleyicisi faturayı bulamıyordu.

@@ -32,13 +32,17 @@ export type FolioSummary = {
   currency: string;
 };
 
-export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries = [], currency }: { invoices: FolioInvoice[]; invoiceItems?: FolioInvoiceItem[]; payments: FolioPayment[]; folioEntries?: FolioEntry[]; currency: string }): FolioSummary {
+export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries = [], currency, invoicedFolioEntryIds }: { invoices: FolioInvoice[]; invoiceItems?: FolioInvoiceItem[]; payments: FolioPayment[]; folioEntries?: FolioEntry[]; currency: string; invoicedFolioEntryIds?: ReadonlySet<string> }): FolioSummary {
   const rows: Omit<FolioRow, "balance_cents">[] = [];
 
   // Once an issued invoice bills the accommodation, its unlinked folio twin is
   // the same money — printing both charges the guest twice for the room.
+  // Likewise a folio extra (minibar, restaurant…) that an issued invoice
+  // bills line-for-line (invoice_items.folio_entry_id) is inside that invoice.
   const accommodationInvoiced = accommodationIsInvoiced(invoices);
-  const countedEntries = folioEntries.filter((entry) => !isAccommodationTwin(entry, accommodationInvoiced));
+  const countedEntries = folioEntries.filter(
+    (entry) => !isAccommodationTwin(entry, accommodationInvoiced) && !invoicedFolioEntryIds?.has(entry.id),
+  );
 
   for (const entry of countedEntries) {
     const credit = entry.amount_cents < 0 || entry.entry_type === "discount" || entry.entry_type === "refund";

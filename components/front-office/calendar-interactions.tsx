@@ -84,6 +84,7 @@ export function ReservationBarMenu({
   roomId,
   checkIn,
   checkOut,
+  today,
   folioLocked,
   guestName,
   email,
@@ -98,6 +99,8 @@ export function ReservationBarMenu({
   roomId?: string | null;
   checkIn?: string;
   checkOut?: string;
+  /** Hotel day (hotel timezone) for check-in / reopen gating. */
+  today?: string;
   folioLocked?: boolean | null;
   guestName?: string;
   email?: string | null;
@@ -140,6 +143,7 @@ export function ReservationBarMenu({
             roomId={roomId}
             checkIn={checkIn}
             checkOut={checkOut}
+            today={today}
             folioLocked={folioLocked}
             guestName={guestName}
             email={email}

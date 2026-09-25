@@ -647,6 +647,7 @@ export function ReservationsList({
           <MobileCard
             key={reservation.id}
             reservation={reservation}
+            today={today}
             accent={reservationAccent(reservation, repeatCounts)}
             labels={labels}
             selected={
@@ -809,6 +810,7 @@ export function ReservationsList({
             roomId={menu.reservation.room_id}
             checkIn={menu.reservation.check_in}
             checkOut={menu.reservation.check_out}
+            today={today}
             folioLocked={menu.reservation.folio_locked}
             guestName={guestDisplayName(menu.reservation.guests)}
             email={menu.reservation.guests?.email}
@@ -922,6 +924,7 @@ function Row({
 
 function MobileCard({
   reservation,
+  today,
   accent,
   labels,
   selected,
@@ -930,6 +933,7 @@ function MobileCard({
   onMenu,
 }: {
   reservation: FrontOfficeReservation;
+  today: string;
   accent: ReservationAccent;
   labels: ReservationListLabels;
   selected: boolean;
@@ -1035,6 +1039,9 @@ function MobileCard({
           reservationId={reservation.id}
           status={reservation.status}
           roomId={reservation.room_id}
+          checkIn={reservation.check_in}
+          checkOut={reservation.check_out}
+          today={today}
           title={guestDisplayName(reservation.guests)}
           guestName={guestDisplayName(reservation.guests)}
           email={reservation.guests?.email}

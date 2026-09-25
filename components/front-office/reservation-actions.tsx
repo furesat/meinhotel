@@ -37,6 +37,7 @@ export function ReservationMenuItems({
   currentUserRole = "",
   pristineDeletable = null,
   surface = "reception-calendar",
+  today,
   onAction,
 }: {
   reservationId: string;
@@ -55,6 +56,9 @@ export function ReservationMenuItems({
   /** Server-confirmed erroneous-record deletion eligibility (detail surface). */
   pristineDeletable?: boolean | null;
   surface?: ReservationCommandSurface;
+  /** The hotel's current day (YYYY-MM-DD, hotel timezone). Gates check-in,
+   *  no-show and reopen commands; falls back to the device's local day. */
+  today?: string;
   /** Kept for call-site compatibility; labels now come from the registry. */
   labels?: MenuLabels;
   onAction?: () => void;
@@ -85,9 +89,11 @@ export function ReservationMenuItems({
       ],
       surface,
       currentUserRole: effectiveRole,
-      today: new Date().toISOString().slice(0, 10),
+      // Not the UTC day: between midnight and 01:00/02:00 in Austria the UTC
+      // date is still "yesterday", which hid check-in for today's arrivals.
+      today: today || localDay(),
     }),
-    [hotelId, reservationId, status, checkIn, checkOut, roomId, guestName, email, phone, folioLocked, pristineDeletable, surface, effectiveRole],
+    [hotelId, reservationId, status, checkIn, checkOut, roomId, guestName, email, phone, folioLocked, pristineDeletable, surface, effectiveRole, today],
   );
   return <ReservationCommandList ctx={ctx} runtime={runtime} onAction={onAction} />;
 }
@@ -99,10 +105,19 @@ const SHEET_ITEMS =
  * A button that opens the reservation quick-actions as a bottom sheet on mobile
  * and an anchored dropdown on larger screens.
  */
+/** YYYY-MM-DD of the device's local calendar day. */
+function localDay(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 export function ReservationActionsButton({
   reservationId,
   status,
   roomId,
+  checkIn,
+  checkOut,
+  today,
   folioLocked,
   guestName,
   email,
@@ -117,6 +132,10 @@ export function ReservationActionsButton({
   reservationId: string;
   status: ReservationStatus;
   roomId?: string | null;
+  /** Stay dates: without them reinstate / undo check-out were never offered. */
+  checkIn?: string;
+  checkOut?: string;
+  today?: string;
   folioLocked?: boolean | null;
   guestName?: string;
   email?: string | null;
@@ -157,6 +176,9 @@ export function ReservationActionsButton({
       reservationId={reservationId}
       status={status}
       roomId={roomId}
+      checkIn={checkIn}
+      checkOut={checkOut}
+      today={today}
       folioLocked={folioLocked}
       guestName={guestName}
       email={email}

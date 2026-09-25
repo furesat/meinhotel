@@ -2,9 +2,12 @@
 
 import { useEffect } from "react";
 import { logSystemError } from "@/lib/system-error-logging";
+import { reloadIfStaleDeployment } from "@/lib/system/stale-deployment";
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
+    // An outdated tab after a deploy: a fresh page load fixes it, no error UI.
+    if (reloadIfStaleDeployment(error)) return;
     console.error(error);
     logSystemError({
       error_type: "GLOBAL_RENDER_ERROR",
