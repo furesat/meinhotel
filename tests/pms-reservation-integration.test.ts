@@ -496,7 +496,7 @@ run("Ferienwohnungen: portfolio, https iCal feeds, channel bookings block PMS an
   assert.match(output, /PASS VR export tokens/);
 });
 
-run("Ferienwohnungen operations: turnover jobs, self check-in links, owner entries, municipal city tax, deposits, cleaning digest, owner portal", () => {
+run("Ferienwohnungen operations: turnover jobs, self check-in links, owner entries, municipal city tax, deposits, cleaning digest, owner portal, automation", () => {
   applyHarness();
   const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", VR_OPERATIONS_SQL], { encoding: "utf8" });
   const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
@@ -509,6 +509,7 @@ run("Ferienwohnungen operations: turnover jobs, self check-in links, owner entri
   assert.match(output, /PASS VO deposits/);
   assert.match(output, /PASS VO cleaning digest log/);
   assert.match(output, /PASS VO owner portal links/);
+  assert.match(output, /PASS VO automation/);
 });
 
 // Seed a checked-in reservation with a single-item draft invoice; returns the invoice id.

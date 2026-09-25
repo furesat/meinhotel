@@ -59,6 +59,14 @@ function cents(value: string): number | null {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
 }
 
+/** Empty = automation off; otherwise 0–30 days before arrival. */
+function autoCheckinDays(value: string): number | null {
+  const v = value.trim();
+  if (!v) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(30, Math.max(0, Math.round(n))) : null;
+}
+
 function revealHours(value: string): number {
   const n = Number(value.trim());
   return Number.isFinite(n) && value.trim() ? Math.min(168, Math.max(0, Math.round(n))) : 24;
@@ -127,6 +135,8 @@ export async function saveVacationProperty(formData: FormData) {
     deposit_cents: depositCents || null,
     deposit_before_code: formData.get("deposit_before_code") === "on",
     cleaning_email: optional(formString(formData, "cleaning_email"))?.toLowerCase() ?? null,
+    auto_checkin_days: autoCheckinDays(formString(formData, "auto_checkin_days")),
+    owner_statement_auto: formData.get("owner_statement_auto") === "on",
   };
   const write = (values: Record<string, unknown>) => {
     const table = supabase.from("vr_properties" as never) as any;

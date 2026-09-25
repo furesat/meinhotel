@@ -92,7 +92,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const conflicts = doubleBookings(data.occupancy, today);
   const unitNumber = new Map(data.units.map((u) => [u.id, u.number]));
   const tt = getTurnoverStrings(language);
-  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, cleaningEmail: tt.cleaningEmail, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode };
+  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, cleaningEmail: tt.cleaningEmail, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode, autoDays: getCheckinAdminStrings(language).autoDays, ownerAuto: getCheckinAdminStrings(language).ownerAuto };
   const unassigned = data.units.filter((u) => !u.propertyId || !data.properties.some((p) => p.id === u.propertyId));
 
   const unitCard = (unit: VrUnit, property: VrProperty | null) => (
@@ -333,7 +333,7 @@ function PropertyForm({
   t: VacationRentalStrings;
   property: VrProperty | null;
   members: MemberDirectoryEntry[];
-  cleanerLabels: { defaultCleaner: string; cleaningContact: string; cleaningEmail: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string };
+  cleanerLabels: { defaultCleaner: string; cleaningContact: string; cleaningEmail: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string; autoDays: string; ownerAuto: string };
 }) {
   const f = t.fields;
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
@@ -389,6 +389,10 @@ function PropertyForm({
       {field("deposit", cleanerLabels.depositAmount, money(property?.deposit_cents ?? null), { inputMode: "decimal" })}
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="deposit_before_code" defaultChecked={property?.deposit_before_code ?? false} /> {cleanerLabels.depositBeforeCode}
+      </label>
+      {field("auto_checkin_days", cleanerLabels.autoDays, property?.auto_checkin_days == null ? "" : String(property.auto_checkin_days), { type: "number", min: 0, max: 30 })}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="owner_statement_auto" defaultChecked={property?.owner_statement_auto ?? false} /> {cleanerLabels.ownerAuto}
       </label>
       <div className="grid grid-cols-2 gap-2">
         {field("wifi_name", f.wifiName, property?.wifi_name)}

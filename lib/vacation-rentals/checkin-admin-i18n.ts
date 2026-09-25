@@ -46,6 +46,8 @@ const tr = {
   depositInvalid: "Tutarlar tutmuyor: iade + kesinti = alınan tutar olmalı; kesinti varsa sebep zorunlu.",
   depositBeforeCode: "Kapı kodu için depozito önce alınmış olmalı",
   depositAmount: "Depozito / Kaution (€)",
+  autoDays: "Self check-in linkini girişten kaç gün önce otomatik gönder (boş = kapalı)",
+  ownerAuto: "Ev sahibine aylık dökümü her ayın 2'sinde otomatik gönder",
 };
 
 type Strings = typeof tr;
@@ -96,6 +98,8 @@ const de: Strings = {
   depositInvalid: "Beträge stimmen nicht: Rückerstattung + Einbehalt = erhaltener Betrag; bei Einbehalt ist ein Grund nötig.",
   depositBeforeCode: "Türcode erst nach Eingang der Kaution",
   depositAmount: "Kaution (€)",
+  autoDays: "Self-Check-in-Link automatisch X Tage vor Anreise senden (leer = aus)",
+  ownerAuto: "Monatsabrechnung am 2. jedes Monats automatisch an den Eigentümer senden",
 };
 
 const en: Strings = {
@@ -144,6 +148,8 @@ const en: Strings = {
   depositInvalid: "Amounts do not add up: refund + withheld = received; a withheld part needs a reason.",
   depositBeforeCode: "Door code only after the deposit is received",
   depositAmount: "Security deposit (€)",
+  autoDays: "Send the self check-in link automatically X days before arrival (empty = off)",
+  ownerAuto: "E-mail the monthly statement to the owner automatically on the 2nd",
 };
 
 export type CheckinAdminStrings = Strings;

@@ -90,5 +90,10 @@ sonradan aynı yere takılabilir.
    link; aylık dökümler ve 90 günlük doluluk, misafir bilgisi olmadan. Link
    yenilenebilir / iptal edilebilir / e-postayla gönderilebilir.
 
+10. **Otomasyonlar**: objede "self check-in linkini girişten N gün önce
+    gönder" (link `sent_at` ile bir kez) ve "aylık dökümü ev sahibine her
+    ayın 2'sinde gönder" (`vr_notification_log` kind `owner_statement`, obje
+    başına bir kez; portal linki varsa e-postada). Zamanlanmış iş çalıştırır.
+
 Sonraki adaylar: kanal API'leri (Booking.com / Airbnb partner olunca), push
 bildirimleri, ev sahibine aylık dökümün otomatik gönderimi.

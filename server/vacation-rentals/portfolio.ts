@@ -31,6 +31,8 @@ export type VrProperty = {
   deposit_cents?: number | null;
   deposit_before_code?: boolean | null;
   cleaning_email?: string | null;
+  auto_checkin_days?: number | null;
+  owner_statement_auto?: boolean | null;
   notes: string | null;
 };
 

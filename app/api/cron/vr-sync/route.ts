@@ -8,6 +8,7 @@ import { ensureTurnoverJobs } from "@/server/vacation-rentals/turnover";
 import { mailConfigured } from "@/lib/mail/send";
 import { DIGEST_HOUR, localHour } from "@/lib/vacation-rentals/cleaning-digest";
 import { sendCleaningDigest, serviceEmailResolver } from "@/server/vacation-rentals/cleaning-digest";
+import { runAutoCheckinLinks, runOwnerStatements } from "@/server/vacation-rentals/automation";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,9 @@ export const dynamic = "force-dynamic";
 // 1) pull the stalest iCal feeds of every hotel within a time budget — the
 //    rest follow in the next run;
 // 2) refresh each Objekt hotel's turnover cleaning plan from the new bookings;
-// 3) from 17:00 hotel time, e-mail tomorrow's cleaning list (once per day).
+// 3) from 17:00 hotel time, e-mail tomorrow's cleaning list (once per day);
+// 4) e-mail self check-in links N days before arrival (Objekt setting);
+// 5) from the 2nd of the month, last month's owner statement (Objekt setting).
 const BUDGET_MS = 7_000;
 const FEED_TIMEOUT_MS = 6_000;
 
@@ -49,9 +52,11 @@ async function run(request: NextRequest) {
   // Turnover plans: hotels with at least one Objekt.
   const { data: propertyHotels } = await service.from("vr_properties").select("hotel_id").eq("is_active", true).limit(5000);
   const planHotels = [...new Set(((propertyHotels ?? []) as any[]).map((p) => p.hotel_id as string))];
-  const { data: planTz } = planHotels.length ? await service.from("hotels").select("id, name, timezone, default_language").in("id", planHotels) : { data: [] };
+  const { data: planTz } = planHotels.length ? await service.from("hotels").select("id, name, timezone, default_language, country, currency").in("id", planHotels) : { data: [] };
   const turnover = { hotels: 0, created: 0, removed: 0 };
   const digest = { hotels: 0, sent: 0 };
+  const automation = { checkinLinks: 0, ownerStatements: 0 };
+  const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || request.nextUrl.origin;
   for (const hotel of (planTz ?? []) as any[]) {
     if (Date.now() > started + BUDGET_MS + 1_500) break;
     try {
@@ -68,11 +73,19 @@ async function run(request: NextRequest) {
           digest.sent += sent.sent;
         }
       }
+      // 4) Guest self check-in links before arrival; 5) monthly owner statements.
+      // Everything below is idempotent: what does not fit this run's time budget
+      // is picked up 15 minutes later.
+      if (mailConfigured() && Date.now() - started < BUDGET_MS) {
+        const today = hotelToday(hotel.timezone);
+        automation.checkinLinks += await runAutoCheckinLinks(service, hotel, today, origin);
+        automation.ownerStatements += await runOwnerStatements(service, hotel, today, origin);
+      }
     } catch {
       // One hotel's failure must not stop the others; the next run retries.
     }
   }
-  return NextResponse.json({ ok: true, feeds: totals, turnover, digest, ms: Date.now() - started });
+  return NextResponse.json({ ok: true, feeds: totals, turnover, digest, automation, ms: Date.now() - started });
 }
 
 export const POST = run;

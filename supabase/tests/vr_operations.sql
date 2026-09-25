@@ -192,3 +192,24 @@ begin
   assert caught, 'VO20 link cannot point at another hotel''s Objekt';
   raise notice 'PASS VO owner portal links';
 end $$;
+
+-- Phase 10: automation settings and the monthly owner statement log.
+do $$
+declare caught boolean := false;
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  update public.vr_properties set auto_checkin_days = 3, owner_statement_auto = true where name = 'Turnover Haus';
+  begin
+    update public.vr_properties set auto_checkin_days = 45 where name = 'Turnover Haus';
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO21 auto check-in lead time capped at 30 days';
+  insert into public.vr_notification_log (hotel_id, kind, recipient, ref_date)
+  values ('aaaaaaaa-0000-0000-0000-00000000000a', 'owner_statement', 'owner@example.com#x', '2031-09-01');
+  caught := false;
+  begin
+    insert into public.vr_notification_log (hotel_id, kind, recipient, ref_date)
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', 'owner_statement', 'owner@example.com#x', '2031-09-01');
+  exception when unique_violation then caught := true; end;
+  assert caught, 'VO22 owner statement sent once per month';
+  raise notice 'PASS VO automation';
+end $$;
