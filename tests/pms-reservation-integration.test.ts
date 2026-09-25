@@ -423,7 +423,7 @@ run("two concurrent check-ins resolve to exactly one checked_in with one card", 
   psql(
     `select set_config('request.jwt.claim.sub','${U1}',false);` +
       `update public.rooms set housekeeping_status='clean' where id='${R101}';` +
-      `select public.create_pms_reservation('${HA}','${R101}','confirmed','2028-03-10','2028-03-12',1,0,null,'overnight',` +
+      `select public.create_pms_reservation('${HA}','${R101}','confirmed','2000-03-10','2000-03-12',1,0,null,'overnight',` +
       `null,null,null,null,null,null,null,'${GA1}',null,null);`,
   );
   const rid = psql(`select id from public.reservations where hotel_id='${HA}' limit 1;`).trim();
@@ -958,7 +958,7 @@ run("corrections: checkout is reachable ONLY through checkout_reservation", asyn
   seedRoleMembers();
 
   // A checked-in, zero-balance reservation to depart.
-  const rid = createAs(U1, R101, "2042-01-01", "2042-01-03");
+  const rid = createAs(U1, R101, "2014-01-01", "2014-01-03");
   asUser(U1, `select public.transition_pms_reservation('${HA}','${rid}','checked_in',null,null)`);
 
   // Direct generic transition to checked_out is rejected for EVERY role, incl.

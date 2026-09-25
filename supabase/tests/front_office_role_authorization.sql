@@ -80,7 +80,7 @@ declare v_res uuid;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'inquiry','2033-09-01','2033-09-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'inquiry','2005-09-01','2005-09-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
 
   -- empty confirmation refused
@@ -119,7 +119,7 @@ declare v_res uuid;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2033-10-01','2033-10-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2005-10-01','2005-10-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
   insert into public.checkout_balance_overrides(hotel_id, reservation_id, open_balance_cents, currency, reason, authorized_by)
     values ('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 500, 'EUR', 'test history', '11111111-0000-0000-0000-000000000001');
@@ -138,7 +138,7 @@ declare v_res uuid;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2033-11-01','2033-11-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2005-11-01','2005-11-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
   update public.reservations set status = 'checked_in', checked_in_at = now() where id = v_res;
   begin
@@ -155,7 +155,7 @@ declare v_res uuid;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'inquiry','2033-12-01','2033-12-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'inquiry','2005-12-01','2005-12-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
   begin
     perform public.delete_pristine_reservation('bbbbbbbb-0000-0000-0000-00000000000b', v_res, 'DELETE');

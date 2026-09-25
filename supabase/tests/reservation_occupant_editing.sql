@@ -22,7 +22,7 @@ declare v_res uuid; r record; v_guests text;
 begin
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-01-10', date '2070-01-12', 2, 0, null, 'overnight',
+    'confirmed', date '2014-01-10', date '2014-01-12', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb
   ))->>'reservation_id';
@@ -30,7 +30,7 @@ begin
   -- Replace GA2 with GA3 in adult-1 (stable slot), add an unnamed child-0.
   perform public.update_pms_reservation_occupants(
     'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-    date '2070-01-10', date '2070-01-12', 2, 1, null, 'overnight',
+    date '2014-01-10', date '2014-01-12', 2, 1, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000003","slot_key":"adult-1","kind":"adult","ordinal":1},{"slot_key":"child-0","kind":"child","ordinal":0}]'::jsonb, null);
 
@@ -62,7 +62,7 @@ declare v_res uuid; v_sgid uuid; v_sqlstate text; v_before jsonb; v_after jsonb;
 begin
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-02-10', date '2070-02-12', 2, 0, null, 'overnight',
+    'confirmed', date '2014-02-10', date '2014-02-12', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000004","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb
   ))->>'reservation_id';
@@ -74,7 +74,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-02-10', date '2070-02-12', 1, 0, null, 'overnight',
+      date '2014-02-10', date '2014-02-12', 1, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null, '[]'::jsonb, null);
     raise exception 'E2 removing a VERIFIED occupant should have been blocked';
   exception when others then
@@ -92,7 +92,7 @@ declare v_res uuid; v_before jsonb; v_after jsonb;
 begin
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-03-10', date '2070-03-12', 2, 0, null, 'overnight',
+    'confirmed', date '2014-03-10', date '2014-03-12', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb
   ))->>'reservation_id';
@@ -105,7 +105,7 @@ begin
     -- A hotel-B guest as the new accompanying → same-hotel validation fails mid-update.
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-03-15', date '2070-03-18', 2, 0, null, 'overnight',
+      date '2014-03-15', date '2014-03-18', 2, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"guest_id":"b9111111-0000-0000-0000-000000000001","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb, null);
     raise exception 'E3 cross-hotel accompanying should have failed';
@@ -128,7 +128,7 @@ declare v_res uuid; v_sqlstate text;
 begin
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-04-10', date '2070-04-12', 3, 0, null, 'overnight',
+    'confirmed', date '2014-04-10', date '2014-04-12', 3, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1},{"slot_key":"adult-2","kind":"adult","ordinal":2}]'::jsonb
   ))->>'reservation_id';
@@ -136,7 +136,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-04-10', date '2070-04-12', 2, 0, null, 'overnight',
+      date '2014-04-10', date '2014-04-12', 2, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"guest_id":"a9111111-0000-0000-0000-000000000001","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb, null);
     raise exception 'E4 primary-as-additional not rejected';
@@ -148,7 +148,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-04-10', date '2070-04-12', 3, 0, null, 'overnight',
+      date '2014-04-10', date '2014-04-12', 3, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1},{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-2","kind":"adult","ordinal":2}]'::jsonb, null);
     raise exception 'E4 duplicate guest not rejected';
@@ -165,7 +165,7 @@ declare v_res uuid; v_upd timestamptz; v_sqlstate text; v_ci date;
 begin
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-05-10', date '2070-05-12', 2, 0, null, 'overnight',
+    'confirmed', date '2014-05-10', date '2014-05-12', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb
   ))->>'reservation_id';
@@ -173,7 +173,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-05-11', date '2070-05-13', 2, 0, null, 'overnight',
+      date '2014-05-11', date '2014-05-13', 2, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb,
       timestamptz '2000-01-01 00:00:00+00');
@@ -183,11 +183,11 @@ begin
     if v_sqlstate <> 'PT427' then raise exception 'E5 wrong error: %', v_sqlstate; end if;
   end;
   select check_in into v_ci from public.reservations where id = v_res;
-  if v_ci <> date '2070-05-10' then raise exception 'E5 conflict still changed the reservation'; end if;
+  if v_ci <> date '2014-05-10' then raise exception 'E5 conflict still changed the reservation'; end if;
   -- The CORRECT version succeeds.
   perform public.update_pms_reservation_occupants(
     'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-    date '2070-05-11', date '2070-05-13', 2, 0, null, 'overnight',
+    date '2014-05-11', date '2014-05-13', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb, v_upd);
   raise notice 'E5 optimistic concurrency: a stale expected_updated_at is rejected (PT427); the current version succeeds';
@@ -199,7 +199,7 @@ declare v_res uuid; v_sgid uuid; v_upd timestamptz; v_sqlstate text; v_slot text
 begin
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-06-10', date '2070-06-12', 2, 0, null, 'overnight',
+    'confirmed', date '2014-06-10', date '2014-06-12', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1,"nationality":"AT"}]'::jsonb
   ))->>'reservation_id';
@@ -211,7 +211,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-06-10', date '2070-06-12', 3, 0, null, 'overnight',
+      date '2014-06-10', date '2014-06-12', 3, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"slot_key":"adult-1","kind":"adult","ordinal":1},{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-2","kind":"adult","ordinal":2}]'::jsonb, null);
     raise exception 'E6 moving a locked occupant should have been blocked';
@@ -223,7 +223,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-06-10', date '2070-06-12', 1, 1, null, 'overnight',
+      date '2014-06-10', date '2014-06-12', 1, 1, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"child-0","kind":"child","ordinal":0,"age_at_checkin":8}]'::jsonb, null);
     raise exception 'E6 reclassifying a locked occupant should have been blocked';
@@ -235,7 +235,7 @@ begin
   begin
     perform public.update_pms_reservation_occupants(
       'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-      date '2070-06-10', date '2070-06-12', 2, 0, null, 'overnight',
+      date '2014-06-10', date '2014-06-12', 2, 0, null, 'overnight',
       null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
       '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1,"nationality":"DE"}]'::jsonb, null);
     raise exception 'E6 changing a locked occupant nationality should have been blocked';
@@ -246,7 +246,7 @@ begin
   -- An IDENTICAL resubmit (no change) is allowed.
   perform public.update_pms_reservation_occupants(
     'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-    date '2070-06-10', date '2070-06-12', 2, 0, null, 'overnight',
+    date '2014-06-10', date '2014-06-12', 2, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1,"nationality":"AT"}]'::jsonb, null);
   select slot_key into v_slot from public.reservation_occupants where reservation_id = v_res and guest_id = 'a9111111-0000-0000-0000-000000000002';
@@ -265,14 +265,14 @@ begin
   on conflict do nothing;
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a', 'a0111111-0000-0000-0000-000000000101',
-    'confirmed', date '2070-07-10', date '2070-07-12', 2, 0, 'IMPORTANT NOTE', 'overnight',
+    'confirmed', date '2014-07-10', date '2014-07-12', 2, 0, 'IMPORTANT NOTE', 'overnight',
     v_board, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null,
     '[{"guest_id":"a9111111-0000-0000-0000-000000000002","slot_key":"adult-1","kind":"adult","ordinal":1}]'::jsonb
   ))->>'reservation_id';
   -- Occupant edit passing NULL notes/board — the RPC preserves them from the row.
   perform public.update_pms_reservation_occupants(
     'aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'a0111111-0000-0000-0000-000000000101',
-    date '2070-07-10', date '2070-07-12', 1, 0, null, 'overnight',
+    date '2014-07-10', date '2014-07-12', 1, 0, null, 'overnight',
     null, null, null, null, null, null, null, 'a9111111-0000-0000-0000-000000000001', null, '[]'::jsonb, null);
   select notes, board_type_id into v_notes, v_board from public.reservations where id = v_res;
   if v_notes is distinct from 'IMPORTANT NOTE' or v_board is null then

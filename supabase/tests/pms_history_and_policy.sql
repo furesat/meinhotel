@@ -14,7 +14,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2030-01-10','2030-01-12',2,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-01-10','2002-01-12',2,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001',
     null, '[{"guest_id":"a9111111-0000-0000-0000-000000000002"}]'::jsonb);
   v := (r->>'reservation_id')::uuid;
@@ -22,12 +22,12 @@ begin
   assert (select count(*) from public.guest_cards where reservation_id=v and completion_status='DRAFT')=2, 'H1 setup cards';
   -- extend departure by two days
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
-    'a0111111-0000-0000-0000-000000000101', '2030-01-10', '2030-01-14', false);
+    'a0111111-0000-0000-0000-000000000101', '2002-01-10', '2002-01-14', false);
   select count(*) into badcards from public.guest_cards
-    where reservation_id=v and (arrival_date<>'2030-01-10' or departure_date<>'2030-01-14');
+    where reservation_id=v and (arrival_date<>'2002-01-10' or departure_date<>'2002-01-14');
   assert badcards=0, 'H1 DRAFT cards not synced, mismatching='||badcards;
-  assert (select check_out from public.reservations where id=v)='2030-01-14', 'H1 reservation date';
-  assert (select check_out from public.room_stays where reservation_id=v and status in ('reserved','in_house'))='2030-01-14', 'H1 stay date';
+  assert (select check_out from public.reservations where id=v)='2002-01-14', 'H1 reservation date';
+  assert (select check_out from public.room_stays where reservation_id=v and status in ('reserved','in_house'))='2002-01-14', 'H1 stay date';
   raise notice 'H1 move dates → all DRAFT cards synced atomically PASS';
 end $$;
 
@@ -38,24 +38,24 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000102';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2030-02-10','2030-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-02-10','2002-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
   update public.guest_cards set completion_status='COMPLETED', completed_at=now() where reservation_id=v;
   begin
     perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
-      'a0111111-0000-0000-0000-000000000102', '2030-02-10', '2030-02-15', false);
+      'a0111111-0000-0000-0000-000000000102', '2002-02-10', '2002-02-15', false);
     assert false, 'H3 expected registration_locked';
   exception when others then
     assert sqlstate='PT425', 'H3 sqlstate='||sqlstate;
   end;
   select check_in, check_out into ci, co from public.reservations where id=v;
   select check_in, check_out into scin, scout from public.room_stays where reservation_id=v and status in ('reserved','in_house');
-  assert ci='2030-02-10' and co='2030-02-12', 'H3 reservation dates changed';
-  assert scin='2030-02-10' and scout='2030-02-12', 'H3 stay dates changed';
-  assert (select departure_date from public.guest_cards where reservation_id=v)='2030-02-12', 'H3 card date changed';
-  assert (select departure_date from public.stay_guests where reservation_id=v and occupant_status<>'REMOVED')='2030-02-12', 'H3 occupant date changed';
+  assert ci='2002-02-10' and co='2002-02-12', 'H3 reservation dates changed';
+  assert scin='2002-02-10' and scout='2002-02-12', 'H3 stay dates changed';
+  assert (select departure_date from public.guest_cards where reservation_id=v)='2002-02-12', 'H3 card date changed';
+  assert (select departure_date from public.stay_guests where reservation_id=v and occupant_status<>'REMOVED')='2002-02-12', 'H3 occupant date changed';
   raise notice 'H3 move dates with COMPLETED card → registration_locked, nothing changed PASS';
 end $$;
 
@@ -66,19 +66,19 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2030-03-10','2030-03-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-03-10','2002-03-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
   update public.guest_cards set completion_status='VERIFIED', verified_at=now() where reservation_id=v;
   begin
     perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
-      'a0111111-0000-0000-0000-000000000101', '2030-03-09', '2030-03-12', false);
+      'a0111111-0000-0000-0000-000000000101', '2002-03-09', '2002-03-12', false);
     assert false, 'H4 expected registration_locked';
   exception when others then
     assert sqlstate='PT425', 'H4 sqlstate='||sqlstate;
   end;
-  assert (select check_in from public.reservations where id=v)='2030-03-10', 'H4 reservation date changed';
+  assert (select check_in from public.reservations where id=v)='2002-03-10', 'H4 reservation date changed';
   raise notice 'H4 move dates with VERIFIED card → registration_locked, nothing changed PASS';
 end $$;
 
@@ -91,7 +91,7 @@ begin
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000102';
   -- confirmed (pre-arrival) reservation, room assigned
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2030-04-10','2030-04-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-04-10','2002-04-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   -- simulate an early VERIFIED registration on the primary occupant
@@ -100,7 +100,7 @@ begin
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id,
     legal_first_name, legal_last_name, arrival_date, departure_date, completion_status, verified_at)
   values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sgid, 'a9111111-0000-0000-0000-000000000001',
-    'Ada','Lovelace','2030-04-10','2030-04-12','VERIFIED', now());
+    'Ada','Lovelace','2002-04-10','2002-04-12','VERIFIED', now());
   begin
     perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v, null, null,null, false);
     assert false, 'H5 expected registration_locked';
@@ -123,7 +123,7 @@ begin
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   -- R1 on 101/dates with a DRAFT card, then cleared → archived (non-blocking).
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2030-05-10','2030-05-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-05-10','2002-05-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v1 := (r->>'reservation_id')::uuid;
   select id into sgid from public.stay_guests where reservation_id=v1 and role='PRIMARY';
@@ -131,14 +131,14 @@ begin
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id,
     arrival_date, departure_date, completion_status)
   values ('aaaaaaaa-0000-0000-0000-00000000000a', v1, rid, sgid, 'a9111111-0000-0000-0000-000000000001',
-    '2030-05-10','2030-05-12','DRAFT');
+    '2002-05-10','2002-05-12','DRAFT');
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v1, null, null,null, false);
   select count(*) into archived from public.room_stays where reservation_id=v1 and status='archived';
   assert archived=1, 'H7 stay not archived (should preserve DRAFT card)';
   assert (select count(*) from public.room_stays where reservation_id=v1 and status in ('reserved','in_house'))=0, 'H7 archived still active';
   -- R2 on the SAME room + dates must be allowed (archived does not block).
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2030-05-10','2030-05-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-05-10','2002-05-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000002', null, null);
   v2 := (r->>'reservation_id')::uuid;
   assert (select count(*) from public.room_stays where reservation_id=v2 and status in ('reserved','in_house'))=1, 'H7 R2 active stay missing';
@@ -153,7 +153,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id in ('a0111111-0000-0000-0000-000000000101','a0111111-0000-0000-0000-000000000102');
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2030-06-10','2030-06-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-06-10','2002-06-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   select id into sgid from public.stay_guests where reservation_id=v and role='PRIMARY';
@@ -161,7 +161,7 @@ begin
   insert into public.guest_cards (hotel_id, reservation_id, room_stay_id, stay_guest_id, guest_profile_id,
     arrival_date, departure_date, completion_status)
   values ('aaaaaaaa-0000-0000-0000-00000000000a', v, rid, sgid, 'a9111111-0000-0000-0000-000000000001',
-    '2030-06-10','2030-06-12','DRAFT');
+    '2002-06-10','2002-06-12','DRAFT');
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v, null, null,null, false); -- archive 101
   -- reassign to a DIFFERENT room (102): must create a NEW active stay, not reuse 101 archive.
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
@@ -185,7 +185,7 @@ begin
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101'; -- NOT inspected
   begin
     r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-      'confirmed','2030-07-10','2030-07-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','2002-07-10','2002-07-12',1,0,null,'overnight',null,null,null,null,null,null,null,
       'a9111111-0000-0000-0000-000000000001', null, null);
     assert false, 'H9 expected room_not_sellable';
   exception when others then
@@ -206,11 +206,11 @@ begin
     where id='aaaaaaaa-0000-0000-0000-00000000000a';
   -- duplicate reservation
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-    'confirmed','2030-08-10','2030-08-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-08-10','2002-08-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-      'confirmed','2030-08-11','2030-08-13',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','2002-08-11','2002-08-13',1,0,null,'overnight',null,null,null,null,null,null,null,
       'a9111111-0000-0000-0000-000000000001', null, null);
     assert false, 'H10 expected duplicate_reservation';
   exception when others then
@@ -220,7 +220,7 @@ begin
   update public.guests set email='dup@example.com' where id='a9111111-0000-0000-0000-000000000002';
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-      'confirmed','2030-09-10','2030-09-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','2002-09-10','2002-09-12',1,0,null,'overnight',null,null,null,null,null,null,null,
       null, '{"first_name":"Zed","last_name":"New","email":"dup@example.com"}'::jsonb, null);
     assert false, 'H10 expected duplicate_guest';
   exception when others then
@@ -239,7 +239,7 @@ begin
     where id='aaaaaaaa-0000-0000-0000-00000000000a';
   update public.rooms set housekeeping_status='inspected' where id='a0111111-0000-0000-0000-000000000102';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2030-10-10','2030-10-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','2002-10-10','2002-10-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);

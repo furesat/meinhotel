@@ -29,7 +29,7 @@ begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true); -- owner
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101','confirmed',
-    '2039-01-01','2039-01-03',1,0,null,'overnight',
+    '2011-01-01','2011-01-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
 
   -- housekeeping, staff, accounting → forbidden
@@ -57,7 +57,7 @@ begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
     'aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102','confirmed',
-    '2039-02-01','2039-02-03',1,0,null,'overnight',
+    '2011-02-01','2011-02-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v_res, 'checked_in', null, null);
 
@@ -80,7 +80,7 @@ declare v_res uuid; v_inv uuid; ok boolean;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2039-03-01','2039-03-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2011-03-01','2011-03-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
   v_inv := gen_random_uuid();
   insert into public.invoices(id,hotel_id,reservation_id,type,status,currency,bill_to_name) values (v_inv,'aaaaaaaa-0000-0000-0000-00000000000a',v_res,'invoice','draft','EUR','X');
@@ -105,7 +105,7 @@ declare v_res uuid; ok boolean;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2039-04-01','2039-04-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2011-04-01','2011-04-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
 
   -- housekeeping cannot create a payment
@@ -151,7 +151,7 @@ declare v_res uuid; n int;
 begin
   perform set_config('request.jwt.claim.sub','11111111-0000-0000-0000-000000000001', true);
   v_res := (public.create_pms_reservation(
-    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2039-05-01','2039-05-03',1,0,null,'overnight',
+    'aaaaaaaa-0000-0000-0000-00000000000a', null, 'confirmed','2011-05-01','2011-05-03',1,0,null,'overnight',
     null,null,null,null,null,null,null,'a9111111-0000-0000-0000-000000000001',null,null)->>'reservation_id')::uuid;
 
   -- Even the OWNER, going through the direct Data API, cannot change reservation
@@ -188,7 +188,7 @@ begin
   begin
     set local role authenticated;
     insert into public.reservations (hotel_id, primary_guest_id, status, check_in, check_out, adults, children, reservation_type)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2039-06-01','2039-06-02',1,0,'overnight');
+    values ('aaaaaaaa-0000-0000-0000-00000000000a','a9111111-0000-0000-0000-000000000001','confirmed','2011-06-01','2011-06-02',1,0,'overnight');
     get diagnostics n = row_count;
   exception when others then n := 0;
   end;

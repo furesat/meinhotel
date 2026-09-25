@@ -14,7 +14,7 @@ declare r jsonb; v uuid; n int;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2026-09-10','2026-09-12',2,0,'note','overnight',null,null,null,null,null,null,null,
+    'confirmed','1998-09-10','1998-09-12',2,0,'note','overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   select count(*) into n from public.room_stays where reservation_id=v; assert n=1, 'T1 room_stays='||n;
@@ -32,7 +32,7 @@ begin
   select count(*) into g0 from public.guests where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a';
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','b0111111-0000-0000-0000-000000000201',
-      'confirmed','2026-10-10','2026-10-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','1998-10-10','1998-10-12',1,0,null,'overnight',null,null,null,null,null,null,null,
       null, '{"first_name":"New","last_name":"Person"}'::jsonb, null);
     assert false, 'T2 expected PT403';
   exception when others then
@@ -49,11 +49,11 @@ declare r jsonb; v uuid; n int; oldp uuid;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2026-11-10','2026-11-12',2,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1998-11-10','1998-11-12',2,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.update_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v,
-    'a0111111-0000-0000-0000-000000000102','2026-11-10','2026-11-12',2,0,null,'overnight',
+    'a0111111-0000-0000-0000-000000000102','1998-11-10','1998-11-12',2,0,null,'overnight',
     null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000002', null);
   select count(*) into n from public.stay_guests where reservation_id=v and role='PRIMARY' and occupant_status<>'REMOVED'; assert n=1, 'T3 primary count='||n;
@@ -70,7 +70,7 @@ declare r jsonb; v uuid; n int;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-    'confirmed','2026-12-10','2026-12-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1998-12-10','1998-12-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   select count(*) into n from public.room_stays where reservation_id=v; assert n=0, 'T4 floating has no stay';
@@ -78,9 +78,9 @@ begin
     'a0111111-0000-0000-0000-000000000101', null,null, false);
   select count(*) into n from public.room_stays where reservation_id=v and room_id='a0111111-0000-0000-0000-000000000101'; assert n=1, 'T4 assign';
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
-    'a0111111-0000-0000-0000-000000000101', '2026-12-11','2026-12-14', false);
+    'a0111111-0000-0000-0000-000000000101', '1998-12-11','1998-12-14', false);
   select count(*) into n from public.stay_guests s join public.room_stays rs on rs.id=s.room_stay_id
-    where s.reservation_id=v and s.departure_date='2026-12-14' and s.occupant_status<>'REMOVED'; assert n=1, 'T4 occupant dates moved';
+    where s.reservation_id=v and s.departure_date='1998-12-14' and s.occupant_status<>'REMOVED'; assert n=1, 'T4 occupant dates moved';
   perform public.set_pms_reservation_placement('aaaaaaaa-0000-0000-0000-00000000000a', v,
     null, null,null, false);
   select count(*) into n from public.room_stays where reservation_id=v; assert n=0, 'T4 clear (no cards) hard-deletes stay';
@@ -93,7 +93,7 @@ declare r jsonb; v uuid; n int; cards int; occ int;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2027-01-10','2027-01-12',2,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-01-10','1999-01-12',2,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001',
     null, '[{"guest_id":"a9111111-0000-0000-0000-000000000002"}]'::jsonb);
   v := (r->>'reservation_id')::uuid;
@@ -114,13 +114,13 @@ declare r jsonb; v uuid; g0 int; g1 int; res0 int; res1 int;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2027-02-10','2027-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-02-10','1999-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   select count(*) into g0 from public.guests where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a';
   select count(*) into res0 from public.reservations where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a';
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-      'inquiry','2027-02-10','2027-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'inquiry','1999-02-10','1999-02-12',1,0,null,'overnight',null,null,null,null,null,null,null,
       null, '{"first_name":"Ghost","last_name":"Guest"}'::jsonb, null);
     assert false, 'T7 expected exclusion_violation';
   exception when exclusion_violation then
@@ -142,12 +142,12 @@ begin
   update public.hotels set settings = jsonb_build_object('hotelDefinition', jsonb_build_object('reservationOther', jsonb_build_object('resCatchDuplicate', true)))
     where id='aaaaaaaa-0000-0000-0000-00000000000a';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-    'confirmed','2027-03-10','2027-03-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-03-10','1999-03-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000002', null, null);
   select count(*) into g0 from public.guests where hotel_id='aaaaaaaa-0000-0000-0000-00000000000a';
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-      'confirmed','2027-03-11','2027-03-13',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','1999-03-11','1999-03-13',1,0,null,'overnight',null,null,null,null,null,null,null,
       'a9111111-0000-0000-0000-000000000002',
       null, '[{"first_name":"Fresh","last_name":"Addl"}]'::jsonb);
     assert false, 'T8 expected duplicate_reservation';
@@ -168,7 +168,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2027-04-10','2027-04-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-04-10','1999-04-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
@@ -194,7 +194,7 @@ begin
     returning id into reasonid;
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000102';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2027-05-10','2027-05-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-05-10','1999-05-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'cancelled', reasonid, 'guest called');
@@ -219,7 +219,7 @@ begin
     values (gen_random_uuid(), 'aaaaaaaa-0000-0000-0000-00000000000a', 'CXL', 'Cancel', 'cancellation', true);
   begin
     r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-      'confirmed','2027-05-20','2027-05-22',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','1999-05-20','1999-05-22',1,0,null,'overnight',null,null,null,null,null,null,null,
       'a9111111-0000-0000-0000-000000000001', null, null);
     v := (r->>'reservation_id')::uuid;
     perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'cancelled', null, null);
@@ -238,7 +238,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2027-06-10','2027-06-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-06-10','1999-06-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
@@ -256,7 +256,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000102';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000102',
-    'confirmed','2027-07-10','2027-07-12',2,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-07-10','1999-07-12',2,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001',
     null, '[{"guest_id":"a9111111-0000-0000-0000-000000000002"}]'::jsonb);
   v := (r->>'reservation_id')::uuid;
@@ -277,7 +277,7 @@ declare r jsonb; v uuid;
 begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-    'confirmed','2027-08-10','2027-08-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-08-10','1999-08-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   begin
@@ -295,7 +295,7 @@ begin
   perform set_config('request.jwt.claim.sub', '22222222-0000-0000-0000-000000000002', false);
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-      'confirmed','2027-09-10','2027-09-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','1999-09-10','1999-09-12',1,0,null,'overnight',null,null,null,null,null,null,null,
       'a9111111-0000-0000-0000-000000000001', null, null);
     assert false, 'T14 expected PT401';
   exception when others then
@@ -310,7 +310,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   begin
     perform public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', null,
-      'confirmed','2027-10-10','2027-10-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+      'confirmed','1999-10-10','1999-10-12',1,0,null,'overnight',null,null,null,null,null,null,null,
       'b9111111-0000-0000-0000-000000000001', null, null);
     assert false, 'T15 expected PT403';
   exception when others then
@@ -326,7 +326,7 @@ begin
   perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', false);
   update public.rooms set housekeeping_status='clean' where id='a0111111-0000-0000-0000-000000000101';
   r := public.create_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a','a0111111-0000-0000-0000-000000000101',
-    'confirmed','2027-11-10','2027-11-12',1,0,null,'overnight',null,null,null,null,null,null,null,
+    'confirmed','1999-11-10','1999-11-12',1,0,null,'overnight',null,null,null,null,null,null,null,
     'a9111111-0000-0000-0000-000000000001', null, null);
   v := (r->>'reservation_id')::uuid;
   perform public.transition_pms_reservation('aaaaaaaa-0000-0000-0000-00000000000a', v, 'checked_in', null, null);
