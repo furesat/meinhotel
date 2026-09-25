@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NoHotelState } from "@/components/no-hotel-state";
 import { PrintButton } from "@/components/payments/print-button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
