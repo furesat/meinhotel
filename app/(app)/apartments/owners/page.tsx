@@ -12,7 +12,8 @@ import { isMonth, OWNER_ENTRY_KINDS, previousMonth } from "@/lib/vacation-rental
 import { getOwnerStatementStrings } from "@/lib/vacation-rentals/owner-statement-i18n";
 import { statementLines } from "@/lib/vacation-rentals/owner-statement-mail";
 import { vacationRentalTabs } from "@/lib/vacation-rentals/tabs";
-import { addOwnerEntry, deleteOwnerEntry, sendOwnerStatement } from "@/server/actions/vacation-rentals";
+import { addOwnerEntry, deleteOwnerEntry, revokeOwnerLink, rotateOwnerLink, sendOwnerLink, sendOwnerStatement } from "@/server/actions/vacation-rentals";
+import { headers } from "next/headers";
 import { loadOwnerStatement } from "@/server/vacation-rentals/owner-statement";
 import type { VrProperty } from "@/server/vacation-rentals/portfolio";
 
@@ -70,7 +71,14 @@ export default async function OwnerStatementPage({ searchParams }: { searchParam
   const today = hotelToday(hotel.timezone);
   const month = typeof params.month === "string" && isMonth(params.month) ? params.month : previousMonth(today);
   const property = properties.find((p) => p.id === params.property) ?? properties[0];
-  const { available, entries, statement: s } = await loadOwnerStatement(supabase, hotel.id, property, month);
+  const [{ available, entries, statement: s }, linkRes] = await Promise.all([
+    loadOwnerStatement(supabase, hotel.id, property, month),
+    (supabase.from("vr_owner_links" as never) as any).select("token, revoked_at, last_viewed_at").eq("hotel_id", hotel.id).eq("property_id", property.id).maybeSingle(),
+  ]);
+  const portalAvailable = !linkRes.error;
+  const portalLink = linkRes.data && !linkRes.data.revoked_at ? (linkRes.data as { token: string; last_viewed_at: string | null }) : null;
+  const h = await headers();
+  const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "app.fures.tech"}`;
   const money = (c: number) => formatMoneyCents(c, hotel.currency ?? "EUR", locale);
   const monthLabel = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
   const date = (d: string) => new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
@@ -207,6 +215,36 @@ export default async function OwnerStatementPage({ searchParams }: { searchParam
           <input name="tax_rate_percent" inputMode="decimal" placeholder={t.taxRate} defaultValue="10" className={input} aria-label={t.taxRate} />
           <button className={secondary}>{t.add}</button>
         </form>
+      ) : null}
+
+      {portalAvailable ? (
+        <section className="space-y-2 rounded-2xl border bg-white p-3 print:hidden">
+          <h3 className="text-sm font-semibold">{t.portalLink}</h3>
+          <p className="text-xs text-muted-foreground">{t.portalHint}</p>
+          {portalLink ? <input readOnly value={`${origin}/owner/${portalLink.token}`} aria-label={t.portalLink} className="h-9 w-full rounded-lg border bg-slate-50 px-2 font-mono text-[11px]" /> : null}
+          <div className="flex flex-wrap gap-2">
+            <form action={rotateOwnerLink}>
+              {hidden}
+              <button className={secondary}>{portalLink ? t.portalRotate : t.portalCreate}</button>
+            </form>
+            {portalLink ? (
+              <>
+                <form action={sendOwnerLink}>
+                  {hidden}
+                  <button className={secondary} disabled={!property.owner_email} title={property.owner_email ? undefined : t.noOwnerEmail}>
+                    {t.portalSend}
+                  </button>
+                </form>
+                <form action={revokeOwnerLink}>
+                  {hidden}
+                  <ConfirmSubmit message={`${t.portalRevoke}?`} className="inline-flex h-9 items-center rounded-xl border bg-white px-3 text-sm text-red-700">
+                    {t.portalRevoke}
+                  </ConfirmSubmit>
+                </form>
+              </>
+            ) : null}
+          </div>
+        </section>
       ) : null}
 
       <div className="flex flex-wrap gap-2 print:hidden">

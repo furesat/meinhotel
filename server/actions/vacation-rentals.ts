@@ -17,7 +17,7 @@ import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
 import { hasPermission } from "@/lib/auth/permissions";
 import { headers } from "next/headers";
 import { mailConfigured, sendMail } from "@/lib/mail/send";
-import { resolveHotelRecipient } from "@/lib/mail/booking-confirmation";
+import { escapeHtml, resolveHotelRecipient } from "@/lib/mail/booking-confirmation";
 import { buildCheckinLinkMail } from "@/lib/vacation-rentals/checkin-mail";
 import { getCheckinAdminStrings } from "@/lib/vacation-rentals/checkin-admin-i18n";
 import { resolveCheckinLanguage } from "@/lib/vacation-rentals/self-checkin-i18n";
@@ -496,4 +496,59 @@ export async function sendCleaningDigestNow() {
   if (result.error === "unavailable") redirect(cleaningBack({ error: tt.unavailable }));
   if (!result.recipients) redirect(cleaningBack({ error: tt.digestNone }));
   redirect(cleaningBack({ message: tt.digestSent.replace("{n}", String(result.sent)) }));
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9: owner portal links.
+
+/** Create the Objekt's portal link, or rotate it (the old link stops working). */
+export async function rotateOwnerLink(formData: FormData) {
+  const { to, user, hotel, supabase } = await ownersContext();
+  const propertyId = formString(formData, "property_id");
+  const ctx = { property: propertyId, month: formString(formData, "month") };
+  if (!UUID.test(propertyId)) redirect(ownersBack({ ...ctx, error: to.invalid }));
+  const token = randomBytes(20).toString("hex");
+  const { error } = await (supabase.from("vr_owner_links" as never) as any).upsert(
+    { hotel_id: hotel.id, property_id: propertyId, token, created_by: user.id, created_at: new Date().toISOString(), revoked_at: null, last_viewed_at: null },
+    { onConflict: "hotel_id,property_id" },
+  );
+  if (error) redirect(ownersBack({ ...ctx, error: error.message }));
+  revalidatePath(OWNERS_PATH);
+  redirect(ownersBack({ ...ctx, message: to.portalSaved }));
+}
+
+export async function revokeOwnerLink(formData: FormData) {
+  const { to, hotel, supabase } = await ownersContext();
+  const propertyId = formString(formData, "property_id");
+  const ctx = { property: propertyId, month: formString(formData, "month") };
+  const { error } = await (supabase.from("vr_owner_links" as never) as any)
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("hotel_id", hotel.id)
+    .eq("property_id", propertyId);
+  if (error) redirect(ownersBack({ ...ctx, error: error.message }));
+  revalidatePath(OWNERS_PATH);
+  redirect(ownersBack({ ...ctx, message: to.portalSaved }));
+}
+
+export async function sendOwnerLink(formData: FormData) {
+  const { to, hotel, supabase } = await ownersContext();
+  const propertyId = formString(formData, "property_id");
+  const ctx = { property: propertyId, month: formString(formData, "month") };
+  if (!mailConfigured()) redirect(ownersBack({ ...ctx, error: to.mailOff }));
+  const { data: property } = await (supabase.from("vr_properties" as never) as any).select("name, owner_email").eq("hotel_id", hotel.id).eq("id", propertyId).maybeSingle();
+  if (!property?.owner_email) redirect(ownersBack({ ...ctx, error: to.noOwnerEmail }));
+  const { data: link } = await (supabase.from("vr_owner_links" as never) as any).select("token, revoked_at").eq("hotel_id", hotel.id).eq("property_id", propertyId).maybeSingle();
+  if (!link || link.revoked_at) redirect(ownersBack({ ...ctx, error: to.invalidLink }));
+  const url = `${await appOrigin()}/owner/${link.token}`;
+  const subject = to.portalMailSubject.replace("{property}", property.name);
+  const body = to.portalMailBody.replace("{property}", property.name);
+  const sent = await sendMail({
+    to: property.owner_email,
+    subject,
+    text: `${body}\n\n${url}\n\n${hotel.name}`,
+    html: `<div style="font-family:system-ui,sans-serif;max-width:560px;margin:auto;color:#0f172a"><p>${escapeHtml(body)}</p><p><a href="${escapeHtml(url)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">${escapeHtml(to.portalTitle)}</a></p><p style="font-size:12px;color:#64748b">${escapeHtml(hotel.name)}</p></div>`,
+    replyTo: resolveHotelRecipient(hotel.settings, (hotel as { contact_email?: string | null }).contact_email),
+  });
+  if (!sent.sent) redirect(ownersBack({ ...ctx, error: sent.error ?? to.mailOff }));
+  redirect(ownersBack({ ...ctx, message: to.portalSent.replace("{email}", property.owner_email) }));
 }

@@ -164,3 +164,31 @@ begin
   update public.vr_properties set cleaning_email = 'putz@firma.at' where name = 'Turnover Haus';
   raise notice 'PASS VO cleaning digest log';
 end $$;
+
+-- Phase 9: owner portal links — token format, one per Objekt, same hotel.
+do $$
+declare
+  ha uuid := 'aaaaaaaa-0000-0000-0000-00000000000a';
+  hb uuid := 'bbbbbbbb-0000-0000-0000-00000000000b';
+  prop uuid; caught boolean;
+begin
+  perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', true);
+  select id into prop from public.vr_properties where hotel_id = ha and name = 'Turnover Haus';
+  caught := false;
+  begin
+    insert into public.vr_owner_links (hotel_id, property_id, token) values (ha, prop, 'nope');
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO18 owner token format enforced';
+  insert into public.vr_owner_links (hotel_id, property_id, token) values (ha, prop, repeat('d1', 20));
+  -- rotate = upsert on the Objekt
+  insert into public.vr_owner_links (hotel_id, property_id, token) values (ha, prop, repeat('d2', 20))
+  on conflict (hotel_id, property_id) do update set token = excluded.token;
+  assert (select token from public.vr_owner_links where property_id = prop) = repeat('d2', 20), 'VO19 rotation replaces the token';
+  caught := false;
+  begin
+    perform set_config('request.jwt.claim.sub', '', true);
+    insert into public.vr_owner_links (hotel_id, property_id, token) values (hb, prop, repeat('d3', 20));
+  exception when foreign_key_violation then caught := true; end;
+  assert caught, 'VO20 link cannot point at another hotel''s Objekt';
+  raise notice 'PASS VO owner portal links';
+end $$;

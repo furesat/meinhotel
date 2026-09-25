@@ -79,5 +79,16 @@ sonradan aynı yere takılabilir.
    linkleri zaman bütçesi içinde çekilir, kalanlar sonraki turda; ardından
    objeli otellerin temizlik planı güncellenir.
 
-Sonraki adaylar: Kaution (depozito), temizlikçiye bildirim (e-posta/push),
-kanal API'leri (Booking.com / Airbnb partner olunca), ev sahibi portalı.
+7. **Kaution** (`vr_deposits`): objeye depozito tutarı ve "kod depozitodan
+   sonra" seçeneği; alındı → çıkıştan sonra iade + kesinti (sebep zorunlu,
+   toplam = alınan). Self check-in sayfası IBAN + açıklamayla gösterir; açık ve
+   7 günü geçen iadeler listelenir. Depozito gelir değildir.
+8. **Temizlik e-postası**: her akşam 17:00'den sonra ertesi günün listesi her
+   alıcıya bir kez (`vr_notification_log`) — atanmış üye veya objenin temizlik
+   e-postası (hesapsız dış firma). Elle "yarının listesini gönder" butonu.
+9. **Ev sahibi portalı** (`/owner/<token>`, `vr_owner_links`): obje başına gizli
+   link; aylık dökümler ve 90 günlük doluluk, misafir bilgisi olmadan. Link
+   yenilenebilir / iptal edilebilir / e-postayla gönderilebilir.
+
+Sonraki adaylar: kanal API'leri (Booking.com / Airbnb partner olunca), push
+bildirimleri, ev sahibine aylık dökümün otomatik gönderimi.
