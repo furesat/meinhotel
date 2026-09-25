@@ -191,3 +191,15 @@ test("every catalog field and locale has a label in every PMS language", () => {
     for (const locale of WEBSITE_LOCALES) assert.ok(locale.length === 2);
   }
 });
+
+test("until a payment provider exists only 'pay at hotel' is stored", () => {
+  const parsed = parseWebsiteGroup("site", formValues({ ...siteBaseForPayments(), payment_modes: ["pay_at_hotel", "deposit", "prepaid"] }));
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.ok && parsed.value.payment_modes, ["pay_at_hotel"]);
+  const onlyDeposit = parseWebsiteGroup("site", formValues({ ...siteBaseForPayments(), payment_modes: ["deposit"] }));
+  assert.deepEqual(onlyDeposit.ok && onlyDeposit.value.payment_modes, ["pay_at_hotel"]);
+});
+
+function siteBaseForPayments() {
+  return { slug: "alpin-panorama", published: "on", default_locale: "de", locales: ["de"], currency: "EUR" };
+}

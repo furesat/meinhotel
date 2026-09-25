@@ -67,8 +67,35 @@ function GroupField({ field, value, w }: { field: WebsiteFieldDef; value: any; w
     );
   }
 
-  if (field.type === "locales" || field.type === "paymentModes") {
-    const options: string[] = field.type === "locales" ? [...WEBSITE_LOCALES] : [...PAYMENT_MODES];
+  if (field.type === "paymentModes") {
+    // No payment provider is connected yet: online bookings are always "pay at
+    // the hotel". The other modes are shown, locked, so the hotel sees what is
+    // coming instead of ticking options that would silently be ignored.
+    return (
+      <div className="sm:col-span-2">
+        <Label>{text}</Label>
+        <input type="hidden" name={name} value="pay_at_hotel" />
+        <div className="flex flex-wrap gap-2">
+          {PAYMENT_MODES.map((option) => (
+            <label
+              key={option}
+              className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm ${option === "pay_at_hotel" ? "" : "text-muted-foreground"}`}
+            >
+              <input type="checkbox" checked={option === "pay_at_hotel"} disabled readOnly className="h-4 w-4" />
+              <span>
+                {w.paymentModeLabels[option]}
+                {option === "pay_at_hotel" ? null : <span className="ml-1 text-xs">({w.paymentModeSoon})</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">{w.paymentModeHint}</p>
+      </div>
+    );
+  }
+
+  if (field.type === "locales") {
+    const options: string[] = [...WEBSITE_LOCALES];
     const selected: string[] = Array.isArray(value) ? value.map(String) : [];
     return (
       <div className="sm:col-span-2">
@@ -77,7 +104,7 @@ function GroupField({ field, value, w }: { field: WebsiteFieldDef; value: any; w
           {options.map((option) => (
             <label key={option} className="flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm">
               <input type="checkbox" name={name} value={option} defaultChecked={selected.includes(option)} className="h-4 w-4" />
-              <span>{field.type === "locales" ? LOCALE_LABELS[option as keyof typeof LOCALE_LABELS] ?? option : option}</span>
+              <span>{LOCALE_LABELS[option as keyof typeof LOCALE_LABELS] ?? option}</span>
             </label>
           ))}
         </div>
