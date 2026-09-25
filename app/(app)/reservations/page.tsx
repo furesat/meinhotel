@@ -37,6 +37,7 @@ import {
   type FrontOfficeReservation,
 } from "@/lib/front-office/metrics";
 import type { Invoice, Payment } from "@/types/domain";
+import { loadInvoicedFolioEntryIds } from "@/server/invoices/folio-links";
 
 // The list query intentionally skips reservation_guests: with up to 2000 rows
 // the nested join dominated the page's load time, and only the opened
@@ -397,6 +398,7 @@ export default async function ReservationsPage({
   >[] = [];
   let products: any[] = [];
   let selectedPricing: any = null;
+  let invoicedFolioEntryIds: string[] = [];
   if (selected && detailResults) {
     // Every workspace tab is rendered up front (tab switching is client-side
     // and instant), so the full detail context is always loaded — fetched in
@@ -409,6 +411,7 @@ export default async function ReservationsPage({
     };
     selectedPayments = (paymentsResult.data ?? []) as Payment[];
     selectedInvoices = (invoicesResult.data ?? []) as typeof selectedInvoices;
+    invoicedFolioEntryIds = [...(await loadInvoicedFolioEntryIds(supabase, hotel.id, selectedInvoices))];
     selectedFolioEntries = (folioEntriesResult.data ??
       []) as typeof selectedFolioEntries;
     selectedRoomStays = roomStaysResult.data ?? [];
@@ -544,6 +547,7 @@ export default async function ReservationsPage({
             payments={selectedPayments}
             invoices={selectedInvoices}
             folioEntries={selectedFolioEntries}
+            invoicedFolioEntryIds={invoicedFolioEntryIds}
             language={language}
             hotelCurrency={hotel.currency}
             cashSettings={hotel.settings}

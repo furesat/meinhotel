@@ -113,6 +113,7 @@ export function ReservationDetail({
   products = [],
   today,
   pricing = null,
+  invoicedFolioEntryIds = [],
   hotelId,
   guestReq = EMPTY_GUEST_REQUIREMENTS,
   editOccupants = null,
@@ -152,6 +153,8 @@ export function ReservationDetail({
   roomStays?: any[];
   products?: SaleProduct[];
   today?: string;
+  /** Folio entries an issued invoice already bills line-for-line. */
+  invoicedFolioEntryIds?: string[];
   pricing?: any;
   hotelId: string;
   guestReq?: GuestRequirements;
@@ -172,6 +175,7 @@ export function ReservationDetail({
     payments,
     folioEntries,
     currency: hotelCurrency,
+    invoicedFolioEntryIds: new Set(invoicedFolioEntryIds),
   });
   const source =
     definitionName(agencies, (reservation as any).agency_id) !== "—"

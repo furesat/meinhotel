@@ -6,6 +6,7 @@ import { getPaymentStrings } from "@/lib/payments/i18n";
 import { nightsBetween } from "@/lib/dates";
 import { buildFolio, type FolioEntry, type FolioInvoice, type FolioInvoiceItem, type FolioPayment } from "@/lib/payments/folio";
 import { renderFolioPdf, type FolioPdfLabels } from "@/lib/payments/folio-pdf";
+import { loadInvoicedFolioEntryIds } from "@/server/invoices/folio-links";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -73,7 +74,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const payments = (paymentsData ?? []) as FolioPayment[];
 
   const folioEntries = (entriesData ?? []) as FolioEntry[];
-  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency });
+  const invoicedFolioEntryIds = await loadInvoicedFolioEntryIds(supabase, hotel.id, invoices);
+  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency, invoicedFolioEntryIds });
 
   const language = await getAppLanguage();
   const s = getPaymentStrings(language);
