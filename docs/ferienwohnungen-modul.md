@@ -50,16 +50,50 @@ sonradan aynı yere takılabilir.
 
 ## 4. Fazlar
 
-1. **Portföy + uyum + iCal** (bu PR): Objekte, daireleri objeye bağlama,
-   kayıt numarası ve Viyana 90-gün sayacı, iCal dışa verme (daire başına gizli
-   link) ve içe alma (Airbnb/Booking linki, "şimdi senkronize et"), çift
-   rezervasyon uyarısı, portföy ekranı (her daire için sıradaki giriş/çıkış,
-   30 günlük doluluk), modül menüde açılıp kapanabilir.
-2. **Temizlik turnover**: çıkışlardan otomatik temizlik işi, objeye göre
-   temizlik ekibi, arka arkaya konaklama önceliği, mobil "Odalarım".
-3. **Self check-in**: misafire varış sayfası. Online kayıt kartı tamamlanınca
-   varıştan X saat önce anahtar kutusu kodu açılır.
-4. **Eigentümerabrechnung**: aylık ev sahibi hesap dökümü (gelir, komisyon,
-   temizlik, masraf, ödeme), PDF.
-5. **Belediye bazında Ortstaxe ve Gästeverzeichnis**, Kaution (depozito),
-   otomatik periyodik iCal senkronu.
+1. **Portföy + uyum + iCal** (PR #180): Objekte, daireleri objeye bağlama,
+   kayıt numarası ve Viyana 90-gün sayacı, iCal dışa verme / içe alma, çift
+   rezervasyon uyarısı, portföy ekranı, modül açma/kapama.
+2. **Temizlik turnover** (`/apartments/cleaning`): her çıkış (PMS veya kanal)
+   çıkış gününde bir temizlik işi (`housekeeping_assignments`,
+   `source='vr_turnover'`). Aynı gün giriş = acil; pencere objenin çıkış–giriş
+   saatleri. Objeye varsayılan temizlikçi (`cleaner_user_id`) ve dış firma
+   notu. İptal edilen konaklamanın başlamamış işi silinir. "Odalarım" ekranı
+   adres, kapı kodu ve yaklaşan 7 günü gösterir.
+3. **Self check-in** (`/checkin/<token>`, `vr_checkin_links`): rezervasyon
+   başına gizli link; misafir her kişi için Gästeblatt'ı doldurur. Kod yalnızca
+   tüm kartlar tamam + objenin check-in saatinden `code_reveal_hours` (vars. 24)
+   önce görünür. Sızan linkte kişisel veri gösterilmez (yalnızca adlar).
+   Personel ekranı `/apartments/checkin`: durum, link, e-posta ile gönder.
+4. **Eigentümerabrechnung** (`/apartments/owners`, `vr_owner_entries`): obje +
+   ay; o ay çıkış yapan konaklamaların kesilmiş fatura konaklama geliri (net),
+   elle gelir (iCal fiyat taşımaz → ör. Airbnb ödemesi), komisyon (net gelirin
+   %'si), çıkış başına temizlik ücreti, masraf, ödemeler → ödenecek / kalan.
+   Yazdır/PDF, ev sahibine e-posta. Yalnızca sahip/yönetici.
+5. **Belediye bazında Ortstaxe + Gästeverzeichnis**: objeye `city_tax_mode`
+   (kişi-gece / % net konaklama) + oran. Fatura odanın objesine bakar;
+   Gästeverzeichnis satır başına kendi kuralıyla hesaplar, belediyelere göre
+   özet + filtre + belediye başına CSV.
+6. **Otomatik senkron**: Netlify Scheduled Function `netlify/functions/vr-sync.mts`
+   her 15 dakikada `POST /api/cron/vr-sync` çağırır (bearer = service role
+   key'in HMAC'i, ek secret yok; `CRON_SECRET` opsiyonel). En eski iCal
+   linkleri zaman bütçesi içinde çekilir, kalanlar sonraki turda; ardından
+   objeli otellerin temizlik planı güncellenir.
+
+7. **Kaution** (`vr_deposits`): objeye depozito tutarı ve "kod depozitodan
+   sonra" seçeneği; alındı → çıkıştan sonra iade + kesinti (sebep zorunlu,
+   toplam = alınan). Self check-in sayfası IBAN + açıklamayla gösterir; açık ve
+   7 günü geçen iadeler listelenir. Depozito gelir değildir.
+8. **Temizlik e-postası**: her akşam 17:00'den sonra ertesi günün listesi her
+   alıcıya bir kez (`vr_notification_log`) — atanmış üye veya objenin temizlik
+   e-postası (hesapsız dış firma). Elle "yarının listesini gönder" butonu.
+9. **Ev sahibi portalı** (`/owner/<token>`, `vr_owner_links`): obje başına gizli
+   link; aylık dökümler ve 90 günlük doluluk, misafir bilgisi olmadan. Link
+   yenilenebilir / iptal edilebilir / e-postayla gönderilebilir.
+
+10. **Otomasyonlar**: objede "self check-in linkini girişten N gün önce
+    gönder" (link `sent_at` ile bir kez) ve "aylık dökümü ev sahibine her
+    ayın 2'sinde gönder" (`vr_notification_log` kind `owner_statement`, obje
+    başına bir kez; portal linki varsa e-postada). Zamanlanmış iş çalıştırır.
+
+Sonraki adaylar: kanal API'leri (Booking.com / Airbnb partner olunca), push
+bildirimleri, ev sahibine aylık dökümün otomatik gönderimi.

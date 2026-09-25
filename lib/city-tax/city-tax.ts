@@ -94,3 +94,26 @@ export function computeCityTax(policy: CityTaxPolicy, input: CityTaxInput): City
   const quantity = liablePersons * chargedNights;
   return { quantity, unitCents: policy.unitCents, totalCents: quantity * policy.unitCents, liablePersons, chargedNights };
 }
+
+/** City-tax settings an Objekt (Ferienwohnung) may carry for its own municipality. */
+export type PropertyCityTax = {
+  city_tax_cents?: number | null;
+  city_tax_mode?: string | null;
+  city_tax_percent?: number | string | null;
+};
+
+/**
+ * The policy for a stay in an Objekt: apartments in another municipality pay
+ * that municipality's Ortstaxe. An Objekt without its own amount / percent
+ * keeps the hotel policy; exemptions and the night cap stay the hotel's.
+ */
+export function applyPropertyCityTax(hotelPolicy: CityTaxPolicy, property: PropertyCityTax | null | undefined): CityTaxPolicy {
+  if (!property) return hotelPolicy;
+  const percent = num(property.city_tax_percent, NaN);
+  if (property.city_tax_mode === "percent_of_accommodation" && Number.isFinite(percent)) {
+    return { ...hotelPolicy, mode: "percent_of_accommodation", percent: Math.min(percent, 100), unitCents: 0 };
+  }
+  const unit = num(property.city_tax_cents, NaN);
+  if (Number.isFinite(unit)) return { ...hotelPolicy, mode: "per_person_night", unitCents: Math.round(unit), percent: 0 };
+  return hotelPolicy;
+}

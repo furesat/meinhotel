@@ -23,6 +23,11 @@
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 
+# Scheduled functions (netlify/functions/*.mts), e.g. vr-sync: every 15 min
+# the Ferienwohnungen iCal sync + turnover plan (POST /api/cron/vr-sync).
+[functions]
+  directory = "netlify/functions"
+
 # Public hotel websites must never be cached across tenants: the host decides
 # which tenant is rendered, so the cache key has to include it.
 [[headers]]

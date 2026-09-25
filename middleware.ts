@@ -91,7 +91,13 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/book") ||
     pathname.startsWith("/api/google/ari") ||
     // Ferienwohnungen: secret per-apartment calendar links for Airbnb / Booking.com.
-    pathname.startsWith("/api/ical/");
+    pathname.startsWith("/api/ical/") ||
+    // Ferienwohnungen self check-in: secret per-reservation guest link.
+    pathname.startsWith("/checkin/") ||
+    // Ferienwohnungen owner portal: secret per-Objekt link, no guest data.
+    pathname.startsWith("/owner/") ||
+    // Scheduled jobs authenticate with their own bearer token.
+    pathname.startsWith("/api/cron/");
 
   if (isPublic) return supabaseResponse;
 

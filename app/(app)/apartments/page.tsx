@@ -1,11 +1,16 @@
 import { headers } from "next/headers";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
+import { VrTabs } from "@/components/vacation-rentals/vr-tabs";
+import { vacationRentalTabs } from "@/lib/vacation-rentals/tabs";
+import { loadMemberDirectory, type MemberDirectoryEntry } from "@/server/members/directory";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { createClient } from "@/lib/supabase/server";
+import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
+import { getCheckinAdminStrings } from "@/lib/vacation-rentals/checkin-admin-i18n";
 import { getVacationRentalStrings, vacationRentalsEnabled, type VacationRentalStrings } from "@/lib/vacation-rentals/i18n";
 import { doubleBookings, unitStatus, viennaCap, type Occupancy } from "@/lib/vacation-rentals/portfolio";
 import { loadPortfolio, type VrFeed, type VrProperty, type VrUnit } from "@/server/vacation-rentals/portfolio";
@@ -77,7 +82,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const today = hotelToday(hotel.timezone);
   const year = Number(today.slice(0, 4));
   const supabase = await createClient();
-  const data = await loadPortfolio(supabase, hotel.id, today);
+  const [data, members] = await Promise.all([loadPortfolio(supabase, hotel.id, today), canManage ? loadMemberDirectory(supabase, hotel.id) : Promise.resolve([])]);
   const requestHeaders = await headers();
   const origin =
     process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
@@ -86,6 +91,8 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   for (const o of data.occupancy) occByRoom.set(o.roomId, [...(occByRoom.get(o.roomId) ?? []), o]);
   const conflicts = doubleBookings(data.occupancy, today);
   const unitNumber = new Map(data.units.map((u) => [u.id, u.number]));
+  const tt = getTurnoverStrings(language);
+  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, cleaningEmail: tt.cleaningEmail, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode, autoDays: getCheckinAdminStrings(language).autoDays, ownerAuto: getCheckinAdminStrings(language).ownerAuto };
   const unassigned = data.units.filter((u) => !u.propertyId || !data.properties.some((p) => p.id === u.propertyId));
 
   const unitCard = (unit: VrUnit, property: VrProperty | null) => (
@@ -108,6 +115,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   return (
     <div className="space-y-4">
       {header}
+      <VrTabs tabs={vacationRentalTabs(language)} active="/apartments" />
       {notices}
 
       <section className={`rounded-2xl border p-3 text-sm ${conflicts.length ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
@@ -125,9 +133,12 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
       </section>
 
       {canSync && data.feeds.length ? (
-        <form action={syncIcalFeeds}>
-          <button className={secondary}>{t.syncAll}</button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={syncIcalFeeds}>
+            <button className={secondary}>{t.syncAll}</button>
+          </form>
+          <p className="text-xs text-muted-foreground">{t.autoSync}</p>
+        </div>
       ) : null}
 
       {!data.properties.length ? <p className="rounded-xl border bg-white p-3 text-sm text-muted-foreground">{t.noProperties}</p> : null}
@@ -161,7 +172,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
                 <details className="w-full sm:w-auto">
                   <summary className="cursor-pointer text-sm text-blue-700">{t.editProperty}</summary>
                   <div className="mt-2 rounded-xl border bg-white p-3">
-                    <PropertyForm t={t} property={property} />
+                    <PropertyForm t={t} property={property} members={members} cleanerLabels={cleanerLabels} />
                     <form action={deleteVacationProperty} className="mt-2">
                       <input type="hidden" name="id" value={property.id} />
                       <ConfirmSubmit message={t.deleteConfirm} className="text-sm text-red-700 underline">{t.delete}</ConfirmSubmit>
@@ -186,7 +197,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
         <details className="rounded-2xl border bg-white p-4" open={!data.properties.length}>
           <summary className="cursor-pointer font-semibold">{t.newProperty}</summary>
           <div className="mt-3">
-            <PropertyForm t={t} property={null} />
+            <PropertyForm t={t} property={null} members={members} cleanerLabels={cleanerLabels} />
           </div>
         </details>
       ) : null}
@@ -316,7 +327,14 @@ function UnitCard({
   );
 }
 
-function PropertyForm({ t, property }: { t: VacationRentalStrings; property: VrProperty | null }) {
+function PropertyForm({
+  t, property, members, cleanerLabels,
+}: {
+  t: VacationRentalStrings;
+  property: VrProperty | null;
+  members: MemberDirectoryEntry[];
+  cleanerLabels: { defaultCleaner: string; cleaningContact: string; cleaningEmail: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string; autoDays: string; ownerAuto: string };
+}) {
   const f = t.fields;
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
   const field = (name: string, label: string, value: string | null | undefined, extra: Record<string, unknown> = {}) => (
@@ -337,13 +355,45 @@ function PropertyForm({ t, property }: { t: VacationRentalStrings; property: VrP
       </div>
       {field("municipality", f.municipality, property?.municipality)}
       {field("country", f.country, property?.country ?? "AT", { maxLength: 2 })}
-      {field("city_tax", f.cityTax, money(property?.city_tax_cents ?? null), { inputMode: "decimal" })}
+      <label className="grid gap-1 text-xs text-muted-foreground">
+        {t.cityTaxMode}
+        <select name="city_tax_mode" defaultValue={property?.city_tax_mode ?? "per_person_night"} className={`${input} text-foreground`}>
+          {Object.entries(t.cityTaxModes).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        {field("city_tax", f.cityTax, money(property?.city_tax_cents ?? null), { inputMode: "decimal" })}
+        {field("city_tax_percent", t.cityTaxPercent, property?.city_tax_percent == null ? "" : String(property.city_tax_percent), { inputMode: "decimal" })}
+      </div>
+      <p className="text-[11px] text-muted-foreground sm:col-span-2">{t.cityTaxHint}</p>
       {field("cleaning_fee", f.cleaningFee, money(property?.cleaning_fee_cents ?? null), { inputMode: "decimal" })}
       <div className="grid grid-cols-2 gap-2">
         {field("check_in_time", f.checkIn, property?.check_in_time, { placeholder: "15:00" })}
         {field("check_out_time", f.checkOut, property?.check_out_time, { placeholder: "10:00" })}
       </div>
       {field("access_code", f.accessCode, property?.access_code, { autoComplete: "off" })}
+      <label className="grid gap-1 text-xs text-muted-foreground">
+        {cleanerLabels.defaultCleaner}
+        <select name="cleaner_user_id" defaultValue={property?.cleaner_user_id ?? ""} className={`${input} text-foreground`}>
+          <option value="">{cleanerLabels.none}</option>
+          {members.map((m) => (
+            <option key={m.user_id} value={m.user_id}>{m.email || m.user_id} ({m.role})</option>
+          ))}
+        </select>
+      </label>
+      {field("cleaning_contact", cleanerLabels.cleaningContact, property?.cleaning_contact)}
+      {field("cleaning_email", cleanerLabels.cleaningEmail, property?.cleaning_email, { type: "email" })}
+      {field("code_reveal_hours", cleanerLabels.revealHours, String(property?.code_reveal_hours ?? 24), { type: "number", min: 0, max: 168 })}
+      {field("deposit", cleanerLabels.depositAmount, money(property?.deposit_cents ?? null), { inputMode: "decimal" })}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="deposit_before_code" defaultChecked={property?.deposit_before_code ?? false} /> {cleanerLabels.depositBeforeCode}
+      </label>
+      {field("auto_checkin_days", cleanerLabels.autoDays, property?.auto_checkin_days == null ? "" : String(property.auto_checkin_days), { type: "number", min: 0, max: 30 })}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="owner_statement_auto" defaultChecked={property?.owner_statement_auto ?? false} /> {cleanerLabels.ownerAuto}
+      </label>
       <div className="grid grid-cols-2 gap-2">
         {field("wifi_name", f.wifiName, property?.wifi_name)}
         {field("wifi_password", f.wifiPassword, property?.wifi_password, { autoComplete: "off" })}

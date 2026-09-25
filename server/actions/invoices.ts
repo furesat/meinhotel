@@ -47,7 +47,7 @@ import {
   commercialPricingMessage,
 } from "@/lib/commercial-pricing/errors";
 import { getAppLanguage } from "@/lib/i18n";
-import { computeCityTax, readCityTaxPolicy } from "@/lib/city-tax/city-tax";
+import { applyPropertyCityTax, computeCityTax, readCityTaxPolicy, type PropertyCityTax } from "@/lib/city-tax/city-tax";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError, toSafeErrorMessage } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
@@ -464,8 +464,8 @@ export async function createInvoiceFromReservation(formData: FormData) {
   const supabase = await createClient();
   const guestSelect =
     "guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)";
-  const baseSelect = `id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), ${guestSelect}`;
-  const linkedSelect = `id, hotel_id, check_in, check_out, adults, children, rate_plan_id, board_type_id, rate_type_id, agency_id, rooms(number, room_categories(name, base_price_cents, room_type_id)), ${guestSelect}`;
+  const baseSelect = `id, hotel_id, room_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), ${guestSelect}`;
+  const linkedSelect = `id, hotel_id, room_id, check_in, check_out, adults, children, rate_plan_id, board_type_id, rate_type_id, agency_id, rooms(number, room_categories(name, base_price_cents, room_type_id)), ${guestSelect}`;
   let { data: reservation, error } = await (
     supabase.from("reservations") as any
   )
@@ -643,7 +643,8 @@ export async function createInvoiceFromReservation(formData: FormData) {
   // path was invoiced without Ortstaxe.
   const cityTaxItem = buildCityTaxItem(hotel, reservation, nights, items, rates, labels.kinds.city_tax, stayAccommodation
     ? stayAccommodation.taxCents
-    : (confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0));
+    : (confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0),
+    await loadRoomCityTax(supabase, hotel.id, (reservation as { room_id?: string | null }).room_id));
   if (cityTaxItem) items.push(cityTaxItem);
 
   // Folio extras (minibar, restaurant, POS room charges…) go on the same
@@ -1027,6 +1028,25 @@ export async function bulkCreateInvoices(formData: FormData) {
 }
 
 /**
+ * Ortstaxe settings of the Objekt the room belongs to (Ferienwohnungen), or
+ * null for a hotel room / before the migrations.
+ */
+async function loadRoomCityTax(supabase: any, hotelId: string, roomId: string | null | undefined): Promise<PropertyCityTax | null> {
+  if (!roomId) return null;
+  const { data: room, error } = await supabase.from("rooms").select("vr_property_id").eq("hotel_id", hotelId).eq("id", roomId).maybeSingle();
+  if (error || !room?.vr_property_id) return null;
+  const properties = () => supabase.from("vr_properties" as never) as any;
+  let { data, error: propertyError } = await properties()
+    .select("city_tax_cents, city_tax_mode, city_tax_percent")
+    .eq("hotel_id", hotelId)
+    .eq("id", room.vr_property_id)
+    .maybeSingle();
+  // Phase-5 columns not migrated yet: the per-person amount alone.
+  if (propertyError) ({ data, error: propertyError } = await properties().select("city_tax_cents").eq("hotel_id", hotelId).eq("id", room.vr_property_id).maybeSingle());
+  return propertyError ? null : (data ?? null);
+}
+
+/**
  * The Ortstaxe / city-tax invoice line for a stay (see lib/city-tax). Omitted
  * when the pricing already carries add-on taxes, so it is never billed twice.
  */
@@ -1038,12 +1058,14 @@ function buildCityTaxItem(
   rates: Parameters<typeof rateFor>[1],
   description: string,
   pricingTaxCents: number,
+  propertyCityTax: PropertyCityTax | null = null,
 ) {
   if (pricingTaxCents > 0) return null;
   const accommodationNetCents = items
     .filter((item) => item.kind === "accommodation")
     .reduce((sum, item) => sum + netFromGross(item.line_gross_cents, item.tax_rate_percent), 0);
-  const cityTax = computeCityTax(readCityTaxPolicy(hotel), {
+  // An apartment in another municipality pays that municipality's Ortstaxe.
+  const cityTax = computeCityTax(applyPropertyCityTax(readCityTaxPolicy(hotel), propertyCityTax), {
     adults: reservation.adults ?? 0,
     children: reservation.children ?? 0,
     nights,
@@ -1072,7 +1094,7 @@ async function createDraftInvoiceForReservation(
   const { data: reservation, error } = await supabase
     .from("reservations")
     .select(
-      "id, hotel_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)",
+      "id, hotel_id, room_id, check_in, check_out, adults, children, rooms(number, room_categories(name, base_price_cents)), guests(first_name, last_name, company_name, tax_id, billing_address, address_line, city, zip, country)",
     )
     .eq("id", reservationId)
     .eq("hotel_id", hotel.id)
@@ -1135,6 +1157,7 @@ async function createDraftInvoiceForReservation(
     rates,
     labels.kinds.city_tax,
     confirmedPricing?.nights.reduce((sum, night) => sum + night.tax_cents, 0) ?? 0,
+    await loadRoomCityTax(supabase, hotel.id, (reservation as { room_id?: string | null }).room_id),
   );
   if (cityTaxItem) items.push(cityTaxItem);
   const { extras } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);

@@ -63,7 +63,15 @@ jobs:
         run: npm run typecheck
 
       - name: Run full test suite against disposable PostgreSQL
-        run: timeout --signal=TERM 20m npx tsx --test --test-concurrency=1 tests/*.test.ts
+        run: |
+          set -o pipefail
+          timeout --signal=TERM 20m npx tsx --test --test-concurrency=1 tests/*.test.ts 2>&1 | tee test-output.txt
+
+      # The job log is long (psql notices + the Postgres container log), so a
+      # failing test is hard to find; print just the failures at the end.
+      - name: Show failing tests
+        if: failure()
+        run: grep -n -A40 -E "^\s*not ok" test-output.txt | head -600 || true
 
   required:
     name: CI required gate

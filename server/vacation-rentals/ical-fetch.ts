@@ -12,7 +12,7 @@ export type FeedFetchResult = { ok: true; text: string } | { ok: false; error: s
  * every hop's host must resolve exclusively to public addresses, redirects
  * are followed manually and re-validated, 10 s timeout, 2 MB cap.
  */
-export async function fetchIcalFeed(rawUrl: string): Promise<FeedFetchResult> {
+export async function fetchIcalFeed(rawUrl: string, timeoutMs = TIMEOUT_MS): Promise<FeedFetchResult> {
   let target = rawUrl;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const checked = validateFeedUrl(target);
@@ -27,7 +27,7 @@ export async function fetchIcalFeed(rawUrl: string): Promise<FeedFetchResult> {
     try {
       response = await fetch(checked.url, {
         redirect: "manual",
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
         headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.1", "user-agent": "MeinHotel-iCal/1.0" },
       });
     } catch {

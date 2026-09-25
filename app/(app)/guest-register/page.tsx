@@ -3,14 +3,13 @@ import { NoHotelState } from "@/components/no-hotel-state";
 import { PrintButton } from "@/components/payments/print-button";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth/permissions";
-import { readCityTaxPolicy } from "@/lib/city-tax/city-tax";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { registrationStrings } from "@/lib/front-office/registration-i18n";
 import { getAppLanguage } from "@/lib/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
-import { buildGuestRegister, monthPeriod } from "@/lib/meldewesen/guest-register";
+import { buildGuestRegister, monthPeriod, registerByArea } from "@/lib/meldewesen/guest-register";
 import { createClient } from "@/lib/supabase/server";
-import { loadRegisterCards } from "@/server/meldewesen/guest-register";
+import { loadRegisterAreas, loadRegisterCards } from "@/server/meldewesen/guest-register";
 
 const copy = {
   de: {
@@ -33,6 +32,9 @@ const copy = {
     notAt: "Die Regeln gelten für Betriebe in Österreich (Land des Hotels: {country}).",
     cols: { stay: "An – Ab", nights: "Nächte", room: "Zi.", name: "Name", birth: "Geburt", nationality: "Staatsang.", residence: "Wohnsitz", document: "Reisedokument", missing: "Fehlt" },
     forbidden: "Sie haben keine Berechtigung für das Gästeverzeichnis.",
+    area: "Gemeinde",
+    allAreas: "Alle Gemeinden",
+    byArea: "Nach Gemeinde (Meldung / Ortstaxe je Gemeinde)",
   },
   en: {
     eyebrow: "Guest registration",
@@ -54,6 +56,9 @@ const copy = {
     notAt: "The rules apply to properties in Austria (hotel country: {country}).",
     cols: { stay: "Arr – Dep", nights: "Nights", room: "Rm", name: "Name", birth: "Birth", nationality: "Nationality", residence: "Residence", document: "Travel document", missing: "Missing" },
     forbidden: "You are not allowed to view the guest register.",
+    area: "Municipality",
+    allAreas: "All municipalities",
+    byArea: "By municipality (report / city tax per municipality)",
   },
   tr: {
     eyebrow: "Misafir bildirimi",
@@ -75,6 +80,9 @@ const copy = {
     notAt: "Kurallar Avusturya'daki işletmeler içindir (otelin ülkesi: {country}).",
     cols: { stay: "Giriş – Çıkış", nights: "Gece", room: "Oda", name: "Ad", birth: "Doğum", nationality: "Uyruk", residence: "İkamet", document: "Seyahat belgesi", missing: "Eksik" },
     forbidden: "Misafir defterini görme yetkiniz yok.",
+    area: "Belediye",
+    allAreas: "Tüm belediyeler",
+    byArea: "Belediyeye göre (her belediyeye ayrı bildirim / Ortstaxe)",
   },
 };
 
@@ -97,7 +105,12 @@ export default async function GuestRegisterPage({ searchParams }: { searchParams
   const month = period.start.slice(0, 7);
   const supabase = await createClient();
   const { cards, error } = await loadRegisterCards(supabase, hotel.id, period);
-  const summary = buildGuestRegister(cards, period, readCityTaxPolicy(hotel as { city_tax_cents?: number | null; settings?: unknown }));
+  // Ferienwohnungen in other municipalities: their own Ortstaxe and report.
+  const areaContext = await loadRegisterAreas(supabase, hotel as Parameters<typeof loadRegisterAreas>[1]);
+  const full = buildGuestRegister(cards, period, areaContext.policyFor);
+  const areas = registerByArea(full, areaContext.areaOf);
+  const area = typeof params.area === "string" && areas.some((a) => a.key === params.area) ? params.area : "";
+  const summary = area ? areas.find((a) => a.key === area)!.summary : full;
   const country = (hotel as { country?: string | null }).country ?? "";
 
   return (
@@ -116,8 +129,19 @@ export default async function GuestRegisterPage({ searchParams }: { searchParams
             {t.month}
             <input type="month" name="month" defaultValue={month} className="h-10 rounded-xl border px-3 text-sm text-foreground" />
           </label>
+          {areas.length > 1 ? (
+            <label className="grid gap-1 text-xs text-muted-foreground">
+              {t.area}
+              <select name="area" defaultValue={area} className="h-10 rounded-xl border bg-white px-3 text-sm text-foreground">
+                <option value="">{t.allAreas}</option>
+                {areas.map((a) => (
+                  <option key={a.key} value={a.key}>{a.label}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <button className="h-10 rounded-xl bg-primary px-4 text-sm text-primary-foreground">{t.show}</button>
-          <a href={`/guest-register/export?month=${month}`} className="inline-flex h-10 items-center rounded-xl border px-4 text-sm">
+          <a href={`/guest-register/export?${new URLSearchParams({ month, ...(area ? { area } : {}) }).toString()}`} className="inline-flex h-10 items-center rounded-xl border px-4 text-sm">
             {t.csv}
           </a>
         </form>
@@ -134,6 +158,40 @@ export default async function GuestRegisterPage({ searchParams }: { searchParams
         <Metric label={t.tax} value={summary.cityTaxCents === null ? "%" : formatMoneyCents(summary.cityTaxCents, hotel.currency, locale)} />
       </section>
       {summary.cityTaxCents === null ? <p className="text-xs text-muted-foreground">{t.taxPercent}</p> : null}
+
+      {areas.length > 1 && !area ? (
+        <section className="rounded-2xl border bg-white p-4">
+          <h2 className="mb-2 text-sm font-semibold">{t.byArea}</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[28rem] text-sm">
+              <thead className="text-left text-xs uppercase text-muted-foreground">
+                <tr>
+                  <th className="py-1 pr-3">{t.area}</th>
+                  <th className="py-1 pr-3 text-right">{t.guests}</th>
+                  <th className="py-1 pr-3 text-right">{t.nights}</th>
+                  <th className="py-1 pr-3 text-right">{t.liable}</th>
+                  <th className="py-1 text-right">{t.tax}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {areas.map((a) => (
+                  <tr key={a.key} className="border-t">
+                    <td className="py-1 pr-3">
+                      <Link className="underline-offset-2 hover:underline" href={`/guest-register?${new URLSearchParams({ month, area: a.key }).toString()}`}>
+                        {a.label}
+                      </Link>
+                    </td>
+                    <td className="py-1 pr-3 text-right tabular-nums">{a.summary.guests}</td>
+                    <td className="py-1 pr-3 text-right tabular-nums">{a.summary.nights}</td>
+                    <td className="py-1 pr-3 text-right tabular-nums">{a.summary.liableNights}</td>
+                    <td className="py-1 text-right tabular-nums">{a.summary.cityTaxCents === null ? "%" : formatMoneyCents(a.summary.cityTaxCents, hotel.currency, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
 
       <p
         className={`rounded-xl border p-3 text-sm ${summary.incomplete ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}

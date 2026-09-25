@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { missingGuestCardFieldsFor } from "@/lib/guest-cards/status";
+import { guestCardPayload, isMissingAustrianColumnError, withoutAustrianColumns } from "@/lib/guest-cards/payload";
 import { guestCardIdSchema, guestCardUpdateSchema } from "@/lib/validations/guest-cards";
 import { actionError, formString } from "@/server/actions/helpers";
 
@@ -17,19 +18,6 @@ async function currentHotelScope(errorPath = "/reservations") {
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) actionError(errorPath, "Create a hotel first.");
   return { hotelId: hotel.id, country: (hotel as { country?: string | null }).country ?? null };
-}
-
-// Columns added by 20260926120000_guest_card_austria.sql. Writes that carry
-// them retry without them while the migration is not applied yet.
-const AUSTRIAN_CARD_COLUMNS = ["document_issue_date", "document_issued_by"] as const;
-function isMissingAustrianColumnError(error: { message?: string } | null | undefined) {
-  const message = error?.message ?? "";
-  return AUSTRIAN_CARD_COLUMNS.some((column) => message.includes(column)) && /does not exist|schema cache|could not find/i.test(message);
-}
-function withoutAustrianColumns<T extends Record<string, unknown>>(row: T): T {
-  const copy = { ...row };
-  for (const column of AUSTRIAN_CARD_COLUMNS) delete copy[column];
-  return copy;
 }
 
 function revalidateOccupantScreens(roomId?: string | null, _reservationId?: string | null) {
@@ -51,47 +39,7 @@ export async function createGuestCardForStayGuest(stayGuestId: string, returnTo 
     .maybeSingle();
   if (error) actionError(returnTo, error.message);
   if (!stayGuest) actionError(returnTo, "Stay guest not found.");
-  const guest = stayGuest.guests;
-  const payload = {
-    hotel_id: hotelId,
-    reservation_id: stayGuest.reservation_id,
-    room_stay_id: stayGuest.room_stay_id,
-    stay_guest_id: stayGuest.id,
-    guest_profile_id: stayGuest.guest_id,
-    legal_first_name: guest?.first_name ?? null,
-    legal_last_name: guest?.last_name ?? null,
-    birth_date: guest?.date_of_birth ?? null,
-    nationality: guest?.nationality ?? null,
-    document_type: guest?.document_type ?? null,
-    document_number: guest?.document_number ?? null,
-    address_line: guest?.address_line ?? null,
-    city: guest?.city ?? null,
-    zip: guest?.zip ?? null,
-    country: guest?.country ?? null,
-    arrival_date: stayGuest.arrival_date,
-    departure_date: stayGuest.departure_date,
-    marketing_consent: Boolean(guest?.marketing_consent),
-    document_issue_date: guest?.document_issue_date ?? null,
-    document_issued_by: guest?.document_issued_by ?? null,
-    missing_required_fields: missingGuestCardFieldsFor(hotelCountry, {
-      role: stayGuest.role,
-      age_at_checkin: stayGuest.age_at_checkin,
-      legal_first_name: guest?.first_name,
-      legal_last_name: guest?.last_name,
-      birth_date: guest?.date_of_birth,
-      nationality: guest?.nationality,
-      document_type: guest?.document_type,
-      document_number: guest?.document_number,
-      document_issue_date: guest?.document_issue_date,
-      document_issued_by: guest?.document_issued_by,
-      address_line: guest?.address_line,
-      city: guest?.city,
-      zip: guest?.zip,
-      country: guest?.country,
-      arrival_date: stayGuest.arrival_date,
-      departure_date: stayGuest.departure_date,
-    }),
-  };
+  const payload = guestCardPayload(hotelId, hotelCountry, stayGuest);
   const cards = supabase.from("guest_cards" as never) as any;
   let { error: insertError } = await cards.upsert(payload, { onConflict: "stay_guest_id" });
   if (isMissingAustrianColumnError(insertError))
