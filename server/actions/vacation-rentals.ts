@@ -111,12 +111,17 @@ export async function saveVacationProperty(formData: FormData) {
     cleaning_fee_cents: cleaningFee,
     notes: optional(formString(formData, "notes")),
   };
+  const percentRaw = formString(formData, "city_tax_percent").trim().replace(",", ".");
+  const cityTaxPercent = percentRaw ? Number(percentRaw) : null;
+  if (cityTaxPercent !== null && !(cityTaxPercent >= 0 && cityTaxPercent <= 100)) redirect(back({ error: t.invalid }));
   const cleaner = formString(formData, "cleaner_user_id");
   const members = cleaner ? await loadMemberDirectory(supabase, hotel.id) : [];
   const phase2 = {
     cleaner_user_id: cleaner && members.some((m) => m.user_id === cleaner) ? cleaner : null,
     cleaning_contact: optional(formString(formData, "cleaning_contact")),
     code_reveal_hours: revealHours(formString(formData, "code_reveal_hours")),
+    city_tax_mode: formString(formData, "city_tax_mode") === "percent_of_accommodation" ? "percent_of_accommodation" : "per_person_night",
+    city_tax_percent: cityTaxPercent,
   };
   const write = (values: Record<string, unknown>) => {
     const table = supabase.from("vr_properties" as never) as any;

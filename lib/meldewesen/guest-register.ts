@@ -18,12 +18,16 @@ export type RegisterCard = GuestCardRequirementInput & {
   arrival_date: string;
   departure_date: string;
   completion_status?: string | null;
+  /** Ferienwohnungen: the Objekt the room belongs to (null = hotel room). */
+  propertyId?: string | null;
 };
 
 export type RegisterRow = RegisterCard & {
   nightsInPeriod: number;
   liable: boolean;
   missing: string[];
+  /** Per-person-night Ortstaxe of this row (null in percent mode). */
+  cityTaxCents: number | null;
 };
 
 export type RegisterSummary = {
@@ -62,33 +66,72 @@ export function monthPeriod(month: string): { start: string; end: string } | nul
   return { start: `${month}-01`, end: `${next}-01` };
 }
 
-export function buildGuestRegister(cards: RegisterCard[], period: { start: string; end: string }, policy: CityTaxPolicy): RegisterSummary {
+/**
+ * `policy` is the hotel's Ortstaxe policy, or a function giving each card its
+ * own (an apartment in another municipality pays that municipality's rate).
+ */
+export function buildGuestRegister(
+  cards: RegisterCard[],
+  period: { start: string; end: string },
+  policy: CityTaxPolicy | ((card: RegisterCard) => CityTaxPolicy),
+): RegisterSummary {
+  const policyFor = typeof policy === "function" ? policy : () => policy;
   const rows = cards
     .filter((c) => STAYED.has(c.reservationStatus) && c.occupantStatus !== "REMOVED" && c.occupantStatus !== "NO_SHOW")
     .map((card) => {
+      const p = policyFor(card);
       const nights = nightsInPeriod(card.arrival_date, card.departure_date, period.start, period.end);
-      const liable = !(policy.childrenExempt && CHILD_ROLES.has(card.role));
-      return { ...card, nightsInPeriod: nights, liable, missing: missingAustrianGuestSheetFields(card) };
+      const liable = !(p.childrenExempt && CHILD_ROLES.has(card.role));
+      // One liable person × nights (no per-stay cap across a month).
+      const cityTaxCents =
+        p.mode === "per_person_night" ? (liable ? computeCityTax({ ...p, maxNights: 0 }, { adults: 1, children: 0, nights })?.totalCents ?? 0 : 0) : null;
+      return { ...card, nightsInPeriod: nights, liable, missing: missingAustrianGuestSheetFields(card), cityTaxCents };
     })
     .filter((row) => row.nightsInPeriod > 0)
     .sort((a, b) => a.arrival_date.localeCompare(b.arrival_date) || (a.roomNumber ?? "").localeCompare(b.roomNumber ?? "", undefined, { numeric: true }));
+  return summarize(rows, typeof policy === "function" ? null : policy);
+}
 
+function summarize(rows: RegisterRow[], basePolicy: CityTaxPolicy | null): RegisterSummary {
   const nights = rows.reduce((sum, r) => sum + r.nightsInPeriod, 0);
   const liableNights = rows.filter((r) => r.liable).reduce((sum, r) => sum + r.nightsInPeriod, 0);
-  const cityTax =
-    policy.mode === "per_person_night"
-      ? // One liable person × liableNights nights == liableNights person-nights (no per-stay cap across a month).
-        computeCityTax({ ...policy, maxNights: 0 }, { adults: 1, children: 0, nights: liableNights })?.totalCents ?? 0
-      : null;
+  const perPerson = rows.filter((r) => r.cityTaxCents !== null);
+  // null = only percentage Ortstaxe involved (amounts are on the invoices).
+  const allPercent = rows.length ? perPerson.length === 0 : basePolicy?.mode === "percent_of_accommodation";
   return {
     rows,
     guests: rows.length,
     nights,
     liableNights,
     exemptNights: nights - liableNights,
-    cityTaxCents: cityTax,
+    cityTaxCents: allPercent ? null : perPerson.reduce((sum, r) => sum + (r.cityTaxCents ?? 0), 0),
     incomplete: rows.filter((r) => r.missing.length).length,
   };
+}
+
+export type RegisterArea = { key: string; label: string; summary: RegisterSummary };
+
+/**
+ * The register split by municipality — each one gets its own Nächtigungen and
+ * Ortstaxe report. `areaOf` maps a row to { key, label }.
+ */
+export function registerByArea(summary: RegisterSummary, areaOf: (row: RegisterRow) => { key: string; label: string }): RegisterArea[] {
+  const groups = new Map<string, { label: string; rows: RegisterRow[] }>();
+  for (const row of summary.rows) {
+    const area = areaOf(row);
+    const group = groups.get(area.key) ?? { label: area.label, rows: [] };
+    group.rows.push(row);
+    groups.set(area.key, group);
+  }
+  return [...groups.entries()]
+    .map(([key, g]) => ({ key, label: g.label, summary: summarize(g.rows, null) }))
+    .sort((a, b) => (a.key === "hotel" ? -1 : b.key === "hotel" ? 1 : a.label.localeCompare(b.label)));
+}
+
+/** Municipality key of an Objekt (normalized, so "Wien" and " wien " match). */
+export function municipalityKey(municipality: string | null | undefined, city: string | null | undefined): string | null {
+  const name = (municipality ?? "").trim() || (city ?? "").trim();
+  return name ? `m:${name.toLowerCase()}` : null;
 }
 
 export const GUEST_REGISTER_CSV_HEADER = [

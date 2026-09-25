@@ -26,6 +26,8 @@ export type VrProperty = {
   cleaner_user_id?: string | null;
   cleaning_contact?: string | null;
   code_reveal_hours?: number | null;
+  city_tax_mode?: string | null;
+  city_tax_percent?: number | string | null;
   notes: string | null;
 };
 

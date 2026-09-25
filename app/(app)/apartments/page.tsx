@@ -352,7 +352,19 @@ function PropertyForm({
       </div>
       {field("municipality", f.municipality, property?.municipality)}
       {field("country", f.country, property?.country ?? "AT", { maxLength: 2 })}
-      {field("city_tax", f.cityTax, money(property?.city_tax_cents ?? null), { inputMode: "decimal" })}
+      <label className="grid gap-1 text-xs text-muted-foreground">
+        {t.cityTaxMode}
+        <select name="city_tax_mode" defaultValue={property?.city_tax_mode ?? "per_person_night"} className={`${input} text-foreground`}>
+          {Object.entries(t.cityTaxModes).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        {field("city_tax", f.cityTax, money(property?.city_tax_cents ?? null), { inputMode: "decimal" })}
+        {field("city_tax_percent", t.cityTaxPercent, property?.city_tax_percent == null ? "" : String(property.city_tax_percent), { inputMode: "decimal" })}
+      </div>
+      <p className="text-[11px] text-muted-foreground sm:col-span-2">{t.cityTaxHint}</p>
       {field("cleaning_fee", f.cleaningFee, money(property?.cleaning_fee_cents ?? null), { inputMode: "decimal" })}
       <div className="grid grid-cols-2 gap-2">
         {field("check_in_time", f.checkIn, property?.check_in_time, { placeholder: "15:00" })}

@@ -95,3 +95,22 @@ begin
   assert caught, 'VO10 entry cannot point at another hotel''s Objekt';
   raise notice 'PASS VO owner entries';
 end $$;
+
+-- Phase 5: Ortstaxe mode / percent per Objekt.
+do $$
+declare caught boolean := false;
+begin
+  perform set_config('request.jwt.claim.sub', '11111111-0000-0000-0000-000000000001', true);
+  insert into public.vr_properties (hotel_id, name, municipality, city_tax_mode, city_tax_percent)
+  values ('aaaaaaaa-0000-0000-0000-00000000000a', 'Wien Loft', 'Wien', 'percent_of_accommodation', 3.2);
+  begin
+    insert into public.vr_properties (hotel_id, name, city_tax_mode) values ('aaaaaaaa-0000-0000-0000-00000000000a', 'Bad mode', 'per_stay');
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO11 unknown Ortstaxe mode rejected';
+  caught := false;
+  begin
+    insert into public.vr_properties (hotel_id, name, city_tax_percent) values ('aaaaaaaa-0000-0000-0000-00000000000a', 'Bad pct', 120);
+  exception when check_violation then caught := true; end;
+  assert caught, 'VO12 Ortstaxe percent capped';
+  raise notice 'PASS VO municipal city tax';
+end $$;
