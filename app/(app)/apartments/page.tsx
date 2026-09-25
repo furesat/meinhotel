@@ -10,6 +10,7 @@ import { getAppLanguage } from "@/lib/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { createClient } from "@/lib/supabase/server";
 import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
+import { getCheckinAdminStrings } from "@/lib/vacation-rentals/checkin-admin-i18n";
 import { getVacationRentalStrings, vacationRentalsEnabled, type VacationRentalStrings } from "@/lib/vacation-rentals/i18n";
 import { doubleBookings, unitStatus, viennaCap, type Occupancy } from "@/lib/vacation-rentals/portfolio";
 import { loadPortfolio, type VrFeed, type VrProperty, type VrUnit } from "@/server/vacation-rentals/portfolio";
@@ -91,7 +92,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const conflicts = doubleBookings(data.occupancy, today);
   const unitNumber = new Map(data.units.map((u) => [u.id, u.number]));
   const tt = getTurnoverStrings(language);
-  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, none: tt.none };
+  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours };
   const unassigned = data.units.filter((u) => !u.propertyId || !data.properties.some((p) => p.id === u.propertyId));
 
   const unitCard = (unit: VrUnit, property: VrProperty | null) => (
@@ -329,7 +330,7 @@ function PropertyForm({
   t: VacationRentalStrings;
   property: VrProperty | null;
   members: MemberDirectoryEntry[];
-  cleanerLabels: { defaultCleaner: string; cleaningContact: string; none: string };
+  cleanerLabels: { defaultCleaner: string; cleaningContact: string; none: string; revealHours: string };
 }) {
   const f = t.fields;
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
@@ -368,6 +369,7 @@ function PropertyForm({
         </select>
       </label>
       {field("cleaning_contact", cleanerLabels.cleaningContact, property?.cleaning_contact)}
+      {field("code_reveal_hours", cleanerLabels.revealHours, String(property?.code_reveal_hours ?? 24), { type: "number", min: 0, max: 168 })}
       <div className="grid grid-cols-2 gap-2">
         {field("wifi_name", f.wifiName, property?.wifi_name)}
         {field("wifi_password", f.wifiPassword, property?.wifi_password, { autoComplete: "off" })}

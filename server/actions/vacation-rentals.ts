@@ -17,6 +17,13 @@ import { ensureTurnoverJobs } from "@/server/vacation-rentals/turnover";
 import { loadMemberDirectory } from "@/server/members/directory";
 import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
 import { hasPermission } from "@/lib/auth/permissions";
+import { headers } from "next/headers";
+import { mailConfigured, sendMail } from "@/lib/mail/send";
+import { resolveHotelRecipient } from "@/lib/mail/booking-confirmation";
+import { buildCheckinLinkMail } from "@/lib/vacation-rentals/checkin-mail";
+import { getCheckinAdminStrings } from "@/lib/vacation-rentals/checkin-admin-i18n";
+import { resolveCheckinLanguage } from "@/lib/vacation-rentals/self-checkin-i18n";
+import { createGuestCardsForReservation } from "@/server/actions/guest-cards";
 import { formString } from "@/server/actions/helpers";
 import type { Json } from "@/types/database";
 
@@ -45,6 +52,11 @@ function cents(value: string): number | null {
   if (!v) return null;
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN;
+}
+
+function revealHours(value: string): number {
+  const n = Number(value.trim());
+  return Number.isFinite(n) && value.trim() ? Math.min(168, Math.max(0, Math.round(n))) : 24;
 }
 
 /** Module switch (hotels.settings.modules.vacationRentals). */
@@ -99,6 +111,7 @@ export async function saveVacationProperty(formData: FormData) {
   const phase2 = {
     cleaner_user_id: cleaner && members.some((m) => m.user_id === cleaner) ? cleaner : null,
     cleaning_contact: optional(formString(formData, "cleaning_contact")),
+    code_reveal_hours: revealHours(formString(formData, "code_reveal_hours")),
   };
   const write = (values: Record<string, unknown>) => {
     const table = supabase.from("vr_properties" as never) as any;
@@ -295,4 +308,82 @@ export async function assignTurnover(formData: FormData) {
       });
   if (error) redirect(cleaningBack({ error: error.message }));
   cleaningDone(tt.assigned);
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: self check-in links.
+
+const CHECKIN_PATH = "/apartments/checkin";
+const checkinBack = (params: Record<string, string>) => `${CHECKIN_PATH}?${new URLSearchParams(params).toString()}`;
+
+async function checkinContext() {
+  const tc = getCheckinAdminStrings(await getAppLanguage());
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) redirect("/dashboard");
+  if (!["owner", "manager", "front_office"].includes(membership.role)) redirect(checkinBack({ error: tc.forbidden }));
+  return { tc, user, hotel: membership.hotel, supabase: await createClient() };
+}
+
+async function ensureCheckinLink(supabase: any, hotelId: string, reservationId: string, userId: string): Promise<{ token?: string; error?: string }> {
+  const { data: reservation } = await supabase.from("reservations").select("id").eq("hotel_id", hotelId).eq("id", reservationId).maybeSingle();
+  if (!reservation) return { error: "not_found" };
+  // Every occupant needs a registration card for the guest to fill in.
+  await createGuestCardsForReservation(reservationId, CHECKIN_PATH);
+  const links = supabase.from("vr_checkin_links" as never) as any;
+  const { data: existing, error: readError } = await links.select("token").eq("hotel_id", hotelId).eq("reservation_id", reservationId).maybeSingle();
+  if (readError) return { error: readError.message };
+  if (existing?.token) return { token: existing.token };
+  const token = randomBytes(20).toString("hex");
+  const { error } = await links.insert({ hotel_id: hotelId, reservation_id: reservationId, token, created_by: userId });
+  if (error) return { error: error.message };
+  return { token };
+}
+
+export async function createCheckinLink(formData: FormData) {
+  const { tc, user, hotel, supabase } = await checkinContext();
+  const reservationId = formString(formData, "reservation_id");
+  if (!UUID.test(reservationId)) redirect(checkinBack({ error: tc.invalid }));
+  const result = await ensureCheckinLink(supabase, hotel.id, reservationId, user.id);
+  if (result.error) redirect(checkinBack({ error: result.error === "not_found" ? tc.invalid : tc.unavailable }));
+  revalidatePath(CHECKIN_PATH);
+  redirect(checkinBack({ message: tc.created }));
+}
+
+export async function sendCheckinLink(formData: FormData) {
+  const { tc, user, hotel, supabase } = await checkinContext();
+  const reservationId = formString(formData, "reservation_id");
+  if (!UUID.test(reservationId)) redirect(checkinBack({ error: tc.invalid }));
+  if (!mailConfigured()) redirect(checkinBack({ error: tc.mailOff }));
+  const { data: reservation } = await (supabase as any)
+    .from("reservations")
+    .select("id, check_in, guests(first_name, last_name, email)")
+    .eq("hotel_id", hotel.id)
+    .eq("id", reservationId)
+    .maybeSingle();
+  const email = reservation?.guests?.email as string | undefined;
+  if (!reservation || !email) redirect(checkinBack({ error: tc.noEmail }));
+  const link = await ensureCheckinLink(supabase, hotel.id, reservationId, user.id);
+  if (!link.token) redirect(checkinBack({ error: tc.unavailable }));
+  const language = resolveCheckinLanguage(null, (hotel as { default_language?: string }).default_language);
+  const url = `${await appOrigin()}/checkin/${link.token}`;
+  const mail = buildCheckinLinkMail({
+    language,
+    hotelName: hotel.name,
+    guestName: [reservation.guests?.first_name, reservation.guests?.last_name].filter(Boolean).join(" "),
+    arrival: new Intl.DateTimeFormat(language === "tr" ? "tr-TR" : language === "en" ? "en-GB" : "de-AT", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${reservation.check_in}T00:00:00Z`)),
+    url,
+  });
+  const sent = await sendMail({ to: email, ...mail, replyTo: resolveHotelRecipient(hotel.settings, (hotel as { contact_email?: string | null }).contact_email) });
+  if (!sent.sent) redirect(checkinBack({ error: sent.error ?? tc.mailOff }));
+  await (supabase.from("vr_checkin_links" as never) as any).update({ sent_at: new Date().toISOString() }).eq("hotel_id", hotel.id).eq("reservation_id", reservationId);
+  revalidatePath(CHECKIN_PATH);
+  redirect(checkinBack({ message: tc.sent.replace("{email}", email) }));
+}
+
+async function appOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+  if (configured) return configured;
+  const h = await headers();
+  return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? "app.fures.tech"}`;
 }

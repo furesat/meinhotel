@@ -25,6 +25,7 @@ export type VrProperty = {
   cleaning_fee_cents: number | null;
   cleaner_user_id?: string | null;
   cleaning_contact?: string | null;
+  code_reveal_hours?: number | null;
   notes: string | null;
 };
 
