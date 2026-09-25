@@ -4,15 +4,32 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { missingGuestCardFields } from "@/lib/guest-cards/status";
+import { missingGuestCardFieldsFor } from "@/lib/guest-cards/status";
 import { guestCardIdSchema, guestCardUpdateSchema } from "@/lib/validations/guest-cards";
 import { actionError, formString } from "@/server/actions/helpers";
 
 async function currentHotelId(errorPath = "/reservations") {
+  return (await currentHotelScope(errorPath)).hotelId;
+}
+
+async function currentHotelScope(errorPath = "/reservations") {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) actionError(errorPath, "Create a hotel first.");
-  return hotel.id;
+  return { hotelId: hotel.id, country: (hotel as { country?: string | null }).country ?? null };
+}
+
+// Columns added by 20260926120000_guest_card_austria.sql. Writes that carry
+// them retry without them while the migration is not applied yet.
+const AUSTRIAN_CARD_COLUMNS = ["document_issue_date", "document_issued_by"] as const;
+function isMissingAustrianColumnError(error: { message?: string } | null | undefined) {
+  const message = error?.message ?? "";
+  return AUSTRIAN_CARD_COLUMNS.some((column) => message.includes(column)) && /does not exist|schema cache|could not find/i.test(message);
+}
+function withoutAustrianColumns<T extends Record<string, unknown>>(row: T): T {
+  const copy = { ...row };
+  for (const column of AUSTRIAN_CARD_COLUMNS) delete copy[column];
+  return copy;
 }
 
 function revalidateOccupantScreens(roomId?: string | null, _reservationId?: string | null) {
@@ -25,10 +42,10 @@ function revalidateOccupantScreens(roomId?: string | null, _reservationId?: stri
 }
 
 export async function createGuestCardForStayGuest(stayGuestId: string, returnTo = "/reservations") {
-  const hotelId = await currentHotelId(returnTo);
+  const { hotelId, country: hotelCountry } = await currentHotelScope(returnTo);
   const supabase = await createClient();
   const { data: stayGuest, error } = await (supabase.from("stay_guests" as never) as any)
-    .select("id, hotel_id, reservation_id, room_stay_id, guest_id, role, age_at_checkin, arrival_date, departure_date, room_stays(room_id), guests(first_name, last_name, date_of_birth, nationality, document_type, document_number, address_line, city, zip, country, marketing_consent)")
+    .select("id, hotel_id, reservation_id, room_stay_id, guest_id, role, age_at_checkin, arrival_date, departure_date, room_stays(room_id), guests(*)")
     .eq("hotel_id", hotelId)
     .eq("id", stayGuestId)
     .maybeSingle();
@@ -54,9 +71,31 @@ export async function createGuestCardForStayGuest(stayGuestId: string, returnTo 
     arrival_date: stayGuest.arrival_date,
     departure_date: stayGuest.departure_date,
     marketing_consent: Boolean(guest?.marketing_consent),
-    missing_required_fields: missingGuestCardFields({ role: stayGuest.role, age_at_checkin: stayGuest.age_at_checkin, legal_first_name: guest?.first_name, legal_last_name: guest?.last_name, birth_date: guest?.date_of_birth, nationality: guest?.nationality, document_type: guest?.document_type, document_number: guest?.document_number, arrival_date: stayGuest.arrival_date, departure_date: stayGuest.departure_date }),
+    document_issue_date: guest?.document_issue_date ?? null,
+    document_issued_by: guest?.document_issued_by ?? null,
+    missing_required_fields: missingGuestCardFieldsFor(hotelCountry, {
+      role: stayGuest.role,
+      age_at_checkin: stayGuest.age_at_checkin,
+      legal_first_name: guest?.first_name,
+      legal_last_name: guest?.last_name,
+      birth_date: guest?.date_of_birth,
+      nationality: guest?.nationality,
+      document_type: guest?.document_type,
+      document_number: guest?.document_number,
+      document_issue_date: guest?.document_issue_date,
+      document_issued_by: guest?.document_issued_by,
+      address_line: guest?.address_line,
+      city: guest?.city,
+      zip: guest?.zip,
+      country: guest?.country,
+      arrival_date: stayGuest.arrival_date,
+      departure_date: stayGuest.departure_date,
+    }),
   };
-  const { error: insertError } = await (supabase.from("guest_cards" as never) as any).upsert(payload, { onConflict: "stay_guest_id" });
+  const cards = supabase.from("guest_cards" as never) as any;
+  let { error: insertError } = await cards.upsert(payload, { onConflict: "stay_guest_id" });
+  if (isMissingAustrianColumnError(insertError))
+    ({ error: insertError } = await (supabase.from("guest_cards" as never) as any).upsert(withoutAustrianColumns(payload), { onConflict: "stay_guest_id" }));
   if (insertError) actionError(returnTo, insertError.message);
   revalidateOccupantScreens(stayGuest.room_stays?.room_id, stayGuest.reservation_id);
 }
@@ -103,7 +142,7 @@ export async function createGuestCardsForReservationAction(formData: FormData) {
 }
 
 export async function updateGuestCard(formData: FormData) {
-  const hotelId = await currentHotelId();
+  const { hotelId, country: hotelCountry } = await currentHotelScope();
   const parsed = guestCardUpdateSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) actionError("/reservations", parsed.error.issues[0]?.message ?? "Invalid guest card.");
   const supabase = await createClient();
@@ -115,22 +154,42 @@ export async function updateGuestCard(formData: FormData) {
   if (fetchError) actionError("/reservations", fetchError.message);
   if (!card) actionError("/reservations", "Guest card not found.");
   const stayGuest = Array.isArray(card.stay_guests) ? card.stay_guests[0] : card.stay_guests;
-  const missing = missingGuestCardFields({ role: stayGuest?.role ?? "ACCOMPANYING", age_at_checkin: stayGuest?.age_at_checkin, ...parsed.data });
+  const missing = missingGuestCardFieldsFor(hotelCountry, { role: stayGuest?.role ?? "ACCOMPANYING", age_at_checkin: stayGuest?.age_at_checkin, ...parsed.data });
   const { id, ...update } = parsed.data;
-  const { error } = await (supabase.from("guest_cards" as never) as any).update({ ...update, missing_required_fields: missing, completion_status: missing.length ? "DRAFT" : "COMPLETED", completed_at: missing.length ? null : new Date().toISOString() }).eq("id", id).eq("hotel_id", hotelId);
+  const row = { ...update, missing_required_fields: missing, completion_status: missing.length ? "DRAFT" : "COMPLETED", completed_at: missing.length ? null : new Date().toISOString() };
+  let { error } = await (supabase.from("guest_cards" as never) as any).update(row).eq("id", id).eq("hotel_id", hotelId);
+  if (isMissingAustrianColumnError(error))
+    ({ error } = await (supabase.from("guest_cards" as never) as any).update(withoutAustrianColumns(row)).eq("id", id).eq("hotel_id", hotelId));
   if (error) actionError("/reservations", error.message);
   revalidateOccupantScreens(card.room_stays?.room_id, card.reservation_id);
 }
 
 export async function completeGuestCard(formData: FormData) {
-  const hotelId = await currentHotelId();
+  const { hotelId, country: hotelCountry } = await currentHotelScope();
   const parsed = guestCardIdSchema.safeParse({ id: formString(formData, "id") });
   if (!parsed.success) actionError("/reservations", "Invalid guest card.");
   const supabase = await createClient();
   const { data: card } = await (supabase.from("guest_cards" as never) as any).select("*, room_stays(room_id), stay_guests(role, age_at_checkin)").eq("hotel_id", hotelId).eq("id", parsed.data.id).maybeSingle();
   if (!card) actionError("/reservations", "Guest card not found.");
   const stayGuest = Array.isArray(card.stay_guests) ? card.stay_guests[0] : card.stay_guests;
-  const missing = missingGuestCardFields({ role: stayGuest?.role ?? "ACCOMPANYING", age_at_checkin: stayGuest?.age_at_checkin, legal_first_name: card.legal_first_name, legal_last_name: card.legal_last_name, birth_date: card.birth_date, nationality: card.nationality, document_type: card.document_type, document_number: card.document_number, arrival_date: card.arrival_date, departure_date: card.departure_date });
+  const missing = missingGuestCardFieldsFor(hotelCountry, {
+    role: stayGuest?.role ?? "ACCOMPANYING",
+    age_at_checkin: stayGuest?.age_at_checkin,
+    legal_first_name: card.legal_first_name,
+    legal_last_name: card.legal_last_name,
+    birth_date: card.birth_date,
+    nationality: card.nationality,
+    document_type: card.document_type,
+    document_number: card.document_number,
+    document_issue_date: card.document_issue_date,
+    document_issued_by: card.document_issued_by,
+    address_line: card.address_line,
+    city: card.city,
+    zip: card.zip,
+    country: card.country,
+    arrival_date: card.arrival_date,
+    departure_date: card.departure_date,
+  });
   if (missing.length) actionError("/reservations", `Guest card is missing: ${missing.join(", ")}.`);
   const { error } = await (supabase.from("guest_cards" as never) as any).update({ completion_status: "COMPLETED", police_status: "READY", missing_required_fields: [], completed_at: new Date().toISOString() }).eq("id", card.id).eq("hotel_id", hotelId);
   if (error) actionError("/reservations", error.message);

@@ -142,4 +142,15 @@ Modüller:
     yüzdesi (Viyana), çocuk muafiyeti, konaklama başına gece tavanı; ayarı
     Ayarlar → Fatura & Vergi.
 - **Yön:** hedef pazar Avusturya. KBS (Türkiye) beklemede.
+- **Bölüm 11 — Gästeverzeichnis (Avusturya Meldegesetz)** ✅:
+  - Hata: kayıt kartı zorunlu alanları Avusturya'ya uymuyordu — Avusturya
+    vatandaşından da belge istiyor, ikamet adresini (Wohnsitz) hiç istemiyor,
+    yabancının belge veriliş tarihi / veren makamı için alan yoktu.
+  - `missingGuestCardFieldsFor(ülke)`: otel AT ise Gästeverzeichnis kuralları
+    (herkese ad/doğum/uyruk; ana misafire ikamet; yabancı ana misafire belge
+    türü/no/veriliş tarihi/makam; beraberindekilere yalnızca ad/doğum/uyruk).
+  - `/guest-register`: aylık Gästeverzeichnis, eksik alan kontrolü,
+    Nächtigungen (vergiye tabi / muaf) ve kişi-gece Ortstaxe toplamı, CSV.
+  - Sonraki adım: eyalete göre elektronik iletim (Tourismusverband /
+    Gemeinde arayüzleri) ve RKSV (kasa imzası).
 

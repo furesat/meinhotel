@@ -15,6 +15,7 @@ const policeStates = ["NOT_READY", "READY", "SENT", "ACCEPTED", "REJECTED"] as c
 const guestCardFields = [
   ["legal_first_name", "text"], ["legal_last_name", "text"], ["birth_date", "date"],
   ["nationality", "text"], ["document_type", "text"], ["document_number", "text"],
+  ["document_issue_date", "date"], ["document_issued_by", "text"],
   ["address_line", "text"], ["city", "text"], ["zip", "text"], ["country", "text"],
   ["arrival_date", "date"], ["departure_date", "date"],
 ] as const;
