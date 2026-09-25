@@ -344,6 +344,9 @@ export function ReservationDetail({
                 reservationId={reservation.id}
                 status={reservation.status}
                 roomId={reservation.room_id}
+                checkIn={reservation.check_in}
+                checkOut={reservation.check_out}
+                today={today}
                 title={formatGuestName(reservation.guests)}
                 folioLocked={reservation.folio_locked}
                 pristineDeletable={pristineDeletable}

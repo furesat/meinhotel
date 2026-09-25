@@ -376,6 +376,7 @@ function RoomRackCard({
         roomId={stay.room_id}
         checkIn={stay.check_in}
         checkOut={stay.check_out}
+        today={today}
         folioLocked={stay.folio_locked}
         guestName={formatGuestName(stay.guests)}
         email={stay.guests?.email}

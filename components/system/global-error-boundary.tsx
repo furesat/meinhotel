@@ -2,6 +2,7 @@
 
 import React from "react";
 import { logSystemError } from "@/lib/system-error-logging";
+import { reloadIfStaleDeployment } from "@/lib/system/stale-deployment";
 
 type Props = {
   children: React.ReactNode;
@@ -16,6 +17,7 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
   state: State = { hasError: false };
 
   private handleWindowError = (event: ErrorEvent) => {
+    if (reloadIfStaleDeployment(event.error ?? event.message)) return;
     const target = event.target as HTMLElement | null;
     const resourceUrl = target && "src" in target ? String((target as HTMLScriptElement | HTMLImageElement).src || "") : target && "href" in target ? String((target as HTMLLinkElement).href || "") : "";
     logSystemError({
@@ -30,6 +32,7 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
 
   private handleUnhandledRejection = (event: PromiseRejectionEvent) => {
     const reason = event.reason;
+    if (reloadIfStaleDeployment(reason)) return;
     logSystemError({
       error_type: "UNHANDLED_REJECTION",
       message: reason instanceof Error ? reason.message : typeof reason === "string" ? reason : "Unhandled promise rejection.",
@@ -53,6 +56,7 @@ export class GlobalErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    if (reloadIfStaleDeployment(error)) return;
     logSystemError({
       error_type: "UI_CRASH",
       message: error.message,

@@ -9,6 +9,11 @@ export const metadata: Metadata = {
   title: "MeinHotel — MyHotel PMS",
   description: "MeinHotel — multi-tenant hotel property management system",
   icons: { icon: "/icon.png", apple: "/apple-icon.png" },
+  // iOS Safari otherwise rewrites phone numbers / dates / addresses into
+  // links before React hydrates, which breaks hydration (React error #418)
+  // on every screen showing a guest phone or the hotel's address. Explicit
+  // tel:/mailto: links keep working.
+  formatDetection: { telephone: false, date: false, address: false, email: false },
 };
 
 // Explicit mobile viewport: proper device-width scaling and pinch-zoom kept
