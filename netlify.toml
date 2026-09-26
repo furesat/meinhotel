@@ -23,7 +23,7 @@
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 
-# Scheduled functions (netlify/functions/*.mts), e.g. vr-sync: every 15 min
+# Scheduled functions (netlify/functions/*.mts), e.g. vr-sync: hourly
 # the Ferienwohnungen iCal sync + turnover plan (POST /api/cron/vr-sync).
 [functions]
   directory = "netlify/functions"

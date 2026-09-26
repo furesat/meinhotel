@@ -12,7 +12,7 @@ import { runAutoCheckinLinks, runOwnerStatements } from "@/server/vacation-renta
 
 export const dynamic = "force-dynamic";
 
-// Scheduled Ferienwohnungen job, every 15 minutes (netlify/functions/vr-sync.mts):
+// Scheduled Ferienwohnungen job, hourly (netlify/functions/vr-sync.mts):
 // 1) pull the stalest iCal feeds of every hotel within a time budget — the
 //    rest follow in the next run;
 // 2) refresh each Objekt hotel's turnover cleaning plan from the new bookings;
@@ -75,7 +75,7 @@ async function run(request: NextRequest) {
       }
       // 4) Guest self check-in links before arrival; 5) monthly owner statements.
       // Everything below is idempotent: what does not fit this run's time budget
-      // is picked up 15 minutes later.
+      // is picked up by the next run.
       if (mailConfigured() && Date.now() - started < BUDGET_MS) {
         const today = hotelToday(hotel.timezone);
         automation.checkinLinks += await runAutoCheckinLinks(service, hotel, today, origin);
