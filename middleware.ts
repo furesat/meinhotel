@@ -79,6 +79,8 @@ export async function middleware(request: NextRequest) {
   // Only this form is public; the resulting PMS session still uses the same
   // protected routes, tenant membership checks and RLS as every other hotel.
   if (pathname === "/demo") return NextResponse.next();
+  // Legal notice must be reachable without signing in.
+  if (pathname === "/impressum") return NextResponse.next();
 
   const { supabaseResponse, user } = await updateSession(request);
 

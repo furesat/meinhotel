@@ -93,6 +93,9 @@ export default async function DemoPage({ searchParams }: Props) {
         <Link href="/login" className="mt-5 inline-block text-sm font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-600 dark:text-indigo-300">
           ← {t.back}
         </Link>
+        <Link href="/impressum" className="mt-5 ml-4 inline-block text-sm text-muted-foreground underline-offset-4 hover:underline">
+          Impressum
+        </Link>
       </section>
     </main>
   );
