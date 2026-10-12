@@ -63,6 +63,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <span className="text-sm font-bold text-indigo-600 dark:text-indigo-300">{demo.title} →</span>
           <span className="text-xs text-muted-foreground">{demo.detail}</span>
         </Link>
+        <p className="mt-5 text-center text-xs">
+          <Link href="/impressum" className="text-muted-foreground underline-offset-4 hover:underline">Impressum</Link>
+        </p>
       </CardContent>
     </Card>
   );
