@@ -76,7 +76,7 @@ export function ReservationForm({
   const checkIn = normalizeDateInput(reservation?.check_in ?? defaults?.check_in);
   const checkOut = normalizeDateInput(reservation?.check_out ?? defaults?.check_out, nextDate(checkIn));
   const f = t.reservationForm;
-  return <form id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
+  return <form id={id} action={action} className={compact ? "grid min-w-0 gap-3" : "grid min-w-0 gap-4 md:grid-cols-4"}>
     {reservation?.id ? <input type="hidden" name="id" value={reservation.id} /> : null}
     {redirectTo ? <input type="hidden" name="redirect_to" value={redirectTo} /> : null}
     <Select name="room_id" label={f.room} defaultValue={reservation?.room_id ?? defaults?.room_id ?? ""}>
@@ -112,9 +112,11 @@ export function ReservationForm({
 }
 
 function Field({ name, label, type = "text", required, defaultValue, min, step, inputMode, placeholder }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string | number; step?: string | number; inputMode?: "numeric" | "decimal" | "text"; placeholder?: string }) {
-  return <div><Label htmlFor={name}>{label}</Label><Input id={name} name={name} type={type} required={required} defaultValue={defaultValue} min={min} step={step} inputMode={inputMode} placeholder={placeholder} /></div>;
+  // min-w-0: grid items default to their content width; iOS date inputs are wide
+  // and pushed the phone form past the screen edge.
+  return <div className="min-w-0"><Label htmlFor={name}>{label}</Label><Input id={name} name={name} type={type} required={required} defaultValue={defaultValue} min={min} step={step} inputMode={inputMode} placeholder={placeholder} className={type === "date" ? "min-w-0 appearance-none" : undefined} /></div>;
 }
 
 function Select(props: { name: string; label: string; required?: boolean; defaultValue?: string; disabled?: boolean; children: React.ReactNode }) {
-  return <div><Label htmlFor={props.name}>{props.label}</Label><select id={props.name} name={props.name} defaultValue={props.defaultValue} required={props.required} disabled={props.disabled} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">{props.children}</select></div>;
+  return <div className="min-w-0"><Label htmlFor={props.name}>{props.label}</Label><select id={props.name} name={props.name} defaultValue={props.defaultValue} required={props.required} disabled={props.disabled} className="flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground">{props.children}</select></div>;
 }

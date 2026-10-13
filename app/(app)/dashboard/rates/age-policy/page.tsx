@@ -31,7 +31,7 @@ export default async function Page() {
         <label className="text-sm"><input type="checkbox" name="counts_as_adult" value="true" /> {t.adult}</label>
         <button className="rounded bg-blue-600 px-3 py-2 text-white md:col-span-6">{t.add}</button>
       </form>
-      <div className="rounded-xl border bg-white">
+      <div className="overflow-x-auto rounded-xl border bg-white">
         <table className="w-full text-sm">
           <tbody>
             {data.map((band: any) => (

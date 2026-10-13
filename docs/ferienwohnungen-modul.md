@@ -74,7 +74,7 @@ sonradan aynı yere takılabilir.
    Gästeverzeichnis satır başına kendi kuralıyla hesaplar, belediyelere göre
    özet + filtre + belediye başına CSV.
 6. **Otomatik senkron**: Netlify Scheduled Function `netlify/functions/vr-sync.mts`
-   her 15 dakikada `POST /api/cron/vr-sync` çağırır (bearer = service role
+   her saat `POST /api/cron/vr-sync` çağırır (bearer = service role
    key'in HMAC'i, ek secret yok; `CRON_SECRET` opsiyonel). En eski iCal
    linkleri zaman bütçesi içinde çekilir, kalanlar sonraki turda; ardından
    objeli otellerin temizlik planı güncellenir.

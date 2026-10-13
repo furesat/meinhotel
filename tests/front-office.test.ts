@@ -109,6 +109,23 @@ test("housekeeping derives each occupied room guest from that room's own in-hous
   assert.notEqual(built[0].state.currentGuest, built[1].state.currentGuest);
 });
 
+test("housekeeping: a guest still checked in after departure keeps the room occupied and due out", () => {
+  const hkRooms: HkRoomInput[] = [
+    { id: "a", number: "102", floor: "1", housekeeping_status: "clean", room_categories: null },
+    { id: "b", number: "103", floor: "1", housekeeping_status: "clean", room_categories: null },
+  ];
+  const stays: HkReservationInput[] = [
+    { room_id: "a", status: "checked_in", check_in: "2026-06-10", check_out: "2026-06-15", guests: { first_name: "Late", last_name: "Guest" } },
+    { room_id: "b", status: "confirmed", check_in: "2026-06-10", check_out: "2026-06-15", guests: null },
+  ];
+  const built = buildHkRooms(hkRooms, stays, "2026-06-20");
+  const overdue = built.find((room) => room.id === "a")!.state;
+  assert.equal(overdue.occupied, true);
+  assert.equal(overdue.departureToday, true);
+  assert.equal(overdue.currentGuest, "Late Guest");
+  assert.equal(built.find((room) => room.id === "b")!.state.occupied, false);
+});
+
 test("checkout date is exclusive for occupancy and overlap semantics", () => {
   const stay = reservation(
     "same-day",

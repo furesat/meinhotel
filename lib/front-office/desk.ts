@@ -40,3 +40,39 @@ export function readDeskBalance(value: unknown): DeskBalance | null {
 export function canCompleteDeskCheckout(input: {status: string; balance: DeskBalance | null; billingReview: boolean; fiscalPending: boolean}) {
   return input.status === 'checked_in' && input.balance !== null && input.balance.open_cents === 0 && !input.billingReview && !input.fiscalPending;
 }
+
+export type StayAlert = { kind: 'overdue'; days: number } | { kind: 'missed_arrival'; days: number } | { kind: 'departs_today' } | { kind: 'arrives_today' } | null;
+
+/**
+ * What the desk must act on for one stay today: an in-house guest past their
+ * departure (not checked out), an expected guest past their arrival (never
+ * checked in), a departure today, or an arrival today.
+ */
+export function stayAlert(r: Pick<FrontOfficeReservation, 'status' | 'check_in' | 'check_out'>, today: string): StayAlert {
+  if (r.status === 'checked_in') {
+    if (r.check_out < today) {
+      const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.check_out}T00:00:00Z`)) / 86_400_000);
+      return { kind: 'overdue', days };
+    }
+    if (r.check_out === today) return { kind: 'departs_today' };
+    return null;
+  }
+  if (r.status === 'confirmed' && r.check_in === today) return { kind: 'arrives_today' };
+  if (r.status === 'confirmed' && r.check_in < today) {
+    // Expected guest who never arrived: check in late, mark no-show or cancel.
+    const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${r.check_in}T00:00:00Z`)) / 86_400_000);
+    return { kind: 'missed_arrival', days };
+  }
+  return null;
+}
+
+// An in-house guest past their departure date (not checked out yet) still
+// occupies the room today: the stay runs until tomorrow for occupancy, so the
+// room is not offered as free and new bookings are not dropped into it. A
+// guest departing today keeps their date, so same-day turnover still works.
+export function occupiedUntil(r: Pick<FrontOfficeReservation, 'status' | 'check_out'>, today: string): string {
+  if (r.status !== 'checked_in' || r.check_out >= today) return r.check_out;
+  const next = new Date(`${today}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}

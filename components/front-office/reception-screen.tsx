@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addDays, getDateRange } from "@/lib/calendar/date-range";
+import { occupiedUntil } from "@/lib/front-office/desk";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { cn } from "@/lib/utils";
 import {
@@ -318,9 +319,9 @@ export function ReceptionScreen({
       reservations.filter(
         (reservation) =>
           reservation.check_in < addDays(startDate, daysInView) &&
-          reservation.check_out >= startDate,
+          occupiedUntil(reservation, today) >= startDate,
       ),
-    [reservations, startDate, daysInView],
+    [reservations, startDate, daysInView, today],
   );
   const operationalReservations = useMemo(
     () =>
@@ -341,7 +342,7 @@ export function ReceptionScreen({
     (reservation) =>
       reservation.status === "checked_in" &&
       reservation.check_in <= today &&
-      reservation.check_out > today,
+      occupiedUntil(reservation, today) > today,
   );
   const occupiedRoomIds = new Set(
     inHouse.map((reservation) => reservation.room_id).filter(Boolean),
@@ -983,7 +984,7 @@ function Timeline({
           reservation.room_id === roomId &&
           activeStatuses.includes(reservation.status) &&
           reservation.check_in < checkOut &&
-          reservation.check_out > checkIn,
+          occupiedUntil(reservation, today) > checkIn,
       ) ||
       // Mirrors pms_room_has_conflict: an active room block also blocks the room.
       roomBlocks.some(
@@ -1417,6 +1418,7 @@ function Timeline({
                     onLockedInteraction={lockedMessage}
                     laneGeometry={laneGeometry}
                     highlighted={reservation.id === highlightId}
+                    today={today}
                   />
                 ),
               )}
@@ -1586,6 +1588,7 @@ function ReservationBar({
   onLockedInteraction,
   laneGeometry,
   highlighted = false,
+  today,
 }: {
   reservation: FrontOfficeReservation;
   dates: string[];
@@ -1602,11 +1605,14 @@ function ReservationBar({
   onLockedInteraction: () => void;
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
   highlighted?: boolean;
+  today?: string;
 }) {
   const ui = receptionStrings[useAppLanguage()];
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
-  const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
+  // An overdue in-house stay is drawn up to today so the room reads occupied.
+  const displayCheckOut = today ? occupiedUntil(reservation, today) : reservation.check_out;
+  const metrics = reservationTimelineMetrics({ ...reservation, check_out: displayCheckOut }, dates, laneWidth);
   const tone = toneFor(reservation, colorMode);
   const isLocked = Boolean(reservation.isLocked ?? reservation.folio_locked);
   const smartBadges = reservationSmartBadges(reservation, ui);
@@ -1715,7 +1721,7 @@ function ReservationBar({
       }}
       disabled={
         reservation.check_in >= visibleEnd ||
-        reservation.check_out <= visibleStart
+        displayCheckOut <= visibleStart
       }
     >
       <span
@@ -1846,7 +1852,7 @@ function RoomGrid({
                 (reservation) =>
                   reservation.room_id === room.id &&
                   reservation.check_in <= today &&
-                  reservation.check_out > today &&
+                  occupiedUntil(reservation, today) > today &&
                   activeStatuses.includes(reservation.status),
               );
               const tone = current
@@ -3081,7 +3087,7 @@ function matchesFilter(
 ) {
   if (filter === "all") return true;
   if (filter === "today")
-    return reservation.check_in <= today && reservation.check_out > today;
+    return reservation.check_in <= today && occupiedUntil(reservation, today) > today;
   if (filter === "tomorrow") return reservation.check_in === tomorrow;
   if (filter === "week")
     return reservation.check_in >= today && reservation.check_in <= weekEnd;

@@ -17,6 +17,11 @@ const de = {
   draft: "Entwurf", confirmed: "Bestätigt",
   unposted: "Nicht verbucht", posted: "Verbucht", adjusted: "Angepasst",
   calculated: "Berechnet", user: "Benutzer",
+  overdue: "Abreise seit {n} Tag(en) überfällig ({date}). Ist der Gast abgereist, bitte auschecken; bleibt er, den Aufenthalt verlängern – sonst bleibt das Zimmer für den nächsten Gast gesperrt.",
+  departsToday: "Abreise heute.",
+  notPosted: "Für {n} verbrachte Nächte ist noch nichts auf dem Folio verbucht – Saldo 0 heißt hier nicht bezahlt. Tagesabschluss ausführen oder den Aufenthalt verbuchen.",
+  guests: "Gäste",
+  missedArrival: "Anreise war vor {n} Tag(en) ({date}), der Gast ist nicht eingecheckt. Ist er da: einchecken. Kam er nicht: No-Show buchen oder stornieren.",
 };
 type DetailText = typeof de;
 const en: DetailText = {
@@ -36,6 +41,11 @@ const en: DetailText = {
   draft: "Draft", confirmed: "Confirmed",
   unposted: "Unposted", posted: "Posted", adjusted: "Adjusted",
   calculated: "Calculated", user: "User",
+  overdue: "Departure overdue by {n} day(s) ({date}). If the guest has left, check them out; if they stay, extend the stay — otherwise the room stays blocked for the next guest.",
+  departsToday: "Departs today.",
+  notPosted: "Nothing is posted to the folio yet for {n} nights already stayed — a 0 balance does not mean paid. Run the night audit or post the stay.",
+  guests: "Guests",
+  missedArrival: "Arrival was {n} day(s) ago ({date}) and the guest is not checked in. If they are here, check them in; if not, mark a no-show or cancel.",
 };
 const tr: DetailText = {
   assignRoom: "Oda ata", cancelReason: "İptal nedeni",
@@ -54,5 +64,10 @@ const tr: DetailText = {
   draft: "Taslak", confirmed: "Onaylandı",
   unposted: "İşlenmedi", posted: "İşlendi", adjusted: "Düzeltildi",
   calculated: "Hesaplandı", user: "Kullanıcı",
+  overdue: "Çıkış {n} gün gecikti ({date}). Misafir ayrıldıysa çıkış yapın; kalıyorsa konaklamayı uzatın — yoksa oda sonraki misafire açılmaz.",
+  departsToday: "Bugün çıkış.",
+  notPosted: "Geçen {n} gece için folyoya henüz hiçbir şey işlenmedi — 0 bakiye ödendi demek değil. Gün sonunu çalıştırın veya konaklamayı işleyin.",
+  guests: "Misafir",
+  missedArrival: "Giriş {n} gün önceydi ({date}) ve misafir check-in yapmadı. Geldiyse check-in yapın; gelmediyse no-show işaretleyin veya iptal edin.",
 };
 export const reservationDetailStrings: Record<AppLanguage, DetailText> = { de, en, tr };

@@ -553,6 +553,11 @@ export const RESERVATION_QUICK_VIEWS: ReservationQuickView[] = [
   },
   { id: "departures-today", label: "Bugün Çıkış", build: () => andGroup(cond("check_out", "today")) },
   {
+    id: "overdue-departures",
+    label: "Geciken Çıkış",
+    build: () => andGroup(cond("status", "eq", "checked_in"), cond("check_out", "before", "__today__")),
+  },
+  {
     id: "pending-arrivals",
     label: "Bekleyen Giriş",
     build: () => andGroup(cond("status", "eq", "confirmed"), cond("check_in", "on_or_before", "__today__")),

@@ -56,9 +56,13 @@ export function buildHkRooms(rooms: HkRoomInput[], reservations: HkReservationIn
 
   return rooms.map((room) => {
     const roomReservations = byRoom.get(room.id) ?? [];
-    const inHouse = roomReservations.find((r) => r.status === "checked_in" && r.check_in <= today && r.check_out > today);
+    // A guest still checked in after their departure date is still in the room
+    // and due out: occupied, with the departure clean pending.
+    const inHouse = roomReservations.find((r) => r.status === "checked_in" && r.check_in <= today && r.check_out > today)
+      ?? roomReservations.find((r) => r.status === "checked_in" && r.check_out < today);
     const arrival = roomReservations.find((r) => r.status === "confirmed" && r.check_in === today);
-    const departure = roomReservations.find((r) => (r.status === "checked_in" || r.status === "confirmed") && r.check_out === today);
+    const departure = roomReservations.find((r) => (r.status === "checked_in" || r.status === "confirmed") && r.check_out === today)
+      ?? roomReservations.find((r) => r.status === "checked_in" && r.check_out < today);
     const nextArrival = roomReservations
       .filter((r) => r.status === "confirmed" && r.check_in > today)
       .map((r) => r.check_in)

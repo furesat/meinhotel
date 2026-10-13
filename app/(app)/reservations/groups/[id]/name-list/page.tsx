@@ -79,8 +79,8 @@ export default async function GroupNameListPage({ params }: PageProps) {
         </dl>
       </header>
 
-      <section className="overflow-hidden rounded-2xl border bg-card print:rounded-none print:border-slate-300">
-        <table className="w-full border-collapse text-sm">
+      <section className="overflow-x-auto rounded-2xl border bg-card print:overflow-visible print:rounded-none print:border-slate-300">
+        <table className="w-full min-w-[40rem] border-collapse text-sm print:min-w-0">
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted-foreground print:bg-white">
             <tr>
               <th className="border-b p-3">{t.reservationGroups.room}</th>

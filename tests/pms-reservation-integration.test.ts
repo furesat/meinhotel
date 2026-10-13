@@ -56,6 +56,7 @@ const INVOICE_FOLIO_EXTRAS_SQL = path.join(process.cwd(), "supabase", "tests", "
 const RKSV_READY_SQL = path.join(process.cwd(), "supabase", "tests", "rksv_ready.sql");
 const VACATION_RENTALS_SQL = path.join(process.cwd(), "supabase", "tests", "vacation_rentals.sql");
 const VR_OPERATIONS_SQL = path.join(process.cwd(), "supabase", "tests", "vr_operations.sql");
+const CHECKIN_ROOM_OCCUPIED_SQL = path.join(process.cwd(), "supabase", "tests", "checkin_room_occupied.sql");
 const ROLE_AUTHZ_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_role_authorization.sql");
 const AUTHZ_HARDENING_SQL = path.join(process.cwd(), "supabase", "tests", "front_office_authz_hardening.sql");
 const OCCUPANT_CONTEXT_SQL = path.join(process.cwd(), "supabase", "tests", "reservation_occupant_context.sql");
@@ -494,6 +495,14 @@ run("Ferienwohnungen: portfolio, https iCal feeds, channel bookings block PMS an
   assert.match(output, /PASS VR portfolio, https feeds, channel blocks/);
   assert.match(output, /PASS VR public booking respects channel bookings/);
   assert.match(output, /PASS VR export tokens/);
+});
+
+run("check-in is refused while the previous guest is still in the room", () => {
+  applyHarness();
+  const res = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", CHECKIN_ROOM_OCCUPIED_SQL], { encoding: "utf8" });
+  const output = `${res.stdout ?? ""}${res.stderr ?? ""}`;
+  assert.equal(res.status, 0, `psql exited ${res.status}:\n${output}`);
+  assert.match(output, /PASS CO room occupied check-in/);
 });
 
 run("Ferienwohnungen operations: turnover jobs, self check-in links, owner entries, municipal city tax, deposits, cleaning digest, owner portal, automation", () => {

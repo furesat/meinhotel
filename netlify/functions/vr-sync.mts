@@ -1,4 +1,4 @@
-// Netlify Scheduled Function: every 15 minutes, ask the app to run the
+// Netlify Scheduled Function: once an hour, ask the app to run the
 // Ferienwohnungen job (iCal channel sync + turnover cleaning plan).
 // The bearer token is an HMAC of SUPABASE_SERVICE_ROLE_KEY (see
 // lib/vacation-rentals/cron.ts), so no extra secret has to be configured.
@@ -17,4 +17,7 @@ const vrSync = async () => {
 
 export default vrSync;
 
-export const config = { schedule: "*/15 * * * *" };
+// Hourly, not every 15 minutes: each run costs two function invocations on the
+// Netlify free plan, and channel calendars (Airbnb/Booking iCal) refresh
+// hourly on their side anyway. Everything the job does is idempotent.
+export const config = { schedule: "@hourly" };

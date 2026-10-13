@@ -8,7 +8,7 @@ import { useAppLanguage } from '@/components/i18n/language-context';
 import { useCurrentRole } from '@/components/auth/current-role';
 import { hasPermission } from '@/lib/auth/permissions';
 import { deskStrings } from '@/lib/front-office/desk-i18n';
-import { deskFilters, deskMatches, searchDesk, type DeskFilter } from '@/lib/front-office/desk';
+import { deskFilters, deskMatches, searchDesk, stayAlert, type DeskFilter, type StayAlert } from '@/lib/front-office/desk';
 import { guestDisplayName, type FrontOfficeReservation } from '@/lib/front-office/metrics';
 import { useRealtimeSync } from '@/lib/supabase/use-realtime-sync';
 
@@ -70,19 +70,62 @@ export function ReceptionDesk({ reservations, today, hotelId, children }: { rese
         <p role={remote.error ? 'alert' : 'status'}>{remote.loading ? s.searching : remote.error ? s.searchFailed : `${offset + (rows.length ? 1 : 0)}–${offset+rows.length}`}</p>
         <div className="flex gap-2"><button className={button} disabled={!offset || remote.loading} onClick={()=>setOffset(Math.max(0,offset-50))}>{s.previous}</button><button className={button} disabled={!remote.hasMore || remote.loading} onClick={()=>setOffset(offset+50)}>{s.next}</button></div>
       </div>}
-      <div className="max-h-[calc(100dvh-20rem)] min-h-40 overflow-auto">
+      {/* Phone: one card per stay (the table needs horizontal scrolling there). */}
+      <ul className="space-y-2 px-3 pb-3 sm:hidden">
+        {rows.map(r => {
+          const alert = stayAlert(r, today);
+          return <li key={r.id}>
+            <Link data-desk-reservation={r.id} href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false} className={'block rounded-xl border p-3 active:bg-[var(--pms-card2)] ' + (alert?.kind === 'overdue' ? 'border-red-300 bg-red-50/60' : alert?.kind === 'missed_arrival' ? 'border-orange-300 bg-orange-50/60' : 'border-[var(--pms-border)]')}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{guestDisplayName(r.guests)}</p>
+                  <p className="text-xs tabular-nums text-[var(--pms-text-dim)]">{formatDeskDate(r.check_in)} → {formatDeskDate(r.check_out)} · {s.nights.replace('{n}', String(stayNights(r.check_in, r.check_out)))}</p>
+                </div>
+                <span className="shrink-0 text-2xl font-bold tabular-nums">{r.rooms?.number ?? '—'}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <StatusPill status={r.status} label={s.states[r.status]} />
+                {alert ? <AlertPill alert={alert} s={s} /> : null}
+                {!r.rooms?.number ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{s.noRoom}</span> : null}
+              </div>
+              {(r.guests?.internal_warning || r.guests?.blacklist || r.notes) && <p className="mt-1 truncate text-xs text-amber-700">{s.warning}: {r.guests?.internal_warning || r.notes || s.review}</p>}
+            </Link>
+          </li>;
+        })}
+      </ul>
+      <div className="hidden max-h-[calc(100dvh-20rem)] min-h-40 overflow-auto sm:block">
         <table className="w-full text-left text-sm">
           <thead className="sticky top-0 bg-[var(--pms-card2)] text-xs"><tr>{[s.room,s.guest,s.stay,s.status,s.account].map(h => <th key={h} scope="col" className="px-3 py-2">{h}</th>)}</tr></thead>
-          <tbody>{rows.map(r => <tr key={r.id} className="border-t border-[var(--pms-border)] hover:bg-[var(--pms-card2)]">
+          <tbody>{rows.map(r => { const alert = stayAlert(r, today); return <tr key={r.id} className="border-t border-[var(--pms-border)] hover:bg-[var(--pms-card2)]">
             <td className="px-3 py-2 text-base font-bold tabular-nums">{r.rooms?.number ?? s.noRoom}</td>
             <td className="px-3 py-2"><Link data-desk-reservation={r.id} className="font-semibold underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500" href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false}>{guestDisplayName(r.guests)}</Link><span className="ml-2 text-xs text-[var(--pms-text-dim)]">{r.id.slice(0,8)}</span>{(r.guests?.internal_warning || r.guests?.blacklist || r.notes) && <p className="max-w-md truncate text-xs text-amber-700">{s.warning}: {r.guests?.internal_warning || r.notes || s.review}</p>}</td>
             <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">{r.check_in}<br/>{r.check_out}</td>
-            <td className="px-3 py-2"><span className={'rounded px-2 py-1 text-xs font-semibold ' + (r.status === 'checked_in' ? r.check_out <= today ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900' : 'bg-slate-100 text-slate-700')}>{s.states[r.status]}</span></td>
+            <td className="px-3 py-2"><div className="flex flex-col items-start gap-1"><StatusPill status={r.status} label={s.states[r.status]} />{alert ? <AlertPill alert={alert} s={s} /> : null}</div></td>
             <td className="px-3 py-2"><Link className={button + ' inline-block whitespace-nowrap'} href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false}>{s.open}</Link></td>
-          </tr>)}</tbody>
+          </tr>; })}</tbody>
         </table>
-        {!rows.length && !(globalSearch && (remote.loading || remote.error)) && <p role="status" className="p-8 text-center text-sm">{s.empty}</p>}
       </div>
+      {!rows.length && !(globalSearch && (remote.loading || remote.error)) && <p role="status" className="p-8 text-center text-sm">{s.empty}</p>}
     </>}
   </section>;
+}
+
+function stayNights(checkIn: string, checkOut: string) {
+  return Math.max(0, Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86_400_000));
+}
+
+function formatDeskDate(date: string) {
+  return `${date.slice(8, 10)}.${date.slice(5, 7)}.`;
+}
+
+function StatusPill({ status, label }: { status: string; label: string }) {
+  const tone = status === 'checked_in' ? 'bg-blue-100 text-blue-900' : status === 'confirmed' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700';
+  return <span className={'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ' + tone}>{label}</span>;
+}
+
+function AlertPill({ alert, s }: { alert: Exclude<StayAlert, null>; s: (typeof deskStrings)['tr'] }) {
+  if (alert.kind === 'overdue') return <span className="whitespace-nowrap rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{s.overdue.replace('{n}', String(alert.days))}</span>;
+  if (alert.kind === 'missed_arrival') return <span className="whitespace-nowrap rounded-full bg-orange-500 px-2 py-0.5 text-xs font-semibold text-white">{s.missedArrival.replace('{n}', String(alert.days))}</span>;
+  if (alert.kind === 'departs_today') return <span className="whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{s.departsToday}</span>;
+  return <span className="whitespace-nowrap rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">{s.arrivesToday}</span>;
 }

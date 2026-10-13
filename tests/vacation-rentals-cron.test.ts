@@ -20,7 +20,7 @@ test("cron authorization: HMAC of the service key, optional CRON_SECRET", () => 
 test("the Netlify scheduler signs with the same context string", () => {
   const source = readFileSync("netlify/functions/vr-sync.mts", "utf8");
   assert.ok(source.includes(`"${CRON_TOKEN_CONTEXT}"`));
-  assert.match(source, /schedule: "\*\/15 \* \* \* \*"/);
+  assert.match(source, /schedule: "@hourly"/);
 });
 
 test("pickDueFeeds: never-synced first, then stalest, skip fresh, cap", () => {

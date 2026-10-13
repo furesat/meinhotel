@@ -42,7 +42,7 @@ import {
 import type { ReferenceEntityKey, ReferenceOption } from "@/lib/reference-management/types";
 
 const CONTROL =
-  "h-10 w-full rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm text-[var(--pms-text)] outline-none focus:border-[var(--pms-accent)]";
+  "h-10 w-full min-w-0 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] px-3 text-sm text-[var(--pms-text)] outline-none focus:border-[var(--pms-accent)]";
 const ACTION_BTN =
   "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--pms-border)] bg-[var(--pms-card2)] text-[var(--pms-text-dim)] transition-colors hover:bg-[var(--pms-card)] hover:text-[var(--pms-text)] disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -269,7 +269,7 @@ export function ManagedReferenceField({
       required={required}
       aria-label={label}
       onChange={(event) => selectId(event.target.value)}
-      className={cn(CONTROL, (selectedInactive || selectedMissing) && "border-[var(--pms-amber)]")}
+      className={cn(CONTROL, "flex-1", (selectedInactive || selectedMissing) && "border-[var(--pms-amber)]")}
     >
       <option value="">{placeholder ?? strings.actions.selectPlaceholder}</option>
       {listForNew.map((option) => (
@@ -287,7 +287,7 @@ export function ManagedReferenceField({
   );
 
   const searchPicker = (
-    <div ref={searchRef} className="relative flex-1">
+    <div ref={searchRef} className="relative min-w-0 flex-1">
       {selectedOption ? (
         <div
           className={cn(
@@ -399,7 +399,7 @@ export function ManagedReferenceField({
   const hasOverflow = Boolean(descriptor.fullCardRoute) || descriptor.supportsDeactivate;
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-1 flex items-center gap-2">
         <label htmlFor={`ref-${name}`} className="block text-sm font-medium text-[var(--pms-text)]">
           {label}
@@ -413,7 +413,7 @@ export function ManagedReferenceField({
       </div>
       {/* Canonical value the parent form submits (preserved even while resolving). */}
       <input type="hidden" name={name} value={selectedId} />
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         {descriptor.listMode === "search" ? searchPicker : smallPicker}
         {showActions ? (
           <div className="flex shrink-0 items-center gap-1.5">
