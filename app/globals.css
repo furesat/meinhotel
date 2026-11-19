@@ -785,3 +785,6 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root textarea {
     min-height: 70svh;
   }
 }
+
+/* Hide the Netlify edge-injected Powered by Netlify overlay, not site UI. */
+#nl-badge-frame { display: none !important; }
