@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { safeHotelTimeZone } from "@/lib/dates/safe-time-zone";
 import {
   BarChart3,
   Calendar,
@@ -228,6 +229,7 @@ export function AppShell({
   children,
   userEmail,
   hotelName,
+  hotelTimezone = "UTC",
   language,
   nav,
   shell,
@@ -236,6 +238,7 @@ export function AppShell({
   children: React.ReactNode;
   userEmail: string;
   hotelName: string | null;
+  hotelTimezone?: string;
   language: AppLanguage;
   nav: NavStrings;
   shell: ShellStrings;
@@ -250,7 +253,7 @@ export function AppShell({
   const [query, setQuery] = useState("");
   const [clock, setClock] = useState("");
   const [today, setToday] = useState("");
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [sidebarState, setSidebarState] = useState<"expanded" | "collapsed">(
     "expanded",
   );
@@ -271,6 +274,7 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
+    try {
     const storedTheme = window.localStorage.getItem(THEME_KEY);
     const storedDensity = window.localStorage.getItem(DENSITY_KEY);
     if (storedTheme === "light" || storedTheme === "dark")
@@ -280,6 +284,12 @@ export function AppShell({
     const storedSidebar = window.localStorage.getItem(SIDEBAR_KEY);
     if (storedSidebar === "expanded" || storedSidebar === "collapsed")
       setSidebarState(storedSidebar);
+    } catch { /* storage may be disabled */ }
+    setPreferencesLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    const timeZone = safeHotelTimeZone(hotelTimezone);
     // Clock and date are set only after mount: server time/locale output and
     // the visitor's browser output differ (timezone, ICU), which would break
     // hydration if rendered on the server.
@@ -290,6 +300,7 @@ export function AppShell({
         new Intl.DateTimeFormat(locale, {
           hour: "2-digit",
           minute: "2-digit",
+          timeZone,
         }).format(new Date()),
       );
       setToday(
@@ -298,24 +309,29 @@ export function AppShell({
           month: "long",
           year: "numeric",
           weekday: "short",
+          timeZone,
         }).format(new Date()),
       );
     };
     tick();
     const id = window.setInterval(tick, 30_000);
     return () => window.clearInterval(id);
-  }, [language]);
+  }, [language, hotelTimezone]);
 
   useEffect(() => {
-    window.localStorage.setItem(SIDEBAR_KEY, sidebarState);
-  }, [sidebarState]);
+    if (!preferencesLoaded) return;
+    try { window.localStorage.setItem(SIDEBAR_KEY, sidebarState); } catch {}
+  }, [preferencesLoaded, sidebarState]);
 
   useEffect(() => {
     document.documentElement.dataset.pmsTheme = theme;
     document.documentElement.dataset.pmsDensity = density;
-    window.localStorage.setItem(THEME_KEY, theme);
-    window.localStorage.setItem(DENSITY_KEY, density);
-  }, [theme, density]);
+    if (!preferencesLoaded) return;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+      window.localStorage.setItem(DENSITY_KEY, density);
+    } catch {}
+  }, [preferencesLoaded, theme, density]);
 
   useEffect(() => {
     setOptimisticPath(null);
@@ -369,7 +385,7 @@ export function AppShell({
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[var(--pms-bg)] font-sans text-[var(--pms-text)] antialiased">
+    <div className="pms-shell flex h-screen flex-col overflow-hidden bg-[var(--pms-bg)] font-sans text-[var(--pms-text)] antialiased">
       <header className="relative z-30 shrink-0 overflow-visible border-b border-[var(--pms-border)] bg-[var(--pms-panel)]">
         <div className="flex min-w-0 items-center gap-2 px-2 py-2 sm:gap-3 sm:px-3 lg:gap-4 lg:px-4 lg:py-2.5">
           <button
@@ -384,6 +400,8 @@ export function AppShell({
           <button
             type="button"
             aria-label={shell.menu}
+            aria-expanded={mobileSidebarOpen}
+            aria-controls="pms-navigation"
             onClick={() => setMobileSidebarOpen(true)}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-lg transition hover:bg-[var(--pms-card)] lg:hidden"
           >
@@ -428,7 +446,7 @@ export function AppShell({
                 className="h-10 w-full rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] pl-10 pr-16 text-sm text-[var(--pms-text)] outline-none placeholder:text-[var(--pms-text-faint)] focus:border-[var(--pms-accent)]"
               />
               <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-[var(--pms-border-strong)] px-2 py-0.5 text-[10px] font-semibold text-[var(--pms-text-dim)]">
-                ⌘K
+                Ctrl/⌘ K
               </span>
             </div>
           </form>
@@ -489,7 +507,7 @@ export function AppShell({
                   type="button"
                   title={shell.commandPalette}
                   aria-label={shell.commandPalette}
-                  onClick={() => setPaletteOpen((value) => !value)}
+                  onClick={() => window.dispatchEvent(new Event("meinhotel:open-command-palette"))}
                   className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-sm leading-none sm:flex"
                 >
                   ⌘
@@ -500,6 +518,7 @@ export function AppShell({
             <form action={logoutAction} className="shrink-0">
               <button
                 type="submit"
+                aria-label={shell.logout}
                 className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-xs font-semibold leading-none text-[var(--pms-text)]"
               >
                 <LogOut className="h-4 w-4 text-rose-400" />
@@ -519,11 +538,13 @@ export function AppShell({
           />
         ) : null}
         <aside
+          id="pms-navigation"
+          aria-label={shell.menu}
           className={cn(
             "fixed inset-y-0 left-0 z-50 flex w-[240px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-[var(--pms-border)] bg-[var(--pms-panel)] px-2.5 py-3 transition-[transform,opacity,width] duration-[250ms] ease-in-out lg:static lg:z-auto",
             mobileSidebarOpen
               ? "translate-x-0 opacity-100"
-              : "-translate-x-full opacity-0 lg:translate-x-0 lg:opacity-100",
+              : "invisible -translate-x-full opacity-0 lg:visible lg:translate-x-0 lg:opacity-100",
             sidebarExpanded ? "lg:w-[240px]" : "lg:w-[72px]",
           )}
         >
@@ -553,6 +574,7 @@ export function AppShell({
                     <Link
                       key={item.href}
                       href={item.href}
+                      aria-current={active ? "page" : undefined}
                       title={!sidebarExpanded ? item.label : undefined}
                       onMouseDown={() => markNavigation(item.href)}
                       onClick={() => markNavigation(item.href)}
@@ -657,54 +679,6 @@ export function AppShell({
         </aside>
 
         <main className="pms-touch-scroll min-w-0 flex-1 overflow-auto bg-[var(--pms-bg)] p-3 text-[length:var(--pms-fs)] sm:p-4">
-          {paletteOpen ? (
-            <button
-              aria-label={shell.closeCommandPalette}
-              className="fixed inset-0 z-40 bg-black/45"
-              onClick={() => setPaletteOpen(false)}
-            >
-              <div
-                className="mx-auto mt-24 w-[min(560px,calc(100vw-2rem))] animate-[popIn_.12s_ease-out] rounded-2xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-3 text-left shadow-[var(--pms-shadow)]"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <div className="mb-2 px-2 text-[10px] uppercase tracking-[0.16em] text-[var(--pms-text-faint)]">
-                  {shell.commandPalette}
-                </div>
-                <div className="grid gap-1">
-                  {[
-                    ["＋", shell.newReservation, "/reservations?selected=new"],
-                    ["⌕", shell.commandGuestRoomSearch, "/reservations"],
-                    [
-                      "→",
-                      shell.commandCheckIn,
-                      "/reservations?filter=arrivals",
-                    ],
-                    [
-                      "←",
-                      shell.commandCheckOut,
-                      "/reservations?filter=departures",
-                    ],
-                    ["▦", shell.commandRoomTimeline, "/reception"],
-                    ["▣", shell.commandDensityGrid, "/room-rack"],
-                    ["≣", shell.commandListView, "/reservations"],
-                    ["€", shell.commandFrontCashPos, "/front-cash"],
-                  ].map(([glyph, label, href]) => (
-                    <Link
-                      key={label}
-                      href={href}
-                      onClick={() => setPaletteOpen(false)}
-                      className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-[var(--pms-text)] hover:bg-[var(--pms-card)]"
-                    >
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--pms-card2)] text-[var(--pms-text-dim)]">
-                        {glyph}
-                      </span>
-                      <span className="flex-1">{label}</span>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            </button>
-          ) : null}
 
           {children}
         </main>

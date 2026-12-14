@@ -296,7 +296,7 @@ export function ContextMenu({
         <div
           role="dialog"
           aria-modal="true"
-          className="fixed inset-x-0 bottom-0 z-50 overflow-hidden rounded-t-3xl border bg-white text-left text-base shadow-xl"
+          className="fixed inset-x-0 bottom-0 z-50 overflow-hidden rounded-t-3xl border bg-card text-card-foreground text-left text-base shadow-xl"
         >
           <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-slate-300" />
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
@@ -327,7 +327,7 @@ export function ContextMenu({
         onClick={onClose}
       />
       <div
-        className="fixed z-50 grid min-w-48 gap-1 rounded-xl border bg-white p-2 text-left text-sm shadow-xl [&_a]:rounded-lg [&_a]:px-3 [&_a]:py-2 [&_a:hover]:bg-muted [&_button]:w-full [&_button]:rounded-lg [&_button]:px-3 [&_button]:py-2 [&_button]:text-left [&_button:hover]:bg-muted"
+        className="fixed z-50 grid min-w-48 gap-1 rounded-xl border bg-card text-card-foreground p-2 text-left text-sm shadow-xl [&_a]:rounded-lg [&_a]:px-3 [&_a]:py-2 [&_a:hover]:bg-muted [&_button]:w-full [&_button]:rounded-lg [&_button]:px-3 [&_button]:py-2 [&_button]:text-left [&_button:hover]:bg-muted"
         style={{ left, top }}
       >
         {children}

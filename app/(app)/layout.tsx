@@ -27,6 +27,7 @@ export default async function ProtectedLayout({
         <AppShell
           userEmail={user.email ?? ""}
           hotelName={currentHotel?.name ?? null}
+          hotelTimezone={currentHotel?.timezone ?? "UTC"}
           language={language}
           nav={dictionary.nav}
           shell={dictionary.shell}

@@ -92,7 +92,7 @@ html[data-pms-theme="dark"] {
   --pms-border-strong: #2e394d;
   --pms-text: #e9eef7;
   --pms-text-dim: #94a2b9;
-  --pms-text-faint: #5d6981;
+  --pms-text-faint: #94a2b9;
   --pms-accent: #6e7bf2;
   --pms-accent-soft: rgba(110, 123, 242, 0.18);
   --pms-green: #34d39a;
@@ -120,7 +120,7 @@ html[data-pms-theme="light"] {
   --pms-border-strong: #d3dae6;
   --pms-text: #172033;
   --pms-text-dim: #5d6a7e;
-  --pms-text-faint: #9aa6b8;
+  --pms-text-faint: #59677b;
   --pms-accent: #4f5bd5;
   --pms-accent-soft: rgba(79, 91, 213, 0.1);
   --pms-green: #0f9d63;
@@ -786,3 +786,23 @@ html[data-pos-theme="light"] .bar-pos .pos-theme-root textarea {
 
 /* Hide the Netlify edge-injected Powered by Netlify overlay, not site UI. */
 #nl-badge-frame { display: none !important; }
+
+/* Shared PMS interaction fixes; preserve the separate public website theme. */
+@supports (height: 100dvh) {
+  .pms-shell { height: 100dvh; }
+}
+html[data-pms-theme] .pms-command-dialog {
+  background: var(--pms-panel);
+  color: var(--pms-text);
+}
+html[data-pms-theme] :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--pms-blue);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pms-shell *, .pms-command-dialog * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
