@@ -19,7 +19,6 @@ import type {
 import {
   addPosProductItems,
   quickAddPosItemFromProduct,
-  quickAddPosItemManual,
   quickMovePosCheck,
   quickOpenPosCheck,
   quickSettlePosCheck,
@@ -179,7 +178,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [cartTableName, setCartTableName] = useState<string | null>(null);
   const [orderNote, setOrderNote] = useState("");
-  const [serviceRatePercent, setServiceRatePercent] = useState(10);
+  const [serviceRatePercent, setServiceRatePercent] = useState(0);
   const [discountPercent, setDiscountPercent] = useState(0);
   const [detailProduct, setDetailProduct] = useState<BarPosProduct | null>(null);
   const [checks, setChecks] = useState(data.openChecks);
@@ -486,6 +485,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
 
   async function sendOrderToRoom() {
     if (cart.length === 0 || busy) return;
+    if (cartTotals.serviceCents || cartTotals.discountCents) return toastErr(s.payments.unsupportedSettlement);
     if (!selectedReservationId) {
       toastErr(s.order.pickRoomFirst);
       setSection("roomCharge");
@@ -527,34 +527,11 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
     method: "cash" | "card" | "room",
     opts?: { reservationId?: string | null; serviceCents?: number; discountCents?: number; serviceLabel?: string; discountLabel?: string; dominantRate?: number | null },
   ): Promise<boolean> {
-    const rate = String(opts?.dominantRate ?? 0);
-    if (opts?.serviceCents) {
-      const label = opts.serviceLabel ?? `${s.payments.serviceCharge} (%${serviceRatePercent})`;
-      const added = await quickAddPosItemManual({
-        check_id: checkId,
-        description: label,
-        quantity: "1",
-        unit_price: centsToInput(opts.serviceCents),
-        tax_rate_percent: rate,
-      });
-      if (!added.ok) {
-        toastErr(added.error);
-        return false;
-      }
-    }
-    if (opts?.discountCents) {
-      const label = opts.discountLabel ?? s.payments.discount;
-      const added = await quickAddPosItemManual({
-        check_id: checkId,
-        description: label,
-        quantity: "1",
-        unit_price: centsToInput(-Math.abs(opts.discountCents)),
-        tax_rate_percent: rate,
-      });
-      if (!added.ok) {
-        toastErr(added.error);
-        return false;
-      }
+    // Do not append non-atomic adjustment lines: a failed settle/retry could
+    // charge the same surcharge or discount twice.
+    if (opts?.serviceCents || opts?.discountCents) {
+      toastErr(s.payments.unsupportedSettlement);
+      return false;
     }
     const result = await quickSettlePosCheck({ check_id: checkId, method, reservation_id: opts?.reservationId ?? null });
     if (!result.ok) {

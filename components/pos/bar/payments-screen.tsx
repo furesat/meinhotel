@@ -88,22 +88,16 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
     setEditingPayment(true);
   }
 
+  const unsupportedSettlement = method === "multi" || tipCents !== 0 || splitMode !== null || totals.serviceCents !== 0 || totals.discountCents !== 0;
+
   async function complete() {
     if (!check) return;
+    if (unsupportedSettlement) return ctrl.toastErr(s.payments.unsupportedSettlement);
     if (method === "room" && !guest) {
       ctrl.toastErr(s.payments.roomNeedsGuest);
       return;
     }
-    if (method === "multi") {
-      if (paymentLines.length === 0) return ctrl.toastErr(s.payments.addPaymentLineFirst);
-      if (remainingCents !== 0) return ctrl.toastErr(s.payments.remainingMustBeZero);
-      if (paymentLines.some((line) => line.method === "room") && !guest) return ctrl.toastErr(s.payments.roomNeedsGuest);
-    }
-    const dbMethod: "cash" | "card" | "room" = method === "room"
-      ? "room"
-      : method === "multi"
-        ? paymentLines.every((line) => line.method === "room") ? "room" : paymentLines.some((line) => line.method === "card" || line.method === "contactless") ? "card" : "cash"
-        : method === "cash" || method === "quick" ? "cash" : "card";
+    const dbMethod: "cash" | "card" | "room" = method === "room" ? "room" : method === "cash" || method === "quick" ? "cash" : "card";
     const ok = await ctrl.settleCheck(check.id, dbMethod, {
       reservationId: dbMethod === "room" ? guest?.id ?? null : null,
       serviceCents: totals.serviceCents,
@@ -417,9 +411,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
               </button>
               <div className="flex w-full items-center justify-between rounded-xl border border-[var(--pos-border)] px-3 py-3 text-sm">
                 <span className="text-[var(--pos-text)]">{s.payments.discountApproval}</span>
-                <span className="flex items-center gap-1.5 text-[var(--pos-green)]">
-                  {s.payments.approvedByGm} <span aria-hidden>✓</span>
-                </span>
+                <span className="text-[var(--pos-text-dim)]">{s.payments.notPersisted}</span>
               </div>
             </div>
           </PosCard>
@@ -435,6 +427,8 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
           )}
         </PosCard>
       </div>
+
+      {unsupportedSettlement ? <p role="alert" className="rounded-xl border border-[var(--pos-border)] p-3 text-sm text-[var(--pos-amber)]">{s.payments.unsupportedSettlement}</p> : null}
 
       {/* Action row */}
       <div className="grid shrink-0 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -456,7 +450,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
         <PosButton
           variant="gold"
           className="min-h-12"
-          disabled={!check || ctrl.busy || check.items.length === 0 || (method === "multi" && remainingCents !== 0)}
+          disabled={!check || ctrl.busy || check.items.length === 0 || unsupportedSettlement}
           onClick={() => void complete()}
         >
           <PosIcon name="check" /> {ctrl.busy ? s.payments.completing : s.payments.completePayment}

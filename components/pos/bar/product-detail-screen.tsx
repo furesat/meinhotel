@@ -7,14 +7,14 @@
 import { useMemo, useState } from "react";
 import { getDemoUpsellNames, getModifierGroups } from "@/lib/pos/bar-demo";
 import type { BarPosProduct } from "@/lib/pos/bar-types";
-import { PosBadge, PosButton, PosCard, PosChip, PosDot, ProductGlyph } from "@/components/pos/bar/primitives";
+import { PosBadge, PosButton, PosCard, PosChip, ProductGlyph } from "@/components/pos/bar/primitives";
 import { PosIcon } from "@/components/pos/bar/icons";
 import { ActiveOrderPanel } from "@/components/pos/bar/active-order-panel";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 
 export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController; product: BarPosProduct }) {
   const { s, money } = ctrl;
-  const groups = useMemo(() => getModifierGroups(s, product.category), [s, product.category]);
+  const groups = useMemo(() => product.demo ? getModifierGroups(s, product.category) : [], [s, product.category, product.demo]);
   const [selection, setSelection] = useState<Record<string, string>>(() =>
     Object.fromEntries(groups.map((group) => [group.id, group.defaultOptionId])),
   );
@@ -77,13 +77,13 @@ export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController;
               <FactRow icon="portion" label={s.product.portion} value={product.portion ?? "—"} />
               <FactRow icon="tag" label={s.product.category} value={s.categories[product.category]} />
               <FactRow icon="list" label={s.product.ingredients} value={product.ingredients ?? "—"} />
-              <FactRow icon="alert" label={s.product.allergens} value={product.allergens ?? s.product.none} />
+              <FactRow icon="alert" label={s.product.allergens} value={product.allergens ?? s.product.notVerified} />
               <div className="flex items-center justify-between gap-3">
                 <dt className="flex items-center gap-2 text-[var(--pos-text-dim)]">
                   <PosIcon name="box" className="h-4 w-4 text-[var(--pos-text-faint)]" /> {s.product.stockStatus}
                 </dt>
-                <dd className="flex items-center gap-1.5 font-medium text-[var(--pos-green)]">
-                  <PosDot tone="green" /> {s.product.inStock}
+                <dd className="flex items-center gap-1.5 font-medium text-[var(--pos-text-dim)]">
+                  {s.product.notVerified}
                 </dd>
               </div>
               <FactRow icon="sparkle" label={s.product.pairing} value={product.pairing ?? "—"} />
