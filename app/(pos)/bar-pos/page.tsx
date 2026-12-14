@@ -235,8 +235,9 @@ export default async function BarPosPage() {
           description: extra?.description ?? null,
           prepMinutes: extra?.prepMinutes ?? null,
           portion: extra?.portion ?? null,
-          ingredients: extra?.ingredients ?? null,
-          allergens: extra?.allergens ?? null,
+          // Names alone cannot verify a hotel’s actual recipe or allergen information.
+          ingredients: null,
+          allergens: null,
           pairing: extra?.pairing ?? null,
           popular: extra?.popular ?? false,
         },
