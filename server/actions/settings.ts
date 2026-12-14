@@ -3,13 +3,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { getAppLanguage } from "@/lib/i18n";
 import { getRksvStrings } from "@/lib/fiscalization/rksv-i18n";
 import { createClient } from "@/lib/supabase/server";
 import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, updateProductSchema, definitionProductSchema, updateDefinitionProductSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
-import { toSafeErrorMessage } from "@/lib/app-errors";
+import { appErrorMessage, toSafeErrorMessage } from "@/lib/app-errors";
+import { hasPermission } from "@/lib/auth/permissions";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 import type { Json } from "@/types/database";
 import { editableColumns, runDefinitionMutation, type ReferenceValues } from "@/server/reference-management/service";
@@ -19,11 +20,14 @@ const path = "/settings";
 const ok = (section: string) => `${path}?section=${section}&message=${encodeURIComponent("Saved.")}`;
 const fail = (section: string, message: string): never => redirect(`${path}?section=${section}&error=${encodeURIComponent(message)}`);
 
-async function hotelId(section: string) {
+async function hotelId(section: string, submittedHotelId?: unknown) {
   const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
-  if (!hotel) fail(section, "Create a hotel first.");
-  return { user, hotel: hotel! };
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) fail(section, "Create a hotel first.");
+  if (!hasPermission(membership!.role, "view_profile.hotel_manage")) fail(section, appErrorMessage("role_not_allowed", await getAppLanguage()));
+  const hotel = membership!.hotel;
+  if (submittedHotelId !== undefined && submittedHotelId !== hotel.id) fail(section, appErrorMessage("permission_denied", await getAppLanguage()));
+  return { user, hotel };
 }
 function f(fd: FormData, key: string) { return formString(fd, key); }
 function revalidateSettings() { revalidatePath(path); revalidatePath("/dashboard"); revalidatePath("/reception"); revalidatePath("/room-rack"); revalidatePath("/reservations"); }
@@ -77,7 +81,7 @@ export async function updateBillingSettingsAction(formData: FormData) {
 export async function createTaxRateAction(formData: FormData) { return runSettingsDefinition("tax_rate", "billing", "create", formData); }
 export async function updateTaxRateAction(formData: FormData) { return runSettingsDefinition("tax_rate", "billing", "update", formData); }
 export async function deleteTaxRateAction(formData: FormData) {
-  await requireUser(); const id = f(formData,"id"); const hotel_id = f(formData,"hotel_id");
+  const id = f(formData,"id"); const hotel_id = f(formData,"hotel_id"); await hotelId("billing", hotel_id);
   const supabase = await createClient();
   const { error } = await supabase.from("tax_rates").delete().eq("id", id).eq("hotel_id", hotel_id);
   if (error) fail("billing", describeDbError(error, "Could not delete tax rate."));
@@ -85,7 +89,7 @@ export async function deleteTaxRateAction(formData: FormData) {
 }
 
 export async function createProductAction(formData: FormData) {
-  await requireUser();
+  await hotelId("products", f(formData,"hotel_id"));
   const parsed = productSchema.safeParse({ hotel_id: f(formData,"hotel_id"), code: f(formData,"code"), name: f(formData,"name"), category: f(formData,"category"), kind: f(formData,"kind"), unit_price_gross_cents: f(formData,"unit_price_gross_cents") || "0", is_active: formData.get("is_active") ?? false });
   if (!parsed.success) fail("products", parsed.error.issues[0]?.message ?? "Invalid product.");
   const supabase = await createClient();
@@ -94,7 +98,7 @@ export async function createProductAction(formData: FormData) {
   revalidateSettings(); redirect(ok("products"));
 }
 export async function updateProductAction(formData: FormData) {
-  await requireUser();
+  await hotelId("products", f(formData,"hotel_id"));
   const parsed = updateProductSchema.safeParse({ id: f(formData,"id"), hotel_id: f(formData,"hotel_id"), code: f(formData,"code"), name: f(formData,"name"), category: f(formData,"category"), kind: f(formData,"kind"), unit_price_gross_cents: f(formData,"unit_price_gross_cents") || "0", is_active: formData.get("is_active") ?? false });
   if (!parsed.success) fail("products", parsed.error.issues[0]?.message ?? "Invalid product.");
   const { id, ...data } = parsed.data!;
@@ -104,7 +108,7 @@ export async function updateProductAction(formData: FormData) {
   revalidateSettings(); redirect(ok("products"));
 }
 export async function deleteProductAction(formData: FormData) {
-  await requireUser(); const id = f(formData,"id"); const hotel_id = f(formData,"hotel_id");
+  const id = f(formData,"id"); const hotel_id = f(formData,"hotel_id"); await hotelId("products", hotel_id);
   const supabase = await createClient();
   const { error } = await supabase.from("products").delete().eq("id", id).eq("hotel_id", hotel_id);
   if (error) fail("products", describeDbError(error, "Could not delete product."));
@@ -223,9 +227,9 @@ function revalidateDefinitions() { definitionPaths.forEach((p) => revalidatePath
 // Checkbox-style keys are read as present/absent; everything else is trimmed text.
 const BOOLEAN_DEFINITION_KEYS = new Set(["is_active", "is_default", "posts_to_folio", "mobile_pos_active", "digital_pos_active", "printer_service", "cloud_printer", "document_number_required", "spa_active", "golf_active", "accommodation_tax", "discount_allowed"]);
 function valuesFor(formData: FormData, keys: string[]) { return Object.fromEntries(keys.map((key) => [key, BOOLEAN_DEFINITION_KEYS.has(key) ? (formData.get(key) ?? false) : f(formData, key)])); }
-async function insertDefinition(table: string, section: DefinitionSection, data: Record<string, unknown>) { const supabase = await createClient(); const { error } = await (supabase.from(table as never) as any).insert(data); if (error) fail(section, describeDbError(error, "Could not add definition.")); revalidateDefinitions(); redirect(ok(section)); }
-async function updateDefinition(table: string, section: DefinitionSection, id: string, hotel_id: string, data: Record<string, unknown>) { const supabase = await createClient(); const { error } = await (supabase.from(table as never) as any).update(data).eq("id", id).eq("hotel_id", hotel_id); if (error) fail(section, describeDbError(error, "Could not update definition.")); revalidateDefinitions(); redirect(ok(section)); }
-async function deleteOrDeactivateDefinition(table: string, section: DefinitionSection, id: string, hotel_id: string) { const supabase = await createClient(); const q = (supabase.from(table as never) as any); const { error } = await q.delete().eq("id", id).eq("hotel_id", hotel_id); if (error) { const { error: updateError } = await q.update({ is_active: false }).eq("id", id).eq("hotel_id", hotel_id); if (updateError) fail(section, describeDbError(error, "Could not delete or deactivate definition.")); } revalidateDefinitions(); redirect(ok(section)); }
+async function insertDefinition(table: string, section: DefinitionSection, data: Record<string, unknown>) { await hotelId(section, data.hotel_id); const supabase = await createClient(); const { error } = await (supabase.from(table as never) as any).insert(data); if (error) fail(section, describeDbError(error, "Could not add definition.")); revalidateDefinitions(); redirect(ok(section)); }
+async function updateDefinition(table: string, section: DefinitionSection, id: string, hotel_id: string, data: Record<string, unknown>) { await hotelId(section, hotel_id); const supabase = await createClient(); const { error } = await (supabase.from(table as never) as any).update(data).eq("id", id).eq("hotel_id", hotel_id); if (error) fail(section, describeDbError(error, "Could not update definition.")); revalidateDefinitions(); redirect(ok(section)); }
+async function deleteOrDeactivateDefinition(table: string, section: DefinitionSection, id: string, hotel_id: string) { await hotelId(section, hotel_id); const supabase = await createClient(); const q = (supabase.from(table as never) as any); const { error } = await q.delete().eq("id", id).eq("hotel_id", hotel_id); if (error) { const { error: updateError } = await q.update({ is_active: false }).eq("id", id).eq("hotel_id", hotel_id); if (updateError) fail(section, describeDbError(error, "Could not delete or deactivate definition.")); } revalidateDefinitions(); redirect(ok(section)); }
 
 // ── Settings → shared mutation service adapter ──
 // Registry-entity definition writes go through the SAME authoritative service
@@ -251,7 +255,7 @@ function mapServiceMessage(result: Extract<ReferenceMutationResult, { ok: false 
   }
 }
 async function runSettingsDefinition(entityKey: ReferenceEntityKey, section: DefinitionSection | "billing" | "payment-methods", mode: "create" | "update", formData: FormData): Promise<never> {
-  await requireUser();
+  await hotelId(section);
   const values = readServiceValues(formData, entityKey);
   const id = mode === "update" ? f(formData, "id") : undefined;
   const result = await runDefinitionMutation(entityKey, mode, values, id);

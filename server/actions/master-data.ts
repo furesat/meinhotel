@@ -3,9 +3,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, getCurrentMembership, requireUser } from "@/lib/auth";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { appErrorMessage } from "@/lib/app-errors";
+import { getAppLanguage } from "@/lib/i18n";
+import { hasPermission } from "@/lib/auth/permissions";
 import { syncHotelCurrencyRates } from "@/lib/currencies/sync";
 import {
   currencyIdSchema,
@@ -32,9 +34,10 @@ function fail(section: string, message: string): never {
 }
 async function requireHotel(section: string) {
   const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
-  if (!hotel) fail(section, "Create a hotel first.");
-  return hotel!;
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) fail(section, "Create a hotel first.");
+  if (!hasPermission(membership.role, "view_profile.hotel_manage")) fail(section, appErrorMessage("role_not_allowed", await getAppLanguage()));
+  return membership.hotel;
 }
 // POS table definitions are administrative master data — only owner/manager may
 // write them (RLS on pos_tables is the hard backstop). Enforced in every table
@@ -80,8 +83,9 @@ export async function deleteCurrencyAction(formData: FormData) {
   const parsed = currencyIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
   if (!parsed.success) fail("currency", "Invalid currency.");
   const supabase = await createClient();
-  const { data: target } = await (supabase.from("currencies" as never) as any).select("is_default").eq("id", parsed.data.id).eq("hotel_id", hotel.id).maybeSingle();
-  if (target?.is_default) fail("currency", "Cannot delete the default currency.");
+  const { data: target, error: targetError } = await (supabase.from("currencies" as never) as any).select("is_default").eq("id", parsed.data.id).eq("hotel_id", hotel.id).maybeSingle();
+  if (targetError || !target) fail("currency", appErrorMessage("permission_denied", await getAppLanguage()));
+  if (target.is_default) fail("currency", "Cannot delete the default currency.");
   const { error } = await (supabase.from("currencies" as never) as any).delete().eq("id", parsed.data.id).eq("hotel_id", hotel.id);
   if (error) fail("currency", describeDbError(error, "Could not delete currency."));
   revalidateAll();
@@ -93,9 +97,8 @@ export async function setDefaultCurrencyAction(formData: FormData) {
   const parsed = currencyIdSchema.safeParse({ id: f(formData, "id"), hotel_id: hotel.id });
   if (!parsed.success) fail("currency", "Invalid currency.");
   const supabase = await createClient();
-  // One default per hotel (enforced by a partial unique index): clear, then set.
-  await (supabase.from("currencies" as never) as any).update({ is_default: false }).eq("hotel_id", hotel.id).eq("is_default", true);
-  const { error } = await (supabase.from("currencies" as never) as any).update({ is_default: true, exchange_rate: 1 }).eq("id", parsed.data.id).eq("hotel_id", hotel.id);
+  // Both updates run in one database transaction; an invalid target leaves the old default intact.
+  const { error } = await (supabase as any).rpc("set_default_hotel_currency", { p_hotel_id: hotel.id, p_currency_id: parsed.data.id });
   if (error) fail("currency", describeDbError(error, "Could not set default currency."));
   revalidateAll();
   redirect(ok("currency"));
