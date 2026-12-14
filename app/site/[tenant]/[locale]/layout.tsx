@@ -70,6 +70,11 @@ export default async function TenantWebsiteLayout({
     /^\/(wellness|culinary|summer|winter|experiences|journey|faq)(\/|$)/.test(path) ||
     /^\/rooms\/[^/]+$/.test(path);
 
+  // Home-only custom shell for the isolated MARS preview; subpages retain their existing layout.
+  if (config.hotelId === "f680ea3c-2a13-46f2-abe0-05258f576808" && ctx.locale === "de" && (path === "" || path === "/")) {
+    return <div lang="de" className="hotel-site min-h-screen w-full min-w-0 max-w-full">{children}</div>;
+  }
+
   const brandStyle = {
     "--w-primary": config.brand.primaryColor,
     "--w-accent": config.brand.accentColor,
