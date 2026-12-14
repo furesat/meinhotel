@@ -25,7 +25,9 @@ export default async function NightAuditPage({ searchParams }: { searchParams: P
   const canRun = hasPermission(membership.role, "night_audit.run");
   const supabase = await createClient();
   const ctx = await loadNightAuditContext(supabase, hotel);
+  if (!ctx.available) return <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{t.unavailable}</p>;
   const { plan } = ctx;
+  const missingPrice = plan.issues.some((issue) => issue.kind === "missing_room_price" && !plan.extensions.some((stay) => stay.id === issue.reservationId));
   const money = (cents: number) => formatMoneyCents(cents, hotel.currency, locale);
   const formatDate = (date: string) =>
     new Intl.DateTimeFormat(locale, { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(
@@ -98,12 +100,12 @@ export default async function NightAuditPage({ searchParams }: { searchParams: P
               <ConfirmSubmit
                 message={fillText(t.confirm, { date: formatDate(ctx.businessDate) })}
                 variant="default"
-                disabled={!plan.canRun}
+                disabled={!plan.canRun || missingPrice}
                 className="w-full sm:w-auto"
               >
                 {ctx.running ? t.resume : t.run}
               </ConfirmSubmit>
-              {!plan.canRun ? <p className="mt-2 text-sm text-red-700">{t.blocked}</p> : null}
+              {!plan.canRun || missingPrice ? <p className="mt-2 text-sm text-red-700">{t.blocked}</p> : null}
             </form>
           ) : null}
         </section>

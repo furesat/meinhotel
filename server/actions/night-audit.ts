@@ -50,7 +50,7 @@ export async function runNightAudit(formData: FormData) {
   const expected = formString(formData, "business_date");
   if (expected !== context.businessDate) actionError(path, t.errors.stale);
   const { plan } = context;
-  if (!plan.canRun) actionError(path, t.errors.blocked);
+  if (!plan.canRun || plan.issues.some((issue) => issue.kind === "missing_room_price" && !plan.extensions.some((stay) => stay.id === issue.reservationId))) actionError(path, t.errors.blocked);
 
   // 1) Lock (or resume a run that stopped half-way).
   let auditId = context.running?.id ?? null;
@@ -131,8 +131,14 @@ export async function runNightAudit(formData: FormData) {
     }
   }
 
+  // Extensions and arrival changes may have changed nightly prices.
+  const refreshed = results.failures.length === 0 ? await loadNightAuditContext(supabase, hotel) : null;
+  const readyPlan = refreshed?.available && refreshed.businessDate === plan.businessDate && refreshed.plan.canRun &&
+    !refreshed.plan.issues.some((issue) => issue.kind === "missing_room_price") ? refreshed.plan : null;
+  if (!readyPlan) results.failures.push(t.errors.blocked);
+
   // 3) Accommodation postings.
-  for (const posting of plan.postings) {
+  for (const posting of readyPlan?.postings ?? []) {
     const { error } = await db.rpc("post_reservation_accommodation_night", {
       p_hotel_id: hotel.id,
       p_reservation_night_price_id: posting.nightPriceId,
@@ -147,19 +153,19 @@ export async function runNightAudit(formData: FormData) {
   }
 
   // 4) Day-end housekeeping sweep.
-  if (plan.roomsToMark.length) {
+  if (readyPlan && readyPlan.roomsToMark.length && !results.failures.length) {
     const { data, error } = await db.rpc("set_rooms_housekeeping_status", {
       p_hotel_id: hotel.id,
-      p_room_ids: plan.roomsToMark,
+      p_room_ids: readyPlan.roomsToMark,
       p_status: context.policy.occupiedRoomStatus,
     });
     if (error) results.failures.push(`housekeeping: ${error.message ?? "update failed"}`);
-    else results.roomsMarked = Number((data as { updated?: number } | null)?.updated ?? plan.roomsToMark.length);
+    else results.roomsMarked = Number((data as { updated?: number } | null)?.updated ?? readyPlan.roomsToMark.length);
   }
 
   const failed = results.failures.length > 0;
   const summary = {
-    stats: plan.stats,
+    stats: readyPlan ? { ...readyPlan.stats, noShows: plan.stats.noShows, cancellations: plan.stats.cancellations } : plan.stats,
     results,
     warnings: plan.issues.filter((issue) => issue.severity === "warning").map((issue) => issue.kind),
   };

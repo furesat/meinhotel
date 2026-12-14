@@ -2,13 +2,14 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import { hasCompleteRows } from "@/lib/finance/complete-read";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { nightsBetween } from "@/lib/dates";
-import { folioExtraItems, isFolioExtraUnsupportedError, takenFolioEntryIds, type BillableFolioEntry, type FolioExtraItem } from "@/lib/invoices/folio-extras";
+import { folioExtraItems, takenFolioEntryIds, type BillableFolioEntry, type FolioExtraItem } from "@/lib/invoices/folio-extras";
 import {
   computeInvoiceTotals,
   lineGrossCents,
@@ -414,20 +415,20 @@ async function loadFolioExtraItems(
   hotelId: string,
   reservationId: string,
   firstSortOrder: number,
-): Promise<{ extras: FolioExtraItem[]; alreadyInvoiced: boolean }> {
-  const none = { extras: [] as FolioExtraItem[], alreadyInvoiced: false };
+): Promise<{ extras: FolioExtraItem[]; alreadyInvoiced: boolean; incomplete?: boolean }> {
+  const none = { extras: [] as FolioExtraItem[], alreadyInvoiced: false, incomplete: true };
   const [entriesResult, invoicesResult] = await Promise.all([
     (supabase.from("folio_entries" as never) as any)
-      .select("id, entry_type, description, quantity, unit_price_gross_cents, amount_cents, tax_rate_percent, payment_id, source, posting_date")
+      .select("id, entry_type, description, quantity, unit_price_gross_cents, amount_cents, tax_rate_percent, payment_id, source, posting_date", { count: "exact" })
       .eq("hotel_id", hotelId)
       .eq("reservation_id", reservationId)
       .limit(1000),
     (supabase.from("invoices") as any)
-      .select("id, type, status")
+      .select("id, type, status", { count: "exact" })
       .eq("hotel_id", hotelId)
       .eq("reservation_id", reservationId),
   ]);
-  if (entriesResult.error || invoicesResult.error) return none;
+  if (!hasCompleteRows(entriesResult) || !hasCompleteRows(invoicesResult)) return none;
   const invoices = (invoicesResult.data ?? []) as { id: string; type: string; status: string }[];
   // A live (draft or issued) invoice already bills the room and Ortstaxe.
   const alreadyInvoiced = invoices.some((i) => i.type === "invoice" && (i.status === "draft" || i.status === "issued"));
@@ -435,13 +436,13 @@ async function loadFolioExtraItems(
   if (!entries.length) return { extras: [], alreadyInvoiced };
   let links: { invoice_id: string; folio_entry_id: string | null }[] = [];
   if (invoices.length) {
-    const { data, error } = await (supabase.from("invoice_items" as never) as any)
-      .select("invoice_id, folio_entry_id")
+    const linkResult = await (supabase.from("invoice_items" as never) as any)
+      .select("invoice_id, folio_entry_id", { count: "exact" })
       .eq("hotel_id", hotelId)
       .in("invoice_id", invoices.map((invoice) => invoice.id))
       .not("folio_entry_id", "is", null);
-    if (error) return { extras: [], alreadyInvoiced };
-    links = data ?? [];
+    if (!hasCompleteRows(linkResult)) return none;
+    links = linkResult.data ?? [];
   } else {
     // Probe the column once so a pending migration never produces lines the
     // RPC would reject.
@@ -649,7 +650,11 @@ export async function createInvoiceFromReservation(formData: FormData) {
 
   // Folio extras (minibar, restaurant, POS room charges…) go on the same
   // invoice; before this only the room was ever invoiced.
-  const { extras, alreadyInvoiced } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);
+  const { extras, alreadyInvoiced, incomplete } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);
+  if (incomplete) {
+    const lang = await getAppLanguage();
+    actionError(returnTo, lang === "de" ? "Foliodaten unvollständig. Rechnung nicht erstellt." : lang === "tr" ? "Folyo verileri eksik. Fatura oluşturulmadı." : "Incomplete folio data. Invoice not created.");
+  }
   // A follow-up invoice (the stay is already on a draft or issued invoice)
   // bills only the extras posted since — never the room a second time.
   if (alreadyInvoiced) {
@@ -677,12 +682,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
       p_items: lines,
       p_idempotency_key: requestKey ?? stableOperationKey("resinv", [reservation.id, JSON.stringify(lines)]),
     });
-  let { data: rpcResult, error: rpcError } = await createDraft(allItems);
-  if (rpcError && extras.length && isFolioExtraUnsupportedError(rpcError)) {
-    // Invoice-folio migration not applied yet: keep the previous behaviour
-    // (accommodation only) instead of failing the invoice.
-    ({ data: rpcResult, error: rpcError } = await createDraft(items.length ? items : allItems));
-  }
+  const { data: rpcResult, error: rpcError } = await createDraft(allItems);
   const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
   if (rpcError || !invoiceId) actionError(returnTo, toSafeErrorMessage(rpcError));
 
@@ -1008,13 +1008,14 @@ export async function bulkCreateInvoices(formData: FormData) {
     validIdempotencyKey(formString(formData, "batch_key")) ??
     stableOperationKey("bulkinv", [[...ids].sort().join(",")]);
   for (const reservationId of ids) {
-    const { data: existing } = await supabase
+    const { data: existing, error: existingError } = await supabase
       .from("invoices")
       .select("id")
       .eq("hotel_id", hotel.id)
       .eq("reservation_id", reservationId)
       .neq("type", "credit_note")
       .limit(1);
+    if (existingError) actionError("/invoices/bulk-create", toSafeErrorMessage(existingError));
     if (existing?.length) continue;
     await createDraftInvoiceForReservation(
       hotel,
@@ -1160,7 +1161,12 @@ async function createDraftInvoiceForReservation(
     await loadRoomCityTax(supabase, hotel.id, (reservation as { room_id?: string | null }).room_id),
   );
   if (cityTaxItem) items.push(cityTaxItem);
-  const { extras } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);
+  const { extras, alreadyInvoiced, incomplete } = await loadFolioExtraItems(supabase, hotel.id, reservation.id, items.length);
+  if (incomplete) {
+    const lang = await getAppLanguage();
+    actionError(errorPath, lang === "de" ? "Foliodaten unvollständig. Rechnung nicht erstellt." : lang === "tr" ? "Folyo verileri eksik. Fatura oluşturulmadı." : "Incomplete folio data. Invoice not created.");
+  }
+  if (alreadyInvoiced) actionError(errorPath, labels.nothingNewToInvoice);
   // Header + items in ONE transaction and under one operation key: a failure
   // leaves zero header rows and zero item rows, and retrying the batch replays
   // the reservations that already completed instead of duplicating them.
@@ -1178,11 +1184,7 @@ async function createDraftInvoiceForReservation(
       p_items: lines,
       p_idempotency_key: key,
     });
-  let { data: rpcResult, error: rpcError } = await createDraft([...items, ...extras], operationKey);
-  if (rpcError && extras.length && isFolioExtraUnsupportedError(rpcError)) {
-    // Invoice-folio migration pending: accommodation only, as before.
-    ({ data: rpcResult, error: rpcError } = await createDraft(items, operationKey));
-  }
+  const { data: rpcResult, error: rpcError } = await createDraft([...items, ...extras], operationKey);
   const invoiceId = (rpcResult as { invoice_id?: string } | null)?.invoice_id;
   if (rpcError || !invoiceId) actionError(errorPath, toSafeErrorMessage(rpcError));
   await recomputeDraftTotals(invoiceId, hotel.id);

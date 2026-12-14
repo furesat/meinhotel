@@ -35,6 +35,8 @@ export default async function FrontCashPage({
   const supabase = await createClient();
   const [day, members] = await Promise.all([loadCashierDay(supabase, hotel, date), loadMemberDirectory(supabase, hotel.id)]);
 
+  if (day.paymentsError || !day.closingsAvailable) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.errors.unavailable}</p>;
+
   // Front office sees its own drawer; management / accounting see everyone.
   const visiblePayments = canReview ? day.payments : day.payments.filter((p) => p.created_by === user.id);
   const cashiers = summarizeByCashier(visiblePayments);
@@ -83,7 +85,6 @@ export default async function FrontCashPage({
         {!canReview ? <p className="mt-2 text-xs text-muted-foreground">{t.onlyOwn}</p> : null}
       </header>
 
-      {day.paymentsError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{day.paymentsError}</p> : null}
 
       <section className="rounded-2xl border bg-white p-4">
         <h2 className="font-semibold">{t.dayTotals}</h2>
