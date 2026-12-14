@@ -15,7 +15,7 @@ type Props = {
 };
 
 /** Touch-first room photography: one large swipeable image plus a clickable filmstrip.
- * Desktop keeps a calm editorial hero and five equally sized details. */
+ * Desktop keeps a calm editorial hero and selectable thumbnails for every photo. */
 export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
   const [active, setActive] = useState(0);
   const track = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
   const slideTo = (index: number) => {
     const next = Math.min(Math.max(index, 0), photos.length - 1);
     const holder = track.current;
-    if (holder) {
+    if (holder && holder.clientWidth > 0) {
       const slide = holder.children[next] as HTMLElement | undefined;
       holder.scrollTo({ left: slide?.offsetLeft ?? next * holder.clientWidth, behavior: "smooth" });
     }
@@ -84,7 +84,7 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
                 aria-current={index === active ? "true" : undefined}
                 aria-pressed={index === active}
                 className={`relative w-[5.75rem] shrink-0 overflow-hidden rounded-xl bg-[var(--w-surface)] shadow-sm ring-2 ring-inset transition-[box-shadow] duration-200 ${index === active ? "ring-[var(--w-accent)]" : "ring-transparent"}`}>
-                <img src={image.url} alt="" draggable={false} loading="eager" decoding="async"
+                <img src={image.url} alt="" draggable={false} loading="lazy" decoding="async"
                   className="block aspect-[3/2] w-full object-cover object-center opacity-100" />
               </button>
             ))}
@@ -92,14 +92,18 @@ export function RoomGallery({ images, name, locale, defaultLocale }: Props) {
         ) : null}
       </div>
       <div className="hidden min-w-0 sm:block">
-        <SiteImage image={photos[0]} locale={locale} defaultLocale={defaultLocale} ratio="16/9"
-          className="rounded-2xl" priority fallbackLabel={name} sizes="(max-width: 1024px) 100vw, 65vw" />
+        <SiteImage image={photos[Math.min(active, photos.length - 1)]} locale={locale} defaultLocale={defaultLocale} ratio="16/9"
+          className="rounded-2xl" priority={active === 0} fallbackLabel={name} sizes="(max-width: 1024px) 100vw, 65vw" />
         {photos.length > 1 ? (
           <div className="mt-3 grid min-w-0 grid-cols-5 gap-3">
-            {photos.slice(1, 6).map((image, index) => (
-              <SiteImage key={image.url + index} image={image} locale={locale}
-                defaultLocale={defaultLocale} ratio="4/3" className="rounded-xl"
-                fallbackLabel={name} sizes="(max-width: 1024px) 20vw, 12vw" />
+            {photos.map((image, index) => (
+              <button type="button" key={image.url} onClick={() => slideTo(index)}
+                aria-label={pickLocalized(image.alt, locale, { defaultLocale, fallback: name }) || name}
+                aria-pressed={index === active}
+                className={`relative min-w-0 overflow-hidden rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--w-accent)] ${index === active ? "ring-2 ring-[var(--w-accent)] ring-offset-2" : ""}`}>
+                <SiteImage image={image} locale={locale} defaultLocale={defaultLocale}
+                  ratio="4/3" fallbackLabel={name} sizes="(max-width: 1024px) 20vw, 12vw" />
+              </button>
             ))}
           </div>
         ) : null}

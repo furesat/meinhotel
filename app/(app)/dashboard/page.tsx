@@ -275,6 +275,7 @@ export default async function DashboardPage() {
       ) : null}
       <DashboardScreen
         data={data}
+        timezone={hotel.timezone}
         language={language}
         ui={{
           greetingMorning: t.greetingMorning,

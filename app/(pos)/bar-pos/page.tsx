@@ -187,6 +187,7 @@ export default async function BarPosPage() {
         .limit(300),
       supabase.from("hotel_members").select("role").eq("hotel_id", hotel.id).eq("user_id", user.id).maybeSingle(),
     ]);
+  if (settledRes.error || openRes.error) throw new Error("POS checks could not be loaded.");
   // Room-charge balances are only needed for the loaded reservations — scope
   // the payments/folio queries to their ids instead of the hotel's entire
   // payment history (which grows without bound over time).
@@ -235,8 +236,9 @@ export default async function BarPosPage() {
           description: extra?.description ?? null,
           prepMinutes: extra?.prepMinutes ?? null,
           portion: extra?.portion ?? null,
-          ingredients: extra?.ingredients ?? null,
-          allergens: extra?.allergens ?? null,
+          // Names alone cannot verify a hotel’s actual recipe or allergen information.
+          ingredients: null,
+          allergens: null,
           pairing: extra?.pairing ?? null,
           popular: extra?.popular ?? false,
         },

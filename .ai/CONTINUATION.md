@@ -1,26 +1,33 @@
 st: stable
-phase: active
-last: "Added 28 AI-generated, optimized WebP photographs for the fictional Alpin Panorama demo hotel, plus localized alt text, generation prompts and a tenant-scoped idempotent SQL content seed."
+phase: split
+last: "PMS integrity audit phase 1: removed fictional POS sales; prevented unverified allergen/stock claims; separated complete daily payment totals from recent history; aligned dashboard/payment clocks with hotel timezone; repaired booking query and desktop gallery."
 chg:
-- f: public/images/alpin-panorama/
+- f: components/pos/bar/reports-screen.tsx
+  a: fix
+  n: "Real daily data even on zero-sales days."
+- f: components/pos/bar/product-detail-screen.tsx, lib/pos/bar-i18n.ts, app/(pos)/bar-pos/page.tsx
+  a: fix
+  n: "Unverified allergen/stock labels in DE/EN/TR; no name-derived allergen facts; fail on check query errors."
+- f: app/(app)/payments/page.tsx, lib/payments/daily-summary.ts
+  a: fix
+  n: "Paged daily totals independent of recent list; fail closed on query failure."
+- f: app/(app)/dashboard/page.tsx, components/dashboard/dashboard-screen.tsx
+  a: fix
+  n: "Hotel-local clock, date and shift."
+- f: components/website/booking-bar.tsx, components/website/room-gallery.tsx
+  a: fix
+  n: "Preserve room/rate query, expose all photos."
+- f: tests/pms-integrity-audit.test.ts, tests/website-room-gallery-dom.test.ts, tests/website-booking-bar-dom.test.ts
   a: add
-  n: "28 images, 1536x1024, total 6,088,374 bytes; five room types, spa, dining and seasonal activities."
-- f: scripts/sql/alpin-panorama-generated-images.sql
-  a: add
-  n: "36 media rows, 29 editorial story images and 3 offer images. Fills only blank story/offer slots; preserves existing photographs."
-- f: docs/alpin-panorama-image-prompts.json
-  a: add
-  n: "Built-in image_gen prompts, dimensions, byte sizes, DE/EN/TR alt text and exact slot mappings."
+  n: "Regression tests for financial pagination, zero sales, labels, room links and gallery."
 vfy:
-- c: "Pillow decode, dimensions and byte-size checks for all 28 WebP files"
-  r: pass
-- c: "SQL seed executed in a transaction and rolled back against the actual demo schema"
-  r: pass
-- c: "Production deploy and live image audit"
+- c: "GitHub CI typecheck and PostgreSQL regression suite"
+  r: skip
+- c: "Authenticated browser visual and end-to-end testing"
   r: skip
 next:
-- "Wait for Netlify asset deploy, apply the data-only SQL seed, verify live images and update this snapshot."
-- "Prior unrelated website work remains: older room/hotel/offer/gallery layouts, stories editor and Turkish editorial copy."
+- "Verify CI and real demo screens; investigate POS stock/settings placeholders, mixed tender accounting, PMS mobile/dark/light UI, reservation/calendar/housekeeping workflows, billing/folio, night audit, rate engine, and roles."
+- "Prior image work: verify Netlify asset deploy, data-only seed, live image mapping; preserve tenant photos. Older editorial layouts and Turkish copy remain."
 avoid:
+- "Do not merge until CI passes. Never treat demo content as verified operational data."
 - "Do not overwrite concurrent main changes or tenant-provided photos."
-- "Generated images portray a fictional demo, not verified real hotels or attractions."
