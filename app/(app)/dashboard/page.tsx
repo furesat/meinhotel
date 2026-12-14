@@ -43,6 +43,7 @@ export default async function DashboardPage() {
       .from("rooms")
       .select(
         "id, number, floor, housekeeping_status, room_categories(id, name, code, max_occupancy)",
+        { count: "exact" },
       )
       .eq("hotel_id", hotel.id)
       .order("number"),
@@ -50,24 +51,29 @@ export default async function DashboardPage() {
       .from("reservations")
       .select(
         "id, room_id, primary_guest_id, status, check_in, check_out, adults, children, rooms(id, number), guests(id, first_name, last_name, vip)",
+        { count: "exact" },
       )
       .eq("hotel_id", hotel.id)
       .lt("check_in", windowEnd)
-      .gt("check_out", windowStart)
-      .order("check_in")
-      .limit(500),
+      .or(`check_out.gt.${windowStart},status.eq.checked_in`)
+      .order("check_in").order("id"),
   ]);
   const queryError = roomsResult.error ?? reservationsResult.error;
+  if (queryError || roomsResult.count !== (roomsResult.data?.length ?? 0) || reservationsResult.count !== (reservationsResult.data?.length ?? 0)) {
+    const message = language === "de" ? "Unvollständige Dashboard-Daten. Bitte erneut laden." : language === "tr" ? "Dashboard verileri eksik. Lütfen yeniden yükleyin." : "Incomplete dashboard data. Please reload.";
+    return <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">{message}</p>;
+  }
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
   const reservations = (reservationsResult.data ?? []) as FrontOfficeReservation[];
   const metrics = calculateDashboard(rooms, reservations, today);
 
+  const sellableRoomIds = new Set(rooms.filter((room) => room.housekeeping_status !== "out_of_order").map((room) => room.id));
   // 7-day forward occupancy trend.
   const trend = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(today, i);
     const occupied = new Set(
       reservations
-        .filter((r) => r.room_id && isBlockingOn(r, date))
+        .filter((r) => r.room_id && sellableRoomIds.has(r.room_id) && isBlockingOn(r, date))
         .map((r) => r.room_id),
     );
     const pct =
@@ -268,11 +274,6 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-3">
-      {queryError ? (
-        <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-          {t.loadError(queryError.message)}
-        </p>
-      ) : null}
       <DashboardScreen
         data={data}
         language={language}

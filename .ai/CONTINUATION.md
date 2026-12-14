@@ -31,3 +31,5 @@ avoid:
 - Remaining audit candidates (phases 1–8) require independent application/review, not yet committed. Phase 9 CRM/privacy review is partial. Preserve the earlier demo image tasks above.
 
 - Second batch: cap effective promotions, reconcile daily cents with quote totals, reject mixed selected currencies, and fail closed on incomplete desk availability reads. Added three rate-engine regressions. Checkout-date restriction and public booking inventory/ARI callers still need coordinated fixes. Full CI for this commit pending.
+
+- Third batch: assigned sellable-room dashboard occupancy, accurate housekeeping physical occupancy for checkout/overdue stays, fail-closed dashboard/housekeeping and reception errors, accurate bulk check-in skipped count; two regression tests added. Dashboard and housekeeping detect truncated results but do not yet paginate them; reception pagination and clock timezone fixes pending. CI pending.

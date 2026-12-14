@@ -650,7 +650,7 @@ export async function bulkCheckInReservations(
       .in("id", unique);
     if (error) return { ok: false, count: 0, skipped: 0, error: error.message };
     let count = 0;
-    let skipped = 0;
+    let skipped = unique.length - (rows?.length ?? 0);
     for (const r of rows ?? []) {
       if (r.status !== "confirmed" || !r.room_id) {
         skipped += 1;
