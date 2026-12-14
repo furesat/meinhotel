@@ -73,9 +73,15 @@ export function BookingBar({
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const params = new URLSearchParams({ check_in: checkIn, check_out: checkOut, adults: String(adults) });
+    const [path, query = ""] = bookHref.split("?", 2);
+    const params = new URLSearchParams(query);
+    params.set("check_in", checkIn);
+    params.set("check_out", checkOut);
+    params.set("adults", String(adults));
     if (childAges.length) params.set("children", childAges.join(","));
+    else params.delete("children");
     if (rooms > 1) params.set("rooms", String(rooms));
+    else params.delete("rooms");
     trackWebsiteEvent("booking_search", {
       hotelId,
       locale,
@@ -85,7 +91,7 @@ export function BookingBar({
       children: childAges.length,
       rooms,
     });
-    router.push(`${bookHref}?${params.toString()}`);
+    router.push(`${path}?${params.toString()}`);
   }
 
   return (
