@@ -19,11 +19,12 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ to
   const db = createServiceClient() as any;
   if (!db) return new NextResponse("Feed not available", { status: 503 });
 
-  const { data: exportRow } = await db
+  const { data: exportRow, error: exportError } = await db
     .from("vr_ical_exports")
     .select("hotel_id, room_id, rooms(number), hotels(timezone)")
     .eq("token", token)
     .maybeSingle();
+  if (exportError) return new NextResponse("Feed not available", { status: 503, headers: { "cache-control": "no-store" } });
   if (!exportRow) return new NextResponse("Not found", { status: 404 });
 
   const today = hotelToday(exportRow.hotels?.timezone ?? "Europe/Vienna");
@@ -31,19 +32,22 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ to
   const [reservations, blocks] = await Promise.all([
     db
       .from("reservations")
-      .select("id, check_in, check_out")
+      .select("id, check_in, check_out", { count: "exact" })
       .eq("hotel_id", exportRow.hotel_id)
       .eq("room_id", exportRow.room_id)
       .in("status", ["inquiry", "confirmed", "checked_in"])
       .gt("check_out", from),
     db
       .from("room_blocks")
-      .select("id, start_date, end_date")
+      .select("id, start_date, end_date", { count: "exact" })
       .eq("hotel_id", exportRow.hotel_id)
       .eq("room_id", exportRow.room_id)
       .is("released_at", null)
       .gt("end_date", from),
   ]);
+  if ([reservations, blocks].some((result) => result.error || result.count !== (result.data?.length ?? 0))) {
+    return new NextResponse("Feed not available", { status: 503, headers: { "cache-control": "no-store" } });
+  }
   const ranges = [
     ...((reservations.data ?? []) as any[]).map((r) => ({ uid: `res-${r.id}`, start: r.check_in, end: r.check_out })),
     ...((blocks.data ?? []) as any[]).map((b) => ({ uid: `blk-${b.id}`, start: b.start_date, end: b.end_date })),

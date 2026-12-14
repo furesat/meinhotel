@@ -254,12 +254,10 @@ html[data-pms-theme="dark"] .bg-green-50 {
   background-color: var(--pms-card2) !important;
 }
 
-html[data-pms-theme="dark"] .text-blue-700,
-html[data-pms-theme="dark"] .text-amber-700,
-html[data-pms-theme="dark"] .text-red-700,
-html[data-pms-theme="dark"] .text-green-700 {
-  color: var(--pms-accent) !important;
-}
+html[data-pms-theme="dark"] .text-blue-700 { color: var(--pms-blue) !important; }
+html[data-pms-theme="dark"] .text-amber-700 { color: var(--pms-amber) !important; }
+html[data-pms-theme="dark"] .text-red-700 { color: var(--pms-red) !important; }
+html[data-pms-theme="dark"] .text-green-700 { color: var(--pms-green) !important; }
 
 html[data-pms-theme="dark"] [role="dialog"],
 html[data-pms-theme="dark"] dialog,
