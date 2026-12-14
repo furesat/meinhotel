@@ -115,6 +115,8 @@ export function WindowsCommandPalette({ language }: { language: AppLanguage }) {
   const text = PALETTE_TEXT[language];
   const locale = localeFor(language);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -255,16 +257,30 @@ export function WindowsCommandPalette({ language }: { language: AppLanguage }) {
   }
 
   useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("meinhotel:open-command-palette", show);
+    return () => window.removeEventListener("meinhotel:open-command-palette", show);
+  }, []);
+
+  useEffect(() => {
     if (!open) return;
-    setActiveIndex(0);
-    requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open, query]);
+    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    inputRef.current?.focus();
+    return () => {
+      dialog?.close();
+      previousFocus.current?.focus();
+    };
+  }, [open]);
+
+  useEffect(() => { setActiveIndex(0); }, [query]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // A native account dialog owns focus and its contextual F3/F4 shortcuts.
-      if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+      if (event.defaultPrevented || event.isComposing || (!open && document.querySelector('dialog[open]'))) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen((value) => !value);
         return;
@@ -286,7 +302,7 @@ export function WindowsCommandPalette({ language }: { language: AppLanguage }) {
           setActiveIndex((index) => Math.max(index - 1, 0));
           return;
         }
-        if (event.key === "Enter") {
+        if (event.key === "Enter" && event.target === inputRef.current) {
           event.preventDefault();
           execute(filtered[activeIndex]);
           return;
@@ -310,23 +326,19 @@ export function WindowsCommandPalette({ language }: { language: AppLanguage }) {
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[120] bg-black/55 p-3 backdrop-blur-[2px]"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target) close();
-      }}
+    <dialog
+      ref={dialogRef}
+      aria-label={text.aria}
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      onClick={(event) => { if (event.currentTarget === event.target) close(); }}
+      className="pms-command-dialog m-auto w-[calc(100%-1.5rem)] max-w-2xl overflow-hidden rounded-2xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] text-[var(--pms-text)] shadow-2xl backdrop:bg-black/55"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label={text.aria}
-        className="mx-auto mt-[10vh] w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] shadow-2xl"
-      >
+      <section>
         <div className="flex items-center gap-3 border-b border-[var(--pms-border)] px-4 py-3">
           <Search className="h-5 w-5 shrink-0 text-[var(--pms-text-faint)]" />
           <input
             ref={inputRef}
+            aria-label={text.placeholder}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={text.placeholder}
@@ -344,6 +356,7 @@ export function WindowsCommandPalette({ language }: { language: AppLanguage }) {
                 key={command.id}
                 type="button"
                 onMouseEnter={() => setActiveIndex(index)}
+                onFocus={() => setActiveIndex(index)}
                 onClick={() => execute(command)}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition",
@@ -377,9 +390,9 @@ export function WindowsCommandPalette({ language }: { language: AppLanguage }) {
           <span><kbd>↑↓</kbd> {text.select}</span>
           <span><kbd>Enter</kbd> {text.open}</span>
           <span><kbd>Esc</kbd> {text.close}</span>
-          <span className="ml-auto font-semibold text-[var(--pms-text)]">Ctrl + K</span>
+          <span className="ml-auto font-semibold text-[var(--pms-text)]">Ctrl / ⌘ + K</span>
         </footer>
       </section>
-    </div>
+    </dialog>
   );
 }

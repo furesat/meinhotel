@@ -27,9 +27,10 @@ export async function POST(request: Request) {
     if (!auth?.user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
     // The caller's hotel(s) via membership (RLS-scoped).
-    const { data: memberships } = await supabase.from("hotel_members").select("hotel_id").eq("user_id", auth.user.id);
+    const { data: memberships, error: membershipError } = await supabase.from("hotel_members").select("hotel_id").eq("user_id", auth.user.id).in("role", ["owner", "manager"]);
+    if (membershipError) return NextResponse.json({ error: "Membership unavailable" }, { status: 503 });
     const hotelIds = [...new Set((memberships ?? []).map((m: any) => m.hotel_id))];
-    if (hotelIds.length === 0) return NextResponse.json({ error: "No hotel for this user" }, { status: 404 });
+    if (hotelIds.length === 0) return NextResponse.json({ error: "Hotel management permission required" }, { status: 403 });
 
     let totalUpdated = 0;
     for (const hotelId of hotelIds) {

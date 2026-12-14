@@ -86,7 +86,7 @@ const tr: Strings = {
   noClosings: "Bu tarihte kapanış yok.",
   notice: "Kasa kapatıldı: fark {diff}.",
   errors: {
-    unavailable: "Kapanış tablosu yok — 20260925150000_cash_closings.sql migration'ını uygulayın.",
+    unavailable: "Kasa verileri eksik veya okunamadı. Kapanış yapılamaz.",
     amount: "Geçerli bir tutar girin.",
     futureDate: "Gelecek bir gün için kasa kapatılamaz.",
     alreadyClosed: "Bu gün ve para birimi için kasanız zaten kapatılmış.",
@@ -133,7 +133,7 @@ const de: Strings = {
   noClosings: "Keine Abschlüsse für dieses Datum.",
   notice: "Kasse abgeschlossen: Differenz {diff}.",
   errors: {
-    unavailable: "Tabelle fehlt — Migration 20260925150000_cash_closings.sql ausführen.",
+    unavailable: "Kassendaten fehlen oder sind unvollständig. Kein Kassenabschluss möglich.",
     amount: "Gültigen Betrag eingeben.",
     futureDate: "Ein zukünftiger Tag kann nicht abgeschlossen werden.",
     alreadyClosed: "Ihre Kasse ist für diesen Tag und diese Währung bereits abgeschlossen.",
@@ -180,7 +180,7 @@ const en: Strings = {
   noClosings: "No closings for this date.",
   notice: "Drawer closed: difference {diff}.",
   errors: {
-    unavailable: "Table missing — apply migration 20260925150000_cash_closings.sql.",
+    unavailable: "Cashier data is unavailable or incomplete. Closing is blocked.",
     amount: "Enter a valid amount.",
     futureDate: "A future day cannot be closed.",
     alreadyClosed: "Your drawer is already closed for this day and currency.",

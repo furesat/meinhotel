@@ -2,8 +2,7 @@
 
 // Raporlar screen: daily KPI cards, hourly revenue chart, top sellers, stock
 // highlights (demo — no inventory tables yet), menu performance and menu
-// management. Sales figures come from today's real settled checks; when the
-// day has no sales yet a clearly-badged sample dataset keeps the layout alive.
+// management. Sales figures always come from real settled checks.
 
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
@@ -13,24 +12,12 @@ import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosMetricCard, PosSectionTitle } from "@/components/pos/bar/primitives";
 import { DrinkIcon, PosIcon } from "@/components/pos/bar/icons";
 
-const DEMO_HOURLY = [0, 0, 0, 0, 0, 0, 0, 0, 120, 260, 340, 520, 780, 640, 560, 720, 980, 1240, 1560, 1880, 1620, 1140, 680, 240].map(
-  (value) => value * 100,
-);
-const DEMO_TOP = [
-  { description: "Espresso Martini", quantity: 23, lineGrossCents: 966000 },
-  { description: "Aperol Spritz", quantity: 18, lineGrossCents: 684000 },
-  { description: "Negroni", quantity: 14, lineGrossCents: 546000 },
-  { description: "Mojito", quantity: 12, lineGrossCents: 432000 },
-  { description: "Margarita", quantity: 9, lineGrossCents: 324000 },
-];
-
 export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
   const { s, money, data } = ctrl;
-  const hasSales = data.daily.settledCount > 0;
-  const hourly = hasSales ? data.daily.hourlyCents : DEMO_HOURLY;
-  const topSellers = hasSales ? data.daily.topSellers : DEMO_TOP;
-  const dayTotal = hasSales ? data.daily.totalCents : DEMO_HOURLY.reduce((sum, value) => sum + value, 0);
-  const checkCount = hasSales ? data.daily.settledCount : 48;
+  const hourly = data.daily.hourlyCents;
+  const topSellers = data.daily.topSellers;
+  const dayTotal = data.daily.totalCents;
+  const checkCount = data.daily.settledCount;
   const avgCents = checkCount > 0 ? Math.round(dayTotal / checkCount) : 0;
   const maxHour = Math.max(1, ...hourly);
   const openTotal = ctrl.checks.reduce(
@@ -44,10 +31,10 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
     <div className="flex min-h-0 flex-col gap-3 overflow-auto">
       {/* KPI row */}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_minmax(220px,260px)]">
-        <PosMetricCard icon="coins" label={s.reports.dailyRevenue} value={money(dayTotal)} sub={!hasSales ? s.demoBadge : `${s.reports.today}`} accent />
+        <PosMetricCard icon="coins" label={s.reports.dailyRevenue} value={money(dayTotal)} sub={s.reports.today} accent />
         <PosMetricCard icon="receipt" label={s.reports.openChecks} value={String(ctrl.checks.length)} sub={`${s.reports.totalAmount}: ${money(openTotal)}`} />
-        <PosMetricCard icon="chart" label={s.reports.avgCheck} value={money(avgCents)} sub={!hasSales ? s.demoBadge : s.reports.today} />
-        <PosMetricCard icon="list" label={s.reports.totalChecks} value={String(checkCount)} sub={!hasSales ? s.demoBadge : s.reports.today} />
+        <PosMetricCard icon="chart" label={s.reports.avgCheck} value={money(avgCents)} sub={s.reports.today} />
+        <PosMetricCard icon="list" label={s.reports.totalChecks} value={String(checkCount)} sub={s.reports.today} />
         <PosCard className="p-4">
           <PosSectionTitle>{s.reports.topSellers}</PosSectionTitle>
           <ol className="space-y-1.5 text-sm">
@@ -72,7 +59,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
                   <span className="h-2 w-2 rounded-sm bg-[var(--pos-accent)]" /> {s.reports.today}
                 </span>
                 <span className="rounded-lg border border-[var(--pos-border)] px-2 py-1">{s.reports.hourly} ▾</span>
-                {!hasSales ? <PosBadge tone="dim">{s.demoBadge}</PosBadge> : null}
+                
               </span>
             }
           >
@@ -142,7 +129,7 @@ export function ReportsScreen({ ctrl }: { ctrl: BarPosController }) {
       <div className="grid gap-3 xl:grid-cols-[1.15fr_1fr]">
         {/* Menu performance */}
         <PosCard className="p-4">
-          <PosSectionTitle right={!hasSales ? <PosBadge tone="dim">{s.demoBadge}</PosBadge> : undefined}>
+          <PosSectionTitle>
             {s.reports.menuPerformance}
           </PosSectionTitle>
           {topSellers.length === 0 ? (

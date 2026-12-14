@@ -40,7 +40,7 @@ export async function closeCashDrawer(formData: FormData) {
 
   const supabase = await createClient();
   const day = await loadCashierDay(supabase, hotel, date);
-  if (!day.closingsAvailable) actionError(returnTo, t.errors.unavailable);
+  if (day.paymentsError || !day.closingsAvailable) actionError(returnTo, t.errors.unavailable);
   const mine = summarizeByCashier(day.payments).find((c) => c.cashierId === user.id);
   const totals = mine?.currencies.find((c) => c.currency === currency);
   const expectedCash = totals?.cashNetCents ?? 0;

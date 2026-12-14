@@ -10,7 +10,7 @@ export type HkRoomInput = {
 };
 
 export type HkReservationInput = {
-  room_id: string;
+  room_id: string | null;
   status: string;
   check_in: string;
   check_out: string;
@@ -46,17 +46,21 @@ function guestName(guest: HkReservationInput["guests"]): string | null {
 /**
  * Derives the per-room operational state from this hotel's confirmed/checked-in
  * reservations. All date logic uses the supplied hotel-local `today` and the
- * half-open `[check_in, check_out)` interval convention.
+ * half-open `[check_in, check_out)` convention for scheduled nights. Physical
+ * occupancy remains checked-in until an actual checkout occurs.
  */
 export function buildHkRooms(rooms: HkRoomInput[], reservations: HkReservationInput[], today: string): HkRoom[] {
   const byRoom = new Map<string, HkReservationInput[]>();
   for (const reservation of reservations) {
-    byRoom.set(reservation.room_id, [...(byRoom.get(reservation.room_id) ?? []), reservation]);
+    if (!reservation.room_id) continue;
+    const existing = byRoom.get(reservation.room_id);
+    if (existing) existing.push(reservation);
+    else byRoom.set(reservation.room_id, [reservation]);
   }
 
   return rooms.map((room) => {
     const roomReservations = byRoom.get(room.id) ?? [];
-    const inHouse = roomReservations.find((r) => r.status === "checked_in" && r.check_in <= today && r.check_out > today);
+    const inHouse = roomReservations.find((r) => r.status === "checked_in");
     const arrival = roomReservations.find((r) => r.status === "confirmed" && r.check_in === today);
     const departure = roomReservations.find((r) => (r.status === "checked_in" || r.status === "confirmed") && r.check_out === today);
     const nextArrival = roomReservations

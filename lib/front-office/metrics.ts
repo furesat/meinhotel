@@ -370,8 +370,11 @@ export function calculateDashboard(
   const cleanRooms = rooms.filter(
     (room) => room.housekeeping_status === "clean",
   );
+  const sellableRoomIds = new Set(rooms.filter((room) => room.housekeeping_status !== "out_of_order").map((room) => room.id));
   const occupiedRoomIds = new Set(
-    occupiedTonight.map((reservation) => reservation.room_id),
+    occupiedTonight.flatMap((reservation) =>
+      reservation.room_id && sellableRoomIds.has(reservation.room_id) ? [reservation.room_id] : [],
+    ),
   );
   const inHouseGuestCount = inHouse.reduce(
     (sum, reservation) => sum + reservation.adults + reservation.children,

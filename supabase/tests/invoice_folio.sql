@@ -255,8 +255,8 @@ begin
 
   -- ============ I7 composite tenant FK behaviour (isolated fixtures) ============
   -- Same-hotel links succeed; cross-hotel links raise a foreign-key violation; a
-  -- parent delete nulls ONLY the linked id (single-column SET NULL) while the
-  -- composite NO ACTION key keeps hotel_id intact.
+  -- parent delete nulls ONLY the linked id (column-specific SET NULL) while
+  -- the composite tenant key keeps hotel_id intact.
   -- Cross-hotel FK fixtures: seed reservations, invoices AND payments as the
   -- trusted backend (no JWT subject) so the role-authorization triggers exempt
   -- this setup — hotel A's owner is not a member of hotel B, and this section
@@ -314,18 +314,24 @@ begin
   alter table public.payments enable trigger enforce_payments_append_only;
   alter table public.folio_entries enable trigger enforce_folio_entries_append_only;
 
-  -- (10) composite FKs are NO ACTION and their definitions contain no ON DELETE SET NULL
-  if (select count(*) from pg_constraint
-      where conname in ('folio_entries_hotel_invoice_fkey','folio_entries_hotel_payment_fkey','folio_entries_hotel_reservation_fkey')
-        and confdeltype='a' and pg_get_constraintdef(oid) not ilike '%on delete set null%') <> 3 then
-    raise exception 'a composite folio FK is not NO ACTION / still SET NULL'; end if;
+  -- (10) Column-specific SET NULL must never clear hotel_id. The reservation
+  -- parent remains restrictive. Do not rely on referential trigger ordering.
+  if not exists (select 1 from pg_constraint where conrelid='public.folio_entries'::regclass
+      and conname='folio_entries_hotel_invoice_fkey' and confdeltype='n'
+      and pg_get_constraintdef(oid) ilike '%on delete set null (invoice_id)%')
+    or not exists (select 1 from pg_constraint where conrelid='public.folio_entries'::regclass
+      and conname='folio_entries_hotel_payment_fkey' and confdeltype='n'
+      and pg_get_constraintdef(oid) ilike '%on delete set null (payment_id)%')
+    or not exists (select 1 from pg_constraint where conrelid='public.folio_entries'::regclass
+      and conname='folio_entries_hotel_reservation_fkey' and confdeltype='a') then
+    raise exception 'composite folio FK delete behavior is unsafe'; end if;
   -- (11) single-column invoice/payment FKs still contain ON DELETE SET NULL
   if (select count(*) from pg_constraint
       where conname in ('folio_entries_invoice_id_fkey','folio_entries_payment_id_fkey')
         and confdeltype='n' and pg_get_constraintdef(oid) ilike '%on delete set null%') <> 2 then
     raise exception 'single-column invoice/payment folio FK is not SET NULL'; end if;
 
-  raise notice 'I7 composite FK: same/cross-hotel invoice+payment+reservation links, delete nulls only the linked id, catalog confdeltype a/a/a + n/n';
+  raise notice 'I7 composite FK: same/cross-hotel invoice+payment+reservation links, delete nulls only the linked id, catalog confdeltype n/n/a + n/n';
 
   -- ============ I8 checkout override authorization matrix (isolated per role) ============
   -- One member per role, each with its OWN floating reservation + issued invoice that

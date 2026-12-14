@@ -16,7 +16,10 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
+import { appErrorMessage } from "@/lib/app-errors";
+import { getAppLanguage } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { buildWebsiteConfig } from "@/lib/website/config";
 import {
@@ -57,10 +60,11 @@ function fail(open: string, message: string): never {
 }
 
 async function requireHotel(open: string) {
-  await requireUser();
-  const hotel = await getCurrentHotel();
-  if (!hotel) fail(open, "Önce otel oluşturun.");
-  return hotel as any;
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership) fail(open, "Önce otel oluşturun.");
+  if (!hasPermission(membership.role, "view_profile.hotel_manage")) fail(open, appErrorMessage("role_not_allowed", await getAppLanguage()));
+  return membership.hotel as any;
 }
 
 function jsonObject(value: unknown): Record<string, unknown> {

@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
+import { appErrorMessage } from "@/lib/app-errors";
+import { getAppLanguage } from "@/lib/i18n";
 import { dayEndSettingsLocked } from "@/lib/night-audit/policy";
 import { createClient } from "@/lib/supabase/server";
 import { hotelDefinitionSchemas } from "@/lib/validations/hotel-definition";
@@ -64,12 +67,13 @@ function mergeHotelDefinition(current: Record<string, Json | undefined>, group: 
 export async function saveHotelDefinitionGroupAction(formData: FormData) {
   await requireUser();
   const group = String(formData.get("__group") ?? "");
-  const schema = allSchemas[group];
+  const schema = Object.prototype.hasOwnProperty.call(allSchemas, group) ? allSchemas[group] : undefined;
   if (!schema) fail("profile", "Unknown settings group.");
 
   const membership = await getCurrentMembership();
   const hotel = membership?.hotel;
   if (!hotel) fail(group, "Create a hotel first.");
+  if (!hasPermission(membership?.role, "view_profile.hotel_manage")) fail(group, appErrorMessage("role_not_allowed", await getAppLanguage()));
   if (group === "dayEnd" && dayEndSettingsLocked((hotel as any).settings, membership?.role))
     fail(group, "Gün sonu ayarları kilitli (\"Gün sonu seçenekleri değiştirilemez\"). Yalnızca otel sahibi değiştirebilir.");
 

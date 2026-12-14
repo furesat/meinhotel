@@ -54,12 +54,19 @@ run("Reference definitions: owner/manager-only writes, member reads, no cross-ho
   for (let i = 1; i <= 15; i += 1) {
     assert.match(out, new RegExp(`PASS RD${i}\\b`), `missing RD${i}`);
   }
+  const currency = spawnSync("psql", ["-v", "ON_ERROR_STOP=1", URL as string, "-f", path.join(process.cwd(), "supabase", "tests", "currency_manager_authorization.sql")], { encoding: "utf8" });
+  const currencyOut = `${currency.stdout ?? ""}${currency.stderr ?? ""}`;
+  assert.equal(currency.status, 0, currencyOut);
+  for (let i = 1; i <= 4; i++) assert.match(currencyOut, new RegExp(`PASS CURRENCY${i}\\b`));
+
 });
 
 run("Reference definitions RLS migration is idempotent (re-apply is a no-op)", () => {
   resetSchema();
   for (const f of migrationFiles()) psqlFile(path.join(MIGRATIONS, f));
-  // Re-applying the admin-RLS migration must not error (drop-if-exists + create).
+  // Both authorization migrations must be safe to replay.
+  psqlFile(path.join(MIGRATIONS, "20261214212000_currency_manager_authorization.sql"));
+  psqlFile(path.join(MIGRATIONS, "20261214212000_currency_manager_authorization.sql"));
   psqlFile(path.join(MIGRATIONS, "20260725120000_reference_definitions_admin_rls.sql"));
   psqlFile(path.join(MIGRATIONS, "20260725120000_reference_definitions_admin_rls.sql"));
 });

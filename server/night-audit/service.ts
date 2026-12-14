@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import "server-only";
+import { hasCompleteRows, exactOpenBalance } from "@/lib/finance/complete-read";
 
 // Night-audit data loader shared by the /night-audit screen (preview) and the
 // run action. It only READS; `planNightAudit` (pure) decides what to do.
@@ -84,9 +85,11 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     .eq("hotel_id", hotel.id)
     .order("business_date", { ascending: false })
     .limit(31);
-  const available = !isMissingNightAuditTable(auditError);
+  let available = !auditError && Array.isArray(auditRows);
   const history: NightAuditHistoryRow[] = auditError ? [] : ((auditRows ?? []) as NightAuditHistoryRow[]);
-  const lastClosed = history.find((row) => row.status === "completed")?.business_date ?? null;
+  const lastClosedResult = await supabase.from("night_audits").select("business_date").eq("hotel_id", hotel.id).eq("status", "completed").order("business_date", { ascending: false }).limit(1).maybeSingle();
+  if (lastClosedResult.error) available = false;
+  const lastClosed = lastClosedResult.data?.business_date ?? null;
   const businessDate = resolveBusinessDate(lastClosed, calendarToday);
   const d = businessDate;
 
@@ -94,7 +97,7 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     // Everything still expected or in house up to the business date.
     supabase
       .from("reservations")
-      .select(RESERVATION_COLUMNS)
+      .select(RESERVATION_COLUMNS, { count: "exact" })
       .eq("hotel_id", hotel.id)
       .in("status", ["confirmed", "checked_in"])
       .lte("check_in", d)
@@ -103,35 +106,37 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     // Stays that arrived or left on the business date (statistics only).
     supabase
       .from("reservations")
-      .select(RESERVATION_COLUMNS)
+      .select(RESERVATION_COLUMNS, { count: "exact" })
       .eq("hotel_id", hotel.id)
       .eq("status", "checked_out")
       .or(`check_in.eq.${d},check_out.eq.${d}`)
       .limit(2000),
-    supabase.from("rooms").select("id, number, housekeeping_status, is_active").eq("hotel_id", hotel.id),
+    supabase.from("rooms").select("id, number, housekeeping_status, is_active", { count: "exact" }).eq("hotel_id", hotel.id),
     supabase.from("pos_checks").select("id", { count: "exact", head: true }).eq("hotel_id", hotel.id).eq("status", "open"),
     // Out-of-order periods covering the night (missing table → none).
     supabase
       .from("room_blocks" as never)
-      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+      .select("id, room_id, start_date, end_date, kind, reason, released_at", { count: "exact" })
       .eq("hotel_id", hotel.id)
       .is("released_at", null)
       .lte("start_date", d)
       .gt("end_date", d),
   ]);
 
+  if (![openStays, departedToday, rooms, blocks].every(hasCompleteRows) || pos.error || !Number.isSafeInteger(pos.count) || pos.count < 0) available = false;
   const reservations = [...(openStays.data ?? []), ...(departedToday.data ?? [])].map(toAuditReservation);
   const inHouseIds = reservations.filter((r) => r.status === "checked_in").map((r) => r.id);
 
   let nightPrices: any[] = [];
   if (inHouseIds.length) {
-    const { data } = await supabase
+    const prices = await supabase
       .from("reservation_night_prices" as never)
-      .select("id, reservation_id, stay_date, final_cents, currency, posting_status")
+      .select("id, reservation_id, stay_date, final_cents, currency, posting_status", { count: "exact" })
       .eq("hotel_id", hotel.id)
       .in("reservation_id", inHouseIds)
       .lte("stay_date", d);
-    nightPrices = (data ?? []).map((n: any) => ({ ...n, final_cents: Number(n.final_cents ?? 0) }));
+    if (!hasCompleteRows(prices) || (prices.data ?? []).some((n: any) => !Number.isSafeInteger(n.final_cents))) available = false;
+    nightPrices = prices.data ?? [];
   }
 
   // Legal folio balance of today's departures (deCheckoutFoliosControl only).
@@ -140,8 +145,10 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     const departed = reservations.filter((r) => r.status === "checked_out" && r.check_out === d);
     checkoutBalances = await Promise.all(
       departed.map(async (r) => {
-        const { data } = await supabase.rpc("calculate_reservation_balance" as never, { p_hotel_id: hotel.id, p_reservation_id: r.id } as never);
-        return { reservationId: r.id, openCents: Number((data as { open_cents?: number } | null)?.open_cents ?? 0) };
+        const { data, error } = await supabase.rpc("calculate_reservation_balance" as never, { p_hotel_id: hotel.id, p_reservation_id: r.id } as never);
+        const openCents = exactOpenBalance(data);
+        if (error || openCents === null) available = false;
+        return { reservationId: r.id, openCents: openCents ?? 0 };
       }),
     );
   }
@@ -161,6 +168,7 @@ export async function loadNightAuditContext(supabase: any, hotel: HotelLike): Pr
     rksvReminders: fiscalSettings(hotel.settings).cash_handling_enabled,
   });
 
+  if (!available) plan.canRun = false;
   return {
     available,
     calendarToday,

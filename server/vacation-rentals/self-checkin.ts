@@ -52,14 +52,14 @@ export async function loadCheckinContext(service: any, token: string): Promise<C
       .maybeSingle(),
     service
       .from("guest_cards")
-      .select("*, stay_guests(role, age_at_checkin, occupant_status)")
+      .select("*, stay_guests(role, age_at_checkin, occupant_status)", { count: "exact" })
       .eq("hotel_id", link.hotel_id)
       .eq("reservation_id", link.reservation_id)
       .order("created_at"),
   ]);
   const hotel = hotelRes.data;
   const reservation = reservationRes.data;
-  if (!hotel || !reservation) return null;
+  if (!hotel || !reservation || hotelRes.error || reservationRes.error || cardsRes.error || cardsRes.count !== (cardsRes.data?.length ?? 0)) return null;
   let unitNumber: string | null = null;
   let property: Record<string, any> | null = null;
   if (reservation.room_id) {
@@ -70,12 +70,13 @@ export async function loadCheckinContext(service: any, token: string): Promise<C
       property = data ?? null;
     }
   }
-  const { data: deposit } = await service
+  const { data: deposit, error: depositError } = await service
     .from("vr_deposits")
     .select("received_cents, refunded_cents, withheld_cents, settled_at")
     .eq("hotel_id", hotel.id)
     .eq("reservation_id", reservation.id)
     .maybeSingle();
+  if (depositError && property?.deposit_before_code) return null;
   const cards: CheckinCard[] = ((cardsRes.data ?? []) as any[])
     .map((c) => {
       const sg = Array.isArray(c.stay_guests) ? c.stay_guests[0] : c.stay_guests;
@@ -160,14 +161,14 @@ export async function saveCheckinCards(
       completed_at: done ? new Date().toISOString() : null,
     };
     const write = (row: Record<string, unknown>) =>
-      service.from("guest_cards").update(row).eq("hotel_id", ctx.hotel.id).eq("reservation_id", ctx.reservation.id).eq("id", card.id);
-    let { error } = await write(patch);
+      service.from("guest_cards").update(row).eq("hotel_id", ctx.hotel.id).eq("reservation_id", ctx.reservation.id).eq("id", card.id).eq("completion_status", card.completion_status).select("id").maybeSingle();
+    let { data: saved, error } = await write(patch);
     if (isMissingColumn(error)) {
       const legacy = { ...patch };
       for (const column of AUSTRIAN_COLUMNS) delete legacy[column];
-      ({ error } = await write(legacy));
+      ({ data: saved, error } = await write(legacy));
     }
-    if (error) return { complete, total: ctx.cards.length, error: error.message };
+    if (error || !saved) return { complete, total: ctx.cards.length, error: "checkin_save_failed" };
     if (done) complete += 1;
   }
   await service.from("vr_checkin_links").update({ submitted_at: new Date().toISOString() }).eq("id", ctx.linkId);

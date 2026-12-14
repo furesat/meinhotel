@@ -12,7 +12,8 @@ import { hotelToday } from "@/lib/front-office/metrics";
 import { posCheckTotals, posLineGross } from "@/lib/pos/totals";
 import { buildReservationFolioBalances } from "@/lib/payments/folio";
 import { getBarCatalogEnrichment, getDemoProducts, getDemoTables } from "@/lib/pos/bar-demo";
-import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
+import { hasCompleteRows } from "@/lib/finance/complete-read";
+import { hotelDayWindow } from "@/lib/payments/cash-closing";
 import {
   categoryIcon,
   mapCategory,
@@ -119,39 +120,33 @@ export default async function BarPosPage() {
   const supabase = await createClient();
 
   const today = hotelToday(hotel.timezone);
-  // settled_at is timestamptz; resolve "today" in the hotel timezone by
-  // fetching a safe ±1 day UTC window and filtering per hotel-local date.
-  const noonUtc = new Date(`${today}T12:00:00Z`).getTime();
-  const settledFrom = new Date(noonUtc - 86400000).toISOString();
-  const settledTo = new Date(noonUtc + 86400000).toISOString();
-  const localDate = (iso: string) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: hotel.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
+  const { start: settledFrom, end: settledTo } = hotelDayWindow(today, hotel.timezone);
   const localHour = (iso: string) =>
-    Number(new Intl.DateTimeFormat("en-GB", { timeZone: hotel.timezone, hour: "2-digit", hour12: false }).format(new Date(iso)));
+    Number(new Intl.DateTimeFormat("en-GB", { timeZone: hotel.timezone, hour: "2-digit", hourCycle: "h23" }).format(new Date(iso)));
 
   const queryProducts = () =>
     (supabase.from("products") as any)
-      .select("id, code, name, category, unit_price_gross_cents, price_gross_cents, departments(code), revenue_codes(tax_rates(rate_percent))")
+      .select("id, code, name, category, unit_price_gross_cents, price_gross_cents, departments(code), revenue_codes(tax_rates(rate_percent))", { count: "exact" })
       .eq("hotel_id", hotel.id)
       .eq("is_active", true)
       .order("sort_order")
       .order("name");
   const queryOutlets = () =>
     (supabase.from("pos_outlets" as never) as any)
-      .select("id, code, name")
+      .select("id, code, name", { count: "exact" })
       .eq("hotel_id", hotel.id)
       .eq("active", true)
       .order("code");
   const queryRevenueCodes = () =>
     (supabase.from("revenue_codes" as never) as any)
-      .select("id, code, name")
+      .select("id, code, name", { count: "exact" })
       .eq("hotel_id", hotel.id)
       .eq("is_active", true)
       .eq("posts_to_folio", true)
       .order("code");
   const queryTables = () =>
     (supabase.from("pos_tables" as never) as any)
-      .select("id, name, capacity, active, sort_order")
+      .select("id, name, capacity, active, sort_order", { count: "exact" })
       .eq("hotel_id", hotel.id)
       .eq("active", true)
       .order("sort_order")
@@ -166,20 +161,22 @@ export default async function BarPosPage() {
       (supabase.from("pos_checks" as never) as any)
         .select(
           "id, table_label, reservation_id, opened_at, reservations(rooms(number), guests(first_name,last_name,company_name)), pos_check_items(id, description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents, created_at)",
+          { count: "exact" },
         )
         .eq("hotel_id", hotel.id)
         .eq("status", "open")
         .order("opened_at", { ascending: false }),
       (supabase.from("pos_checks" as never) as any)
-        .select("id, table_label, settlement_method, settled_at, pos_check_items(description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents)")
+        .select("id, table_label, settlement_method, settled_at, pos_check_items(description, quantity, unit_price_gross_cents, tax_rate_percent, line_gross_cents)", { count: "exact" })
         .eq("hotel_id", hotel.id)
         .eq("status", "settled")
         .gte("settled_at", settledFrom)
-        .lte("settled_at", settledTo),
+        .lt("settled_at", settledTo),
       supabase
         .from("reservations")
         .select(
           "id, status, check_in, check_out, adults, children, folio_locked, rooms(number, room_categories(name)), guests(first_name, last_name, company_name, vip, email, phone)",
+          { count: "exact" },
         )
         .eq("hotel_id", hotel.id)
         .in("status", ["confirmed", "checked_in"])
@@ -195,18 +192,23 @@ export default async function BarPosPage() {
     ? await Promise.all([
         supabase
           .from("payments")
-          .select("reservation_id, type, amount_cents")
+          .select("reservation_id, type, amount_cents", { count: "exact" })
           .eq("hotel_id", hotel.id)
           .in("reservation_id", posReservationIds),
         (supabase.from("folio_entries" as never) as any)
-          .select("reservation_id, entry_type, amount_cents")
+          .select("reservation_id, entry_type, amount_cents", { count: "exact" })
           .eq("hotel_id", hotel.id)
           .in("reservation_id", posReservationIds),
       ])
     : [
-        { data: [], error: null },
-        { data: [], error: null },
+        { data: [], error: null, count: 0 },
+        { data: [], error: null, count: 0 },
       ];
+
+  if (memberRes.error || !memberRes.data || ![productsRes, outletsRes, tablesRes, revenueCodesRes, openRes, settledRes, reservationsRes, paymentsRes, folioRes].every(hasCompleteRows)) {
+    const message = language === "de" ? "POS-Daten sind unvollständig. Bitte neu laden." : language === "tr" ? "POS verileri eksik. Lütfen yeniden yükleyin." : "POS data is incomplete. Please reload.";
+    return <p role="alert" className="p-6 text-red-700">{message}</p>;
+  }
 
   // ---- Products (real catalog; bar-relevant only) ----------------------------
   // A product belongs on the bar terminal when its free-text category maps to
@@ -227,18 +229,18 @@ export default async function BarPosPage() {
           id: p.id,
           demo: false,
           code: p.code ?? null,
-          name: extra?.name ?? p.name ?? "—",
+          name: p.name ?? "—",
           category,
           priceCents: Number(p.price_gross_cents ?? p.unit_price_gross_cents ?? 0),
           taxRatePercent: Number(p.revenue_codes?.tax_rates?.rate_percent ?? 0),
           icon: extra?.icon ?? categoryIcon(category),
-          description: extra?.description ?? null,
-          prepMinutes: extra?.prepMinutes ?? null,
-          portion: extra?.portion ?? null,
-          ingredients: extra?.ingredients ?? null,
-          allergens: extra?.allergens ?? null,
-          pairing: extra?.pairing ?? null,
-          popular: extra?.popular ?? false,
+          description: null,
+          prepMinutes: null,
+          portion: null,
+          ingredients: null,
+          allergens: null,
+          pairing: null,
+          popular: false,
         },
       ];
     });
@@ -257,20 +259,10 @@ export default async function BarPosPage() {
       zone: null,
     }, index));
 
-  let barProducts = toBarProducts((productsRes.data ?? []) as any[]);
-  let realTables = toTables((tablesRes.data ?? []) as any[]);
-  let outlets = (outletsRes.data ?? []) as any[];
-
-  // First run on this hotel: pre-load the bar menu (best sellers), the bar
-  // outlet and the floor plan as REAL rows via the shared idempotent seeder,
-  // so the terminal operates on live data instead of a demo catalog.
-  if (barProducts.length === 0 || realTables.length === 0 || outlets.length === 0) {
-    await seedHotelDefaults(supabase, hotel.id, hotel.currency, hotel.country);
-    const [productsRes2, outletsRes2, tablesRes2] = await Promise.all([queryProducts(), queryOutlets(), queryTables()]);
-    barProducts = toBarProducts((productsRes2.data ?? []) as any[]);
-    realTables = toTables((tablesRes2.data ?? []) as any[]);
-    outlets = (outletsRes2.data ?? []) as any[];
-  }
+  // Configuration is explicit; never seed operational catalog rows during a page read.
+  const barProducts = toBarProducts((productsRes.data ?? []) as any[]);
+  const realTables = toTables((tablesRes.data ?? []) as any[]);
+  const outlets = (outletsRes.data ?? []) as any[];
 
   // Absolute last resort (seed blocked, e.g. missing migration): a clearly
   // badged sample catalog so the terminal never renders empty.
@@ -321,7 +313,7 @@ export default async function BarPosPage() {
   }));
 
   // ---- Today's settled sales --------------------------------------------------
-  const settled = ((settledRes.data ?? []) as any[]).filter((c) => c.settled_at && localDate(c.settled_at) === today);
+  const settled = (settledRes.data ?? []) as any[];
   const byMethodCents: Record<"room" | "cash" | "card", number> = { room: 0, cash: 0, card: 0 };
   const hourlyCents = Array.from({ length: 24 }, () => 0);
   const sellerMap = new Map<string, { quantity: number; grossCents: number }>();

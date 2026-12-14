@@ -2,13 +2,24 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { hasPermission, type HotelPermission } from "@/lib/auth/permissions";
+import { appErrorMessage } from "@/lib/app-errors";
+import { getAppLanguage } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { guestSchema, updateGuestSchema } from "@/lib/validations/phase2";
 import { actionError, describeDbError, formString, safeRedirectPath } from "@/server/actions/helpers";
 import { findGuestDuplicateError, readGuestDuplicateChecks } from "@/lib/guests/duplicates";
 
 const path = "/guests";
+
+async function authorizeGuest(hotelId: string, permission: HotelPermission, errorPath: string) {
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  const language = await getAppLanguage();
+  if (!membership || membership.hotel.id !== hotelId) actionError(errorPath, appErrorMessage("permission_denied", language));
+  if (!hasPermission(membership?.role, permission)) actionError(errorPath, appErrorMessage("role_not_allowed", language));
+}
 
 // Duplicate control (Settings → Guest → gDupPhone/gDupEmail/gDupPassport):
 // returns the blocking message when the hotel forbids a second guest with the
@@ -19,7 +30,8 @@ async function guestDuplicateError(
   excludeGuestId?: string,
 ): Promise<string | null> {
   const supabase = await createClient();
-  const { data: hotel } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
+  const { data: hotel, error } = await supabase.from("hotels").select("settings").eq("id", hotelId).maybeSingle();
+  if (error || !hotel) return appErrorMessage("permission_denied", await getAppLanguage());
   return findGuestDuplicateError(
     supabase,
     hotelId,
@@ -71,6 +83,7 @@ export async function createGuestAction(formData: FormData) {
   await requireUser();
   const parsed = guestSchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid guest data.");
+  await authorizeGuest(parsed.data.hotel_id, "reservation.create", path);
   const dupError = await guestDuplicateError(parsed.data.hotel_id, parsed.data);
   if (dupError) actionError(path, dupError);
   const supabase = await createClient();
@@ -87,6 +100,7 @@ export async function updateGuestAction(formData: FormData) {
   const parsed = updateGuestSchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid guest data.");
   const { id, ...data } = parsed.data;
+  await authorizeGuest(data.hotel_id, "reservation.edit", path);
   const dupError = await guestDuplicateError(data.hotel_id, data, id);
   if (dupError) actionError(path, dupError);
   const supabase = await createClient();
@@ -104,6 +118,7 @@ export async function deleteGuestAction(formData: FormData) {
   const hotelId = formString(formData, "hotel_id");
   const parsed = updateGuestSchema.pick({ id: true, hotel_id: true }).safeParse({ id, hotel_id: hotelId });
   if (!parsed.success) actionError(path, "Invalid guest id.");
+  await authorizeGuest(hotelId, "reservation.hard_delete", path);
   const supabase = await createClient();
   const { error } = await supabase.from("guests").delete().eq("id", id).eq("hotel_id", hotelId);
   if (error) actionError(path, describeDbError(error, "Could not delete this guest."));
@@ -117,6 +132,7 @@ export async function createGuestFromReservationAction(formData: FormData) {
   const parsed = guestSchema.safeParse(values(formData));
   const redirectTo = safeRedirectPath(formString(formData, "redirect_to"), "/reservations?selected=new");
   if (!parsed.success) actionError(redirectTo, parsed.error.issues[0]?.message ?? "Invalid guest data.");
+  await authorizeGuest(parsed.data.hotel_id, "reservation.create", redirectTo);
   const dupError = await guestDuplicateError(parsed.data.hotel_id, parsed.data);
   if (dupError) actionError(redirectTo, dupError);
   const supabase = await createClient();

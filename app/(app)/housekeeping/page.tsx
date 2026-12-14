@@ -31,13 +31,18 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
   const [roomsResult, reservationsResult, blocksResult] = await Promise.all([
-    supabase.from("rooms").select("id, number, floor, housekeeping_status, room_categories(id, name, code)").eq("hotel_id", hotel.id).order("floor", { ascending: true, nullsFirst: false }).order("number"),
-    supabase.from("reservations").select("room_id, status, check_in, check_out, guests(first_name, last_name)").eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).gte("check_out", today).order("check_in").limit(2000),
-    (supabase.from("room_blocks" as never) as any).select("id, room_id, start_date, end_date, kind, reason, released_at").eq("hotel_id", hotel.id).is("released_at", null).gt("end_date", today).order("start_date").limit(500),
+    supabase.from("rooms").select("id, number, floor, housekeeping_status, room_categories(id, name, code)", { count: "exact" }).eq("hotel_id", hotel.id).order("floor", { ascending: true, nullsFirst: false }).order("number"),
+    supabase.from("reservations").select("room_id, status, check_in, check_out, guests(first_name, last_name)", { count: "exact" }).eq("hotel_id", hotel.id).in("status", ["confirmed", "checked_in"]).or(`check_out.gte.${today},status.eq.checked_in`).order("check_in").limit(2000),
+    (supabase.from("room_blocks" as never) as any).select("id, room_id, start_date, end_date, kind, reason, released_at", { count: "exact" }).eq("hotel_id", hotel.id).is("released_at", null).gt("end_date", today).order("start_date").limit(500),
   ]);
-  const blocksAvailable = !blocksResult.error;
-  const roomBlocks = (blocksResult.data ?? []) as RoomBlock[];
+  const blocksAvailable = !blocksResult.error && blocksResult.count === (blocksResult.data?.length ?? 0);
+  const roomBlocks = (blocksAvailable ? blocksResult.data ?? [] : []) as RoomBlock[];
   const queryError = roomsResult.error ?? reservationsResult.error;
+  const incomplete = roomsResult.count !== (roomsResult.data?.length ?? 0) || reservationsResult.count !== (reservationsResult.data?.length ?? 0);
+  if (queryError || incomplete) {
+    const message = language === "de" ? "Unvollständige Zimmer- oder Reservierungsdaten. Bitte erneut laden." : language === "tr" ? "Oda veya rezervasyon verileri eksik. Lütfen yeniden yükleyin." : "Incomplete room or reservation data. Please reload.";
+    return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{message}</p>;
+  }
   const roomRows = (roomsResult.data ?? []) as HkRoomInput[];
   const reservationRows = (reservationsResult.data ?? []) as HkReservationInput[];
   const rooms = buildHkRooms(roomRows, reservationRows, today);
@@ -95,7 +100,6 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
       </header>
       {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
       {notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p> : null}
-      {queryError ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{t.housekeeping.loadError(queryError.message)}</p> : null}
       {!rooms.length ? (
         <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">{t.housekeeping.noRooms} <Link className="underline" href="/rooms">{t.housekeeping.createRoomsFirst}</Link></p></CardContent></Card>
       ) : (

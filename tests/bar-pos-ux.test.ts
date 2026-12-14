@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
+import { canPersistBarSettlement } from "../lib/pos/settlement-preview";
 
 const read = (path: string) => fs.readFileSync(path, "utf8");
 
@@ -13,12 +14,14 @@ test("room charge screen lists only checked-in posting targets and omits policy 
   assert.match(source, /noGuestSelectedTitle/);
 });
 
-test("payment screen supports editable mixed payment allocations", () => {
+test("payment screen supports editable mixed payment previews without persisting them", () => {
   const source = read("components/pos/bar/payments-screen.tsx");
   assert.match(source, /type PaymentLine =/);
   assert.match(source, /setMethod\("multi"\)/);
   assert.match(source, /paymentLines\.reduce/);
-  assert.match(source, /remainingCents !== 0/);
+  assert.match(source, /Math\.min\(remainingCents,/);
+  assert.match(source, /if \(unsupportedSettlement\) return ctrl\.toastErr/);
+  assert.match(source, /disabled=\{!check \|\| ctrl\.busy \|\| check\.items\.length === 0 \|\| unsupportedSettlement\}/);
   assert.match(source, /s\.payments\.editPayment/);
 });
 
@@ -137,4 +140,18 @@ test("no-table sales can be labeled and no longer fall back to a physical Bar ta
   assert.match(activeOrder, /s\.order\.quickLabels\.map/);
   assert.match(activeOrder, /customSaleLabel/);
   assert.match(tables, /s\.tables\.quickSale/);
+});
+
+test("settlement guard permits only implemented payment paths", () => {
+  const clean = { method: "cash", tipCents: 0, splitMode: null, serviceCents: 0, discountCents: 0 };
+  for (const method of ["cash", "card", "contactless", "room", "quick"]) {
+    assert.equal(canPersistBarSettlement({ ...clean, method }), true, method);
+  }
+  for (const method of ["multi", "", "unsupported"]) assert.equal(canPersistBarSettlement({ ...clean, method }), false);
+  for (const splitMode of ["equal", "person", "item", "custom"]) assert.equal(canPersistBarSettlement({ ...clean, splitMode }), false);
+  for (const amount of [1, -1, NaN, Infinity]) {
+    assert.equal(canPersistBarSettlement({ ...clean, tipCents: amount }), false);
+    assert.equal(canPersistBarSettlement({ ...clean, serviceCents: amount }), false);
+    assert.equal(canPersistBarSettlement({ ...clean, discountCents: amount }), false);
+  }
 });

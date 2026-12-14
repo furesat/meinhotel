@@ -69,9 +69,8 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
       .eq("hotel_id", hotel.id)
       .order("last_name")
       .limit(1000),
-    // Active out-of-order periods for the timeline (the date picker can move
-    // months ahead, so every current/future block is loaded; missing table →
-    // none, never an error on this screen).
+    // Active out-of-order periods for the timeline. Missing blocks must not
+    // be represented as available inventory.
     (supabase.from("room_blocks" as never) as unknown as {
       select: (columns: string) => ReturnType<typeof supabase.from>;
     })
@@ -117,7 +116,9 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
     reservationsResult.error ??
     guestsResult.error ??
     paymentsResult.error ??
-    folioResult.error;
+    folioResult.error ??
+    blocksResult.error;
+  if (queryError) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{desk.screenLoadError}</p>;
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
   const reservations = (
     (reservationsResult.data ?? []) as FrontOfficeReservation[]
@@ -133,11 +134,6 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-3">
-      {queryError ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {desk.screenLoadError}: {queryError.message}
-        </p>
-      ) : null}
       <ReceptionDesk reservations={reservations} today={today} hotelId={hotel.id}>
       <ReceptionScreen
         today={today}

@@ -247,3 +247,26 @@ test("reservation migrations enforce RLS and database-level double booking prote
   );
   assert.match(phase3, /where \(status in \('confirmed', 'checked_in'\)\)/);
 });
+
+test("dashboard counts only unique assigned sellable rooms in occupancy", () => {
+  const list = [
+    reservation("a", "room-1", "confirmed"),
+    reservation("duplicate", "room-1", "confirmed"),
+    { ...reservation("floating", "room-2", "confirmed"), room_id: null },
+    reservation("ooo", "room-7", "confirmed"),
+    reservation("unknown", "unknown", "confirmed"),
+  ];
+  const metrics = calculateDashboard(rooms, list, "2026-06-20");
+  assert.equal(metrics.occupancyPercent, 17);
+  assert.equal(metrics.availableRooms.length, 5);
+  assert.equal(metrics.occupiedTonight.length, 5);
+});
+
+test("housekeeping physical occupancy persists until checkout including overdue guests", () => {
+  const room: HkRoomInput = { id: "101", number: "101", floor: "1", housekeeping_status: "clean", room_categories: null };
+  const stay: HkReservationInput = { room_id: "101", status: "checked_in", check_in: "2026-06-19", check_out: "2026-06-20", guests: { first_name: "Guest", last_name: "One" } };
+  assert.equal(buildHkRooms([room], [stay], "2026-06-20")[0].state.occupied, true);
+  assert.equal(buildHkRooms([room], [stay], "2026-06-21")[0].state.occupied, true);
+  assert.equal(buildHkRooms([room], [{ ...stay, status: "checked_out" }], "2026-06-21")[0].state.occupied, false);
+  assert.equal(buildHkRooms([room], [{ ...stay, room_id: null }], "2026-06-21")[0].state.occupied, false);
+});
