@@ -8,6 +8,7 @@ import {
   loadWebsiteRooms,
   loadWebsiteStories,
 } from "@/server/website/service";
+import { AlpenSuedHome } from "@/components/website/alpen-sued-home";
 import { BookingBar } from "@/components/website/booking-bar";
 import { RoomsEditorial } from "@/components/website/room-card";
 import { OffersSection } from "@/components/website/offer-card";
@@ -100,6 +101,14 @@ export default async function WebsiteHomePage({ params }: { params: Promise<Para
 
   const directions = mapsDirectionsUrl(config.contact);
   const guestAverage = averageRating(testimonials);
+
+  // Unpublished MARS design preview. No PMS inventory or pricing is mocked.
+  if (config.hotelId === "f680ea3c-2a13-46f2-abe0-05258f576808" && ctx.locale === "de") {
+    return <AlpenSuedHome bookHref={ctx.nav.bookHref} roomsHref={href(WEBSITE_ROUTES.rooms)} contactHref={href(WEBSITE_ROUTES.contact)}
+      booking={<BookingBar bookHref={ctx.nav.bookHref} dict={dict} locale={ctx.locale} hotelId={config.hotelId} today={today} initial={defaultStay(today)} limits={{ maxAdults: online.maxAdults, maxChildren: online.maxChildren, couplesOnly: online.couplesOnly, maxRooms: MAX_ROOMS }} variant="hero" />}
+      rooms={<RoomsEditorial eyebrow="PMS · Live-Zimmerkategorien" headline="Verfügbare Kategorien im System" body="Die aktuellen Zimmerkategorien stammen aus dem bestehenden PMS; das 40-Zimmer-Konzept ist eine Designstudie." rooms={rooms.slice(0,4)} hrefFor={(room)=>href(WEBSITE_ROUTES.room(room.slug))} bookHrefFor={(room)=>bookingHref(routing,ctx.locale,{roomTypeId:room.roomTypeId})} prices={prices} dict={dict} locale={ctx.locale} defaultLocale={config.defaultLocale} tone="surface" allHref={href(WEBSITE_ROUTES.rooms)} />}
+    />;
+  }
 
   return (
     <>
