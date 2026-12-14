@@ -1,6 +1,12 @@
 -- Restrict currency writes to hotel management while preserving staff reads.
 begin;
 drop policy if exists "hotel members manage currencies" on public.currencies;
+-- The release ledger is recorded after an explicit transaction; safe replay
+-- is required if the database commit succeeds but ledger recording fails.
+drop policy if exists currencies_select_member on public.currencies;
+drop policy if exists currencies_insert_mgr on public.currencies;
+drop policy if exists currencies_update_mgr on public.currencies;
+drop policy if exists currencies_delete_mgr on public.currencies;
 create policy currencies_select_member on public.currencies for select to authenticated
   using (public.is_hotel_member(hotel_id));
 create policy currencies_insert_mgr on public.currencies for insert to authenticated
