@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 const dict = getWebsiteDictionary("de");
 
-function setup(overrides: { limits?: any; initial?: any } = {}) {
+function setup(overrides: { limits?: any; initial?: any; bookHref?: string } = {}) {
   const pushes: string[] = [];
   const router = {
     back() {},
@@ -33,7 +33,7 @@ function setup(overrides: { limits?: any; initial?: any } = {}) {
       AppRouterContext.Provider,
       { value: router as any },
       h(BookingBar as any, {
-        bookHref: "/hotel/alpin-panorama/de/book",
+        bookHref: overrides.bookHref ?? "/hotel/alpin-panorama/de/book",
         dict,
         locale: "de",
         hotelId: "hotel-1",
@@ -117,5 +117,20 @@ test("a single room and no children stay out of the URL", async () => {
   click(ctx.getByRole("button", { name: dict.bookingBar.search }));
   await flush();
   assert.equal(pushes[0], "/hotel/alpin-panorama/de/book?check_in=2026-10-12&check_out=2026-10-15&adults=2");
+  ctx.unmount();
+});
+
+ test("room-specific booking search preserves existing room and rate parameters", async () => {
+  const { pushes, ctx } = setup({ bookHref: "/hotel/alpin-panorama/de/book?room_type=room-1&rate_plan=rate-1&children=5&rooms=2" });
+  click(ctx.getByRole("button", { name: dict.bookingBar.search }));
+  await flush();
+  assert.equal(pushes.length, 1);
+  const url = new URL(pushes[0], "https://example.com");
+  assert.equal(url.searchParams.get("room_type"), "room-1");
+  assert.equal(url.searchParams.get("rate_plan"), "rate-1");
+  assert.equal(url.searchParams.get("check_in"), "2026-10-12");
+  assert.equal(url.searchParams.get("children"), null);
+  assert.equal(url.searchParams.get("rooms"), null);
+  assert.equal((pushes[0].match(/\?/g) ?? []).length, 1);
   ctx.unmount();
 });
