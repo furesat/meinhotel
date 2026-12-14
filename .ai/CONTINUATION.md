@@ -29,3 +29,5 @@ avoid:
 - Applied first reviewed fixes: booking URL query preservation with DOM regression; self-check-in read/write guards; iCal export fail-closed; dark-mode status colors.
 - Full typecheck, unit/DOM tests, build, browser and database verification are pending. Do not merge before CI and review.
 - Remaining audit candidates (phases 1–8) require independent application/review, not yet committed. Phase 9 CRM/privacy review is partial. Preserve the earlier demo image tasks above.
+
+- Second batch: cap effective promotions, reconcile daily cents with quote totals, reject mixed selected currencies, and fail closed on incomplete desk availability reads. Added three rate-engine regressions. Checkout-date restriction and public booking inventory/ARI callers still need coordinated fixes. Full CI for this commit pending.

@@ -62,38 +62,40 @@ export async function loadHotelAvailability(input: AvailabilityInput): Promise<A
 
     // Rooms + real capacity model. Untyped select (is_active + capacity columns
     // are newer than the generated types).
-    const { data: roomRows, error: roomError } = await (supabase.from("rooms" as never) as any)
+    const { data: roomRows, error: roomError, count: roomCount } = await (supabase.from("rooms" as never) as any)
       .select(
         "id, number, floor, housekeeping_status, is_active, category_id, room_categories(code, name, min_occupancy, max_occupancy, max_adults, max_children)",
+        { count: "exact" },
       )
       .eq("hotel_id", hotelId)
       .order("number");
-    if (roomError) {
-      console.error("pms:availability-rooms-failed", { code: roomError.code });
+    if (roomError || roomCount !== (roomRows?.length ?? 0)) {
+      console.error("pms:availability-rooms-failed", { code: roomError?.code ?? "incomplete_rows" });
       return { ok: false, code: "error" };
     }
     const rooms = (roomRows ?? []) as RoomInput[];
 
-    // Date-ranged out-of-order / out-of-service blocks (room_blocks). A missing
-    // table (migration not applied yet) simply means "no blocks".
-    const { data: blockRows } = await (supabase.from("room_blocks" as never) as any)
-      .select("id, room_id, start_date, end_date, kind, reason, released_at")
+    // Date-ranged maintenance and channel blocks. An incomplete read is not availability.
+    const { data: blockRows, error: blockError, count: blockCount } = await (supabase.from("room_blocks" as never) as any)
+      .select("id, room_id, start_date, end_date, kind, reason, released_at", { count: "exact" })
       .eq("hotel_id", hotelId)
       .is("released_at", null)
       .lt("start_date", input.to)
       .gt("end_date", input.from);
+    if (blockError || blockCount !== (blockRows?.length ?? 0)) return { ok: false, code: "error" };
     const blocked = blockedRoomIds((blockRows ?? []) as RoomBlock[], input.from, input.to);
     for (const room of rooms) if (blocked.has(room.id)) room.maintenance_blocked = true;
 
     const blocks: StayBlock[] = [];
 
     // Authoritative occupancy: room_stays in the window with a blocking status.
-    const { data: stayRows } = await (supabase.from("room_stays" as never) as any)
-      .select("reservation_id, room_id, status, check_in, check_out")
+    const { data: stayRows, error: stayError, count: stayCount } = await (supabase.from("room_stays" as never) as any)
+      .select("reservation_id, room_id, status, check_in, check_out", { count: "exact" })
       .eq("hotel_id", hotelId)
       .in("status", ["reserved", "in_house"])
       .lt("check_in", input.to)
       .gt("check_out", input.from);
+    if (stayError || stayCount !== (stayRows?.length ?? 0)) return { ok: false, code: "error" };
     for (const row of (stayRows ?? []) as any[]) {
       blocks.push({
         reservation_id: row.reservation_id ?? null,
@@ -107,13 +109,14 @@ export async function loadHotelAvailability(input: AvailabilityInput): Promise<A
 
     // Compatibility: confirmed/checked_in reservations with a room_id in the
     // window (deduped against room_stays by owning reservation in the policy).
-    const { data: resRows } = await (supabase.from("reservations" as never) as any)
-      .select("id, room_id, status, check_in, check_out")
+    const { data: resRows, error: resError, count: resCount } = await (supabase.from("reservations" as never) as any)
+      .select("id, room_id, status, check_in, check_out", { count: "exact" })
       .eq("hotel_id", hotelId)
       .in("status", ["confirmed", "checked_in"])
       .not("room_id", "is", null)
       .lt("check_in", input.to)
       .gt("check_out", input.from);
+    if (resError || resCount !== (resRows?.length ?? 0)) return { ok: false, code: "error" };
     for (const row of (resRows ?? []) as any[]) {
       blocks.push({
         reservation_id: row.id ?? null,

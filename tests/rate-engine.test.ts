@@ -20,3 +20,32 @@ test('check-out date is not charged',()=> assert.deepEqual(listStayNights('2026-
 test('board supplement charges adults and occupant children, infants free',()=>{ const q = quote({ ratePlan:{...base.ratePlan, adult_meal_cents:1500, child_meal_cents:800}, input:{...base.input, children:[{age:8},{age:1}]} }); // 3 nights: base 16000 + child fixed 2500 + meals 2*1500+1*800 = 22300/night
   assert.equal(q.totalCents, 66900); assert.equal(q.nights[0].mealCents, 3800); });
 test('board supplement of zero changes nothing',()=> assert.equal(quote({ ratePlan:{...base.ratePlan, adult_meal_cents:0, child_meal_cents:0} }).totalCents, 48000));
+
+const promotion = (id: string, value: number, kind: "FIXED" | "PERCENTAGE" = "FIXED") => ({
+  id, name: id, code: null, promotion_type: kind, value, min_nights: null, max_nights: null,
+  booking_window_min_days: null, booking_window_max_days: null, stay_date_from: null, stay_date_to: null,
+  stackable: true, priority: 1, active: true,
+});
+test("stacked discounts cannot exceed the subtotal and applied rules reconcile", () => {
+  const q = quote({ promotionRules: [promotion("a", 80, "PERCENTAGE"), promotion("b", 80, "PERCENTAGE")] });
+  assert.equal(q.discountCents, -48000);
+  assert.equal(q.totalCents, 0);
+  assert.ok(q.nights.every(night => night.totalCents >= 0));
+  assert.equal(q.appliedRules.filter(rule => rule.type === "PROMOTION").reduce((sum, rule) => sum + (rule.amountCents ?? 0), 0), q.discountCents);
+});
+test("one-cent and uneven discounts reconcile every nightly total", () => {
+  for (const discount of [1, 2, 10001, 47999]) {
+    const q = quote({ promotionRules: [promotion("fixed", discount)] });
+    assert.equal(q.nights.reduce((sum, night) => sum + night.discountCents, 0), q.discountCents);
+    assert.equal(q.nights.reduce((sum, night) => sum + night.totalCents, 0), q.totalCents);
+    for (const night of q.nights) assert.equal(night.totalCents, night.baseCents + night.adultExtraCents + night.childCents + night.mealCents + night.discountCents + night.taxCents);
+  }
+});
+test("mixed selected currencies cannot be sold; unused lower-priority currency does not matter", () => {
+  const mixed = quote({ rateCalendar: base.rateCalendar.map((r, i) => i === 1 ? { ...r, currency: "USD" } : r) });
+  assert.equal(mixed.available, false);
+  assert.ok(mixed.restrictions.some(r => r.code === "MIXED_CURRENCY"));
+  const valid = quote({ rateCalendar: [{ ...base.rateCalendar[0], currency: "USD", priority: 0 }, ...base.rateCalendar] });
+  assert.equal(valid.available, true);
+  assert.equal(valid.currency, "EUR");
+});

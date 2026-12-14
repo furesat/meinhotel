@@ -17,12 +17,14 @@ export function calculateQuote(config: CalculateQuoteConfig): QuoteResult {
   const stayLength = differenceInNights(input.checkIn, input.checkOut);
   const restrictions: QuoteResult["restrictions"] = [];
   const appliedRules: AppliedRule[] = [];
+  const currencies = new Set<string>();
   const guests = classifyGuests(config.ageBands, input.adults, input.children ?? []);
   validateRoomCapacity(roomType, guests);
   if (ratePlan.pricing_model !== "PER_ROOM") throw new Error(`${ratePlan.pricing_model} is modeled but not yet implemented in the MVP rate engine.`);
 
   const breakdown = nights.map((date, index): NightBreakdown => {
     const rate = bestRateForDate(config.rateCalendar, date);
+    if (rate) currencies.add(rate.currency);
     if (!rate) restrictions.push({ code: "NO_RATE", message: `No daily rate is configured for ${date}.`, date });
     if (rate?.stop_sell) restrictions.push({ code: "STOP_SELL", message: `Stop sell is active for ${date}.`, date });
     if (index === 0 && rate?.closed_to_arrival) restrictions.push({ code: "CLOSED_TO_ARRIVAL", message: `Arrival is closed on ${date}.`, date });
@@ -42,13 +44,38 @@ export function calculateQuote(config: CalculateQuoteConfig): QuoteResult {
     if (rate) appliedRules.push({ type: "RATE_CALENDAR", id: rate.id, name: rate.source ?? "daily_rate", amountCents: base, date, details: { priority: rate.priority } });
     return { date, baseCents: base, adultExtraCents: adultExtra, childCents, mealCents, discountCents: 0, taxCents: 0, totalCents: base + adultExtra + childCents + mealCents, appliedRules: [] };
   });
+  if (currencies.size > 1) restrictions.push({ code: "MIXED_CURRENCY", message: "Selected nightly rates use different currencies." });
   const subtotal = breakdown.reduce((sum, x) => sum + x.totalCents, 0);
   const matchingPromos = (config.promotionRules ?? []).filter((p) => promotionMatches(p, nights, input)).map((p) => ({ p, discount: promotionDiscount(p, subtotal, breakdown) })).filter((x) => x.discount > 0).sort((a,b)=> b.discount - a.discount || b.p.priority - a.p.priority);
   const selectedPromos = matchingPromos.some((x) => !x.p.stackable) ? matchingPromos.slice(0,1) : matchingPromos;
-  const discount = selectedPromos.reduce((sum, x) => sum + x.discount, 0);
-  if (discount) { breakdown[0].discountCents = -discount; selectedPromos.forEach(({p, discount}) => appliedRules.push({ type: "PROMOTION", id: p.id, name: p.name, amountCents: -discount })); }
+  // Cap the effective discount and record only the amount actually granted.
+  let discount = 0;
+  for (const { p, discount: requested } of selectedPromos) {
+    const granted = Math.max(0, Math.min(requested, subtotal - discount));
+    if (granted === 0) continue;
+    discount += granted;
+    appliedRules.push({ type: "PROMOTION", id: p.id, name: p.name, amountCents: -granted });
+  }
   const net = subtotal - discount;
   let tax = 0;
-  breakdown.forEach((night, index) => { const nightGrossBeforeDiscount = night.baseCents + night.adultExtraCents + night.childCents + night.mealCents; const allocatedDiscount = subtotal > 0 ? Math.round((discount * nightGrossBeforeDiscount) / subtotal) : 0; const nightNet = nightGrossBeforeDiscount - allocatedDiscount; const nightTax = (config.taxRules ?? []).reduce((sum, rule) => sum + taxForRule(rule, nightNet, guests, nights.length, index), 0); night.taxCents = nightTax; night.totalCents = nightNet + nightTax; tax += nightTax; });
-  return { available: restrictions.length === 0, currency: config.rateCalendar[0]?.currency ?? "EUR", subtotalCents: subtotal, discountCents: -discount, taxCents: tax, totalCents: net + tax, nights: breakdown, restrictions, appliedRules };
+  let cumulativeGross = 0;
+  let cumulativeDiscount = 0;
+  breakdown.forEach((night, index) => {
+    const nightGrossBeforeDiscount = night.baseCents + night.adultExtraCents + night.childCents + night.mealCents;
+    cumulativeGross += nightGrossBeforeDiscount;
+    // Round cumulative shares, not each night independently. The final share
+    // consumes the exact remaining cents, including for a one-cent promotion.
+    const targetDiscount = subtotal > 0
+      ? (index === breakdown.length - 1 ? discount : Math.round((discount * cumulativeGross) / subtotal))
+      : 0;
+    const allocatedDiscount = targetDiscount - cumulativeDiscount;
+    cumulativeDiscount = targetDiscount;
+    night.discountCents = allocatedDiscount === 0 ? 0 : -allocatedDiscount;
+    const nightNet = nightGrossBeforeDiscount - allocatedDiscount;
+    const nightTax = (config.taxRules ?? []).reduce((sum, rule) => sum + taxForRule(rule, nightNet, guests, nights.length, index), 0);
+    night.taxCents = nightTax;
+    night.totalCents = nightNet + nightTax;
+    tax += nightTax;
+  });
+  return { available: restrictions.length === 0, currency: currencies.values().next().value ?? config.rateCalendar[0]?.currency ?? "EUR", subtotalCents: subtotal, discountCents: -discount, taxCents: tax, totalCents: net + tax, nights: breakdown, restrictions, appliedRules };
 }
