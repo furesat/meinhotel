@@ -5,6 +5,7 @@ import { getAppLanguage } from "@/lib/i18n";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { methodSummary } from "@/lib/payments/balances";
+import { collectPaymentPages } from "@/lib/payments/daily-summary";
 import { hotelDayWindow } from "@/lib/payments/cash-closing";
 import { hotelToday } from "@/lib/front-office/metrics";
 import type { Payment } from "@/types/domain";
@@ -87,15 +88,12 @@ function Metric({ label, value, strong }: { label: string; value: string; strong
 
 // The recent list is capped for display only. Totals must read the entire hotel day.
 async function loadDailyPayments(supabase: Awaited<ReturnType<typeof createClient>>, hotelId: string, window: { start: string; end: string }) {
-  const daily: Pick<Payment, "type" | "amount_cents" | "method">[] = [];
-  const pageSize = 500;
-  for (let offset = 0; ; offset += pageSize) {
+  return collectPaymentPages(async (from, to) => {
     const { data, error } = await supabase.from("payments")
       .select("type, amount_cents, method")
       .eq("hotel_id", hotelId).gte("paid_at", window.start).lt("paid_at", window.end)
-      .order("paid_at").order("id").range(offset, offset + pageSize - 1);
+      .order("paid_at").order("id").range(from, to);
     if (error || !data) throw new Error("Daily payment totals could not be loaded.");
-    daily.push(...data);
-    if (data.length < pageSize) return daily;
-  }
+    return data;
+  });
 }
