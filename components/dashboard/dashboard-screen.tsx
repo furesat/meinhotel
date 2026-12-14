@@ -92,10 +92,12 @@ export type DashboardUiStrings = {
 
 export function DashboardScreen({
   data,
+  timezone,
   language,
   ui,
 }: {
   data: DashboardData;
+  timezone?: string;
   language: AppLanguage;
   ui: DashboardUiStrings;
 }) {
@@ -117,19 +119,18 @@ export function DashboardScreen({
   const header = useMemo(() => {
     if (!now) return null;
     const d = now;
-    const hr = d.getHours();
+    const hr = Number(new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23" }).format(d));
     return {
-      clock:
-        String(d.getHours()).padStart(2, "0") +
-        ":" +
-        String(d.getMinutes()).padStart(2, "0"),
+      clock: new Intl.DateTimeFormat(locale, { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d),
       dateStr: new Intl.DateTimeFormat(locale, {
+        timeZone: timezone,
         day: "numeric",
         month: "short",
         year: "numeric",
         weekday: "short",
       }).format(d),
       operationDateStr: new Intl.DateTimeFormat(locale, {
+        timeZone: timezone,
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -147,7 +148,7 @@ export function DashboardScreen({
             ? ui.shiftEvening
             : ui.shiftNight,
     };
-  }, [locale, now, ui]);
+  }, [locale, now, ui, timezone]);
 
   const hkTotal = Math.max(1, data.hk.total);
   let acc = 0;
