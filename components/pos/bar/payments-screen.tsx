@@ -8,6 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { canPersistBarSettlement } from "@/lib/pos/settlement-preview";
 import { netFromGross } from "@/lib/invoices/money";
 import { checkTotalsOf, type BarPosController, type CartTotals } from "@/components/pos/bar/bar-pos-app";
 import { PosBadge, PosButton, PosCard, PosRow, PosSectionTitle } from "@/components/pos/bar/primitives";
@@ -88,7 +89,7 @@ export function PaymentsScreen({ ctrl }: { ctrl: BarPosController }) {
     setEditingPayment(true);
   }
 
-  const unsupportedSettlement = method === "multi" || tipCents !== 0 || splitMode !== null || totals.serviceCents !== 0 || totals.discountCents !== 0;
+  const unsupportedSettlement = !canPersistBarSettlement({ method, tipCents, splitMode, serviceCents: totals.serviceCents, discountCents: totals.discountCents });
 
   async function complete() {
     if (!check) return;
