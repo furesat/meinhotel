@@ -187,6 +187,7 @@ export default async function BarPosPage() {
         .limit(300),
       supabase.from("hotel_members").select("role").eq("hotel_id", hotel.id).eq("user_id", user.id).maybeSingle(),
     ]);
+  if (settledRes.error || openRes.error) throw new Error("POS checks could not be loaded.");
   // Room-charge balances are only needed for the loaded reservations — scope
   // the payments/folio queries to their ids instead of the hotel's entire
   // payment history (which grows without bound over time).
