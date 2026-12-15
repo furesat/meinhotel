@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/ui/brand-logo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAppLanguage } from "@/lib/i18n";
@@ -53,8 +54,7 @@ export default async function ImpressumPage() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-4 py-12">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/logo.png" alt="MeinHotel — MyHotel PMS" className="mb-8 h-12 w-auto self-start object-contain" />
+      <BrandLogo className="mb-8 block h-8 w-fit max-w-full self-start" />
       <h1 className="text-3xl font-bold tracking-tight">{t.title}</h1>
 
       <section className="mt-8 rounded-2xl border border-slate-200 p-6 dark:border-slate-700">

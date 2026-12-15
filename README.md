@@ -1,5 +1,9 @@
 # MeinHotel PMS MVP · Demo-ready PMS Core
 
+![MeinHotel](public/brand/01-wordmark-primary-navy.svg)
+
+Brand assets and usage: [brand guidelines](docs/brand-identity.md).
+
 MeinHotel is a small multi-tenant hotel PMS MVP for demonstrating a realistic daily front-office workflow. It is built for a controlled demo or product validation environment, not as a finished enterprise PMS.
 
 Stack: Next.js App Router, TypeScript, Tailwind CSS, Supabase Auth/Postgres/RLS, Netlify.

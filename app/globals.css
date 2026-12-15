@@ -806,3 +806,7 @@ html[data-pms-theme] :is(button, a, input, select, textarea):focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* Approved MeinHotel v1.1 wordmark; app icons use their own fixed background. */
+html[data-pms-theme="dark"] .meinhotel-brand-wordmark .meinhotel-brand-light { display: none; }
+html[data-pms-theme="dark"] .meinhotel-brand-wordmark .meinhotel-brand-dark { display: block; }

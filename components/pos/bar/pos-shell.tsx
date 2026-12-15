@@ -1,4 +1,5 @@
 "use client";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 // PosShell: the terminal frame — serif gold brand top bar with clock/staff/
 // quick actions and the left section sidebar. No PMS chrome in here.
@@ -148,6 +149,7 @@ export function PosShell({
       {/* Top bar */}
       <header className="relative z-30 flex shrink-0 items-center gap-3 border-b border-[var(--pos-border)] bg-gradient-to-b from-[var(--pos-panel2)] to-[var(--pos-panel)] px-4 py-3 shadow-[0_1px_0_var(--pos-accent-bg)_inset,0_10px_30px_rgba(0,0,0,0.35)] lg:gap-5 lg:px-6">
         <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--pos-accent-border)] to-transparent" />
+        <BrandLogo variant="icon" className="h-9 w-9 shrink-0 object-contain" />
         <h1 className="bar-pos-serif min-w-0 truncate text-xl font-medium tracking-[0.02em] text-[var(--pos-accent-text)] drop-shadow-[0_2px_10px_var(--pos-accent-glow)] lg:text-2xl">
           {hotelName} <span className="text-[var(--pos-accent)]">{s.brandSuffix}</span>
         </h1>

@@ -47,3 +47,8 @@ avoid:
 - Release preflight follow-up: prior main CI run 44563000487 had 1 failure of 1228 tests, invoice_folio.sql I7, caused by competing composite NO ACTION and single-column SET NULL constraints. Live read-only catalog confirmed the same constraints. Added forward-only PostgreSQL 15+ column-specific SET NULL migration and updated I7 to assert exact column semantics; cross-tenant link tests, raw delete checks and production append-only/authz guards remain intact. CI PostgreSQL 16 / production 17 supported; no production writes. Earlier PR CI runs were cancelled by newer commits (not full passes). Latest suite must finish before release; backup/restore point remains unverified.
 
 - CI run 49388381551 completed: 1241/1242 passed, no skips; TypeScript passed; only legacy bar-pos-ux assertion for mixed-payment settlement failed after intentional safety gate. Invoice/folio and currency PostgreSQL checks passed. Replace obsolete assertion with preview-only and submit-blocking contract; extract and behavior-test settlement guard for supported methods, unsupported splits/adjustments and invalid amounts. No payment capability re-enabled. Re-run full CI before merge. Production backup/restore point remains unverified.
+
+## Brand identity v1.1
+- Added approved geometric SVG wordmarks, symbols and app icons in public/brand; shared BrandLogo on login, legal, demo, PMS and bar POS; updated browser and Apple icons.
+- Existing tenant hotel logos and favicon configuration untouched. No database or business logic changes.
+- Local full checks blocked by unavailable GitHub clone/network; CI and visual desktop/mobile checks required before merge. Preserve earlier audit and demo work above.
