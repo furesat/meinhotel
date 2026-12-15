@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/ui/brand-logo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { enterRealDemo } from "@/server/actions/demo";
@@ -58,9 +59,7 @@ export default async function DemoPage({ searchParams }: Props) {
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl items-center px-4 py-12">
       <section className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-700 dark:bg-slate-900 sm:p-8">
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600 dark:text-indigo-300">
-          MeinHotel · PMS DEMO
-        </span>
+        <BrandLogo className="mb-5 block h-8 w-fit max-w-full" />
         <h1 className="mt-3 text-2xl font-bold sm:text-3xl">{t.heading}</h1>
         <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300">{t.body}</p>
         <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">

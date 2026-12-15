@@ -1,3 +1,4 @@
+import { BrandLogo } from "@/components/ui/brand-logo";
 import Link from "next/link";
 import { loginAction, signUpAction } from "@/server/actions/auth";
 import { LoginActions } from "@/components/system/login-actions";
@@ -30,8 +31,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <Card className="w-full max-w-md shadow-soft">
       <CardHeader>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="MeinHotel — MyHotel PMS" className="mb-4 h-12 w-auto self-start object-contain" />
+        <BrandLogo className="mb-4 block h-8 w-fit max-w-full self-start" />
         <CardTitle>{t.auth.title}</CardTitle>
         <CardDescription>{t.auth.subtitle}</CardDescription>
       </CardHeader>
