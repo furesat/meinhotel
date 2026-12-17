@@ -1,3 +1,7 @@
+<!-- ZERO-FRICTION-GLOBAL:2026-12-17 -->
+## Zorunlu proje standardı
+Her görevden önce [AGENTS.md](AGENTS.md) içindeki ZERO-FRICTION standardını oku ve uygula. Mevcut proje kurallarını koru.
+
 # MeinHotel PMS — Project Notes for AI Sessions
 
 Multi-tenant hotel PMS (Eptera/ElektraWeb parity goal) + public booking engine.
