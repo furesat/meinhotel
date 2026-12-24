@@ -8,6 +8,7 @@ import { requireHotelPermission } from '@/lib/auth/require-permission';
 import { hasPermission } from '@/lib/auth/permissions';
 import { getAppLanguage } from '@/lib/i18n';
 import { fiscalSettings } from '@/lib/fiscalization';
+import { folioEntryText } from '@/lib/payments/folio-text';
 import { deskStrings } from '@/lib/front-office/desk-i18n';
 import { canCompleteDeskCheckout } from '@/lib/front-office/desk';
 import { readAccountSnapshot } from '@/lib/front-office/account-snapshot';
@@ -96,7 +97,7 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
       {invoiceId && <DeskInvoiceReview hotelId={hotelId} reservationId={r.id} invoiceId={invoiceId} returnTo={accountUrl} role={role}/>}
       <section className="space-y-2 rounded-xl border p-3"><h3 className="font-semibold">{s.folio}</h3>
         {needsBillingReview && <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">{s.billingReview}</p>}
-        {unbilled.slice(0,5).map(e => <div key={e.id} className="flex justify-between gap-2 text-sm"><span>{e.description}</span><span className="whitespace-nowrap tabular-nums">{fmt(e.amount_cents)}</span></div>)}
+        {unbilled.slice(0,5).map(e => <div key={e.id} className="flex justify-between gap-2 text-sm"><span>{folioEntryText(e.description, language)}</span><span className="whitespace-nowrap tabular-nums">{fmt(e.amount_cents)}</span></div>)}
         <div className="flex flex-wrap gap-2"><Link className={link} href={`/reservations?selected=${r.id}&tab=folio`}>{s.folio}</Link>{hasPermission(role,'payment.refund') && <Link className={link + ' text-amber-800'} href={`/reservations?selected=${r.id}&tab=payments#payment-form`}>{s.refund}</Link>}</div>
       </section>
       {r.status === 'checked_in' && hasPermission(role,'reservation.check_out') && <form action={changeReservationStatus} className="space-y-2 rounded-xl border p-3"><p className="text-sm">{balance.open_cents < 0 ? s.credit : balance.open_cents === 0 && !needsBillingReview ? s.ready : s.review}</p><input type="hidden" name="id" value={r.id}/><input type="hidden" name="status" value="checked_out"/><input type="hidden" name="return_to" value={accountUrl}/><SubmitButton disabled={!canCompleteDeskCheckout({status:r.status,balance,billingReview:needsBillingReview,fiscalPending:Boolean(fiscalPending)})}>{s.checkOut}</SubmitButton></form>}

@@ -77,9 +77,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const folioEntries = (entriesData ?? []) as FolioEntry[];
   const invoicedFolioEntryIds = await loadInvoicedFolioEntryIds(supabase, hotel.id, invoices);
-  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency, invoicedFolioEntryIds });
 
   const language = resolveDocumentLanguage(new URL(request.url).searchParams.get("lang"), hotel.default_language);
+  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency, invoicedFolioEntryIds, timezone: hotel.timezone, language });
   const s = getPaymentStrings(language);
   const locale = documentLocale(language);
 

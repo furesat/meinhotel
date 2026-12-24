@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
+import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
 import {
@@ -327,7 +328,7 @@ function RoomRackCard({
                   }`}
                 >
                   {block.start_date <= today ? blockStrings.activeNow : blockStrings.upcoming}:{" "}
-                  {blockStrings.kinds[block.kind as keyof typeof blockStrings.kinds] ?? block.kind} · {block.start_date} → {block.end_date}
+                  {blockStrings.kinds[block.kind as keyof typeof blockStrings.kinds] ?? block.kind} · <HotelDate value={block.start_date} to={block.end_date} />
                 </Link>
               ) : null}
               {room.housekeeping_status === "out_of_order" ? (

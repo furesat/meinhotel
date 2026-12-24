@@ -475,8 +475,10 @@ export default async function ReservationsPage({
   }
   const language = await getAppLanguage();
 
-  return (
-    <div className="space-y-4">
+  // Inside an open window the answer belongs in that window: on the page behind
+  // it nobody would see why a save or check-out was refused.
+  const feedback = (
+    <>
       {params.error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {translateActionMessage(params.error, language)}
@@ -490,6 +492,12 @@ export default async function ReservationsPage({
           {translateActionMessage(params.notice, language)}
         </p>
       ) : null}
+    </>
+  );
+
+  return (
+    <div className="space-y-4">
+      {create || selected || moveDatesReservation ? null : feedback}
       {queryError ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {t.reservations.loadError(queryError.message)}
@@ -511,6 +519,7 @@ export default async function ReservationsPage({
           closeLabel={t.common.close}
           size="lg"
         >
+          {feedback}
           <CreateDrawer
             rooms={rooms}
             guests={guests}
@@ -537,6 +546,7 @@ export default async function ReservationsPage({
           closeLabel={t.common.close}
           size="workspace"
         >
+          {feedback}
           <ReservationDetail
             reservation={selected}
             rooms={detailRooms}
@@ -563,6 +573,7 @@ export default async function ReservationsPage({
             roomStays={selectedRoomStays}
             products={products}
             today={today}
+            timezone={hotel.timezone}
             pricing={selectedPricing}
             hotelId={hotel.id}
             guestReq={guestReq}
@@ -578,6 +589,7 @@ export default async function ReservationsPage({
           closeLabel={t.common.close}
           size="md"
         >
+          {feedback}
           <MoveDatesForm reservation={moveDatesReservation} t={t} />
         </Modal>
       ) : null}

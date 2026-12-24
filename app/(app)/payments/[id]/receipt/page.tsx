@@ -4,6 +4,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getPaymentStrings } from "@/lib/payments/i18n";
+import { formatHotelDateRange, formatHotelDateTime } from "@/lib/dates/format";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { PrintButton } from "@/components/payments/print-button";
 import { retryPaymentFiscalization } from "@/server/actions/payments";
@@ -101,13 +102,13 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         </div>
 
         <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <Row label={s.time} value={String(p.paid_at).slice(0, 16).replace("T", " ")} />
+          <Row label={s.time} value={formatHotelDateTime(p.paid_at, hotel.timezone, lang)} />
           <Row label={s.guest} value={guestName} />
           <Row
             label={s.reservation}
             value={
               p.reservations
-                ? `${p.reservations.rooms?.number ? `${s.room} ${p.reservations.rooms.number} · ` : ""}${p.reservations.check_in} – ${p.reservations.check_out}`
+                ? `${p.reservations.rooms?.number ? `${s.room} ${p.reservations.rooms.number} · ` : ""}${formatHotelDateRange(p.reservations.check_in, p.reservations.check_out, lang)}`
                 : "—"
             }
           />

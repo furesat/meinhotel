@@ -196,7 +196,9 @@ async function failReservation(
 }
 
 export async function createReservation(formData: FormData) {
-  const origin = safeRedirectPath(formString(formData, "redirect_to"), path);
+  const done = safeRedirectPath(formString(formData, "redirect_to"), path);
+  // A refused save goes back to the open form, not to the bare list behind it.
+  const origin = safeRedirectPath(formString(formData, "error_to"), done);
   const hotelId = await currentHotelId(origin);
   await authorize(hotelId, "reservation.create", origin);
   const settings = await readHotelSettings(hotelId);
@@ -256,7 +258,7 @@ export async function createReservation(formData: FormData) {
   });
   if (!outcome.ok) await failReservation(origin, outcome, "Create reservation");
   revalidateFrontOffice();
-  redirect(origin);
+  redirect(done);
 }
 
 export async function updateReservation(formData: FormData) {

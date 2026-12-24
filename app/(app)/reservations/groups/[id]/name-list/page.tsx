@@ -3,7 +3,8 @@ import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
-import { getTranslations } from "@/lib/i18n";
+import { formatHotelDateTime } from "@/lib/dates/format";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { PrintButton } from "./print-button";
@@ -15,6 +16,7 @@ export default async function GroupNameListPage({ params }: PageProps) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   const t = await getTranslations();
+  const language = await getAppLanguage();
   if (!hotel) return null;
 
   const supabase = await createClient();
@@ -75,7 +77,7 @@ export default async function GroupNameListPage({ params }: PageProps) {
           />
           <Info
             label={t.reservationGroups.generated}
-            value={new Date().toLocaleString()}
+            value={formatHotelDateTime(new Date().toISOString(), hotel.timezone, language)}
           />
         </dl>
       </header>

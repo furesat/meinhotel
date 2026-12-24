@@ -7,6 +7,7 @@ import { getAppLanguage } from "@/lib/i18n";
 import { HotelDate } from "@/components/i18n/hotel-date";
 import { LIST_LIMIT, ListLimitNote } from "@/components/system/list-limit";
 import { folioOperationsStrings, type FolioEntryType } from "@/lib/reports/folio-operations-i18n";
+import { folioEntryText } from "@/lib/payments/folio-text";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 
 const field = "h-10 w-full rounded-xl border bg-white px-3 text-sm";
@@ -97,7 +98,7 @@ export default async function FolioOperationsPage({ searchParams }: { searchPara
                     <tr key={r.id} className="border-b last:border-0">
                       <td className="whitespace-nowrap p-3 tabular-nums"><HotelDate value={r.posting_date} /></td>
                       <td className="p-3">{s.types[r.entry_type as FolioEntryType] ?? r.entry_type}</td>
-                      <td className="p-3">{r.description}</td>
+                      <td className="p-3">{folioEntryText(r.description, language)}</td>
                       <td className="p-3">{guestName(r.reservations?.guests)}</td>
                       <td className="p-3">{r.departments?.name ?? "—"}</td>
                       <td className="p-3">{r.revenue_codes?.name ?? r.revenue_codes?.code ?? "—"}</td>

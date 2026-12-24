@@ -272,7 +272,7 @@ const de = {
   },
   noHotel: {
     title: "Noch kein Hotel angelegt",
-    body: "Lege zuerst deinen Mandanten an. Danach können die nächsten PMS-Module sauber darauf aufbauen.",
+    body: "Legen Sie zuerst Ihr Hotel an. Danach führt Sie eine kurze Liste durch Zimmer, Preise und Rechnungsdaten.",
     cta: "Hotel jetzt anlegen",
     needHotelTitle: "Zuerst ein Hotel anlegen",
     needHotelBody: "Dieser Bereich benötigt ein aktives Hotel.",
@@ -818,10 +818,10 @@ const de = {
   },
   settings: {
     title: "Einstellungen",
-    subtitle: "Hotel-Setup und Mandanten-Kontext.",
+    subtitle: "Stammdaten Ihres Hotels.",
     languageDesc:
       "Deutsch ist Standard; Türkisch und Englisch sind für die App-Navigation verfügbar.",
-    activeTenant: "Dieses Hotel ist aktuell der aktive Mandant.",
+    activeTenant: "Sie arbeiten gerade in diesem Hotel.",
     country: "Land",
     timezone: "Zeitzone",
     currency: "Währung",
@@ -831,7 +831,7 @@ const de = {
   createHotel: {
     title: "Hotel anlegen",
     subtitle:
-      "Erstes Hotel anlegen. Danach wird automatisch deine Owner-Mitgliedschaft erstellt.",
+      "Der Name genügt für den Start. Alles andere können Sie später in den Einstellungen ergänzen.",
     name: "Hotelname",
     country: "Land",
     timezone: "Zeitzone",
@@ -1158,7 +1158,7 @@ const en: Dictionary = {
   },
   noHotel: {
     title: "No hotel created yet",
-    body: "Create your tenant first. The next PMS modules build cleanly on top of it.",
+    body: "Create your hotel first. A short list then guides you through rooms, prices and invoice details.",
     cta: "Create hotel now",
     needHotelTitle: "Create a hotel first",
     needHotelBody: "This area needs an active hotel.",
@@ -1694,10 +1694,10 @@ const en: Dictionary = {
   },
   settings: {
     title: "Settings",
-    subtitle: "Hotel setup and tenant context.",
+    subtitle: "Your hotel's master data.",
     languageDesc:
       "German is the default; Turkish and English are available for the app navigation.",
-    activeTenant: "This hotel is currently the active tenant.",
+    activeTenant: "You are currently working in this hotel.",
     country: "Country",
     timezone: "Timezone",
     currency: "Currency",
@@ -1707,7 +1707,7 @@ const en: Dictionary = {
   createHotel: {
     title: "Create your hotel",
     subtitle:
-      "Create your first hotel. Your owner membership is then created automatically.",
+      "The name is enough to start. You can add everything else later in the settings.",
     name: "Hotel name",
     country: "Country",
     timezone: "Timezone",
@@ -2036,7 +2036,7 @@ const tr: Dictionary = {
   },
   noHotel: {
     title: "Henüz otel oluşturulmadı",
-    body: "Önce kiracınızı oluşturun. Sonraki PMS modülleri bunun üzerine kurulur.",
+    body: "Önce otelinizi oluşturun. Ardından kısa bir liste sizi odalar, fiyatlar ve fatura bilgileri boyunca yönlendirir.",
     cta: "Şimdi otel oluştur",
     needHotelTitle: "Önce bir otel oluşturun",
     needHotelBody: "Bu alan aktif bir otel gerektirir.",
@@ -2578,10 +2578,10 @@ const tr: Dictionary = {
   },
   settings: {
     title: "Ayarlar",
-    subtitle: "Otel kurulumu ve kiracı bağlamı.",
+    subtitle: "Otelinizin temel bilgileri.",
     languageDesc:
       "Almanca varsayılandır; Türkçe ve İngilizce uygulama gezintisi için mevcuttur.",
-    activeTenant: "Bu otel şu anda aktif kiracıdır.",
+    activeTenant: "Şu anda bu otelde çalışıyorsunuz.",
     country: "Ülke",
     timezone: "Saat dilimi",
     currency: "Para birimi",
@@ -2591,7 +2591,7 @@ const tr: Dictionary = {
   createHotel: {
     title: "Otel oluştur",
     subtitle:
-      "İlk otelinizi oluşturun. Sahip üyeliğiniz otomatik olarak oluşturulur.",
+      "Başlamak için otel adı yeterli. Diğer bilgileri daha sonra ayarlardan ekleyebilirsiniz.",
     name: "Otel adı",
     country: "Ülke",
     timezone: "Saat dilimi",

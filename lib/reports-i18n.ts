@@ -5,7 +5,7 @@ const de = {
     eyebrow: "Berichte",
     title: "Umsatz nach Abteilung",
     subtitle:
-      "Folio-Belastungen gruppiert nach Abteilung und Erlöscode (Bar, Restaurant, Logis, Extras …) für den gewählten Zeitraum.",
+      "Folio-Belastungen gruppiert nach Abteilung und Erlöscode (Bar, Restaurant, Logis, Extras …) für den gewählten Zeitraum. Stornos und Rabatte sind bereits abgezogen.",
     from: "Von",
     to: "Bis",
     filter: "Filtern",
@@ -17,11 +17,9 @@ const de = {
     count: "Buchungen",
     total: "Gesamtumsatz",
     bySource: "Nach Quelle",
-    source: { front_desk: "Rezeption", pos: "POS / Kasse", channel: "Channel", import: "Import" },
+    source: { front_desk: "Rezeption", accommodation: "Logis", pos: "POS / Kasse", channel: "Channel", import: "Import" },
     noData: "Keine Umsätze in diesem Zeitraum.",
     unassigned: "Ohne Abteilung",
-    posHint:
-      "POS-bereit: Bar-/Restaurant-Kassen können später über dieselbe Folio-Schnittstelle (Quelle „POS“) buchen; dieser Bericht trennt die Quellen bereits.",
   },
 };
 
@@ -32,7 +30,7 @@ const en: ReportStrings = {
     eyebrow: "Reports",
     title: "Revenue by department",
     subtitle:
-      "Folio postings grouped by department and revenue code (bar, restaurant, lodging, extras …) for the selected period.",
+      "Folio postings grouped by department and revenue code (bar, restaurant, lodging, extras …) for the selected period. Cancellations and discounts are already deducted.",
     from: "From",
     to: "To",
     filter: "Filter",
@@ -44,11 +42,9 @@ const en: ReportStrings = {
     count: "Postings",
     total: "Total revenue",
     bySource: "By source",
-    source: { front_desk: "Front desk", pos: "POS / till", channel: "Channel", import: "Import" },
+    source: { front_desk: "Front desk", accommodation: "Accommodation", pos: "POS / till", channel: "Channel", import: "Import" },
     noData: "No revenue in this period.",
     unassigned: "No department",
-    posHint:
-      "POS ready: bar/restaurant tills can later post through the same folio seam (source “POS”); this report already splits the sources.",
   },
 };
 
@@ -57,7 +53,7 @@ const tr: ReportStrings = {
     eyebrow: "Raporlar",
     title: "Departman bazlı gelir",
     subtitle:
-      "Seçilen dönem için folyo borçları departman ve gelir koduna göre gruplanır (bar, restoran, konaklama, ekstralar …).",
+      "Seçilen dönem için folyo borçları departman ve gelir koduna göre gruplanır (bar, restoran, konaklama, ekstralar …). İptaller ve indirimler düşülmüştür.",
     from: "Başlangıç",
     to: "Bitiş",
     filter: "Filtrele",
@@ -69,11 +65,9 @@ const tr: ReportStrings = {
     count: "Kayıt",
     total: "Toplam gelir",
     bySource: "Kaynağa göre",
-    source: { front_desk: "Ön büro", pos: "POS / Kasa", channel: "Kanal", import: "İçe aktarım" },
+    source: { front_desk: "Ön büro", accommodation: "Konaklama", pos: "POS / Kasa", channel: "Kanal", import: "İçe aktarım" },
     noData: "Bu dönemde gelir yok.",
     unassigned: "Departmansız",
-    posHint:
-      "POS hazır: bar/restoran kasaları ileride aynı folyo dikişinden (kaynak “POS”) işleyebilir; bu rapor kaynakları şimdiden ayırır.",
   },
 };
 

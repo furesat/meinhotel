@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { KeepValuesForm } from "@/components/front-office/keep-values-form";
 import { createReservation, updateReservation } from "@/server/actions/reservations";
 import { reservationStatuses } from "@/types/domain";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function ReservationForm({
   submitLabel,
   compact = false,
   redirectTo,
+  errorTo,
   t,
   boardTypes = [],
   rateTypes = [],
@@ -55,6 +57,8 @@ export function ReservationForm({
   submitLabel: string;
   compact?: boolean;
   redirectTo?: string;
+  /** Where a refused save returns to, so the open form stays open. */
+  errorTo?: string;
   t: Dictionary;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
@@ -76,9 +80,10 @@ export function ReservationForm({
   const checkIn = normalizeDateInput(reservation?.check_in ?? defaults?.check_in);
   const checkOut = normalizeDateInput(reservation?.check_out ?? defaults?.check_out, nextDate(checkIn));
   const f = t.reservationForm;
-  return <form id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
+  return <KeepValuesForm id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
     {reservation?.id ? <input type="hidden" name="id" value={reservation.id} /> : null}
     {redirectTo ? <input type="hidden" name="redirect_to" value={redirectTo} /> : null}
+    {errorTo ? <input type="hidden" name="error_to" value={errorTo} /> : null}
     <Select name="room_id" label={f.room} defaultValue={reservation?.room_id ?? defaults?.room_id ?? ""}>
       <option value="">{f.selectRoom}</option>
       {rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? f.outOfOrder : ""}</option>)}
@@ -108,7 +113,7 @@ export function ReservationForm({
     </Select>
     <div className={compact ? "" : "md:col-span-2"}><Label htmlFor={id ? `${id}-notes` : "res-notes"}>{f.notes}</Label><Input id={id ? `${id}-notes` : "res-notes"} name="notes" defaultValue={reservation?.notes ?? ""} placeholder={f.notesPlaceholder} /></div>
     <div className="flex flex-wrap items-center gap-2"><Button type="submit" className="md:w-fit" disabled={disabled}>{submitLabel}</Button><Button asChild variant="secondary" href="/guests#new-guest">{t.reservationForm.quickCreateGuest}</Button></div>
-  </form>;
+  </KeepValuesForm>;
 }
 
 function Field({ name, label, type = "text", required, defaultValue, min, step, inputMode, placeholder }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string | number; step?: string | number; inputMode?: "numeric" | "decimal" | "text"; placeholder?: string }) {

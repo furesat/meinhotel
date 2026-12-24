@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
-import { formatHotelDate, formatHotelDateRange } from "../lib/dates/format";
+import { formatHotelDate, formatHotelDateRange, formatHotelDateTime, hotelDateOf } from "../lib/dates/format";
 import { missingInvoiceDetails, resolveDocumentLanguage } from "../lib/invoices/document";
 import { renderInvoicePdf, type InvoiceLabels } from "../lib/invoices/pdf";
 import { sanitizeWinAnsi } from "../lib/pdf/core";
@@ -49,4 +49,13 @@ test("a long invoice breaks onto further pages instead of running off the sheet"
   const parsed = await PDFDocument.load(bytes);
   assert.ok(parsed.getPageCount() >= 3);
   assert.equal(parsed.getTitle(), "Rechnung 2026-0001");
+});
+
+test("stored instants are shown on the hotel's clock, never in UTC", () => {
+  assert.equal(formatHotelDateTime("2026-12-24T19:03:51.941654+00:00", "Europe/Vienna", "de"), "24.12.2026, 20:03");
+  // Half past midnight in Vienna is still the day before in UTC.
+  assert.equal(formatHotelDateTime("2026-07-31T22:30:00Z", "Europe/Vienna", "en"), "1 Aug 2026, 00:30");
+  assert.equal(hotelDateOf("2026-07-31T22:30:00Z", "Europe/Vienna"), "2026-08-01");
+  assert.equal(hotelDateOf(null, "Europe/Vienna"), "");
+  assert.equal(formatHotelDateTime("kaputt", "Europe/Vienna"), "");
 });

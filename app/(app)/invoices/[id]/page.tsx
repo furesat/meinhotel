@@ -101,7 +101,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   const pdfLanguage = resolveDocumentLanguage(null, hotel.default_language);
   const payments = (paymentsData ?? []) as Payment[];
   const folioInvoice = { ...inv, total_gross_cents: inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents };
-  const folio = buildFolio({ invoices: [folioInvoice], invoiceItems: items, payments, currency });
+  const folio = buildFolio({ invoices: [folioInvoice], invoiceItems: items, payments, currency, timezone: hotel.timezone, language });
   const paySettings = fiscalSettings(hotel.settings);
   const payMethods = (["cash","card","bank_transfer","online"] as const).filter((m) => m !== "cash" || paySettings.cash_handling_enabled);
 

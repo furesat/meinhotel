@@ -31,11 +31,40 @@ export type RevenueReport = {
 
 const UNASSIGNED = "__unassigned__";
 
+/** Entry types that change revenue. Payments and transfers only move money. */
+export const REVENUE_ENTRY_TYPES = ["charge", "refund", "discount"] as const;
+
+export type RevenueEntry = RevenueInputRow & { id: string; entry_type: string; source_entry_id?: string | null };
+
+/**
+ * Turns folio entries into revenue rows.
+ *
+ *  - Cancellations and discounts are stored as negative entries without tax or
+ *    department; they belong to the charge they correct, so they reduce exactly
+ *    that department at that tax rate. Without them the report shows revenue
+ *    that was cancelled.
+ *  - Nights posted by the day-end carry neither tax rate nor department; they
+ *    take the hotel's accommodation rate and department.
+ */
+export function revenueRows(
+  entries: readonly RevenueEntry[],
+  originals: ReadonlyMap<string, RevenueEntry>,
+  nights: { taxRatePercent: number | null; department: string | null },
+): RevenueInputRow[] {
+  const own = (entry: RevenueEntry): RevenueInputRow => entry.source === "accommodation"
+    ? { ...entry, department: entry.department ?? nights.department, tax_rate_percent: Number(entry.tax_rate_percent ?? 0) || nights.taxRatePercent }
+    : entry;
+  return entries.map((entry) => {
+    const original = entry.entry_type !== "charge" && entry.source_entry_id ? originals.get(entry.source_entry_id) : undefined;
+    return { ...own(original ?? entry), amount_cents: entry.amount_cents };
+  });
+}
+
 /**
  * Aggregate folio charge rows into a department → revenue-code revenue report.
  * Net/tax are derived per row from the gross amount and its tax rate, so the
- * split mirrors the gross-inclusive invoice model. Rows are expected to be
- * charges only (callers filter entry_type = 'charge').
+ * split mirrors the gross-inclusive invoice model. Rows come from
+ * `revenueRows`: charges minus their cancellations and discounts.
  */
 export function aggregateRevenue(rows: RevenueInputRow[]): RevenueReport {
   const lineMap = new Map<string, RevenueLine>();

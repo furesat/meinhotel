@@ -8,6 +8,7 @@
 // transition, so a reservation is never silently cancelled without a reason
 // when the hotel policy requires one (the database still enforces PT424).
 
+import { isServerRedirect } from "@/lib/navigation/redirect-error";
 import {
   createContext,
   useCallback,
@@ -155,6 +156,12 @@ export function StatusTransitionDialogProvider({ children }: { children: React.R
         router.refresh();
         close();
       } catch (err) {
+        // A refusal redirects to the page with ?error=…: the reason is already
+        // shown there, so the dialog must not cover it with a general failure.
+        if (isServerRedirect(err)) {
+          close();
+          return;
+        }
         const message = err instanceof Error ? err.message : "";
         if (/cancel_reason_required|PT424/i.test(message)) {
           setError(s.reasonMissing);
