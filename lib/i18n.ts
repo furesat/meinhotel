@@ -255,17 +255,9 @@ const de = {
     overviewHint: "Schnellüberblick der Reservierung. Für alle Details öffnen.",
   },
   auth: {
-    title: "Hotel PMS",
-    subtitle: "Login für die Phase-1-Foundation.",
     email: "E-Mail",
     password: "Passwort",
     login: "Einloggen",
-    createAccount: "Account erstellen",
-    required: "E-Mail und Passwort sind erforderlich.",
-    passwordMin: "Passwort muss mindestens 6 Zeichen haben.",
-    accountCreated:
-      "Account erstellt. Falls E-Mail-Bestätigung aktiv ist, bitte zuerst bestätigen. Danach einloggen.",
-    confirmFailed: "E-Mail-Bestätigung fehlgeschlagen.",
   },
   errors: {
     title: "Etwas ist schiefgelaufen",
@@ -1143,17 +1135,9 @@ const en: Dictionary = {
     overviewHint: "Quick overview of the reservation. Open it for all details.",
   },
   auth: {
-    title: "Hotel PMS",
-    subtitle: "Login for the Phase 1 foundation.",
     email: "Email",
     password: "Password",
     login: "Sign in",
-    createAccount: "Create account",
-    required: "Email and password are required.",
-    passwordMin: "Password must be at least 6 characters.",
-    accountCreated:
-      "Account created. If email confirmation is enabled, please confirm first, then sign in.",
-    confirmFailed: "Email confirmation failed.",
   },
   errors: {
     title: "Something went wrong",
@@ -2023,17 +2007,9 @@ const tr: Dictionary = {
     overviewHint: "Rezervasyonun hızlı özeti. Tüm ayrıntılar için açın.",
   },
   auth: {
-    title: "Otel PMS",
-    subtitle: "Faz 1 temeli için giriş.",
     email: "E-posta",
     password: "Şifre",
     login: "Giriş yap",
-    createAccount: "Hesap oluştur",
-    required: "E-posta ve şifre gereklidir.",
-    passwordMin: "Şifre en az 6 karakter olmalıdır.",
-    accountCreated:
-      "Hesap oluşturuldu. E-posta onayı etkinse önce onaylayın, sonra giriş yapın.",
-    confirmFailed: "E-posta onayı başarısız oldu.",
   },
   errors: {
     title: "Bir şeyler ters gitti",

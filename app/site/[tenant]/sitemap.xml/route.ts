@@ -54,6 +54,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ten
     WEBSITE_ROUTES.facilities,
     WEBSITE_ROUTES.gallery,
     WEBSITE_ROUTES.contact,
+    WEBSITE_ROUTES.legal,
     ...pages.map((page) => WEBSITE_ROUTES.page(page.slug)),
   ];
 

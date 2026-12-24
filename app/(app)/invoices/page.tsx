@@ -3,6 +3,8 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
+import { getTodayInTimeZone } from "@/lib/dates";
+import { formatHotelDate } from "@/lib/dates/format";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -79,7 +81,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
         <tbody>
           {invoices.map((inv) => <RowLink key={inv.id} href={`/invoices/${inv.id}`} className="cursor-pointer border-b transition hover:bg-muted/50">
             <td className="p-3 font-medium">{inv.invoice_number ?? <span className="text-muted-foreground">{s.draftNumber}</span>}</td>
-            <td className="p-3 text-muted-foreground">{(inv.issued_at ?? inv.created_at).slice(0, 10)}</td>
+            <td className="p-3 text-muted-foreground">{formatHotelDate(getTodayInTimeZone(hotel.timezone, new Date(inv.issued_at ?? inv.created_at)), language)}</td>
             <td className="p-3">{inv.bill_to_name ?? "—"}</td>
             <td className="p-3">{s.type[inv.type]}</td>
             <td className="p-3 text-right tabular-nums">{formatMoneyCents(inv.total_gross_cents, inv.currency)}</td>

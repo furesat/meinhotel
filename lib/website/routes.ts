@@ -28,6 +28,7 @@ export const WEBSITE_ROUTE_KEYS = [
   "journey",
   "faq",
   "book",
+  "legal",
 ] as const;
 
 export type WebsiteRouteKey = (typeof WEBSITE_ROUTE_KEYS)[number];
@@ -52,6 +53,7 @@ export const WEBSITE_ROUTE_SLUGS: Record<WebsiteRouteKey, Record<WebsiteLocale, 
   journey: { de: "anreise", en: "getting-here", tr: "ulasim" },
   faq: { de: "faq", en: "faq", tr: "sss" },
   book: { de: "buchen", en: "book", tr: "rezervasyon" },
+  legal: { de: "impressum-datenschutz", en: "legal-privacy", tr: "kunye-gizlilik" },
 };
 
 /**

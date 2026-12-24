@@ -1,10 +1,14 @@
 import Link from "next/link";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { hasPermission } from "@/lib/auth/permissions";
+import { formatHotelDate } from "@/lib/dates/format";
+import { getGuestPrivacyStrings, guestPrivacyNotice } from "@/lib/guests/privacy-i18n";
 import {
   createGuestAction,
   deleteGuestAction,
+  eraseGuestDataAction,
   updateGuestAction,
 } from "@/server/actions/guests";
 import { Button } from "@/components/ui/button";
@@ -40,6 +44,7 @@ type Params = {
   filter?: string;
   sort?: string;
   selected?: string;
+  privacy?: string;
 };
 const guestFilterValues = ["", "vip", "returning", "current", "upcoming", "birthday_week", "warning"] as const;
 
@@ -49,7 +54,10 @@ export default async function GuestsPage({
   searchParams: Promise<Params>;
 }) {
   const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
+  const membership = await getCurrentMembership(user.id);
+  const hotel = membership?.hotel;
+  const lang = await getAppLanguage();
+  const privacy = getGuestPrivacyStrings(lang);
   const params = await searchParams;
   const t = await getTranslations();
   if (!hotel)
@@ -61,6 +69,7 @@ export default async function GuestsPage({
         </CardHeader>
       </Card>
     );
+  const notice = guestPrivacyNotice(params.privacy);
   const q = (params.q ?? "").trim();
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
@@ -101,6 +110,14 @@ export default async function GuestsPage({
       {params.error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {params.error}
+        </p>
+      ) : null}
+      {notice ? (
+        <p
+          role="status"
+          className={`rounded-xl border p-3 text-sm ${notice === "reduced" || notice === "anonymized" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700"}`}
+        >
+          {privacy[notice]}
         </p>
       ) : null}
       {queryError ? (
@@ -206,15 +223,15 @@ export default async function GuestsPage({
                         </Link>
                       </td>
                       <td className="px-3 py-3">
-                        {guest.date_of_birth ?? "—"}
+                        {formatHotelDate(guest.date_of_birth, lang) || "—"}
                       </td>
                       <td className="px-3 py-3">{guest.nationality ?? "—"}</td>
                       <td className="px-3 py-3">{guest.email ?? "—"}</td>
                       <td className="px-3 py-3">{guest.phone ?? "—"}</td>
-                      <td className="px-3 py-3">{summary.currentStay ?? "—"}</td>
-                      <td className="px-3 py-3">{summary.lastStay ?? "—"}</td>
+                      <td className="px-3 py-3">{formatHotelDate(summary.currentStay, lang) || "—"}</td>
+                      <td className="px-3 py-3">{formatHotelDate(summary.lastStay, lang) || "—"}</td>
                       <td className="px-3 py-3">
-                        {summary.upcomingStay ?? "—"}
+                        {formatHotelDate(summary.upcomingStay, lang) || "—"}
                       </td>
                       <td className="px-3 py-3">{summary.total}</td>
                       <td className="px-3 py-3">
@@ -263,6 +280,8 @@ export default async function GuestsPage({
             hotelId={hotel.id}
             summary={stayMap.get(selected.id) ?? emptyStaySummary()}
             t={t}
+            lang={lang}
+            privacy={hasPermission(membership.role, "guest.privacy") ? privacy : null}
           />
         ) : (
           <Card id="new-guest">
@@ -290,12 +309,18 @@ function GuestProfilePanel({
   hotelId,
   summary,
   t,
+  lang,
+  privacy,
 }: {
   guest: Guest;
   hotelId: string;
   summary: GuestStaySummary;
   t: Dictionary;
+  lang: string;
+  /** Texts for data protection requests; null when the role may not answer them. */
+  privacy: ReturnType<typeof getGuestPrivacyStrings> | null;
 }) {
+  const day = (value: string | null | undefined) => formatHotelDate(value, lang) || "—";
   return (
     <Card className="xl:sticky xl:top-20 xl:h-fit">
       <CardHeader>
@@ -304,8 +329,8 @@ function GuestProfilePanel({
         </CardTitle>
         <CardDescription>
           {t.guests.summary(
-            summary.lastStay ?? "—",
-            summary.upcomingStay ?? "—",
+            day(summary.lastStay),
+            day(summary.upcomingStay),
             summary.total,
             summary.current ? t.guests.currentlyInHouse : "",
           )}
@@ -316,7 +341,7 @@ function GuestProfilePanel({
           <ProfileInfo label={t.guests.email} value={guest.email} />
           <ProfileInfo label={t.guests.phone} value={guest.phone} />
           <ProfileInfo label={t.guests.nationality} value={guest.nationality} />
-          <ProfileInfo label={t.guests.dateOfBirth} value={guest.date_of_birth} />
+          <ProfileInfo label={t.guests.dateOfBirth} value={formatHotelDate(guest.date_of_birth, lang)} />
           <ProfileInfo
             label={t.guests.address}
             value={[guest.address_line, guest.zip, guest.city, guest.country]
@@ -326,9 +351,9 @@ function GuestProfilePanel({
         </section>
         <section className="grid grid-cols-2 gap-2 text-sm">
           <ProfileMetric label={t.guests.headers.total} value={String(summary.total)} />
-          <ProfileMetric label={t.guests.firstStay} value={summary.firstStay ?? "—"} />
-          <ProfileMetric label={t.guests.headers.lastStay} value={summary.lastStay ?? "—"} />
-          <ProfileMetric label={t.guests.headers.upcomingStay} value={summary.upcomingStay ?? "—"} />
+          <ProfileMetric label={t.guests.firstStay} value={day(summary.firstStay)} />
+          <ProfileMetric label={t.guests.headers.lastStay} value={day(summary.lastStay)} />
+          <ProfileMetric label={t.guests.headers.upcomingStay} value={day(summary.upcomingStay)} />
         </section>
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
           <Indicator active={summary.total > 1} label={t.guests.returningGuest} />
@@ -350,7 +375,7 @@ function GuestProfilePanel({
                 >
                   <span>
                     <span className="font-medium">
-                      {stay.check_in} → {stay.check_out}
+                      {day(stay.check_in)} – {day(stay.check_out)}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                       {t.reservationForm.room} {stay.rooms?.number ?? "—"} · {t.status[stay.status as keyof typeof t.status]} · {stay.adults} / {stay.children}
@@ -399,6 +424,27 @@ function GuestProfilePanel({
             </ConfirmSubmit>
           </form>
         </div>
+        {privacy ? (
+          <section className="space-y-3 rounded-xl border p-3 text-sm">
+            <h2 className="font-semibold">{privacy.title}</h2>
+            <p className="text-muted-foreground">{privacy.exportHint}</p>
+            <a
+              href={`/guests/${guest.id}/export`}
+              download
+              className="inline-flex min-h-10 items-center rounded-xl border px-4 font-semibold hover:bg-slate-50"
+            >
+              {privacy.export}
+            </a>
+            <p className="text-muted-foreground">{privacy.eraseHint}</p>
+            <form action={eraseGuestDataAction}>
+              <input type="hidden" name="id" value={guest.id} />
+              <input type="hidden" name="hotel_id" value={hotelId} />
+              <ConfirmSubmit variant="secondary" message={privacy.eraseConfirm}>
+                {privacy.erase}
+              </ConfirmSubmit>
+            </form>
+          </section>
+        ) : null}
       </CardContent>
     </Card>
   );

@@ -12,17 +12,19 @@
     "supabase:types": "supabase gen types typescript --project-id \"$SUPABASE_PROJECT_ID\" --schema public > types/database.ts"
   },
   "dependencies": {
+    "@fontsource/cormorant-garamond": "5.3.1",
+    "@fontsource/inter": "5.3.2",
     "@opentelemetry/api": "1.9.1",
     "@supabase/ssr": "0.12.0",
     "@supabase/supabase-js": "2.108.2",
     "clsx": "2.1.1",
     "lucide-react": "1.21.0",
-    "next": "15.5.7",
+    "next": "15.5.31",
     "pdf-lib": "1.17.1",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "tailwind-merge": "3.6.0",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.5",
@@ -35,11 +37,16 @@
     "@types/react-dom": "19.2.3",
     "autoprefixer": "10.5.0",
     "eslint": "9.39.4",
-    "eslint-config-next": "15.5.4",
+    "eslint-config-next": "15.5.31",
     "jsdom": "^29.1.1",
-    "postcss": "8.5.15",
+    "postcss": "8.5.35",
     "tailwindcss": "3.4.19",
     "tsx": "4.22.4",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    }
   }
 }

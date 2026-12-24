@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { ClickToLoadMap } from "@/components/website/click-to-load-map";
 import { websiteMetadata, websitePageContext } from "@/server/website/page-context";
 import { BookButton, Section } from "@/components/website/ui";
 import { configText } from "@/lib/website/config";
@@ -111,11 +112,11 @@ export default async function WebsiteContactPage({ params }: { params: Promise<P
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
           {config.contact.latitude != null && config.contact.longitude != null ? (
-            <iframe
+            <ClickToLoadMap
               title={config.name}
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              className="h-full min-h-[320px] w-full"
+              address={address || config.name}
+              buttonLabel={ctx.dict.contact.loadMap}
+              note={ctx.dict.contact.mapNote}
               src={`https://www.openstreetmap.org/export/embed.html?bbox=${config.contact.longitude - 0.01}%2C${
                 config.contact.latitude - 0.01
               }%2C${config.contact.longitude + 0.01}%2C${config.contact.latitude + 0.01}&layer=mapnik&marker=${

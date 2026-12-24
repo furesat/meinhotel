@@ -150,6 +150,9 @@ export function SiteFooter({
               {dict.footer.taxId}: {config.policies.taxId}
             </p>
           ) : null}
+          <Link href={nav.legalHref} className="py-1 text-[var(--w-surface)]/80 underline-offset-4 transition hover:text-[var(--w-accent)] hover:underline">
+            {dict.footer.legal}
+          </Link>
           <a
             href="https://fures.at"
             target="_blank"

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { createClient } from "@/lib/supabase/server";
+import { defaultNameAliases, defaultsLanguage, localizeDefaults } from "@/lib/defaults/localize";
 import { getCountryDefaults } from "@/lib/defaults/master-data";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
@@ -22,7 +23,7 @@ export async function seedHotelDefaults(
   country?: string | null,
 ): Promise<void> {
   const db = supabase as any;
-  const defaults = getCountryDefaults(country);
+  const defaults = localizeDefaults(getCountryDefaults(country), defaultsLanguage(country));
 
   // Insert the rows whose `keyCol` value is not present yet; return all rows
   // (existing + inserted) so id maps can be built for cross-table links.
@@ -30,7 +31,9 @@ export async function seedHotelDefaults(
     const { data: existing, error: selectError } = await db.from(table).select("*").eq("hotel_id", hotelId);
     if (selectError) throw selectError;
     const have = new Set(((existing ?? []) as any[]).map((r) => r[keyCol]));
-    const missing = rows.filter((r) => !have.has(r[keyCol]));
+    // Name-keyed rows also count as present under their other-language spelling.
+    const spellings = (value: string) => (keyCol === "name" ? defaultNameAliases(value) : [value]);
+    const missing = rows.filter((r) => !spellings(r[keyCol]).some((value) => have.has(value)));
     if (missing.length === 0) return (existing ?? []) as any[];
     const { data: inserted, error: insertError } = await db
       .from(table)
@@ -210,7 +213,7 @@ export async function seedHotelDefaults(
     const segGroupRows = await trySync("segment_groups", "name", defaults.segmentGroups.map((g) => ({ name: g.name, is_active: true })));
     const segGroupIdByName = new Map<string, string>();
     for (const row of segGroupRows) segGroupIdByName.set(row.name, row.id);
-    await trySync("segments", "code", defaults.segments.map((s) => ({ code: s.code, name: s.name, segment_group_id: segGroupIdByName.get(s.groupName) ?? null, is_active: true })));
+    await trySync("segments", "code", defaults.segments.map((s) => ({ code: s.code, name: s.name, segment_group_id: defaultNameAliases(s.groupName).map((name) => segGroupIdByName.get(name)).find(Boolean) ?? null, is_active: true })));
     await trySync("source_codes", "code", defaults.sourceCodes.map((s) => ({ code: s.code, name: s.name, category: s.category, is_active: true })));
     await trySync("reasons", "code", defaults.reasons.map((r) => ({ code: r.code, name: r.name, reason_type: r.reason_type, is_active: true })));
     await trySync("cancellation_rules", "code", defaults.cancellationRules.map((c) => ({ code: c.code, name: c.name, days_before_arrival: c.days_before_arrival, penalty_type: c.penalty_type, penalty_value: c.penalty_value, option_days: c.option_days, is_active: true })));

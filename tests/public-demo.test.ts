@@ -34,7 +34,7 @@ test("demo page requires code, links into the same application, and excludes ind
   assert.doesNotMatch(page, /DEMO_USER_PASSWORD|DEMO_ACCESS_CODE/);
   assert.match(page, /robots: \{ index: false, follow: false \}/);
   assert.match(login, /href="\/demo"/);
-  assert.match(login, /loginAction=\{loginAction\}/);
-  assert.match(login, /signUpAction=\{signUpAction\}/);
+  assert.match(login, /action=\{loginAction\}/);
+  assert.match(source("app/(auth)/register/page.tsx"), /action=\{signUpAction\}/);
   assert.doesNotMatch(page, /DemoTour|demo-tour/);
 });

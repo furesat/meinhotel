@@ -267,7 +267,7 @@ export default async function BarPosPage() {
   // Absolute last resort (seed blocked, e.g. missing migration): a clearly
   // badged sample catalog so the terminal never renders empty.
   const productsAreDemo = barProducts.length === 0;
-  const products = productsAreDemo ? getDemoProducts(language) : barProducts;
+  const products = productsAreDemo ? getDemoProducts(language, hotel.currency) : barProducts;
   const tablesAreDemo = realTables.length === 0;
   const baseTables = tablesAreDemo ? getDemoTables(language).map((table, index) => normalizeLayoutTable(table as BarPosTable, index)) : realTables;
   const tableLayout = parseTableLayout(hotel.settings, baseTables);

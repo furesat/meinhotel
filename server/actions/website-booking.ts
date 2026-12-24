@@ -27,6 +27,7 @@ import { readReservationDefaults } from "@/lib/front-office/reservation-defaults
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { sendMail } from "@/lib/mail/send";
 import {
+  bookingMailLocale,
   buildGuestConfirmation,
   buildHotelNotification,
   resolveHotelRecipient,
@@ -441,9 +442,9 @@ export async function confirmWebsiteBooking(raw: unknown): Promise<WebsiteBookin
         bookingUrl: origin ? `${origin}/hotel/${tenant.config.slug}/${input.locale}/booking/${token}` : null,
       };
       const hotelRecipient = resolveHotelRecipient(tenant.hotel.settings, tenant.hotel.contact_email ?? null);
-      await sendMail({ to: input.email, ...buildGuestConfirmation(emailData), replyTo: hotelRecipient });
+      await sendMail({ to: input.email, ...buildGuestConfirmation(emailData, bookingMailLocale(input.locale)), replyTo: hotelRecipient });
       if (hotelRecipient) {
-        await sendMail({ to: hotelRecipient, ...buildHotelNotification(emailData), replyTo: input.email });
+        await sendMail({ to: hotelRecipient, ...buildHotelNotification(emailData, bookingMailLocale(tenant.config.defaultLocale)), replyTo: input.email });
       }
     } catch {
       // Intentionally swallowed: see above.

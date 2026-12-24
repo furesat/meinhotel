@@ -126,11 +126,22 @@ test("tax rate comes from config; item kind 'extra' maps to config kind 'other'"
   assert.equal(resolveTaxRatePercent("food", rates), null); // only inactive present
 });
 
+test("an extra never falls back to the 0 % rate, whatever order the rows arrive in", () => {
+  const rates = [
+    { kind: "other", rate_percent: 0, is_active: true },
+    { kind: "other", rate_percent: 13, is_active: true },
+    { kind: "other", rate_percent: 20, is_active: true },
+  ];
+  assert.equal(resolveTaxRatePercent("extra", rates), 20);
+  assert.equal(resolveTaxRatePercent("extra", [...rates].reverse()), 20);
+});
+
 // --- i18n parity ---------------------------------------------------------
 
-test("German and Turkish invoice strings have identical key structure", () => {
+test("German, English and Turkish invoice strings have identical key structure", () => {
   const de = getInvoiceStrings("de");
   const tr = getInvoiceStrings("tr");
+  const en = getInvoiceStrings("en");
   const keys = (obj: unknown): string[] => {
     if (!obj || typeof obj !== "object") return [];
     return Object.entries(obj as Record<string, unknown>).flatMap(([k, v]) =>
@@ -138,7 +149,9 @@ test("German and Turkish invoice strings have identical key structure", () => {
     );
   };
   assert.deepEqual(keys(de).sort(), keys(tr).sort());
+  assert.deepEqual(keys(de).sort(), keys(en).sort());
   assert.notEqual(de, tr);
+  assert.equal(en.type.invoice, "Invoice");
 });
 
 // --- Migration: RLS, SECURITY DEFINER, locking, immutability -------------

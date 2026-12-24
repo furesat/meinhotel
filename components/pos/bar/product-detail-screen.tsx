@@ -13,8 +13,9 @@ import { ActiveOrderPanel } from "@/components/pos/bar/active-order-panel";
 import type { BarPosController } from "@/components/pos/bar/bar-pos-app";
 
 export function ProductDetailScreen({ ctrl, product }: { ctrl: BarPosController; product: BarPosProduct }) {
-  const { s, money } = ctrl;
-  const groups = useMemo(() => product.demo ? getModifierGroups(s, product.category) : [], [s, product.category, product.demo]);
+  const { s, money, data } = ctrl;
+  const currency = data.hotel.currency;
+  const groups = useMemo(() => product.demo ? getModifierGroups(s, product.category, currency) : [], [s, product.category, product.demo, currency]);
   const [selection, setSelection] = useState<Record<string, string>>(() =>
     Object.fromEntries(groups.map((group) => [group.id, group.defaultOptionId])),
   );

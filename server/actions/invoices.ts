@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
+import { formatHotelDateRange } from "@/lib/dates/format";
 import { nightsBetween } from "@/lib/dates";
 import { folioExtraItems, takenFolioEntryIds, type BillableFolioEntry, type FolioExtraItem } from "@/lib/invoices/folio-extras";
 import {
@@ -546,7 +547,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
-        `${reservation.check_in} – ${reservation.check_out}`,
+        formatHotelDateRange(reservation.check_in, reservation.check_out, lang),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -625,7 +626,7 @@ export async function createInvoiceFromReservation(formData: FormData) {
       description: [
         labels.kinds.accommodation,
         room?.number ? `${room.number}` : null,
-        `${reservation.check_in} – ${reservation.check_out}`,
+        formatHotelDateRange(reservation.check_in, reservation.check_out, lang),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -1138,7 +1139,7 @@ async function createDraftInvoiceForReservation(
           description: [
             labels.kinds.accommodation,
             room?.number ? `${room.number}` : null,
-            `${reservation.check_in} – ${reservation.check_out}`,
+            formatHotelDateRange(reservation.check_in, reservation.check_out, lang),
           ]
             .filter(Boolean)
             .join(" · "),

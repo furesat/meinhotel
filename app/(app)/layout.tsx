@@ -8,6 +8,8 @@ import { WindowsCommandPalette } from "@/components/front-office/windows-command
 import { CurrentRoleProvider } from "@/components/auth/current-role";
 import { LanguageProvider } from "@/components/i18n/language-context";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { getAccountStrings } from "@/lib/account/i18n";
+import { usesKbs } from "@/lib/kbs/country";
 import { getAppLanguage, getDictionary } from "@/lib/i18n";
 
 export default async function ProtectedLayout({
@@ -31,7 +33,8 @@ export default async function ProtectedLayout({
           language={language}
           nav={dictionary.nav}
           shell={dictionary.shell}
-          modules={{ vacationRentals: vacationRentalsEnabled(currentHotel?.settings) }}
+          modules={{ vacationRentals: vacationRentalsEnabled(currentHotel?.settings), kbs: usesKbs(currentHotel) }}
+          accountLabel={getAccountStrings(language).accountTitle}
         >
           <CurrentRoleProvider role={membership?.role ?? ""}>
             <LanguageProvider language={language}>

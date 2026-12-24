@@ -1,21 +1,24 @@
-import { type EmailOtpType } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
+import { isAccountLinkType, safeNextPath } from "@/lib/account/session";
 import { createClient } from "@/lib/supabase/server";
 
+// Target of the links in Supabase's own e-mails (used while no mail provider is
+// configured): a one-time token, or a code to exchange for the session.
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const tokenHash = searchParams.get("token_hash");
-  const type = searchParams.get("type") as EmailOtpType | null;
-  const next = searchParams.get("next") ?? "/dashboard";
+  const code = searchParams.get("code");
+  const type = searchParams.get("type");
+  const next = safeNextPath(searchParams.get("next"), type === "recovery" || type === "invite" ? "/account/password" : "/dashboard");
 
-  if (tokenHash && type) {
-    const supabase = await createClient();
+  const supabase = await createClient();
+  if (tokenHash && (isAccountLinkType(type) || type === "email" || type === "email_change" || type === "magiclink")) {
     const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
-
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
-    }
+    if (!error) return NextResponse.redirect(new URL(next, origin));
+  } else if (code) {
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) return NextResponse.redirect(new URL(next, origin));
   }
 
-  return NextResponse.redirect(`${origin}/login?error=E-Mail-Bestätigung fehlgeschlagen.`);
+  return NextResponse.redirect(new URL("/login?error=linkInvalid", origin));
 }

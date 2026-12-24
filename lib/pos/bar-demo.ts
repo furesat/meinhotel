@@ -12,6 +12,7 @@ import type {
   BarPosTable,
 } from "@/lib/pos/bar-types";
 import { categoryIcon } from "@/lib/pos/bar-types";
+import { barListPriceCents } from "@/lib/pos/bar-prices";
 
 type Localized = { tr: string; de: string; en: string };
 
@@ -39,6 +40,8 @@ const CATALOG_NAME_TRANSLATIONS: Record<string, Localized> = {
   "Kırmızı Şarap": { tr: "Kırmızı Şarap", de: "Rotwein", en: "Red Wine" },
   "Bira (Premium)": { tr: "Bira (Premium)", de: "Bier (Premium)", en: "Beer (Premium)" },
   "Kahve Çekirdeği": { tr: "Kahve Çekirdeği", de: "Kaffeebohnen", en: "Coffee Beans" },
+  "Kola": { tr: "Kola", de: "Cola", en: "Cola" },
+  "Votka": { tr: "Votka", de: "Wodka", en: "Vodka" },
   "Nane": { tr: "Nane", de: "Minze", en: "Mint" },
 };
 
@@ -577,14 +580,14 @@ const DEMO_ITEMS: DemoItem[] = [
 
 const DEMO_TAX_RATE = 10;
 
-export function getDemoProducts(language: AppLanguage): BarPosProduct[] {
+export function getDemoProducts(language: AppLanguage, currency: string): BarPosProduct[] {
   return DEMO_ITEMS.map((item) => ({
     id: `demo-${item.slug}`,
     demo: true,
     code: null,
     name: localizeCatalogName(item.name, language),
     category: item.category,
-    priceCents: item.priceCents,
+    priceCents: barListPriceCents(item.priceCents, currency),
     taxRatePercent: DEMO_TAX_RATE,
     icon: item.icon ?? categoryIcon(item.category),
     description: pick(item.description ?? null, language),
@@ -623,7 +626,7 @@ export type BarCatalogEnrichment = {
 export function getBarCatalogEnrichment(language: AppLanguage): Map<string, BarCatalogEnrichment> {
   const map = new Map<string, BarCatalogEnrichment>();
   for (const item of DEMO_ITEMS) {
-    map.set(item.name, {
+    const enrichment: BarCatalogEnrichment = {
       name: localizeCatalogName(item.name, language),
       icon: item.icon ?? categoryIcon(item.category),
       description: pick(item.description ?? null, language),
@@ -633,7 +636,10 @@ export function getBarCatalogEnrichment(language: AppLanguage): Map<string, BarC
       allergens: pick(item.allergens ?? null, language),
       pairing: item.pairing ? localizeCatalogName(item.pairing, language) : null,
       popular: Boolean(item.popular),
-    });
+    };
+    // Hotels store the menu in their own language; match every spelling.
+    const names = CATALOG_NAME_TRANSLATIONS[item.name];
+    for (const name of names ? [names.tr, names.de, names.en] : [item.name]) map.set(name, enrichment);
   }
   return map;
 }
@@ -654,7 +660,8 @@ export function getDemoTables(language: AppLanguage): BarPosTable[] {
  * customization; selected options are appended to the check-line description
  * (and price deltas to the unit price) when the item is sent.
  */
-export function getModifierGroups(s: BarPosStrings, category: BarPosCategoryKey): BarPosModifierGroup[] {
+export function getModifierGroups(s: BarPosStrings, category: BarPosCategoryKey, currency: string): BarPosModifierGroup[] {
+  const price = (listCents: number) => barListPriceCents(listCents, currency);
   const m = s.product.modifiers;
   const sugar: BarPosModifierGroup = {
     id: "sugar",
@@ -683,7 +690,7 @@ export function getModifierGroups(s: BarPosStrings, category: BarPosCategoryKey)
     defaultOptionId: "no",
     options: [
       { id: "no", label: m.no, priceDeltaCents: 0 },
-      { id: "yes", label: m.yes, priceDeltaCents: 5000 },
+      { id: "yes", label: m.yes, priceDeltaCents: price(5000) },
     ],
   };
   const liqueur: BarPosModifierGroup = {
@@ -691,9 +698,9 @@ export function getModifierGroups(s: BarPosStrings, category: BarPosCategoryKey)
     label: m.extraLiqueur,
     defaultOptionId: "none",
     options: [
-      { id: "kahlua", label: "Kahlúa", priceDeltaCents: 4500 },
-      { id: "baileys", label: "Baileys", priceDeltaCents: 5000 },
-      { id: "amaretto", label: "Amaretto", priceDeltaCents: 4500 },
+      { id: "kahlua", label: "Kahlúa", priceDeltaCents: price(4500) },
+      { id: "baileys", label: "Baileys", priceDeltaCents: price(5000) },
+      { id: "amaretto", label: "Amaretto", priceDeltaCents: price(4500) },
       { id: "none", label: s.product.none, priceDeltaCents: 0 },
     ],
   };
@@ -741,7 +748,7 @@ export function getDemoStock(language: AppLanguage): DemoStockRow[] {
   const l = { unitPiece: language === "de" ? "Stk." : language === "en" ? "pcs" : "Adet" };
   return [
     { name: "Gin", icon: "balloon", onHand: "4,20", unit: "L", minimum: "6 L", status: "low", suggested: "6 L" },
-    { name: "Votka", icon: "bottle", onHand: "3,10", unit: "L", minimum: "5 L", status: "low", suggested: "6 L" },
+    { name: localizeCatalogName("Votka", language), icon: "bottle", onHand: "3,10", unit: "L", minimum: "5 L", status: "low", suggested: "6 L" },
     { name: "Aperol", icon: "spritz", onHand: "0,45", unit: "L", minimum: "1 L", status: "critical", suggested: "2 L" },
     { name: localizeCatalogName("Kırmızı Şarap", language), icon: "wine", onHand: "2,30", unit: "L", minimum: "4 L", status: "low", suggested: "6 L" },
     { name: localizeCatalogName("Bira (Premium)", language), icon: "beer", onHand: "9", unit: l.unitPiece, minimum: `20 ${l.unitPiece}`, status: "ok", suggested: null },

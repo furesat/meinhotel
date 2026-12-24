@@ -79,13 +79,14 @@ export async function middleware(request: NextRequest) {
   // Only this form is public; the resulting PMS session still uses the same
   // protected routes, tenant membership checks and RLS as every other hotel.
   if (pathname === "/demo") return NextResponse.next();
-  // Legal notice must be reachable without signing in.
-  if (pathname === "/impressum") return NextResponse.next();
+  // Legal pages must be reachable without signing in.
+  if (pathname === "/impressum" || pathname === "/datenschutz") return NextResponse.next();
 
   const { supabaseResponse, user } = await updateSession(request);
 
-  const isLogin = pathname.startsWith("/login");
-  const isAuthCallback = pathname.startsWith("/auth/confirm");
+  const isLogin = pathname.startsWith("/login") || pathname === "/register";
+  // Links from account e-mails: confirm an address, reset a password, accept an invitation.
+  const isAuthCallback = pathname.startsWith("/auth/confirm") || pathname === "/auth/open";
   // Guest-facing surfaces are public by design: the rewritten website routes,
   // the legacy booking link and the Google ARI feed.
   const isPublic =
@@ -106,7 +107,8 @@ export async function middleware(request: NextRequest) {
   if (!user && !isLogin && !isAuthCallback) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.searchParams.set("next", pathname);
+    url.search = "";
+    if (pathname !== "/") url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 

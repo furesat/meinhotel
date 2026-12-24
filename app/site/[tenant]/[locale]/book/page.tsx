@@ -79,6 +79,7 @@ export default async function WebsiteBookPage({
         images: room.images.slice(0, 6).map((image) => image.url),
       }))}
       initialStay={stay}
+      legalHref={ctx.nav.legalHref}
       fallbackStay={defaultStay(today)}
       limits={{
         maxAdults: online.maxAdults,

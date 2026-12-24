@@ -4,19 +4,25 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { getAccountStrings } from "@/lib/account/i18n";
+import { buildAccountMail } from "@/lib/account/mail";
 import { getAppLanguage } from "@/lib/i18n";
 import { getRksvStrings } from "@/lib/fiscalization/rksv-i18n";
+import { sendMail } from "@/lib/mail/send";
 import { createClient } from "@/lib/supabase/server";
+import { accountMailReady, sendAccountLink, siteUrl } from "@/server/account/links";
 import { billingSettingsSchema, memberAddSchema, memberRemoveSchema, memberRoleSchema, operationalSettingsSchema, productSchema, propertySettingsSchema, updateProductSchema, definitionProductSchema, updateDefinitionProductSchema } from "@/lib/validations/settings";
 import { describeDbError, formString } from "@/server/actions/helpers";
 import { appErrorMessage, toSafeErrorMessage } from "@/lib/app-errors";
 import { hasPermission } from "@/lib/auth/permissions";
+import { createRateLimiter } from "@/lib/website/rate-limit";
 import { seedHotelDefaults } from "@/server/seed-hotel-defaults";
 import type { Json } from "@/types/database";
 import { editableColumns, runDefinitionMutation, type ReferenceValues } from "@/server/reference-management/service";
 import type { ReferenceEntityKey, ReferenceMutationResult } from "@/lib/reference-management/types";
 
 const path = "/settings";
+const inviteLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 60_000 });
 const ok = (section: string) => `${path}?section=${section}&message=${encodeURIComponent("Saved.")}`;
 const fail = (section: string, message: string): never => redirect(`${path}?section=${section}&error=${encodeURIComponent(message)}`);
 
@@ -174,23 +180,42 @@ async function ensureOwner(hotel_id: string, user_id: string) {
   const { data } = await supabase.from("hotel_members").select("role").eq("hotel_id", hotel_id).eq("user_id", user_id).maybeSingle();
   return data?.role === "owner";
 }
-// Adds an already-registered user to the hotel team by email. Insertion goes
-// through the SECURITY DEFINER function add_hotel_member_by_email, which
-// re-checks owner permission server-side; there is no client INSERT policy on
-// hotel_members.
+// Adds a person to the hotel team by email; someone without an account gets an
+// invitation. Insertion goes through the SECURITY DEFINER function
+// add_hotel_member_by_email, which re-checks owner permission server-side;
+// there is no client INSERT policy on hotel_members.
 export async function addMemberByEmailAction(formData: FormData) {
   const { user, hotel } = await hotelId("team");
-  if (!(await ensureOwner(hotel.id, user.id))) fail("team", "Only owners can add team members.");
+  const language = await getAppLanguage();
+  const t = getAccountStrings(language);
+  if (!(await ensureOwner(hotel.id, user.id))) fail("team", t.invite.ownerOnly);
   const parsed = memberAddSchema.safeParse({ email: f(formData, "email"), role: f(formData, "role") || "staff" });
-  if (!parsed.success) fail("team", parsed.error.issues[0]?.message ?? "Invalid member.");
+  if (!parsed.success) fail("team", t.errors.emailInvalid);
+  const { email, role } = parsed.data!;
+  // Invitations are e-mails to strangers in our name, so one person can only send so many.
+  if (!inviteLimiter.check(user.id).allowed) fail("team", t.errors.tooMany);
   const supabase = await createClient();
-  const { error } = await (supabase as any).rpc("add_hotel_member_by_email", {
-    target_hotel_id: hotel.id,
-    member_email: parsed.data!.email,
-    member_role: parsed.data!.role,
-  });
-  if (error) fail("team", error.message);
-  revalidateSettings(); redirect(ok("team"));
+  const addMember = async (): Promise<{ code?: string; message: string } | null> =>
+    (await (supabase as any).rpc("add_hotel_member_by_email", { target_hotel_id: hotel.id, member_email: email, member_role: role })).error;
+
+  // The invitation goes out in the hotel's language, not the owner's.
+  const mail = { email, strings: getAccountStrings(hotel.default_language), hotel: hotel.name };
+  const roleLabel = mail.strings.roles[role] ?? role;
+  let notice = t.invite.added;
+  if (accountMailReady()) {
+    // Creates the account when there is none; refuses an address that already has one.
+    const invitation = await sendAccountLink({ type: "invite", ...mail, role: roleLabel });
+    if (!invitation.ok && invitation.code !== "email_exists" && invitation.code !== "user_already_exists") fail("team", t.errors[invitation.error]);
+    const error = await addMember();
+    if (error) fail("team", toSafeErrorMessage(new Error(error.message)));
+    if (invitation.ok) notice = invitation.mailed ? t.invite.sent : t.invite.mailFailed;
+    else await sendMail({ to: email, ...buildAccountMail({ kind: "added", url: `${siteUrl()}/login`, strings: mail.strings, hotel: hotel.name, role: roleLabel }) });
+  } else {
+    const error = await addMember();
+    if (error) fail("team", /No registered user/i.test(error.message) ? t.invite.mailOff : toSafeErrorMessage(new Error(error.message)));
+  }
+  revalidateSettings();
+  redirect(`${path}?section=team&message=${encodeURIComponent(notice)}`);
 }
 
 export async function updateMemberRoleAction(formData: FormData) {

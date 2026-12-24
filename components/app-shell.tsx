@@ -17,6 +17,7 @@ import {
   ShoppingCart,
   Sparkles,
   Users,
+  UserRound,
   WalletCards,
 } from "@/components/ui/icons";
 import { logoutAction } from "@/server/actions/auth";
@@ -37,7 +38,7 @@ type NavItem = {
   count?: string;
 };
 
-function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean } = {}): NavItem[] {
+function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean; kbs?: boolean } = {}): NavItem[] {
   const items: NavItem[] = [
     {
       href: "/dashboard",
@@ -219,7 +220,7 @@ function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean } = {}):
     const at = items.findIndex((item) => item.href === "/guest-register");
     items.splice(at + 1, 0, { href: "/apartments", label: nav.apartments, icon: Home, section: nav.sections.frontOffice });
   }
-  return items;
+  return modules.kbs ? items : items.filter((item) => item.href !== "/police-list");
 }
 
 const THEME_KEY = "meinhotel_design_theme";
@@ -235,6 +236,7 @@ export function AppShell({
   nav,
   shell,
   modules,
+  accountLabel,
 }: {
   children: React.ReactNode;
   userEmail: string;
@@ -243,7 +245,8 @@ export function AppShell({
   language: AppLanguage;
   nav: NavStrings;
   shell: ShellStrings;
-  modules?: { vacationRentals?: boolean };
+  modules?: { vacationRentals?: boolean; kbs?: boolean };
+  accountLabel: string;
 }) {
   const pathname = usePathname();
   const { openWindow } = useWindows();
@@ -264,7 +267,8 @@ export function AppShell({
   // chrome so only the page content shows inside the window.
   const [embedded, setEmbedded] = useState(false);
   const vacationRentals = modules?.vacationRentals === true;
-  const navItems = useMemo(() => buildNav(nav, { vacationRentals }), [nav, vacationRentals]);
+  const kbs = modules?.kbs === true;
+  const navItems = useMemo(() => buildNav(nav, { vacationRentals, kbs }), [nav, vacationRentals, kbs]);
 
   useEffect(() => {
     try {
@@ -515,6 +519,14 @@ export function AppShell({
               </div>
             </div>
             <WindowLauncher language={language} />
+            <Link
+              href="/account"
+              title={accountLabel}
+              aria-label={accountLabel}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-[var(--pms-text)]"
+            >
+              <UserRound className="h-4 w-4" />
+            </Link>
             <form action={logoutAction} className="shrink-0">
               <button
                 type="submit"

@@ -6,6 +6,9 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
+import { DOCUMENT_LANGUAGES, documentLocale, missingInvoiceDetails, resolveDocumentLanguage } from "@/lib/invoices/document";
+import { getTodayInTimeZone } from "@/lib/dates";
+import { formatHotelDate } from "@/lib/dates/format";
 import { computeInvoiceTotals, formatMoneyCents, resolveTaxRatePercent } from "@/lib/invoices/money";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { fiscalSettings } from "@/lib/fiscalization";
@@ -85,7 +88,16 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
   });
   const missingRate = items.some((i) => resolveTaxRatePercent(i.kind, taxRates) === null);
   const currency = inv.currency;
-  const fmt = (cents: number) => formatMoneyCents(cents, currency);
+  const fmt = (cents: number) => formatMoneyCents(cents, currency, documentLocale(language));
+  const gaps = missingInvoiceDetails({
+    status: inv.status,
+    totalGrossCents: totals.total_gross_cents,
+    sellerAddress: seller.legal_address ?? [seller.address_street, seller.address_city].filter(Boolean).join(" "),
+    sellerTaxId: seller.tax_id,
+    recipientName: inv.bill_to_name,
+    recipientAddress: inv.bill_to_address,
+  });
+  const pdfLanguage = resolveDocumentLanguage(null, hotel.default_language);
   const payments = (paymentsData ?? []) as Payment[];
   const folioInvoice = { ...inv, total_gross_cents: inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents };
   const folio = buildFolio({ invoices: [folioInvoice], invoiceItems: items, payments, currency });
@@ -96,7 +108,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
     <div className="flex flex-wrap items-center justify-between gap-3">
       <Button asChild variant="ghost" size="sm" href="/invoices">← {s.back}</Button>
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="secondary" size="sm" href={`/invoices/${inv.id}/pdf`}>{s.actions.downloadPdf}</Button>
+        <Button asChild variant="secondary" size="sm" href={`/invoices/${inv.id}/pdf`}>{s.actions.downloadPdf} ({pdfLanguage.toUpperCase()})</Button>
+        {DOCUMENT_LANGUAGES.filter((code) => code !== pdfLanguage).map((code) => <Button key={code} asChild variant="ghost" size="sm" href={`/invoices/${inv.id}/pdf?lang=${code}`} title={`${s.documentLanguage}: ${code.toUpperCase()}`}>{code.toUpperCase()}</Button>)}
         {isDraft ? <form action={issueInvoice}><input type="hidden" name="invoice_id" value={inv.id} /><input type="hidden" name="idempotency_key" value={issueKey} /><ConfirmSubmit variant="default" size="default" message={s.confirms.issue}>{s.actions.issue}</ConfirmSubmit></form> : null}
         {inv.type === "invoice" && inv.status === "issued" ? <form action={cancelInvoice}><input type="hidden" name="invoice_id" value={inv.id} /><input type="hidden" name="idempotency_key" value={creditKey} /><ConfirmSubmit variant="secondary" message={s.confirms.storno}>{s.actions.storno}</ConfirmSubmit></form> : null}
         {isDraft ? <form action={deleteInvoiceDraft}><input type="hidden" name="invoice_id" value={inv.id} /><ConfirmSubmit variant="ghost" message={s.confirms.delete}>{s.actions.delete}</ConfirmSubmit></form> : null}
@@ -105,6 +118,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
 
     {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
     {isDraft ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{s.detailHint} {s.advisorNote}</p> : null}
+    {gaps.length ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><strong>{s.gaps.title}</strong> {gaps.map((gap) => s.gaps[gap]).join(" · ")}</p> : null}
     {missingRate ? <p className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">{s.missingTaxRate}</p> : null}
     {inv.type === "invoice" && inv.status === "cancelled" && linked ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{s.cancelledNotice(linked.number ?? "")} <Link className="font-semibold underline" href={`/invoices/${linked.id}`}>{s.viewCreditNote}</Link></p> : null}
     {inv.type === "credit_note" && linked ? <p className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700">{s.creditNoteFor(linked.number ?? "")} <Link className="font-semibold underline" href={`/invoices/${linked.id}`}>{s.viewOriginal}</Link></p> : null}
@@ -134,7 +148,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
     </div>
 
     <Card><CardHeader><CardTitle className="text-base">{inv.type === "credit_note" ? s.type.credit_note : s.type.invoice} · {inv.invoice_number ?? s.draftNumber}</CardTitle></CardHeader><CardContent className="grid gap-1 text-sm text-muted-foreground sm:grid-cols-3">
-      <span>{s.invoiceDate}: {(inv.issued_at ?? inv.created_at).slice(0, 10)}</span>
+      <span>{s.invoiceDate}: {formatHotelDate(getTodayInTimeZone(hotel.timezone, new Date(inv.issued_at ?? inv.created_at)), language)}</span>
       <span>{s.columns.status}: {s.status[inv.status]}</span>
       <span>{s.columns.total}: {fmt(inv.status === "draft" ? totals.total_gross_cents : inv.total_gross_cents)}</span>
     </CardContent></Card>
