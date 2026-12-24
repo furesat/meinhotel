@@ -126,7 +126,7 @@ export async function previewReservationPricing(input: PreviewPricingInput): Pro
       };
     }
 
-    const data = await loadCommercialResolverData(supabase, hotel.id, input.agencyId ?? null);
+    const data = await loadCommercialResolverData(supabase, hotel.id, input.agencyId ?? null, built.built.input);
     const quote = calculateCommercialQuote(built.built.input, data);
     return { ok: true, preview: summarizePricingPreview(quote) };
   } catch (error) {

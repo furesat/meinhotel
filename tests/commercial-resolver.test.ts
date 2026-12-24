@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { resolveCommercialCandidate, contractApplies } from "../lib/commercial-pricing/resolver";
 import {
   calculateCommercialQuote,
+  onlyLacksPrice,
   calculateContractNight,
   resolveOccupancyPrice,
   selectPeriodForDate,
@@ -528,4 +529,22 @@ test("calculateContractNight emits per-child classification detail", () => {
   assert.equal(night.childClassifications[0].pricingKind, "percent_of_base");
   assert.equal(night.childClassifications[0].chargeCents, 5000);
   assert.equal(night.foreignFinalCents, 15000);
+});
+
+test("without an explicit plan, the public plan that has daily rates prices the stay", () => {
+  const plans = [plan({ id: "AAA", code: "AAA" }), plan({ id: "RO", code: "RO" })];
+  const empty = { AAA: { roomType: ENGINE_ROOM, ratePlan: { ...ENGINE_PLAN, id: "AAA" }, rateCalendar: [] } };
+  const res = calculateCommercialQuote(input({ agencyId: null }), data({ ratePlans: plans, rateEngineByPlanId: { ...empty, ...engineBag("RO") } }));
+  assert.equal(res.available, true);
+  assert.equal(res.trace.ratePlanId, "RO");
+});
+
+test("a missing daily rate is told apart from a stay the hotel forbids", () => {
+  const quote = (rateCalendar: typeof CALENDAR) => calculateCommercialQuote(
+    input({ agencyId: null }),
+    data({ ratePlans: [plan({ id: "PUB", code: "PUB" })], rateEngineByPlanId: { PUB: { roomType: ENGINE_ROOM, ratePlan: ENGINE_PLAN, rateCalendar } } }),
+  );
+  assert.equal(onlyLacksPrice(quote([])), true);
+  assert.equal(onlyLacksPrice(quote(CALENDAR)), false);
+  assert.equal(onlyLacksPrice(quote(CALENDAR.map((row) => ({ ...row, stop_sell: true })))), false);
 });

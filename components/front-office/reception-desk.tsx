@@ -45,7 +45,7 @@ export function ReceptionDesk({ reservations, today, hotelId, children }: { rese
   }, []);
   return <section className="min-w-0 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-panel)] text-[var(--pms-text)]">
     <header className="flex flex-wrap items-center gap-2 border-b border-[var(--pms-border)] p-3">
-      <h1 className="mr-auto text-lg font-bold">{s.title} <span className="ml-2 text-xs font-normal tabular-nums">{today}</span></h1>
+      <h1 className="mr-auto text-lg font-bold">{s.title} <span className="ml-2 text-xs font-normal tabular-nums"><HotelDate value={today} /></span></h1>
       {hasPermission(role, 'reservation.create') && <Link className={button + ' bg-blue-600 text-white'} href="/reservations?selected=new">+ {s.newReservation}</Link>}
       {hasPermission(role, 'payment.read') && <Link className={button} href="/front-cash">{s.cash} · F7</Link>}
       <button className={button} aria-pressed={planner} onClick={() => setPlanner(!planner)}>{planner ? s.title : s.planner}</button>

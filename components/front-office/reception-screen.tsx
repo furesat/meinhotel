@@ -1,6 +1,6 @@
 "use client";
 
-import { formatHotelDateRange } from "@/lib/dates/format";
+import { formatHotelDate, formatHotelDateRange } from "@/lib/dates/format";
 import { HotelDate } from "@/components/i18n/hotel-date";
 import { translateActionMessage } from "@/lib/messages/action-messages";
 import Link from "next/link";
@@ -2123,7 +2123,8 @@ function ContextMenu({
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
   onShowDay: (kind: "arrivals" | "departures", date: string) => void;
 }) {
-  const ui = receptionStrings[useAppLanguage()];
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   const left = Math.min(ctx.x, window.innerWidth - 276);
   const top = Math.max(8, Math.min(ctx.y, window.innerHeight - 460));
   return (
@@ -2142,7 +2143,7 @@ function ContextMenu({
         <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
           {reservation
             ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
-            : `${ui.roomActions}${ctx.date ? ` · ${ctx.date}` : ""}`}
+            : `${ui.roomActions}${ctx.date ? ` · ${formatHotelDate(ctx.date, language)}` : ""}`}
         </div>
         {reservation ? (
           // Reservation bar → the SHARED command registry (same list as the
@@ -2404,6 +2405,7 @@ function NewReservationWorkspace({
     primaryGuestId?: string;
     finalStatus?: string;
     checkInWarning?: string;
+    priceWarning?: string;
   });
   // ONE controlled draft object — every field stays mounted for the whole
   // dialog lifetime, so no value can silently revert (the old tab layout
@@ -2633,7 +2635,7 @@ function NewReservationWorkspace({
     };
     const message = state.checkInWarning
       ? ui.checkInFailed(guest.displayName, state.checkInWarning)
-      : ui.createdReservation(guest.displayName);
+      : state.priceWarning ?? ui.createdReservation(guest.displayName);
     onCreated(optimistic, message);
   }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated, ui]);
 

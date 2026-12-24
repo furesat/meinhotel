@@ -21,6 +21,7 @@ import type {
   CommercialResolverData,
   ContractChildRule,
   ContractRatePeriod,
+  RateEngineData,
   RatePlanAgencyLink,
 } from "@/lib/commercial-pricing/types";
 import type { AgeBand, TaxRule } from "@/lib/rate-engine/types";
@@ -170,6 +171,39 @@ function mapTaxRule(r: any): TaxRule {
   };
 }
 
+/** The stay to be priced; its nights select the hotel's own daily rates. */
+export type PricedStay = { roomTypeId: string; checkIn: string; checkOut: string };
+
+/**
+ * The hotel's own daily rates per rate plan. Most hotels have no agency
+ * contract at all, so without these no ordinary reservation gets a price.
+ */
+async function loadDailyRates(
+  supabase: Supabase,
+  hotelId: string,
+  stay: PricedStay,
+  ratePlans: any[],
+): Promise<Record<string, RateEngineData>> {
+  const [roomTypes, calendar, childRules, occupancyRules, promotions] = await Promise.all([
+    safeSelect<any>((supabase.from("room_types" as never) as any).select("*").eq("hotel_id", hotelId).eq("id", stay.roomTypeId)),
+    safeSelect<any>(fetchAllRows((from, to) => (supabase.from("rate_calendar" as never) as any).select("*").eq("hotel_id", hotelId).eq("room_type_id", stay.roomTypeId).gte("date", stay.checkIn).lt("date", stay.checkOut).order("id").range(from, to))),
+    safeSelect<any>(fetchAllRows((from, to) => (supabase.from("child_pricing_rules" as never) as any).select("*").eq("hotel_id", hotelId).eq("active", true).order("id").range(from, to))),
+    safeSelect<any>((supabase.from("occupancy_pricing_rules" as never) as any).select("*").eq("hotel_id", hotelId).eq("room_type_id", stay.roomTypeId).eq("active", true)),
+    safeSelect<any>((supabase.from("promotion_rules" as never) as any).select("*").eq("hotel_id", hotelId).eq("active", true)),
+  ]);
+  const roomType = roomTypes[0];
+  if (!roomType) return {};
+  const ofPlan = (rows: any[], planId: string) => rows.filter((row) => row.rate_plan_id === planId);
+  return Object.fromEntries(ratePlans.map((plan) => [plan.id, {
+    roomType,
+    ratePlan: plan,
+    rateCalendar: ofPlan(calendar, plan.id),
+    childPricingRules: ofPlan(childRules, plan.id),
+    occupancyPricingRules: ofPlan(occupancyRules, plan.id),
+    promotionRules: promotions,
+  }]));
+}
+
 /**
  * Load the full commercial configuration for one hotel (+ the agency's defaults
  * when an agency is in play). Hotel-scoped via the RLS client; every source
@@ -179,7 +213,8 @@ function mapTaxRule(r: any): TaxRule {
 export async function loadCommercialResolverData(
   supabase: Supabase,
   hotelId: string,
-  agencyId?: string | null,
+  agencyId: string | null,
+  stay: PricedStay,
 ): Promise<CommercialResolverData> {
   const [contracts, periods, childRules, scopes, ageBands, ratePlans, ratePlanAgencies, boardTypes, taxRules] =
     await Promise.all([
@@ -193,6 +228,8 @@ export async function loadCommercialResolverData(
       safeSelect<any>((supabase.from("board_types" as never) as any).select("id, adult_extra_price_cents, child_extra_price_cents").eq("hotel_id", hotelId)),
       safeSelect<any>((supabase.from("tax_rules" as never) as any).select("*").eq("hotel_id", hotelId).eq("active", true)),
     ]);
+
+  const rateEngineByPlanId = await loadDailyRates(supabase, hotelId, stay, ratePlans);
 
   let agencyDefaults: AgencyDefaults | null = null;
   if (agencyId) {
@@ -253,6 +290,7 @@ export async function loadCommercialResolverData(
     boardSupplements,
     taxRules: taxRules.map(mapTaxRule),
     exchangeRates: [],
+    rateEngineByPlanId,
     childrenSortedByAge: false,
   };
 }

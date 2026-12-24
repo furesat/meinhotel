@@ -184,7 +184,7 @@ function IssueRow({ issue, t }: { issue: NightAuditIssue; t: (typeof nightAuditS
       </span>
       {who ? (
         issue.reservationId ? (
-          <Link className="font-medium underline" href={`/reservations?selected=${issue.reservationId}&tab=info`}>
+          <Link className="font-medium underline" href={`/reservations?selected=${issue.reservationId}&tab=${issue.kind === "missing_room_price" ? "pricing" : "info"}`}>
             {who}
           </Link>
         ) : (

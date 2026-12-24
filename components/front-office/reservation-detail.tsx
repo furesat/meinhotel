@@ -1136,7 +1136,7 @@ function PricingTab({
           <tbody>
             {priceNights.length ? priceNights.map((night) => (
               <tr key={night.id} className="border-t">
-                <td className="p-2 tabular-nums">{night.stay_date}</td>
+                <td className="p-2 tabular-nums"><HotelDate value={night.stay_date} /></td>
                 <td className="p-2 text-right tabular-nums">{fmt(Number(night.original_base_cents ?? 0))}</td>
                 <td className="p-2 text-right tabular-nums">{night.manual_base_cents == null ? "—" : fmt(Number(night.manual_base_cents))}</td>
                 <td className="p-2 text-right tabular-nums">{fmt(Number(night.discount_cents ?? 0))}</td>

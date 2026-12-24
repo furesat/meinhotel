@@ -16,8 +16,11 @@ import {
   actionErrorLogged,
   formString,
   safeRedirectPath,
+  actionNotice,
 } from "@/server/actions/helpers";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
+import { getAppLanguage } from "@/lib/i18n";
+import { priceSavedStay } from "@/server/reservation-pricing/price-stay";
 import { appErrorMessage, isAppError, toSafeErrorMessage, type AppErrorCode } from "@/lib/app-errors";
 import type { HotelPermission } from "@/lib/auth/permissions";
 import { parseGuestName } from "@/lib/front-office/guest-name";
@@ -45,6 +48,16 @@ import {
 } from "@/lib/reservations/transactions";
 
 const path = "/reservations";
+
+/** Price the saved stay and leave the page with a notice when it has no price. */
+async function finishWithPrice(supabase: Awaited<ReturnType<typeof createClient>>, reservationId: string, done: string): Promise<never> {
+  const user = await requireUser();
+  const hotel = await getCurrentHotel(user.id);
+  const notice = hotel ? await priceSavedStay(supabase, user.id, hotel, reservationId, await getAppLanguage()) : null;
+  revalidateFrontOffice();
+  if (notice) actionNotice(done, notice);
+  redirect(done);
+}
 
 async function currentHotelId(errorPath = path) {
   const user = await requireUser();
@@ -256,9 +269,8 @@ export async function createReservation(formData: FormData) {
     guest: resolved.guest,
     additionalGuests: [],
   });
-  if (!outcome.ok) await failReservation(origin, outcome, "Create reservation");
-  revalidateFrontOffice();
-  redirect(done);
+  if (!outcome.ok) return failReservation(origin, outcome, "Create reservation");
+  await finishWithPrice(supabase, outcome.data.reservationId, done);
 }
 
 export async function updateReservation(formData: FormData) {
@@ -306,8 +318,7 @@ export async function updateReservation(formData: FormData) {
     guest: resolved.guest,
   });
   if (!outcome.ok) await failReservation(back, outcome, "Update reservation");
-  revalidateFrontOffice();
-  redirect(back);
+  await finishWithPrice(supabase, p.id, back);
 }
 
 /**
