@@ -9,6 +9,7 @@
 // The builder counts each reservation once (category branch wins over the
 // room-type branch), so assigning a room later never double-counts.
 
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import type { AriReservation } from "@/lib/google-hotels/ari";
 
 /** Reservation statuses that consume future availability (mirror ari.ts). */
@@ -33,16 +34,16 @@ export async function fetchInventoryReservations(
       .lt("check_in", checkOut)
       .gt("check_out", checkIn);
 
-  let res = await filter(
-    db.from("reservations").select("room_id, room_type_id, rooms(category_id), status, check_in, check_out"),
-  );
+  const read = (columns: string) =>
+    fetchAllRows<any>((from, to) => filter(db.from("reservations").select(columns)).order("id").range(from, to));
+  let res = await read("room_id, room_type_id, rooms(category_id), status, check_in, check_out");
   if (res.error && /room_type_id/i.test(res.error.message ?? "")) {
-    res = await filter(
-      db.from("reservations").select("room_id, rooms(category_id), status, check_in, check_out"),
-    );
+    res = await read("room_id, rooms(category_id), status, check_in, check_out");
   }
+  // Unknown occupancy must never look like a free house.
+  if (res.error) throw new Error("inventory_unavailable");
 
-  return ((res.data ?? []) as any[]).map((reservation) => ({
+  return res.data.map((reservation) => ({
     roomCategoryId: (reservation.rooms?.category_id ?? null) as string | null,
     roomTypeId: (reservation.room_type_id ?? null) as string | null,
     checkIn: reservation.check_in as string,

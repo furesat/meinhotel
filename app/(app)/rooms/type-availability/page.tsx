@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getDictionary } from "@/lib/i18n";
+import { formatHotelDate } from "@/lib/dates/format";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { buildTypeAvailabilityMatrix } from "@/lib/front-office/availability";
 import Link from "next/link";
@@ -20,14 +22,10 @@ function cellStyle(available: number, total: number): string {
   return "bg-emerald-50 text-emerald-700 font-semibold";
 }
 
-function dayLabel(date: string): { short: string; isWeekend: boolean } {
+function dayLabel(date: string, language: string): { short: string; isWeekend: boolean } {
   const d = new Date(`${date}T00:00:00Z`);
-  const short = d.toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "numeric",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  const weekday = d.toLocaleDateString(language, { weekday: "short", timeZone: "UTC" });
+  const short = `${weekday} ${formatHotelDate(date, language).replace(/[. ]?\d{4}$/, language === "en" ? "" : ".")}`;
   const dow = d.getUTCDay();
   return { short, isWeekend: dow === 0 || dow === 6 };
 }
@@ -35,7 +33,8 @@ function dayLabel(date: string): { short: string; isWeekend: boolean } {
 export default async function TypeAvailabilityPage() {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
-  const t = await getTranslations();
+  const language = await getAppLanguage();
+  const t = getDictionary(language);
 
   if (!hotel)
     return (
@@ -59,11 +58,13 @@ export default async function TypeAvailabilityPage() {
       (supabase.from("rooms") as any)
         .select("id, category_id, housekeeping_status")
         .eq("hotel_id", hotel.id),
-      supabase
+      fetchAllRows<any>((from, to) => supabase
         .from("reservations")
         .select("room_id, status, check_in, check_out")
         .eq("hotel_id", hotel.id)
-        .in("status", ["confirmed", "checked_in"]),
+        .in("status", ["confirmed", "checked_in"])
+        .order("id")
+        .range(from, to)),
     ],
   );
 
@@ -141,7 +142,7 @@ export default async function TypeAvailabilityPage() {
                     {t.typeAvailability.total}
                   </th>
                   {matrix[0]?.days.map(({ date }) => {
-                    const { short, isWeekend } = dayLabel(date);
+                    const { short, isWeekend } = dayLabel(date, language);
                     return (
                       <th
                         key={date}
@@ -191,7 +192,7 @@ export default async function TypeAvailabilityPage() {
                         className={`border-b px-2 py-2 text-center tabular-nums ${cellStyle(available, total)} ${date === today ? "border-l-2 border-l-blue-300" : ""}`}
                       >
                         {total === 0 ? (
-                          <span className="text-slate-300">—</span>
+                          <span className="text-slate-400">—</span>
                         ) : available === 0 ? (
                           <span title={t.typeAvailability.soldOut}>
                             {t.typeAvailability.soldOut}

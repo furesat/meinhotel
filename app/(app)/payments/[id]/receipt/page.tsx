@@ -31,7 +31,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const { data: pData } = await supabase
     .from("payments")
     .select(
-      "*, reservations(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices(id, invoice_number, bill_to_name)",
+      "*, reservations!payments_reservation_id_fkey(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices!payments_invoice_id_fkey(id, invoice_number, bill_to_name)",
     )
     .eq("id", id)
     .eq("hotel_id", hotel.id)

@@ -13,6 +13,7 @@ import { roomBlockStrings } from "@/lib/housekeeping/room-blocks-i18n";
 import type { RoomBlock } from "@/lib/housekeeping/room-blocks";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { buildHkRooms, type HkReservationInput, type HkRoomInput } from "@/lib/housekeeping/room-state";
 import type { HkLabels } from "@/lib/housekeeping/status";
@@ -98,8 +99,8 @@ export default async function HousekeepingPage({ searchParams }: { searchParams:
           {taskStrings.myLink}
         </Link>
       </header>
-      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
-      {notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p> : null}
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
+      {notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{translateActionMessage(notice, language)}</p> : null}
       {!rooms.length ? (
         <Card><CardContent className="pt-6"><p className="text-sm text-muted-foreground">{t.housekeeping.noRooms} <Link className="underline" href="/rooms">{t.housekeeping.createRoomsFirst}</Link></p></CardContent></Card>
       ) : (

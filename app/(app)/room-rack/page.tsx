@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
 import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
 import {
@@ -117,6 +118,7 @@ export default async function RoomRackPage({
   }, []);
   return (
     <div className="space-y-5">
+      <ActionFeedback params={params as FeedbackParams} />
       <header>
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
           {t.roomRack.eyebrow}

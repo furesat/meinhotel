@@ -7,6 +7,7 @@ import { loadMemberDirectory, type MemberDirectoryEntry } from "@/server/members
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { createClient } from "@/lib/supabase/server";
 import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
@@ -54,7 +55,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const notices = (
     <>
       {message ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p> : null}
-      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
     </>
   );
 

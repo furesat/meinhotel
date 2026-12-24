@@ -107,6 +107,8 @@ export function DashboardScreen({
   const locale =
     language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-DE";
   const [now, setNow] = useState<Date | null>(null);
+  // The green entry only says "nothing pending"; it must not count as open.
+  const openAlerts = data.alerts.filter((alert) => alert.tone !== "green").length;
 
   useEffect(() => {
     setNow(new Date());
@@ -195,7 +197,7 @@ export function DashboardScreen({
         </div>
         <Link
           href="/room-rack"
-          className="flex h-[38px] items-center gap-2 rounded-[10px] bg-[var(--pms-accent)] px-4 text-[13px] font-semibold text-white"
+          className="flex h-[38px] items-center gap-2 rounded-[10px] bg-[var(--pms-accent-fill)] px-4 text-[13px] font-semibold text-white"
         >
           ▦ {ui.openRoomPlan}
         </Link>
@@ -445,9 +447,11 @@ export function DashboardScreen({
         <div className="rounded-[15px] border border-[var(--pms-border)] bg-[var(--pms-card)] p-[17px_18px]">
           <div className="mb-3.5 flex items-center justify-between">
             <span className="text-sm font-semibold">{ui.alertsTasks}</span>
-            <span className="flex h-5 min-w-[20px] items-center justify-center rounded-[10px] bg-[var(--pms-red)] px-1.5 text-[11px] font-bold text-white">
-              {data.alerts.length}
-            </span>
+            {openAlerts > 0 ? (
+              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-[10px] bg-rose-600 px-1.5 text-[11px] font-bold text-white">
+                {openAlerts}
+              </span>
+            ) : null}
           </div>
           <div className="flex flex-col gap-2.5">
             {data.alerts.map((al) => (

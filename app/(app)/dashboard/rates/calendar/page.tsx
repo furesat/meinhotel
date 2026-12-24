@@ -5,7 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { getAppLanguage } from "@/lib/i18n";
 import { rateManagementStrings } from "@/lib/rates/management-i18n";
+import { RatesHeader, type RateSearchParams } from "@/components/rates/rates-header";
 import { hotelToday } from "@/lib/front-office/metrics";
+import { formatHotelDate } from "@/lib/dates/format";
+import { StartingPrices } from "@/components/rates/starting-prices";
 
 export async function generateMetadata() {
   const language = await getAppLanguage();
@@ -14,13 +17,14 @@ export async function generateMetadata() {
 
 const FIELD = "h-10 w-full rounded-xl border bg-white px-3 text-sm";
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: RateSearchParams }) {
+  const params = await searchParams;
   const language = await getAppLanguage();
   const t = rateManagementStrings[language].calendar;
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   const supabase: any = await createClient();
-  const [rooms, plans, rates] = hotel
+  const [rooms, plans, rates, categories] = hotel
     ? await Promise.all([
         supabase.from("room_types").select("*").eq("hotel_id", hotel.id).eq("active", true).order("name"),
         supabase.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true).order("code"),
@@ -31,18 +35,17 @@ export default async function Page() {
           .gte("date", hotelToday(hotel.timezone))
           .order("date", { ascending: true })
           .limit(60),
+        supabase.from("room_categories").select("id, name, code, base_price_cents").eq("hotel_id", hotel.id).order("name"),
       ])
-    : [{ data: [] }, { data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
   const noRoomTypes = !(rooms.data ?? []).length;
   const noPlans = !(plans.data ?? []).length;
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">{t.title}</h1>
-        <p className="text-sm text-gray-600">
-          {t.subtitle}
-        </p>
-      </div>
+      <RatesHeader language={language} title={t.title} subtitle={t.subtitle} params={params} />
+      {hotel && !rates.error && !(rates.data ?? []).length ? (
+        <StartingPrices language={language} currency={hotel.currency} categories={categories.data ?? []} plans={plans.data ?? []} />
+      ) : null}
       {noRoomTypes || noPlans ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           {noRoomTypes ? t.createRoomTypes : ""}
@@ -78,7 +81,7 @@ export default async function Page() {
           <tbody>
             {(rates.data ?? []).map((r: any) => (
               <tr key={r.id} className="border-t">
-                <td className="p-3 tabular-nums">{r.date}</td>
+                <td className="p-3 tabular-nums">{formatHotelDate(r.date, language)}</td>
                 <td>{r.room_types?.name}</td>
                 <td>{r.rate_plans?.code}</td>
                 <td className="tabular-nums">{formatMoneyCents(r.base_price_cents, r.currency)}</td>

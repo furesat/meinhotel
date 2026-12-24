@@ -4,6 +4,7 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { fillText, nightAuditStrings } from "@/lib/night-audit/i18n";
 import type { NightAuditIssue } from "@/lib/night-audit/plan";
@@ -40,9 +41,9 @@ export default async function NightAuditPage({ searchParams }: { searchParams: P
 
   return (
     <div className="space-y-4">
-      {params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}
+      {params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(params.error, language)}</p> : null}
       {params.notice ? (
-        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{params.notice}</p>
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{translateActionMessage(params.notice, language)}</p>
       ) : null}
 
       <header className="rounded-2xl border bg-card p-4 sm:p-5">

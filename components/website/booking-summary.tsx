@@ -5,6 +5,7 @@
 // SERVER-computed quote only — if no quote has been calculated yet it says so
 // instead of estimating a price, so the total can never change at the last step.
 
+import { formatHotelDateRange } from "@/lib/dates/format";
 import { useState } from "react";
 import type { WebsiteLocale } from "@/lib/website/locale";
 import { localizeHotelTerm } from "@/lib/website/marketing-terms";
@@ -46,7 +47,7 @@ export function BookingSummary({
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--w-accent)]">{dict.booking.summaryTitle}</p>
         {stay ? (
           <p className="mt-2 text-sm text-slate-600">
-            {stay.checkIn} → {stay.checkOut} · {stay.nights} {stay.nights === 1 ? dict.common.night : dict.common.nights}
+            {formatHotelDateRange(stay.checkIn, stay.checkOut, locale)} · {stay.nights} {stay.nights === 1 ? dict.common.night : dict.common.nights}
             <br />
             {stay.rooms} {dict.common.rooms} · {stay.adults} {dict.common.adults}
             {stay.children ? ` · ${stay.children} ${dict.common.children}` : ""}
@@ -158,7 +159,7 @@ export function BookingSummary({
             {quote ? dict.booking.summaryTotal : dict.booking.summaryTitle}
             {stay ? (
               <span className="block max-w-full truncate text-xs font-normal text-slate-500">
-                {stay.checkIn} → {stay.checkOut} · {stay.nights}{" "}
+                {formatHotelDateRange(stay.checkIn, stay.checkOut, locale)} · {stay.nights}{" "}
                 {stay.nights === 1 ? dict.common.night : dict.common.nights}
               </span>
             ) : null}

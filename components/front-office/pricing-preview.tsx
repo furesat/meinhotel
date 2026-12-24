@@ -12,6 +12,7 @@
 // previewReservationPricing. A failed preview only shows a message — it never
 // touches the surrounding form state.
 
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useEffect, useRef, useState } from "react";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
@@ -165,7 +166,7 @@ export function PricingPreview({
                   <p className="text-xs text-[var(--pms-amber)]" data-testid="pricing-commit-dirty">{p.saveChangesFirst}</p>
                 ) : null}
                 {commitState.error && !commitState.ok ? (
-                  <p role="alert" className="text-xs text-[var(--pms-red)]" data-testid="pricing-commit-error">{commitState.error}</p>
+                  <p role="alert" className="text-xs text-[var(--pms-red)]" data-testid="pricing-commit-error">{translateActionMessage(commitState.error, lang)}</p>
                 ) : null}
                 {commitState.ok ? (
                   <p className="text-xs text-[var(--pms-green)]" data-testid="pricing-commit-ok">{p.committed}</p>
@@ -174,7 +175,7 @@ export function PricingPreview({
                     type="button"
                     onClick={() => void onCommit(result.preview.totalLocalCents)}
                     disabled={committing || commit.dirty === true || (result.preview.totalLocalCents === 0 && !zeroReason.trim())}
-                    className="justify-self-end rounded-lg bg-[var(--pms-accent)] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                    className="justify-self-end rounded-lg bg-[var(--pms-accent-fill)] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
                     data-testid="pricing-commit-confirm"
                   >
                     {committing ? p.loading : p.confirmReprice}

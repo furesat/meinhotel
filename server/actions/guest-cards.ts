@@ -2,21 +2,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { missingGuestCardFieldsFor } from "@/lib/guest-cards/status";
 import { guestCardPayload, isMissingAustrianColumnError, withoutAustrianColumns } from "@/lib/guest-cards/payload";
 import { guestCardIdSchema, guestCardUpdateSchema } from "@/lib/validations/guest-cards";
-import { actionError, formString } from "@/server/actions/helpers";
+import { actionError, formString, requireFormPermission } from "@/server/actions/helpers";
 
 async function currentHotelId(errorPath = "/reservations") {
   return (await currentHotelScope(errorPath)).hotelId;
 }
 
 async function currentHotelScope(errorPath = "/reservations") {
-  const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
-  if (!hotel) actionError(errorPath, "Create a hotel first.");
+  const { hotel } = await requireFormPermission("reservation.edit", errorPath);
   return { hotelId: hotel.id, country: (hotel as { country?: string | null }).country ?? null };
 }
 

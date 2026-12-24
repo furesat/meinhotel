@@ -27,8 +27,9 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const language = await getAppLanguage();
+  // suppressHydrationWarning: the PMS layout sets the theme on <html> before React starts.
   return (
-    <html lang={language}>
+    <html lang={language} suppressHydrationWarning>
       <body><Suspense fallback={null}><NavigationProgress /></Suspense><GlobalErrorBoundary context="Root Application">{children}</GlobalErrorBoundary></body>
     </html>
   );

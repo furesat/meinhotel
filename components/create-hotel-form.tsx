@@ -21,7 +21,7 @@ export async function CreateHotelForm() {
         <form action={createHotelAction} className="grid gap-5 sm:grid-cols-2">
           <div className="space-y-2 sm:col-span-2">
             <Label htmlFor="name">{c.name} *</Label>
-            <Input id="name" name="name" placeholder="Dorana Art Hotel" required />
+            <Input id="name" name="name" required />
           </div>
 
           <div className="space-y-2">

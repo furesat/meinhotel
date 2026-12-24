@@ -194,7 +194,7 @@ export function SimpleDefinitionEditor({
         <button
           type="submit"
           disabled={pending || loading}
-          className="rounded-xl bg-[var(--pms-accent)] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="rounded-xl bg-[var(--pms-accent-fill)] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           {pending ? strings.actions.saving : strings.actions.save}
         </button>

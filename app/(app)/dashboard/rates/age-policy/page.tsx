@@ -4,10 +4,12 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { rateManagementStrings } from "@/lib/rates/management-i18n";
+import { RatesHeader, type RateSearchParams } from "@/components/rates/rates-header";
 
 const guestTypes = ["infant", "child", "teen", "adult"] as const;
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: RateSearchParams }) {
+  const params = await searchParams;
   const language = await getAppLanguage();
   const t = rateManagementStrings[language].age;
   const user = await requireUser();
@@ -19,7 +21,7 @@ export default async function Page() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">{t.title}</h1>
+      <RatesHeader language={language} title={t.title} params={params} />
       <form action={createAgeBand} className="grid gap-3 rounded-xl border bg-white p-4 md:grid-cols-6">
         <input name="name" placeholder={t.name} className="input" />
         <input name="min_age" type="number" placeholder={t.min} className="input" />

@@ -9,6 +9,7 @@
 // Center integration (or any channel manager) can poll this and translate it
 // into Transaction / OTA_HotelRateAmountNotifRQ messages.
 
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { buildAriSnapshot, googleMealPlanCode } from "@/lib/google-hotels/ari";
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
     // select * so a schema without agency_id (migration pending) still works —
     // an absent column simply reads as undefined = generic plan.
     db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
-    db.from("rate_calendar").select("*").eq("hotel_id", hotel.id).gte("date", start).lt("date", endExclusive),
+    fetchAllRows<any>((from, to) => db.from("rate_calendar").select("*").eq("hotel_id", hotel.id).gte("date", start).lt("date", endExclusive).order("id").range(from, to)),
     // Out-of-order periods; a missing table (migration pending) reads as none.
     db.from("room_blocks").select("room_id, start_date, end_date, kind, released_at").eq("hotel_id", hotel.id).is("released_at", null).lt("start_date", endExclusive).gt("end_date", start),
   ]);

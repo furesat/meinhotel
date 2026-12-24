@@ -1,7 +1,10 @@
+import { LIST_LIMIT, ListLimitNote } from "@/components/system/list-limit";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import Link from "next/link";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { getTodayInTimeZone } from "@/lib/dates";
 import { formatHotelDate } from "@/lib/dates/format";
@@ -35,12 +38,14 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
   }
 
   const supabase = await createClient();
-  const { data, error: loadError } = await supabase
+  const { data, error: loadError } = await fetchAllRows((from, to) => supabase
     .from("invoices")
     .select("id, type, status, invoice_number, issued_at, created_at, bill_to_name, total_gross_cents, currency, cancels_invoice_id")
     .eq("hotel_id", hotel.id)
     .order("issued_at", { ascending: false, nullsFirst: true })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id")
+    .range(from, to));
 
   let invoices = (data ?? []) as Pick<Invoice, "id" | "type" | "status" | "invoice_number" | "issued_at" | "created_at" | "bill_to_name" | "total_gross_cents" | "currency" | "cancels_invoice_id">[];
   if (filter === "credit_note") invoices = invoices.filter((i) => i.type === "credit_note");
@@ -56,7 +61,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
       <div className="flex flex-wrap gap-2"><Button asChild variant="secondary"><Link href="/invoices/bulk-create">{s.bulkCreate.title}</Link></Button><Button asChild variant="secondary"><Link href="/invoices/credit-control">{s.creditControl.title}</Link></Button></div>
     </header>
     <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{s.advisorNote}</p>
-    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
     {loadError ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{s.loadError(loadError.message)}</p> : null}
 
     <Card><CardHeader><CardTitle className="text-base">{s.newStandalone}</CardTitle></CardHeader><CardContent>
@@ -79,7 +84,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
           <th className="p-3">{s.columns.number}</th><th className="p-3">{s.columns.date}</th><th className="p-3">{s.columns.recipient}</th><th className="p-3">{s.columns.type}</th><th className="p-3 text-right">{s.columns.total}</th><th className="p-3">{s.columns.status}</th>
         </tr></thead>
         <tbody>
-          {invoices.map((inv) => <RowLink key={inv.id} href={`/invoices/${inv.id}`} className="cursor-pointer border-b transition hover:bg-muted/50">
+          {invoices.slice(0, LIST_LIMIT).map((inv) => <RowLink key={inv.id} href={`/invoices/${inv.id}`} className="cursor-pointer border-b transition hover:bg-muted/50">
             <td className="p-3 font-medium">{inv.invoice_number ?? <span className="text-muted-foreground">{s.draftNumber}</span>}</td>
             <td className="p-3 text-muted-foreground">{formatHotelDate(getTodayInTimeZone(hotel.timezone, new Date(inv.issued_at ?? inv.created_at)), language)}</td>
             <td className="p-3">{inv.bill_to_name ?? "—"}</td>
@@ -90,6 +95,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams?: Pr
           {!invoices.length ? <tr><td colSpan={6} className="p-6 text-center text-sm text-muted-foreground">{q || filter !== "all" ? s.noMatch : s.empty}</td></tr> : null}
         </tbody>
       </table></div>
+      <ListLimitNote total={invoices.length} />
     </CardContent></Card>
   </div>;
 }

@@ -1,7 +1,10 @@
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { formatHotelDate, formatHotelDateRange } from "@/lib/dates/format";
 import Link from "next/link";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getAppLanguage } from "@/lib/i18n";
+import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { getPaymentStrings } from "@/lib/payments/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { methodSummary } from "@/lib/payments/balances";
@@ -21,27 +24,27 @@ export default async function PaymentsPage({ searchParams }: { searchParams?: Pr
   const s = getPaymentStrings(lang);
   const params = (await searchParams) ?? {};
   if (!hotel) return null;
+  const room = (await getTranslations()).reservationForm.room;
   const supabase = await createClient();
   // The hotel's day, not the UTC day: payments between midnight and 01:00/02:00
   // in Austria were counted on the previous day's totals.
   const today = hotelToday(hotel.timezone);
   const dayWindow = hotelDayWindow(today, hotel.timezone);
-  const [{ data: paymentsData }, { data: reservationsData }, { data: invoicesData }] = await Promise.all([
-    supabase.from("payments").select("*, reservations(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices(id, invoice_number, bill_to_name)").eq("hotel_id", hotel.id).order("paid_at", { ascending: false }).limit(100),
+  const [{ data: dailyData, error: dailyError }, { data: paymentsData }, { data: reservationsData }, { data: invoicesData }] = await Promise.all([
+    // The day's totals need every payment of the day, not just the newest ones listed below.
+    fetchAllRows<Payment>((from, to) => supabase.from("payments").select("*").eq("hotel_id", hotel.id).gte("paid_at", dayWindow.start).lt("paid_at", dayWindow.end).order("id").range(from, to)),
+    supabase.from("payments").select("*, reservations!payments_reservation_id_fkey(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices!payments_invoice_id_fkey(id, invoice_number, bill_to_name)").eq("hotel_id", hotel.id).order("paid_at", { ascending: false }).limit(100),
     supabase.from("reservations").select("id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)").eq("hotel_id", hotel.id).order("check_in", { ascending: false }).limit(250),
-    supabase.from("invoices").select("id, invoice_number, bill_to_name, total_gross_cents, currency, reservation_id, payments(type, amount_cents)").eq("hotel_id", hotel.id).order("created_at", { ascending: false }).limit(250),
+    supabase.from("invoices").select("id, invoice_number, bill_to_name, total_gross_cents, currency, reservation_id, payments!payments_invoice_id_fkey(type, amount_cents)").eq("hotel_id", hotel.id).order("created_at", { ascending: false }).limit(250),
   ]);
   const payments = (paymentsData ?? []) as (Payment & { reservations?: PaymentReservation | null; invoices?: PaymentInvoice | null })[];
-  const daily = payments.filter((p) => {
-    const at = new Date(String(p.paid_at)).toISOString();
-    return at >= dayWindow.start && at < dayWindow.end;
-  });
+  const daily = dailyData;
   const summary = methodSummary(daily);
   const refundTotal = daily.filter((p) => p.type === "refund").reduce((sum, p) => sum + p.amount_cents, 0);
   const receivedTotal = daily.filter((p) => p.type === "charge").reduce((sum, p) => sum + p.amount_cents, 0);
   const fs = fiscalSettings(hotel.settings);
   const methods = (["cash", "card", "bank_transfer", "online"] as const).filter((m) => m !== "cash" || fs.cash_handling_enabled);
-  const reservations: ReservationOption[] = (reservationsData ?? []).map((r) => ({ id: r.id, label: `${guestName(r.guests)} · ${r.rooms?.number ? `Room ${r.rooms.number} · ` : ""}${r.check_in}–${r.check_out} · ${r.id.slice(0, 8)}` }));
+  const reservations: ReservationOption[] = (reservationsData ?? []).map((r) => ({ id: r.id, label: `${guestName(r.guests)} · ${r.rooms?.number ? `${room} ${r.rooms.number} · ` : ""}${formatHotelDateRange(r.check_in, r.check_out, lang)} · ${r.id.slice(0, 8)}` }));
   const invoices: InvoiceOption[] = (invoicesData ?? []).map((inv) => {
     const paid = (inv.payments ?? []).reduce((sum, p) => sum + (p.type === "charge" ? p.amount_cents : -p.amount_cents), 0);
     const open = inv.total_gross_cents - paid;
@@ -55,17 +58,17 @@ export default async function PaymentsPage({ searchParams }: { searchParams?: Pr
       <h1 className="break-words text-2xl font-semibold tracking-tight sm:text-3xl">{s.title}</h1>
       <p className="max-w-3xl text-sm text-muted-foreground">{s.subtitle}</p>
     </header>
-    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{translateActionMessage(error, lang)}</p> : null}
     {fs.cash_handling_enabled ? <details className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><summary className="cursor-pointer font-semibold">{s.fiscalWarningTitle}: {s.notOfficial}</summary><p className="mt-2 text-xs">{s.fiscalDetails}</p></details> : null}
 
     <section className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)]">
       <div className="min-w-0 space-y-4">
-        <Card className="overflow-hidden"><CardHeader><CardTitle>{s.daily}</CardTitle><CardDescription>{today}</CardDescription></CardHeader><CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="overflow-hidden"><CardHeader><CardTitle>{s.daily}</CardTitle><CardDescription>{formatHotelDate(today, lang)}</CardDescription></CardHeader>{dailyError ? <CardContent><p role="alert" className="text-sm text-red-700">{translateActionMessage("Could not load the payments.", lang)}</p></CardContent> : <CardContent className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {(["cash", "card", "bank_transfer", "online"] as const).map((m) => <Metric key={m} label={s.methods[m]} value={formatMoneyCents(summary[m] ?? 0, hotel.currency)} />)}
           <Metric label={s.totalReceived} value={formatMoneyCents(receivedTotal, hotel.currency)} />
           <Metric label={s.refunds} value={formatMoneyCents(refundTotal, hotel.currency)} />
           <Metric label={s.netTotal} value={formatMoneyCents(receivedTotal - refundTotal, hotel.currency)} strong />
-        </CardContent></Card>
+        </CardContent>}</Card>
 
         <Card className="overflow-hidden"><CardHeader><CardTitle>{s.recent}</CardTitle></CardHeader><CardContent>
           <div className="hidden overflow-x-auto lg:block"><table className="w-full min-w-[880px] text-sm"><thead><tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground"><th className="p-2">{s.time}</th><th className="p-2">{s.guest}</th><th className="p-2">{s.reservation}</th><th className="p-2">{s.invoice}</th><th className="p-2">{s.method}</th><th className="p-2 text-right">{s.amount}</th><th className="p-2">{s.fiscalStatus}</th></tr></thead><tbody>{payments.map((p) => <tr key={p.id} className="border-b"><td className="p-2 tabular-nums">{String(p.paid_at).slice(0, 16).replace("T", " ")}</td><td className="p-2">{guestName(p.reservations?.guests)}</td><td className="p-2">{p.reservation_id ? <Link className="underline" href={`/reservations?selected=${p.reservation_id}`}>{p.reservations?.rooms?.number ?? p.reservation_id.slice(0, 8)}</Link> : "—"}</td><td className="p-2">{p.invoice_id ? <Link className="underline" href={`/invoices/${p.invoice_id}`}>{p.invoices?.invoice_number ?? p.invoice_id.slice(0, 8)}</Link> : "—"}</td><td className="p-2">{s.methods[p.method as keyof typeof s.methods]}</td><td className="p-2 text-right font-medium tabular-nums">{p.type === "refund" ? "−" : ""}{formatMoneyCents(p.amount_cents, p.currency)}</td><td className="p-2">{p.fiscal_status ? s.fiscal[p.fiscal_status as keyof typeof s.fiscal] : "—"}</td></tr>)}{!payments.length ? <tr><td className="p-6 text-center text-muted-foreground" colSpan={7}>{s.noPayments}</td></tr> : null}</tbody></table></div>

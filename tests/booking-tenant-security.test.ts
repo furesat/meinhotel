@@ -26,9 +26,10 @@ function makeDb(tables: Record<string, Row[]>) {
   function builder(table: string) {
     const preds: Array<(r: Row) => boolean> = [];
     let limit: number | null = null;
+    let offset = 0;
     const applied = () => {
       let out = (tables[table] ?? []).filter((r) => preds.every((p) => p(r)));
-      if (limit != null) out = out.slice(0, limit);
+      if (limit != null) out = out.slice(offset, offset + limit);
       return out;
     };
     const api: any = {
@@ -48,6 +49,7 @@ function makeDb(tables: Record<string, Row[]>) {
       gte: (col: string, val: any) => (preds.push((r) => r[col] >= val), api),
       is: (col: string, val: any) => (preds.push((r) => (r[col] ?? null) === val), api),
       limit: (n: number) => ((limit = n), api),
+      range: (from: number, to: number) => ((offset = from), (limit = to - from + 1), api),
       maybeSingle: () => Promise.resolve({ data: applied()[0] ?? null, error: null }),
       single: () => {
         const data = applied()[0] ?? null;

@@ -32,24 +32,6 @@ export function canOfferReopen(action: ReopenAction, stay: Stay, today: string):
   }
 }
 
-export const REOPEN_LABELS: Record<ReopenAction, { title: string; verb: string; body: string }> = {
-  reinstate: {
-    title: "Rezervasyonu geri al (yeniden aktif et)",
-    verb: "Yeniden aktif et",
-    body: "İptal / no-show kaldırılır ve rezervasyon tekrar onaylı olur. Oda bu arada satıldıysa rezervasyon odasız kalır, yeniden oda atayın.",
-  },
-  undo_check_in: {
-    title: "Check-in'i geri al",
-    verb: "Check-in'i geri al",
-    body: "Yanlış yapılan check-in geri alınır, rezervasyon tekrar 'beklenen giriş' olur. Yalnızca check-in günü ve gecelik ücret işlenmeden yapılabilir.",
-  },
-  undo_check_out: {
-    title: "Check-out'u geri al",
-    verb: "Check-out'u geri al",
-    body: "Misafir tekrar konaklayan olur ve folyo açılır. Yalnızca check-out günü, kesilmiş fatura ve folyo kilidi yokken yapılabilir.",
-  },
-};
-
 const DETAIL_MESSAGES: Record<string, string> = {
   reinstate_status: "Yalnızca iptal veya no-show rezervasyonlar geri alınabilir.",
   reinstate_past: "Konaklama tarihi geçmiş bir rezervasyon geri alınamaz. Yeni rezervasyon açın.",
@@ -62,7 +44,7 @@ const DETAIL_MESSAGES: Record<string, string> = {
   undo_check_out_invoiced: "Bu konaklama için kesilmiş fatura var. Önce faturayı iptal edin.",
 };
 
-/** Turkish desk message for a failed correction. */
+/** Turkish desk message for a failed correction; screens show it through translateActionMessage. */
 export function reopenErrorMessage(code: PmsErrorCode | "permission_denied", detail?: string): string {
   if (code === "invalid_transition" && detail && DETAIL_MESSAGES[detail]) return DETAIL_MESSAGES[detail];
   switch (code) {

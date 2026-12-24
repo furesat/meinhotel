@@ -501,7 +501,7 @@ export const RESERVATION_COMMANDS: ReservationCommand[] = [
   {
     id: "add-payment",
     label: "Ödeme al",
-    glyph: "₺",
+    glyph: "◉",
     group: "financial",
     order: 30,
     permission: "payment.create",

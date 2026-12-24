@@ -12,6 +12,9 @@ import { getAccountStrings } from "@/lib/account/i18n";
 import { usesKbs } from "@/lib/kbs/country";
 import { getAppLanguage, getDictionary } from "@/lib/i18n";
 
+// Applies the stored theme before the first paint; AppShell takes over after hydration.
+const THEME_BEFORE_PAINT = `(function(d){var t="dark",n="comfortable";try{if(localStorage.getItem("meinhotel_design_theme")==="light")t="light";if(localStorage.getItem("meinhotel_design_density")==="compact")n="compact"}catch(e){}d.pmsTheme=t;d.pmsDensity=n})(document.documentElement.dataset)`;
+
 export default async function ProtectedLayout({
   children,
 }: {
@@ -25,6 +28,7 @@ export default async function ProtectedLayout({
 
   return (
     <WindowProvider>
+      <script dangerouslySetInnerHTML={{ __html: THEME_BEFORE_PAINT }} />
       <GlobalErrorBoundary context="Protected PMS Shell">
         <AppShell
           userEmail={user.email ?? ""}

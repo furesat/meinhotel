@@ -1,3 +1,5 @@
+import { loadBalanceRows } from "@/server/payments/reservation-balances";
+import { ActionFeedback } from "@/components/system/action-feedback";
 import { ReceptionDesk } from "@/components/front-office/reception-desk";
 import { DeskAccount } from "@/components/front-office/desk-account";
 import { deskFilters, type DeskFilter } from "@/lib/front-office/desk";
@@ -13,8 +15,6 @@ import {
 } from "@/lib/front-office/metrics";
 import {
   buildReservationFolioBalances,
-  type ReservationBalanceEntry,
-  type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import { createClient } from "@/lib/supabase/server";
 import type { RoomBlock } from "@/lib/housekeeping/room-blocks";
@@ -87,24 +87,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   const visibleReservationIds = (reservationsResult.data ?? []).map(
     (reservation: { id: string }) => reservation.id,
   );
-  const [paymentsResult, folioResult] = visibleReservationIds.length
-    ? await Promise.all([
-        supabase
-          .from("payments")
-          .select("reservation_id, type, amount_cents")
-          .eq("hotel_id", hotel.id)
-          .in("reservation_id", visibleReservationIds),
-        (supabase.from("folio_entries" as never) as unknown as {
-          select: (columns: string) => ReturnType<typeof supabase.from>;
-        })
-          .select("reservation_id, entry_type, amount_cents")
-          .eq("hotel_id", hotel.id)
-          .in("reservation_id", visibleReservationIds),
-      ])
-    : [
-        { data: [], error: null },
-        { data: [], error: null },
-      ];
+  const balanceRows = await loadBalanceRows(supabase, hotel.id, visibleReservationIds);
 
   if (process.env.NODE_ENV === "development")
     console.info(
@@ -115,8 +98,7 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
     roomsResult.error ??
     reservationsResult.error ??
     guestsResult.error ??
-    paymentsResult.error ??
-    folioResult.error ??
+    balanceRows.error ??
     blocksResult.error;
   if (queryError) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{desk.screenLoadError}</p>;
   const rooms = (roomsResult.data ?? []) as FrontOfficeRoom[];
@@ -128,12 +110,13 @@ export default async function ReceptionPage({ searchParams }: { searchParams: Pr
   }));
   const guests = (guestsResult.data ?? []) as FrontOfficeGuest[];
   const folioBalances = buildReservationFolioBalances(
-    (paymentsResult.data ?? []) as ReservationBalancePayment[],
-    (folioResult.data ?? []) as ReservationBalanceEntry[],
+    balanceRows.payments,
+    balanceRows.entries,
   );
 
   return (
     <div className="space-y-3">
+      {selectedId ? null : <ActionFeedback params={params} />}
       <ReceptionDesk reservations={reservations} today={today} hotelId={hotel.id}>
       <ReceptionScreen
         today={today}

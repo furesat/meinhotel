@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { getInvoiceStrings } from "@/lib/invoices-i18n";
 import { DOCUMENT_LANGUAGES, documentLocale, missingInvoiceDetails, resolveDocumentLanguage } from "@/lib/invoices/document";
 import { getTodayInTimeZone } from "@/lib/dates";
@@ -116,7 +117,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: { para
       </div>
     </div>
 
-    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+    {error ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
     {isDraft ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{s.detailHint} {s.advisorNote}</p> : null}
     {gaps.length ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><strong>{s.gaps.title}</strong> {gaps.map((gap) => s.gaps[gap]).join(" · ")}</p> : null}
     {missingRate ? <p className="rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800">{s.missingTaxRate}</p> : null}

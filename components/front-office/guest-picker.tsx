@@ -11,6 +11,7 @@
 // erased), so it can be mounted in a jsdom/browser harness with mock adapters.
 // The real adapters live in guest-picker-adapters.ts.
 
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Pencil, ExternalLink } from "@/components/ui/icons";
 import { useAppLanguage } from "@/components/i18n/language-context";
@@ -230,7 +231,7 @@ export function GuestPicker({
     if (mode === "create") {
       const requiredError = requiredCreateError();
       if (requiredError) {
-        setError(requiredError);
+        setError(translateActionMessage(requiredError, lang));
         return;
       }
     }
@@ -255,7 +256,7 @@ export function GuestPicker({
           setSimilar(outcome.candidates);
           return;
         }
-        setError(outcome.error);
+        setError(translateActionMessage(outcome.error, lang));
       } else if (mode === "edit" && value) {
         // Explicit profile edit: PATCH ONLY the fields THIS editor presented.
         const updateInput: UpdateReceptionGuestInput = {
@@ -271,7 +272,7 @@ export function GuestPicker({
         if (showDateOfBirth) updateInput.dateOfBirth = draft.dateOfBirth;
         const outcome = await adapters.update(updateInput);
         if (outcome.ok) return commit(outcome.guest);
-        setError(outcome.error);
+        setError(translateActionMessage(outcome.error, lang));
       }
     } finally {
       flight.current = false;
@@ -382,7 +383,7 @@ export function GuestPicker({
           </div>
         ) : null}
         {error ? <p role="alert" className="rounded-lg border border-[var(--pms-red)] bg-[var(--pms-red-soft)] px-2 py-1.5 text-xs text-[var(--pms-red)]">{error}</p> : null}
-        <button type="button" disabled={pending} onClick={() => void submit(false)} className="h-10 rounded-xl bg-[var(--pms-accent)] font-semibold text-white disabled:opacity-50" data-testid={testId ? `${testId}-save` : undefined}>
+        <button type="button" disabled={pending} onClick={() => void submit(false)} className="h-10 rounded-xl bg-[var(--pms-accent-fill)] font-semibold text-white disabled:opacity-50" data-testid={testId ? `${testId}-save` : undefined}>
           {pending ? strings.actions.saving : strings.actions.save}
         </button>
       </div>

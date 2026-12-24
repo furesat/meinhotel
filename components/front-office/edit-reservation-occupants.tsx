@@ -16,6 +16,7 @@
 // INJECTED so the panel mounts in a DOM harness with mocks and imports no server
 // action itself; the real wiring lives in edit-reservation-occupants-mount.tsx.
 
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAppLanguage } from "@/components/i18n/language-context";
 import { referenceStrings } from "@/lib/reference-management/i18n";
@@ -334,9 +335,9 @@ export function EditReservationOccupants({
       ) : null}
 
       {state.error && !state.ok ? (
-        <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-sm text-[var(--pms-red)]" data-testid="edit-error">{state.error}</p>
+        <p role="alert" className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-sm text-[var(--pms-red)]" data-testid="edit-error">{translateActionMessage(state.error, lang)}</p>
       ) : null}
-      <button type="submit" disabled={pending || currentInvalid} className="justify-self-end rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50" data-testid="edit-save">
+      <button type="submit" disabled={pending || currentInvalid} className="justify-self-end rounded-lg bg-[var(--pms-accent-fill)] px-5 py-2 font-semibold text-white disabled:opacity-50" data-testid="edit-save">
         {pending ? s.actions.saving : eo.submit}
       </button>
     </form>

@@ -6,6 +6,7 @@ import { VrTabs } from "@/components/vacation-rentals/vr-tabs";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { createClient } from "@/lib/supabase/server";
 import { isMonth, OWNER_ENTRY_KINDS, previousMonth } from "@/lib/vacation-rentals/owner-statement";
@@ -45,7 +46,7 @@ export default async function OwnerStatementPage({ searchParams }: { searchParam
         <VrTabs tabs={vacationRentalTabs(language)} active="/apartments/owners" />
       </div>
       {message ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 print:hidden">{message}</p> : null}
-      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 print:hidden">{error}</p> : null}
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 print:hidden">{translateActionMessage(error, language)}</p> : null}
     </>
   );
   if (!["owner", "manager"].includes(membership.role)) {

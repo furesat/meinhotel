@@ -4,6 +4,7 @@
 // router, the topbar quick actions and every server mutation (open check, add
 // items, settle, void, move). Screens receive a single controller object.
 
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -213,7 +214,7 @@ export function BarPosApp({ data }: { data: BarPosBootstrap }) {
 
   function showToast(kind: "ok" | "err", text: string) {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast({ kind, text });
+    setToast({ kind, text: translateActionMessage(text, data.language) });
     toastTimer.current = setTimeout(() => setToast(null), 3200);
   }
   const toastOk = (text: string) => showToast("ok", text);

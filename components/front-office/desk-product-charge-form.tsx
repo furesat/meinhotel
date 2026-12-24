@@ -1,5 +1,6 @@
 'use client';
 
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { useRouter } from 'next/navigation';
@@ -53,7 +54,7 @@ export function DeskProductChargeForm({ reservationId, today, currency, language
     setState('pending'); setError('');
     try {
       const result = await action(intent.current.data);
-      if (!result.ok) { setError(result.error); setState('uncertain'); }
+      if (!result.ok) { setError(translateActionMessage(result.error, language)); setState('uncertain'); }
       else { setState('done'); router.refresh(); }
     } catch {
       // A missing response is NOT proof the database rolled back. Never issue

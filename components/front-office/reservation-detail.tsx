@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import {
@@ -1020,7 +1021,7 @@ function FolioMetric({
       <p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p>
       <p
         className={`text-lg font-semibold tabular-nums ${
-          tone === "open" ? "text-rose-600" : tone === "settled" ? "text-emerald-600" : ""
+          tone === "open" ? "text-rose-700" : tone === "settled" ? "text-emerald-700" : ""
         }`}
       >
         {value}
@@ -1064,7 +1065,7 @@ function PricingTab({
         <div>
           <h3 className="font-semibold">{ps.charges}</h3>
           <p className="text-sm text-muted-foreground">
-            {stayNights} {ps.nights} · {reservation.check_in} → {reservation.check_out}
+            {stayNights} {ps.nights} · <HotelDate value={reservation.check_in} to={reservation.check_out} />
           </p>
         </div>
         <form action={postReservationFullStay}>
@@ -1380,8 +1381,8 @@ function ReservationLines({
             </td>
             <td className="p-2">{t.status[reservation.status]}</td>
             <td className="p-2">{reservation.adults + reservation.children}</td>
-            <td className="p-2 tabular-nums">{reservation.check_in}</td>
-            <td className="p-2 tabular-nums">{reservation.check_out}</td>
+            <td className="p-2 tabular-nums"><HotelDate value={reservation.check_in} /></td>
+            <td className="p-2 tabular-nums"><HotelDate value={reservation.check_out} /></td>
             <td className="p-2 text-right tabular-nums">{nights(reservation.check_in, reservation.check_out)}</td>
           </tr>
         </tbody>
@@ -1455,7 +1456,7 @@ function MobileWorkspaceSummary({
         </span>
         <span
           className={`font-semibold tabular-nums ${
-            folio.openBalanceCents > 0 ? "text-rose-600" : "text-emerald-600"
+            folio.openBalanceCents > 0 ? "text-rose-700" : "text-emerald-700"
           }`}
         >
           {formatMoneyCents(folio.openBalanceCents, folio.currency)}
@@ -1530,9 +1531,9 @@ type Tone = "blue" | "green" | "amber" | "rose" | "indigo" | "slate";
 
 const toneClasses: Record<Tone, string> = {
   blue: "bg-blue-50 text-blue-600",
-  green: "bg-emerald-50 text-emerald-600",
+  green: "bg-emerald-50 text-emerald-700",
   amber: "bg-amber-50 text-amber-600",
-  rose: "bg-rose-50 text-rose-600",
+  rose: "bg-rose-50 text-rose-700",
   indigo: "bg-indigo-50 text-indigo-600",
   slate: "bg-slate-100 text-slate-600",
 };
@@ -2100,7 +2101,7 @@ function RoomStayGuests({ roomStays, t }: { roomStays: any[]; t: Dictionary }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-semibold uppercase text-muted-foreground">Room {stay.rooms?.number ?? "—"}</p>
-                  <p className="text-sm text-muted-foreground">{stay.check_in} → {stay.check_out} · {stay.status}</p>
+                  <p className="text-sm text-muted-foreground"><HotelDate value={stay.check_in} to={stay.check_out} /> · {stay.status}</p>
                 </div>
                 <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">Guest cards {completed}/{occupants.length}</span>
               </div>

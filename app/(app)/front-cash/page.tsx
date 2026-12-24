@@ -6,6 +6,7 @@ import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth/permissions";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { closingDifference, PAYMENT_METHODS, summarizeByCashier, summarizeDay, type CurrencyTotals } from "@/lib/payments/cash-closing";
 import { cashClosingStrings } from "@/lib/payments/cash-closing-i18n";
@@ -59,9 +60,9 @@ export default async function FrontCashPage({
 
   return (
     <div className="space-y-4">
-      {typeof params.error === "string" ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}
+      {typeof params.error === "string" ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(params.error, language)}</p> : null}
       {typeof params.notice === "string" ? (
-        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{params.notice}</p>
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{translateActionMessage(params.notice, language)}</p>
       ) : null}
       <header className="rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">

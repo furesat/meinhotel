@@ -1,7 +1,10 @@
+import { LIST_LIMIT, ListLimitNote } from "@/components/system/list-limit";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import Link from "next/link";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { hasPermission } from "@/lib/auth/permissions";
 import { formatHotelDate } from "@/lib/dates/format";
 import { getGuestPrivacyStrings, guestPrivacyNotice } from "@/lib/guests/privacy-i18n";
@@ -73,20 +76,24 @@ export default async function GuestsPage({
   const q = (params.q ?? "").trim();
   const today = hotelToday(hotel.timezone);
   const supabase = await createClient();
-  const guestQuery = supabase
+  const guestQuery = fetchAllRows((from, to) => supabase
     .from("guests")
     .select("*")
     .eq("hotel_id", hotel.id)
-    .order(params.sort === "created" ? "created_at" : "last_name");
+    .order(params.sort === "created" ? "created_at" : "last_name")
+    .order("id")
+    .range(from, to));
   const [guestsResult, staysResult] = await Promise.all([
     guestQuery,
-    supabase
+    fetchAllRows((from, to) => supabase
       .from("reservations")
       .select(
         "id, primary_guest_id, status, check_in, check_out, adults, children, rooms(number)",
       )
       .eq("hotel_id", hotel.id)
-      .order("check_in"),
+      .order("check_in")
+      .order("id")
+      .range(from, to)),
   ]);
   const queryError = guestsResult.error ?? staysResult.error;
   const stays = (staysResult.data ?? []) as GuestStay[];
@@ -109,7 +116,7 @@ export default async function GuestsPage({
       </div>
       {params.error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {params.error}
+          {translateActionMessage(params.error, lang)}
         </p>
       ) : null}
       {notice ? (
@@ -202,7 +209,7 @@ export default async function GuestsPage({
                 </tr>
               </thead>
               <tbody>
-                {guests.map((guest) => {
+                {guests.slice(0, LIST_LIMIT).map((guest) => {
                   const summary = stayMap.get(guest.id) ?? emptyStaySummary();
                   return (
                     <tr
@@ -266,6 +273,7 @@ export default async function GuestsPage({
                 })}
               </tbody>
             </table>
+            <ListLimitNote total={guests.length} />
           </div>
           {!guests.length ? (
             <p className="p-6 text-sm text-muted-foreground">

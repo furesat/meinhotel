@@ -3,12 +3,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { z } from "zod";
 import { roomSchema, updateRoomSchema } from "@/lib/validations/phase2";
 import { housekeepingStatuses } from "@/types/domain";
-import { actionError, describeDbError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString, requireFormPermission } from "@/server/actions/helpers";
 import { toSafeErrorMessage } from "@/lib/app-errors";
 
 const path = "/settings";
@@ -27,7 +26,7 @@ function values(formData: FormData) {
 }
 
 export async function createRoomAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("view_profile.hotel_manage", path, formString(formData, "hotel_id"));
   const parsed = roomSchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid room data.");
   const supabase = await createClient();
@@ -40,7 +39,7 @@ export async function createRoomAction(formData: FormData) {
 }
 
 export async function updateRoomAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("view_profile.hotel_manage", path, formString(formData, "hotel_id"));
   const parsed = updateRoomSchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid room data.");
   const { id, ...data } = parsed.data;
@@ -54,7 +53,7 @@ export async function updateRoomAction(formData: FormData) {
 }
 
 export async function deleteRoomAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("view_profile.hotel_manage", path, formString(formData, "hotel_id"));
   const id = formString(formData, "id");
   const hotelId = formString(formData, "hotel_id");
   const parsed = updateRoomSchema.pick({ id: true, hotel_id: true }).safeParse({ id, hotel_id: hotelId });
@@ -72,7 +71,7 @@ export async function deleteRoomAction(formData: FormData) {
 }
 
 export async function updateRoomHousekeepingStatusAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("room.update_housekeeping", path, formString(formData, "hotel_id"));
   const id = formString(formData, "id");
   const hotelId = formString(formData, "hotel_id");
   const housekeepingStatus = formString(formData, "housekeeping_status");

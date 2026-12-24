@@ -1,9 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useAppLanguage } from "@/components/i18n/language-context";
+
+const labels = { de: ["Kopieren", "Kopiert ✓"], en: ["Copy", "Copied ✓"], tr: ["Kopyala", "Kopyalandı ✓"] } as const;
 
 /** Read-only URL field with a copy button (used for the booking-engine link). */
 export function CopyField({ value }: { value: string }) {
+  const [copyLabel, copiedLabel] = labels[useAppLanguage()];
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex w-full items-stretch gap-2">
@@ -26,7 +30,7 @@ export function CopyField({ value }: { value: string }) {
         }}
         className="shrink-0 rounded-xl border bg-white px-4 text-sm font-medium hover:bg-slate-50"
       >
-        {copied ? "Kopyalandı ✓" : "Kopyala"}
+        {copied ? copiedLabel : copyLabel}
       </button>
     </div>
   );

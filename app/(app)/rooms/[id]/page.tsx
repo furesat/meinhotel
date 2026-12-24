@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { completeGuestCard, createGuestCardForStayGuestAction, verifyGuestCard }
 
 type PageProps = { params: Promise<{ id: string }> };
 
-export default async function RoomDetailPage({ params }: PageProps) {
+export default async function RoomDetailPage({ params, searchParams }: PageProps & { searchParams: Promise<FeedbackParams> }) {
   const { id } = await params;
   const language = await getAppLanguage();
   const ui = roomDetailStrings[language];
@@ -48,6 +49,7 @@ export default async function RoomDetailPage({ params }: PageProps) {
 
   return (
     <div className="space-y-5">
+      <ActionFeedback params={await searchParams} />
       <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{ui.eyebrow}</p>

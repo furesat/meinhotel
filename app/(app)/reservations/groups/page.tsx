@@ -1,8 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { formatHotelDate } from "@/lib/dates/format";
+import { loadBalanceRows } from "@/server/payments/reservation-balances";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { HotelDate } from "@/components/i18n/hotel-date";
+import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
 import Link from "next/link";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getTranslations } from "@/lib/i18n";
+import { getAppLanguage, getTranslations, type AppLanguage } from "@/lib/i18n";
+import type { ReservationStatus } from "@/types/domain";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { buildReservationFolioBalances } from "@/lib/payments/folio";
 import {
@@ -18,46 +24,55 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-export default async function ReservationGroupsPage() {
+export default async function ReservationGroupsPage({ searchParams }: { searchParams: Promise<FeedbackParams> }) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   const t = await getTranslations();
   if (!hotel) return null;
   const supabase = await createClient();
-  const [groupsResult, reservationsResult, paymentsResult, folioResult] =
+  const select =
+    "id, group_id, check_in, check_out, status, rooms(number), guests(first_name,last_name,company_name)";
+  const [groupsResult, groupedResult, openResult] =
     await Promise.all([
       supabase
         .from("reservation_groups")
         .select("*")
         .eq("hotel_id", hotel.id)
         .order("created_at", { ascending: false }),
-      (supabase.from("reservations") as any)
-        .select(
-          "id, group_id, check_in, check_out, status, rooms(number), guests(first_name,last_name,company_name)",
-        )
-        .eq("hotel_id", hotel.id)
-        .order("check_in", { ascending: false })
-        .limit(1000),
-      supabase
-        .from("payments")
-        .select("reservation_id, type, amount_cents")
-        .eq("hotel_id", hotel.id),
-      (supabase.from("folio_entries" as never) as any)
-        .select("reservation_id, entry_type, amount_cents")
-        .eq("hotel_id", hotel.id),
+      fetchAllRows<any>((from, to) =>
+        (supabase.from("reservations") as any)
+          .select(select)
+          .eq("hotel_id", hotel.id)
+          .not("group_id", "is", null)
+          .order("check_in", { ascending: false })
+          .order("id")
+          .range(from, to),
+      ),
+      // Only stays that can still join a group are offered.
+      fetchAllRows<any>((from, to) =>
+        (supabase.from("reservations") as any)
+          .select(select)
+          .eq("hotel_id", hotel.id)
+          .is("group_id", null)
+          .in("status", ["inquiry", "confirmed", "checked_in"])
+          .order("check_in", { ascending: false })
+          .order("id")
+          .range(from, to),
+      ),
     ]);
   const groups = groupsResult.data ?? [];
-  const reservations = (reservationsResult.data ?? []) as any[];
-  const balances = buildReservationFolioBalances(
-    (paymentsResult.data ?? []) as any[],
-    (folioResult.data ?? []) as any[],
-  );
+  const reservations = groupedResult.data;
+  const balanceRows = await loadBalanceRows(supabase, hotel.id, reservations.map((r) => r.id));
+  const balances = buildReservationFolioBalances(balanceRows.payments, balanceRows.entries);
   const groupReservations = (groupId: string) =>
     reservations.filter((r) => r.group_id === groupId);
-  const ungrouped = reservations.filter((r) => !r.group_id);
+  const language = await getAppLanguage();
+  const labelOf = (r: any) => reservationLabel(r, t.reservationForm.room, language);
+  const ungrouped = openResult.data.map((r) => ({ id: r.id as string, label: labelOf(r) }));
 
   return (
     <div className="space-y-4">
+      <ActionFeedback params={await searchParams} />
       <header className="rounded-2xl border bg-card p-5">
         <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
           {t.reservationGroups.eyebrow}
@@ -154,6 +169,8 @@ export default async function ReservationGroupsPage() {
                       <ReservationRow
                         key={r.id}
                         reservation={r}
+                        label={labelOf(r)}
+                        status={t.status[r.status as ReservationStatus] ?? r.status}
                         balance={balances[r.id]?.balance ?? 0}
                         currency={hotel.currency}
                         removeLabel={t.reservationGroups.unassign}
@@ -188,7 +205,7 @@ function AssignForm({
 }: {
   label: string;
   groupId: string;
-  reservations: any[];
+  reservations: { id: string; label: string }[];
 }) {
   return (
     <form
@@ -205,7 +222,7 @@ function AssignForm({
         <option value="">—</option>
         {reservations.map((r) => (
           <option key={r.id} value={r.id}>
-            {reservationLabel(r)}
+            {r.label}
           </option>
         ))}
       </select>
@@ -218,12 +235,16 @@ function AssignForm({
 
 function ReservationRow({
   reservation,
+  label,
+  status,
   balance,
   currency,
   removeLabel,
   openLabel,
 }: {
   reservation: any;
+  label: string;
+  status: string;
   balance: number;
   currency: string;
   removeLabel: string;
@@ -232,9 +253,9 @@ function ReservationRow({
   return (
     <div className="grid gap-2 rounded-xl border p-3 text-sm md:grid-cols-[1fr_auto_auto] md:items-center">
       <div>
-        <p className="font-medium">{reservationLabel(reservation)}</p>
+        <p className="font-medium">{label}</p>
         <p className="text-xs text-muted-foreground">
-          {reservation.status} · {reservation.check_in}–{reservation.check_out}
+          {status} · <HotelDate value={reservation.check_in} to={reservation.check_out} />
         </p>
       </div>
       <p className="font-semibold tabular-nums">
@@ -259,10 +280,10 @@ function ReservationRow({
   );
 }
 
-function reservationLabel(r: any) {
+function reservationLabel(r: any, room: string, language: AppLanguage) {
   const guest =
     r.guests?.company_name ||
     `${r.guests?.first_name ?? ""} ${r.guests?.last_name ?? ""}`.trim() ||
     r.id.slice(0, 8);
-  return `${guest} · ${r.rooms?.number ? `Room ${r.rooms.number} · ` : ""}${r.check_in}`;
+  return `${guest} · ${r.rooms?.number ? `${room} ${r.rooms.number} · ` : ""}${formatHotelDate(r.check_in, language)}`;
 }

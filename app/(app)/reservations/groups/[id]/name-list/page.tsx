@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -107,7 +108,7 @@ export default async function GroupNameListPage({ params }: PageProps) {
                   </td>
                   <td className="border-b p-3 text-xs text-muted-foreground">
                     {index === 0
-                      ? `${reservation.check_in} – ${reservation.check_out}`
+                      ? <HotelDate value={reservation.check_in} to={reservation.check_out} />
                       : ""}
                   </td>
                   <td className="border-b p-3">{guestName(guest)}</td>

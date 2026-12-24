@@ -1,3 +1,4 @@
+import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { PrintButton } from "@/components/payments/print-button";
@@ -6,6 +7,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { registrationStrings } from "@/lib/front-office/registration-i18n";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { buildGuestRegister, monthPeriod, registerByArea } from "@/lib/meldewesen/guest-register";
 import { createClient } from "@/lib/supabase/server";
@@ -148,7 +150,7 @@ export default async function GuestRegisterPage({ searchParams }: { searchParams
         {country.toUpperCase() !== "AT" ? <p className="mt-2 text-xs text-amber-700">{t.notAt.replace("{country}", country || "—")}</p> : null}
       </header>
 
-      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <Metric label={t.guests} value={String(summary.guests)} />
@@ -221,7 +223,7 @@ export default async function GuestRegisterPage({ searchParams }: { searchParams
                 {summary.rows.map((row) => (
                   <tr key={row.id} className={`border-t align-top ${row.missing.length ? "bg-amber-50/60" : ""}`}>
                     <td className="py-2 pr-3 tabular-nums">
-                      {row.arrival_date} – {row.departure_date}
+                      <HotelDate value={row.arrival_date} to={row.departure_date} />
                     </td>
                     <td className="py-2 pr-3 text-right tabular-nums">
                       {row.nightsInPeriod}

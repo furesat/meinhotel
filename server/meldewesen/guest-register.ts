@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import "server-only";
 
 import { applyPropertyCityTax, readCityTaxPolicy, type CityTaxPolicy } from "@/lib/city-tax/city-tax";
@@ -6,13 +7,14 @@ import { municipalityKey, type RegisterCard } from "@/lib/meldewesen/guest-regis
 
 /** Registration cards whose stay overlaps [start, end). */
 export async function loadRegisterCards(supabase: any, hotelId: string, period: { start: string; end: string }): Promise<{ cards: RegisterCard[]; error: string | null }> {
-  const { data, error } = await (supabase.from("guest_cards" as never) as any)
+  const { data, error } = await fetchAllRows<any>((from, to) => (supabase.from("guest_cards" as never) as any)
     .select("*, stay_guests(role, age_at_checkin, occupant_status), reservations(status, rooms(number, vr_property_id))")
     .eq("hotel_id", hotelId)
     .lt("arrival_date", period.end)
     .gt("departure_date", period.start)
-    .limit(10000);
-  const cards: RegisterCard[] = ((data ?? []) as any[]).map((row) => {
+    .order("id")
+    .range(from, to));
+  const cards: RegisterCard[] = data.map((row) => {
     const stayGuest = Array.isArray(row.stay_guests) ? row.stay_guests[0] : row.stay_guests;
     return {
       id: row.id,

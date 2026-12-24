@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { folioOperationsStrings } from "@/lib/reports/folio-operations-i18n";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatMoneyCents } from "@/lib/invoices/money";
@@ -19,13 +21,16 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
   const end = typeof params.end === "string" ? params.end : today;
 
   const supabase = await createClient();
-  const { data } = await (supabase.from("folio_entries" as never) as any)
+  const { data, error } = await fetchAllRows<any>((from, to) => (supabase.from("folio_entries" as never) as any)
     .select("amount_cents, tax_rate_percent, source, departments(name), revenue_codes(code, name)")
     .eq("hotel_id", hotel.id)
     .eq("entry_type", "charge")
     .gte("posting_date", start)
-    .lte("posting_date", end);
-  const rows: RevenueInputRow[] = ((data ?? []) as any[]).map((row) => ({
+    .lte("posting_date", end)
+    .order("id")
+    .range(from, to));
+  if (error) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{folioOperationsStrings[language].loadError}</p>;
+  const rows: RevenueInputRow[] = data.map((row) => ({
     amount_cents: row.amount_cents,
     tax_rate_percent: row.tax_rate_percent,
     source: row.source,

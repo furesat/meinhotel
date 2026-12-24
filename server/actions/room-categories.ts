@@ -3,10 +3,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { roomCategorySchema, updateRoomCategorySchema } from "@/lib/validations/phase2";
-import { actionError, describeDbError, formString } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString, requireFormPermission } from "@/server/actions/helpers";
 
 const path = "/settings";
 const sectionPath = "/settings?section=categories";
@@ -31,7 +30,7 @@ function values(formData: FormData) {
 }
 
 export async function createRoomCategoryAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("view_profile.hotel_manage", path, formString(formData, "hotel_id"));
   const parsed = roomCategorySchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid category data.");
   const supabase = await createClient();
@@ -42,7 +41,7 @@ export async function createRoomCategoryAction(formData: FormData) {
 }
 
 export async function updateRoomCategoryAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("view_profile.hotel_manage", path, formString(formData, "hotel_id"));
   const parsed = updateRoomCategorySchema.safeParse(values(formData));
   if (!parsed.success) actionError(path, parsed.error.issues[0]?.message ?? "Invalid category data.");
   const { id, ...data } = parsed.data;
@@ -54,7 +53,7 @@ export async function updateRoomCategoryAction(formData: FormData) {
 }
 
 export async function deleteRoomCategoryAction(formData: FormData) {
-  await requireUser();
+  await requireFormPermission("view_profile.hotel_manage", path, formString(formData, "hotel_id"));
   const id = formString(formData, "id");
   const hotelId = formString(formData, "hotel_id");
   const parsed = updateRoomCategorySchema.pick({ id: true, hotel_id: true }).safeParse({ id, hotel_id: hotelId });

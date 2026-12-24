@@ -329,9 +329,11 @@ export function AppShell({
   }, [preferencesLoaded, sidebarState]);
 
   useEffect(() => {
+    // Until the stored choice is read, the inline script in the layout has
+    // already set the right theme; writing the default here would flash.
+    if (!preferencesLoaded) return;
     document.documentElement.dataset.pmsTheme = theme;
     document.documentElement.dataset.pmsDensity = density;
-    if (!preferencesLoaded) return;
     try {
       window.localStorage.setItem(THEME_KEY, theme);
       window.localStorage.setItem(DENSITY_KEY, density);
@@ -436,7 +438,7 @@ export function AppShell({
           </Link>
 
           <form
-            className="mx-auto hidden w-full max-w-xl md:block"
+            className="mx-auto hidden w-full min-w-0 max-w-xl md:block"
             onSubmit={(event) => {
               event.preventDefault();
             }}
@@ -455,7 +457,7 @@ export function AppShell({
             </div>
           </form>
 
-          <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2 lg:shrink-0">
             <div className="pms-touch-scroll min-w-0 overflow-x-auto overscroll-x-contain">
               <div className="flex min-w-max items-center gap-1.5 sm:gap-2">
                 <button
@@ -479,7 +481,7 @@ export function AppShell({
                       height: 620,
                     });
                   }}
-                  className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
+                  className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent-fill)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
                 >
                   ＋ {shell.newReservation}
                 </button>
@@ -612,7 +614,7 @@ export function AppShell({
                       {active ? (
                         <span
                           className={cn(
-                            "h-1.5 w-1.5 rounded-sm bg-[var(--pms-accent)]",
+                            "h-1.5 w-1.5 rounded-sm bg-[var(--pms-accent-fill)]",
                             !sidebarExpanded && "lg:absolute lg:right-1.5",
                           )}
                         />

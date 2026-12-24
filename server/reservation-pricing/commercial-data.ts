@@ -11,6 +11,7 @@
 // hotel on an older migration) degrade to empty configuration (→ no_price / public
 // plan) rather than throwing.
 
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import type {
   AgencyContractScope,
   AgencyDefaults,
@@ -183,8 +184,8 @@ export async function loadCommercialResolverData(
   const [contracts, periods, childRules, scopes, ageBands, ratePlans, ratePlanAgencies, boardTypes, taxRules] =
     await Promise.all([
       safeSelect<any>((supabase.from("agency_contracts" as never) as any).select("*").eq("hotel_id", hotelId)),
-      safeSelect<any>((supabase.from("contract_rate_periods" as never) as any).select("*").eq("hotel_id", hotelId)),
-      safeSelect<any>((supabase.from("contract_child_price_rules" as never) as any).select("*").eq("hotel_id", hotelId)),
+      safeSelect<any>(fetchAllRows((from, to) => (supabase.from("contract_rate_periods" as never) as any).select("*").eq("hotel_id", hotelId).order("id").range(from, to))),
+      safeSelect<any>(fetchAllRows((from, to) => (supabase.from("contract_child_price_rules" as never) as any).select("*").eq("hotel_id", hotelId).order("id").range(from, to))),
       safeSelect<any>((supabase.from("agency_contract_scopes" as never) as any).select("*").eq("hotel_id", hotelId)),
       safeSelect<any>((supabase.from("age_bands" as never) as any).select("*").eq("hotel_id", hotelId)),
       safeSelect<any>((supabase.from("rate_plans" as never) as any).select("*").eq("hotel_id", hotelId)),

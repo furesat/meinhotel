@@ -1,4 +1,6 @@
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { DeskProductCharge } from './desk-product-charge';
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
@@ -53,9 +55,9 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
   const needsBillingReview = (account?.unbilled_count ?? 1) > 0 || draft;
   const fmt = (v:number) => formatMoneyCents(v,currency,language);
   return <DeskDialog title={`${r.rooms?.number ?? s.noRoom} · ${guestDisplayName(r.guests)}`} returnTo={returnTo} reservationId={r.id} reviewId={invoiceId} sections={balance ? [...(canCharge ? ['charge' as const] : []), ...(!r.folio_locked && hasPermission(role,'payment.create') && !fiscalPending ? ['payment' as const] : []), 'invoices'] : []}>
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{s.states[r.status]}</span><span className="tabular-nums">{r.check_in} → {r.check_out}</span><span>{r.guests?.phone}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{s.states[r.status]}</span><span className="tabular-nums"><HotelDate value={r.check_in} to={r.check_out} /></span><span>{r.guests?.phone}</span></div>
     {(r.guests?.internal_warning || r.guests?.blacklist || r.notes) && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{s.warning}: {r.guests?.internal_warning || r.notes || s.review}</p>}
-    {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{errorMessage}</p>}
+    {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{translateActionMessage(errorMessage, language)}</p>}
     {r.status === 'confirmed' && hasPermission(role,'reservation.check_in') && <form action={changeReservationStatus}><input type="hidden" name="id" value={r.id}/><input type="hidden" name="status" value="checked_in"/><input type="hidden" name="return_to" value={accountUrl}/><SubmitButton disabled={!r.room_id}>{s.checkIn}</SubmitButton>{!r.room_id && <span className="ml-2 text-sm">{s.noRoom}</span>}</form>}
     {!allowed ? <p>{s.noAccess}</p> : !balance ? <p role="alert" className="bg-red-50 p-3 text-red-900">{s.loadError}</p> : <>
       <section className="rounded-lg border p-3 text-sm" aria-label={s.settlement}>

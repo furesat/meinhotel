@@ -286,6 +286,11 @@ export function appErrorMessage(code: AppErrorCode, locale: SupportedLocale = "t
   return APP_ERROR_MESSAGES_BY_LOCALE[locale][code] ?? FALLBACK_MESSAGES[locale];
 }
 
+/** Every text of the stable codes, for translating a message that was already written. */
+export function appErrorTexts(): { en: string; de: string; tr: string }[] {
+  return (Object.keys(en) as AppErrorCode[]).map((code) => ({ en: en[code], de: de[code], tr: tr[code] }));
+}
+
 export function toSafeErrorMessage(error: unknown, locale: SupportedLocale = "tr"): string {
   if (isAppError(error)) return appErrorMessage(error.code, locale);
   const raw = error instanceof Error ? error.message : "";

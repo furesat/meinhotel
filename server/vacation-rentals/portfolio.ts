@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { addDays, type Occupancy } from "@/lib/vacation-rentals/portfolio";
 
 export type VrProperty = {
@@ -75,7 +76,7 @@ export async function loadPortfolio(supabase: any, hotelId: string, today: strin
  */
 export async function loadOccupancy(supabase: any, hotelId: string, from: string, to: string): Promise<Occupancy[]> {
   const [reservationsRes, blocksRes] = await Promise.all([
-    supabase
+    fetchAllRows<any>((lo, hi) => supabase
       .from("reservations")
       .select("id, room_id, check_in, check_out, status, guests(first_name, last_name)")
       .eq("hotel_id", hotelId)
@@ -83,8 +84,9 @@ export async function loadOccupancy(supabase: any, hotelId: string, from: string
       .not("room_id", "is", null)
       .gt("check_out", from)
       .lt("check_in", to)
-      .limit(5000),
-    supabase
+      .order("id")
+      .range(lo, hi)),
+    fetchAllRows<any>((lo, hi) => supabase
       .from("room_blocks")
       .select("id, room_id, start_date, end_date, kind, reason")
       .eq("hotel_id", hotelId)
@@ -92,7 +94,8 @@ export async function loadOccupancy(supabase: any, hotelId: string, from: string
       .is("released_at", null)
       .gt("end_date", from)
       .lt("start_date", to)
-      .limit(5000),
+      .order("id")
+      .range(lo, hi)),
   ]);
   return [
     ...((reservationsRes.data ?? []) as any[]).map((r) => ({

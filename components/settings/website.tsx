@@ -485,7 +485,7 @@ export function WebsiteSection({
                       <span>{w.media.collections[image.collection as keyof typeof w.media.collections] ?? image.collection}</span>
                       <form action={deleteWebsiteMediaAction}>
                         <input type="hidden" name="id" value={image.id} />
-                        <button className="text-rose-600 hover:underline">{w.remove}</button>
+                        <button className="text-rose-700 hover:underline">{w.remove}</button>
                       </form>
                     </div>
                   </li>
@@ -523,7 +523,7 @@ export function WebsiteSection({
                   </form>
                   <form action={deleteWebsiteDomainAction} className="mt-2">
                     <input type="hidden" name="id" value={domain.id} />
-                    <button className="text-xs text-rose-600 hover:underline">{w.remove}</button>
+                    <button className="text-xs text-rose-700 hover:underline">{w.remove}</button>
                   </form>
                 </li>
               ))}

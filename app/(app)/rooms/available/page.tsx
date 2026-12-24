@@ -268,7 +268,7 @@ export default async function AvailableRoomsPage({
 
       {/* Summary */}
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+        <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
         <span>
           <strong className="text-foreground">{availableCount}</strong>{" "}
           {t.availableRooms.available.toLowerCase()} / {filtered.length}

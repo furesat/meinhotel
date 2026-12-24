@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { fetchAllByIds } from "@/lib/supabase/fetch-all";
 import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { PrintButton } from "@/components/payments/print-button";
@@ -145,14 +146,16 @@ export default async function ManagerReportPage({ searchParams }: { searchParams
   const bookedIds = reservations.filter((r) => r.status !== "checked_out").map((r) => r.id);
   let nightPrices: any[] = [];
   if (bookedIds.length) {
-    const { data } = await db
+    const { data } = await fetchAllByIds<any>(bookedIds, (ids, from, to) => db
       .from("reservation_night_prices")
       .select("reservation_id, stay_date, final_cents, currency")
       .eq("hotel_id", hotel.id)
-      .in("reservation_id", bookedIds)
+      .in("reservation_id", ids)
       .gte("stay_date", businessDate)
-      .lt("stay_date", forecastEnd);
-    nightPrices = (data ?? []).map((n: any) => ({ ...n, final_cents: Number(n.final_cents ?? 0) }));
+      .lt("stay_date", forecastEnd)
+      .order("id")
+      .range(from, to));
+    nightPrices = data.map((n: any) => ({ ...n, final_cents: Number(n.final_cents ?? 0) }));
   }
   // Date-ranged out-of-order blocks on rooms that are otherwise sellable.
   const sellableIds = new Set(activeRooms.filter((room: any) => room.housekeeping_status !== "out_of_order").map((room: any) => room.id));

@@ -160,7 +160,7 @@ export function FolioCard({
                   <td className="p-2 text-right tabular-nums">
                     {row.debit_cents ? fmt(row.debit_cents) : "—"}
                   </td>
-                  <td className="p-2 text-right tabular-nums text-emerald-600">
+                  <td className="p-2 text-right tabular-nums text-emerald-700">
                     {row.credit_cents ? fmt(row.credit_cents) : <span className="text-muted-foreground">—</span>}
                   </td>
                   <td className="p-2 text-right font-medium tabular-nums">
@@ -217,7 +217,7 @@ export function FolioCard({
                 {/* The row's own amount, not the running balance: credits
                     (payments/deposits) green with a minus, charges plain. */}
                 <div className="shrink-0 text-right">
-                  <p className={`font-semibold tabular-nums ${row.credit_cents ? "text-emerald-600" : ""}`}>
+                  <p className={`font-semibold tabular-nums ${row.credit_cents ? "text-emerald-700" : ""}`}>
                     {row.credit_cents ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
                   </p>
                   <p className="text-[11px] text-muted-foreground tabular-nums">
@@ -260,7 +260,7 @@ export function FolioCard({
             </span>
             <span className="text-muted-foreground">
               {strings.openBalance}:{" "}
-              <span className={`font-semibold tabular-nums ${folio.openBalanceCents > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+              <span className={`font-semibold tabular-nums ${folio.openBalanceCents > 0 ? "text-rose-700" : "text-emerald-700"}`}>
                 {fmt(folio.openBalanceCents)}
               </span>
             </span>

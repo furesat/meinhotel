@@ -1,5 +1,6 @@
 "use client";
 
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -631,9 +632,9 @@ export function ReservationsList({
             <span className="font-semibold uppercase tracking-wide">
               {labels.legend.title}:
             </span>
-            <LegendDot className="bg-emerald-200" label={labels.legend.vip} />
-            <LegendDot className="bg-amber-200" label={labels.legend.repeat} />
-            <LegendDot className="bg-rose-300" label={labels.legend.warning} />
+            <LegendDot className="bg-emerald-400" label={labels.legend.vip} />
+            <LegendDot className="bg-amber-400" label={labels.legend.repeat} />
+            <LegendDot className="bg-rose-400" label={labels.legend.warning} />
             <LegendDot
               className="bg-slate-700"
               label={labels.legend.blacklist}
@@ -841,7 +842,7 @@ function OptimisticWorkspace({
             </p>
             <p className="text-xs text-muted-foreground">
               {labels.headers.room} {reservation.rooms?.number ?? "—"} ·{" "}
-              {reservation.check_in} → {reservation.check_out}
+              <HotelDate value={reservation.check_in} to={reservation.check_out} />
             </p>
           </div>
           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
@@ -1130,9 +1131,9 @@ function renderCell(
         />
       );
     case "arrival":
-      return <span className="whitespace-nowrap">{reservation.check_in}</span>;
+      return <span className="whitespace-nowrap"><HotelDate value={reservation.check_in} /></span>;
     case "departure":
-      return <span className="whitespace-nowrap">{reservation.check_out}</span>;
+      return <span className="whitespace-nowrap"><HotelDate value={reservation.check_out} /></span>;
     case "room":
       return (
         <span className="inline-flex items-center gap-1 font-semibold">
