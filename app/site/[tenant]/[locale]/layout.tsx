@@ -102,7 +102,7 @@ export default async function TenantWebsiteLayout({
       <main id="content" className={onHeroPage && !onBookingFlow ? "pt-16 sm:pt-[72px] xl:pt-0" : "pt-16 sm:pt-[72px]"}>
         {children}
       </main>
-      <SiteFooter config={config} nav={currentNav} dict={ctx.dict} />
+      <SiteFooter config={config} nav={currentNav} dict={ctx.dict} locale={ctx.locale} />
       {onBookingFlow ? null : (
         <StickyBookCta bookHref={ctx.nav.bookHref} label={ctx.dict.common.bookNow} phone={config.contact.phone} />
       )}

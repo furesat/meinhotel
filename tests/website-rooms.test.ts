@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildWebsiteRooms, findRoomBySlug, findRoomByTypeId, slugify } from "../lib/website/rooms";
+import { buildWebsiteRooms, findRoomBySlug, findRoomByTypeId, roomTypesWithRooms, slugify } from "../lib/website/rooms";
+import { capacityText, getWebsiteDictionary } from "../lib/website/i18n";
 
 const ROOM_TYPES = [
   { id: "rt-1", name: "Deluxe Doppelzimmer", standard_occupancy: 2, max_adults: 3, max_children: 2, max_total: 4, allows_extra_bed: true, active: true, description: "PMS description" },
@@ -97,4 +98,23 @@ test("localized bed setup stays readable in every published locale", () => {
   assert.equal(create("de").bedSetup, "Doppelbett 180 × 200");
   assert.equal(create("en").bedSetup, "Double bed 180 × 200");
   assert.equal(create("tr").bedSetup, "Çift kişilik yatak 180 × 200");
+});
+
+test("the website only lists room types the hotel has rooms of", () => {
+  const types = [{ id: "double" }, { id: "suite" }];
+  const categories = [{ id: "c1", room_type_id: "double" }, { id: "c2", room_type_id: "suite" }];
+  assert.deepEqual(roomTypesWithRooms(types, categories, [{ category_id: "c1" }]).map((type) => type.id), ["double"]);
+  // Nothing linked yet: keep the list instead of showing an empty page.
+  assert.equal(roomTypesWithRooms(types, categories, []).length, 2);
+});
+
+test("a single room is described for one guest", () => {
+  assert.equal(capacityText(getWebsiteDictionary("de"), 1), "für 1 Gast");
+  assert.equal(capacityText(getWebsiteDictionary("de"), 3), "bis zu 3 Gäste");
+});
+
+test("website texts make no price or cancellation promise the hotel did not give", () => {
+  for (const locale of ["de", "en", "tr"] as const) {
+    assert.doesNotMatch(JSON.stringify(getWebsiteDictionary(locale)), /Bestpreis|besten Preis|best (rate|price)|en iyi fiyat|Kostenlose Stornierung|Free cancellation|Ücretsiz iptal/i);
+  }
 });

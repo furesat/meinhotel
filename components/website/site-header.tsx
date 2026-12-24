@@ -67,7 +67,7 @@ export function SiteHeader({
         className={`fixed inset-x-0 top-0 z-50 transition-[background-color,box-shadow,color] duration-500 ${
           solid
             ? "bg-[var(--w-surface)] text-[var(--w-ink)] shadow-[0_1px_0_var(--w-hairline)]"
-            : "bg-[var(--w-surface)] text-[var(--w-ink)] shadow-[0_1px_0_var(--w-hairline)] xl:bg-gradient-to-b xl:from-black/45 xl:to-transparent xl:text-white xl:shadow-none"
+            : "bg-[var(--w-surface)] text-[var(--w-ink)] shadow-[0_1px_0_var(--w-hairline)] xl:bg-transparent xl:bg-gradient-to-b xl:from-black/45 xl:to-transparent xl:text-white xl:shadow-none"
         }`}
       >
         <div

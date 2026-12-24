@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { websiteMetadata, websitePageContext } from "@/server/website/page-context";
@@ -57,7 +58,7 @@ export default async function WebsiteJourneyPage({ params }: { params: Promise<P
         address={[
           config.contact.addressLine,
           [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "),
-          config.contact.country,
+          getCountryName(config.contact.country, ctx.locale),
         ].filter((line): line is string => Boolean(line && line.trim()))}
         coordinates={
           config.contact.latitude != null && config.contact.longitude != null

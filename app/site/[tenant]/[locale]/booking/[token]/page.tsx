@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import Link from "next/link";
 import { localizeHotelTerm } from "@/lib/website/marketing-terms";
 import { notFound } from "next/navigation";
@@ -141,7 +142,7 @@ export default async function WebsiteBookingConfirmationPage({ params }: { param
           <div className="mt-8 border-t border-slate-200 pt-6 text-sm text-slate-600">
             <p className="font-semibold text-slate-700">{dict.confirmation.hotelContact}</p>
             <p className="mt-1">
-              {[config.contact.addressLine, config.contact.city, config.contact.country].filter(Boolean).join(", ")}
+              {[config.contact.addressLine, config.contact.city, getCountryName(config.contact.country, ctx.locale)].filter(Boolean).join(", ")}
             </p>
             {config.contact.phone ? <p>{config.contact.phone}</p> : null}
             {config.contact.email ? <p>{config.contact.email}</p> : null}

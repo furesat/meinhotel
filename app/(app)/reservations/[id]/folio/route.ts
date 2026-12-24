@@ -97,7 +97,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const labels: FolioPdfLabels = {
     title: s.accountStatement,
-    internalNote: `${s.notOfficial} ${s.fiscalDetails}`,
+    internalNote: s.folioNote,
     guest: s.guest,
     reservation: s.reservation,
     room: s.room,

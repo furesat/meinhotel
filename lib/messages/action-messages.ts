@@ -22,6 +22,21 @@ const MESSAGES: readonly Entry[] = [
   ["Max. nights must be a whole number ≥ 0.", "Höchstzahl der Nächte: bitte eine ganze Zahl ab 0 eingeben.", "En fazla gece sayısı 0 veya daha büyük bir tam sayı olmalı."],
   ["Unknown settings group.", "Dieser Einstellungsbereich ist unbekannt.", "Bu ayar grubu bilinmiyor."],
 
+  // Website settings
+  ["Unknown settings.", "Unbekannter Einstellungsbereich.", "Bilinmeyen ayar grubu."],
+  ["The address (slug) may only contain lowercase letters, digits and hyphens.", "Die Adresse darf nur Kleinbuchstaben, Ziffern und Bindestriche enthalten.", "Adres (slug) yalnızca küçük harf, rakam ve tire içerebilir."],
+  ["Enter the colour like #1f3b33.", "Bitte die Farbe so eingeben: #1f3b33.", "Renk #1f3b33 biçiminde olmalı."],
+  ["Enter the time as HH:MM.", "Bitte die Uhrzeit als SS:MM eingeben.", "Saat SS:DD biçiminde olmalı."],
+  ["Enter a valid e-mail address for the website.", "Bitte eine gültige E-Mail-Adresse eingeben.", "Geçerli bir e-posta girin."],
+  ["Check the number field.", "Bitte das Zahlenfeld prüfen.", "Sayısal alanı kontrol edin."],
+  ["The default language must be one of the published languages.", "Die Standardsprache muss eine der veröffentlichten Sprachen sein.", "Varsayılan dil, yayınlanan diller arasında olmalı."],
+  ["Choose at least one language.", "Bitte mindestens eine Sprache wählen.", "En az bir dil seçilmeli."],
+  ["The currency needs 3 letters (e.g. EUR).", "Die Währung braucht 3 Buchstaben (z. B. EUR).", "Para birimi 3 harfli olmalı (örn. EUR)."],
+  ["This payment option is not available.", "Diese Zahlungsart ist nicht verfügbar.", "Geçersiz ödeme yöntemi."],
+  ["The room type was not found.", "Der Zimmertyp wurde nicht gefunden.", "Oda tipi bulunamadı."],
+  ["Domain added. Mark it as verified once the DNS entry is live.", "Domain hinzugefügt. Bitte als bestätigt markieren, sobald der DNS-Eintrag aktiv ist.", "Alan adı eklendi. DNS yayına alındığında 'doğrulandı' olarak işaretleyin."],
+  ["Photo storage is not set up yet. Please contact support.", "Der Fotospeicher ist noch nicht eingerichtet. Bitte den Support kontaktieren.", "Depolama alanı bulunamadı — 20260919140000_website_media_storage.sql migration'ını uygulayın."],
+
   // Reservations and rooms
   ["Check-out must be after check-in.", "Die Abreise muss nach der Anreise liegen.", "Çıkış, girişten sonra olmalı."],
   ["Departure must be after arrival.", "Die Abreise muss nach der Anreise liegen.", "Çıkış, girişten sonra olmalı."],

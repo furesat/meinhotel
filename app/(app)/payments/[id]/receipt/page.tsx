@@ -75,9 +75,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
           </div>
         </header>
 
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {s.notOfficial}
-        </div>
+        {(p.method === "cash" || p.method === "card") && p.fiscal_status !== "signed" ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {s.notOfficial}
+          </div>
+        ) : null}
 
         {(p.method === "cash" || p.method === "card") && (p.fiscal_status === "pending" || p.fiscal_status === "failed") ? (
           <form action={retryPaymentFiscalization} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">

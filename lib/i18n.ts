@@ -392,7 +392,7 @@ const de = {
     selectPrompt:
       "Wähle eine Reservierung, um Details anzusehen und zu bearbeiten.",
     details: "Reservierungsdetails",
-    detailsBody: (id: string) => `ID ${id} · Quelle Direkt · Saldo €0,00`,
+    detailsBody: (id: string) => `Reservierung ${id}`,
     guestCount: (n: number) =>
       `${n} Reservierung(en) für diesen Hauptgast in den geladenen Daten.`,
     deleteConfirm:
@@ -1275,7 +1275,7 @@ const en: Dictionary = {
     workspace: "Reservation workspace",
     selectPrompt: "Select a reservation to review and edit details.",
     details: "Reservation details",
-    detailsBody: (id: string) => `ID ${id} · Source Direct · Balance €0.00`,
+    detailsBody: (id: string) => `Reservation ${id}`,
     guestCount: (n: number) =>
       `${n} reservation(s) for this primary guest in the loaded data.`,
     deleteConfirm:
@@ -2155,8 +2155,7 @@ const tr: Dictionary = {
     selectPrompt:
       "Ayrıntıları görüntülemek ve düzenlemek için bir rezervasyon seçin.",
     details: "Rezervasyon ayrıntıları",
-    detailsBody: (id: string) =>
-      `Kimlik ${id} · Kaynak Doğrudan · Bakiye €0,00`,
+    detailsBody: (id: string) => `Rezervasyon ${id}`,
     guestCount: (n: number) =>
       `Yüklenen verilerde bu ana misafir için ${n} rezervasyon.`,
     deleteConfirm:

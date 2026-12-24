@@ -10,7 +10,7 @@ import { RoomViewTracker } from "@/components/website/room-view-tracker";
 import { BookButton, JsonLd, Section } from "@/components/website/ui";
 import { findRoomBySlug } from "@/lib/website/rooms";
 import { buildBreadcrumbJsonLd, buildRoomJsonLd } from "@/lib/website/seo";
-import { formatText } from "@/lib/website/i18n";
+import { capacityText } from "@/lib/website/i18n";
 import { defaultStay, MAX_ROOMS } from "@/lib/website/stay";
 import { bookingHref, websiteHref, websiteUrl, WEBSITE_ROUTES } from "@/lib/website/urls";
 
@@ -72,7 +72,7 @@ export default async function WebsiteRoomDetailPage({ params }: { params: Promis
           <div className="min-w-0 break-words">
             <h1 className="website-heading text-3xl sm:text-4xl">{room.name}</h1>
             <p className="mt-3 text-sm uppercase tracking-[0.14em] text-slate-500">
-              {formatText(ctx.dict.rooms.upToGuests, { count: room.maxTotal })}
+              {capacityText(ctx.dict, room.maxTotal)}
               {room.sizeSqm ? ` · ${room.sizeSqm} m²` : ""}
               {room.bedSetup ? ` · ${room.bedSetup}` : ""}
               {room.viewLabel ? ` · ${room.viewLabel}` : ""}

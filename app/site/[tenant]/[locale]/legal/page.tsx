@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { websiteMetadata, websitePageContext } from "@/server/website/page-context";
@@ -24,7 +25,7 @@ export default async function WebsiteLegalPage({ params }: { params: Promise<Par
   const { config } = ctx.tenant;
   const t = websiteLegalText(config, ctx.locale);
   const { contact } = config;
-  const address = [contact.addressLine, [contact.postalCode, contact.city].filter(Boolean).join(" "), contact.country].filter(Boolean);
+  const address = [contact.addressLine, [contact.postalCode, contact.city].filter(Boolean).join(" "), getCountryName(contact.country, ctx.locale)].filter(Boolean);
 
   return (
     <Section eyebrow={config.name} title={t.title} tone="surface">

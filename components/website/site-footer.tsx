@@ -4,6 +4,8 @@
 // the one CTA that matters. Everything comes from the tenant's website
 // configuration; nothing about a hotel is hardcoded here.
 
+import type { WebsiteLocale } from "@/lib/website/locale";
+import { getCountryName } from "@/lib/countries";
 import Link from "next/link";
 import type { TenantWebsiteConfig } from "@/lib/website/config";
 import type { WebsiteDictionary } from "@/lib/website/i18n";
@@ -23,16 +25,18 @@ export function SiteFooter({
   config,
   nav,
   dict,
+  locale,
 }: {
   config: TenantWebsiteConfig;
   nav: WebsiteNav;
   dict: WebsiteDictionary;
+  locale: WebsiteLocale;
 }) {
   const social = Object.entries(config.contact.social).filter(([, href]) => Boolean(href)) as [string, string][];
   const addressLines = [
     config.contact.addressLine,
     [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "),
-    config.contact.country,
+    getCountryName(config.contact.country, locale),
   ].filter((line): line is string => Boolean(line && line.trim()));
 
   return (

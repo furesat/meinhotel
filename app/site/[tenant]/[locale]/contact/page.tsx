@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ClickToLoadMap } from "@/components/website/click-to-load-map";
@@ -21,7 +22,7 @@ export default async function WebsiteContactPage({ params }: { params: Promise<P
   const ctx = await websitePageContext(tenant, locale, WEBSITE_ROUTES.contact);
   if (!ctx) notFound();
   const { config } = ctx.tenant;
-  const address = [config.contact.addressLine, [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "), config.contact.country]
+  const address = [config.contact.addressLine, [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "), getCountryName(config.contact.country, ctx.locale)]
     .filter(Boolean)
     .join(", ");
   const mapUrl =

@@ -185,12 +185,12 @@ export function PricingPreview({
             ) : null}
             <p className="text-xs text-[var(--pms-text-dim)]" data-testid="pricing-trace">
               {[
-                result.preview.candidate.agencyId ? `${p.agency}` : null,
-                result.preview.candidate.contractId ? `${p.contract}` : null,
-                result.preview.candidate.ratePlanId ? `${p.priceCode}` : null,
+                result.preview.candidate.agencyId ? p.agency : null,
+                result.preview.candidate.contractId ? `${p.contract} ${result.preview.candidate.code ?? ""}`.trim() : null,
+                result.preview.candidate.ratePlanId ? `${p.priceCode} ${result.preview.candidate.code ?? ""}`.trim() : null,
               ]
                 .filter(Boolean)
-                .join(" · ") || result.preview.candidate.reason}
+                .join(" · ")}
             </p>
           </div>
         ) : (

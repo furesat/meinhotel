@@ -2671,7 +2671,7 @@ function NewReservationWorkspace({
             <h2 className="text-xl font-bold">
               {selectedRoom ? `${ui.room} ${selectedRoom.number}` : ui.newReservation}
               <span className="ml-2 text-sm font-normal text-[var(--pms-text-dim)]">
-                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} ${ui.nights.toLocaleLowerCase(ui.locale)}` : "—"}
+                {formatHotelDateRange(form.checkIn, form.checkOut, language)}{nights > 0 ? ` · ${nights} ${nights === 1 ? ui.night : ui.nights}` : ""}
               </span>
             </h2>
           </div>

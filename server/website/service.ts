@@ -22,7 +22,7 @@ import {
   type TenantWebsiteConfig,
   type WebsiteImage,
 } from "@/lib/website/config";
-import { buildWebsiteRooms, type WebsiteRoom } from "@/lib/website/rooms";
+import { buildWebsiteRooms, roomTypesWithRooms, type WebsiteRoom } from "@/lib/website/rooms";
 import { toWebsiteExtra, type WebsiteExtra } from "@/lib/website/extras";
 import { toWebsiteStories, type WebsiteStory } from "@/lib/website/stories";
 import { pickLocalized, type LocalizedText, type WebsiteLocale } from "@/lib/website/locale";
@@ -191,7 +191,7 @@ export const loadWebsiteRooms = cache(
   async (hotelId: string, locale: WebsiteLocale, defaultLocale: WebsiteLocale): Promise<WebsiteRoom[]> => {
     const client = db();
     if (!client) return [];
-    const [roomTypes, content, media] = await Promise.all([
+    const [roomTypes, content, media, categories, rooms] = await Promise.all([
       safeRows(client.from("room_types").select("*").eq("hotel_id", hotelId).eq("active", true)),
       safeRows(client.from("website_room_content").select("*").eq("hotel_id", hotelId).order("sort_order")),
       safeRows(
@@ -202,8 +202,10 @@ export const loadWebsiteRooms = cache(
           .eq("collection", "room")
           .order("sort_order"),
       ),
+      safeRows(client.from("room_categories").select("id, room_type_id").eq("hotel_id", hotelId)),
+      safeRows(client.from("rooms").select("id, category_id").eq("hotel_id", hotelId)),
     ]);
-    return buildWebsiteRooms({ roomTypes, content, media, locale, defaultLocale });
+    return buildWebsiteRooms({ roomTypes: roomTypesWithRooms(roomTypes, categories, rooms), content, media, locale, defaultLocale });
   },
 );
 

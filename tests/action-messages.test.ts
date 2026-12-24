@@ -39,7 +39,7 @@ test("every fixed sentence in the server actions has a German version", () => {
   for (const file of readdirSync(dir).filter((name) => name.endsWith(".ts"))) {
     const source = readFileSync(path.join(dir, file), "utf8");
     // Sentences handed to the page: actionError(path, "…"), fail(group, "…"), { ok: false, error: "…" }.
-    for (const match of source.matchAll(/(?:(?:actionError|actionNotice|fail)\([^;"]*(?:"\/[^"]*",\s*)?|(?<!Type: )\berror: |\?\? )"([A-ZÇĞİÖŞÜ][^"\n]{5,}\.)"/g)) {
+    for (const match of source.matchAll(/(?:(?:actionError|actionNotice|fail)\([^;"]*(?:"\/[^"]*",\s*)?|(?<!Type: )\berror: |\?\? |\n  [a-z]+_[a-z_]+: )"([A-ZÇĞİÖŞÜ][^"\n]{5,}\.)"/g)) {
       const text = match[1];
       if (/[äöüß]|\bdie\b|\bder\b|\bnicht\b/i.test(text) && !/[ğışİŞĞ]/.test(text)) continue; // German already
       if (translateActionMessage(text, "de") === text) missing.push(`${file}: ${text}`);
