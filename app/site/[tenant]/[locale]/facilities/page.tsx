@@ -22,6 +22,7 @@ export default async function WebsiteFacilitiesPage({ params }: { params: Promis
 
   return (
     <Section
+      pageTitle
       eyebrow={config.name}
       title={ctx.dict.facilities.title}
       subtitle={configText(config.content.facilitiesIntro, ctx.locale, config) || ctx.dict.facilities.subtitle}

@@ -35,6 +35,7 @@ export default async function WebsiteContactPage({ params }: { params: Promise<P
 
   return (
     <Section
+      pageTitle
       eyebrow={config.name}
       title={ctx.dict.contact.title}
       subtitle={configText(config.content.locationIntro, ctx.locale, config) || ctx.dict.contact.subtitle}

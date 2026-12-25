@@ -26,7 +26,7 @@ export default async function WebsiteRoomsPage({ params }: { params: Promise<Par
 
   return (
     <>
-      <Section eyebrow={config.name} title={ctx.dict.rooms.title} subtitle={ctx.dict.rooms.subtitle} tone="surface">
+      <Section pageTitle eyebrow={config.name} title={ctx.dict.rooms.title} subtitle={ctx.dict.rooms.subtitle} tone="surface">
         <BookingBar
           bookHref={ctx.nav.bookHref}
           dict={ctx.dict}

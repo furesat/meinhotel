@@ -48,6 +48,7 @@ export function Section({
   eyebrow,
   title,
   subtitle,
+  pageTitle = false,
   children,
   tone = "paper",
   width = "normal",
@@ -58,6 +59,8 @@ export function Section({
   eyebrow?: string;
   title?: string;
   subtitle?: string;
+  /** The title names the whole page: every page has exactly one h1. */
+  pageTitle?: boolean;
   children?: ReactNode;
   tone?: SectionTone;
   width?: "normal" | "wide" | "full";
@@ -77,7 +80,7 @@ export function Section({
     <section id={id} className={`w-full min-w-0 ${SECTION_TONES[tone]} ${pad} ${className}`}>
       <div className={container}>
         {eyebrow || title || subtitle ? (
-          <SectionHeader eyebrow={eyebrow} title={title} body={subtitle} tone={tone} />
+          <SectionHeader eyebrow={eyebrow} title={title} body={subtitle} tone={tone} pageTitle={pageTitle} />
         ) : null}
         {children}
       </div>
@@ -97,6 +100,7 @@ export function SectionHeader({
   align = "left",
   className = "",
   action,
+  pageTitle = false,
 }: {
   eyebrow?: string;
   title?: string;
@@ -105,7 +109,9 @@ export function SectionHeader({
   align?: "left" | "center";
   className?: string;
   action?: ReactNode;
+  pageTitle?: boolean;
 }) {
+  const Heading = pageTitle ? "h1" : "h2";
   // A header with nothing in it would still contribute its bottom margin and
   // push the section's content down for no reason.
   if (!eyebrow && !title && !body && !action) return null;
@@ -117,7 +123,7 @@ export function SectionHeader({
       className={`mb-12 flex flex-col gap-5 sm:mb-16 ${alignment} ${align === "center" ? "max-w-3xl" : ""} ${className}`}
     >
       {eyebrow ? <p className={`w-eyebrow ${dark ? "text-[var(--w-accent)]" : "text-[var(--w-accent)]"}`}>{eyebrow}</p> : null}
-      {title ? <h2 className="website-heading w-h2 max-w-3xl">{title}</h2> : null}
+      {title ? <Heading className="website-heading w-h2 max-w-3xl">{title}</Heading> : null}
       {body ? (
         <p className={`w-lead max-w-2xl ${dark ? "text-[var(--w-surface)]/75" : "text-[var(--w-muted)]"}`}>{body}</p>
       ) : null}

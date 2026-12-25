@@ -38,7 +38,7 @@ export default async function WebsiteAboutPage({ params }: { params: Promise<Par
 
   return (
     <>
-      <Section eyebrow={config.conceptName ?? config.name} title={ctx.dict.home.aboutTitle} tone="surface">
+      <Section pageTitle eyebrow={config.conceptName ?? config.name} title={ctx.dict.home.aboutTitle} tone="surface">
         <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-start">
           <div className="website-prose text-base leading-relaxed text-slate-600">
             {about ? about.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>) : null}
