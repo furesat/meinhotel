@@ -81,6 +81,8 @@ export async function middleware(request: NextRequest) {
   if (pathname === "/demo") return NextResponse.next();
   // Legal pages must be reachable without signing in.
   if (pathname === "/impressum" || pathname === "/datenschutz") return NextResponse.next();
+  // Search engines never sign in.
+  if (pathname === "/robots.txt" || pathname === "/sitemap.xml") return NextResponse.next();
 
   const { supabaseResponse, user } = await updateSession(request);
 

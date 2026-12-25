@@ -33,7 +33,7 @@ export default async function WebsiteCustomPage({ params }: { params: Promise<Pa
   const options = { defaultLocale: ctx.tenant.config.defaultLocale };
 
   return (
-    <Section eyebrow={ctx.tenant.config.name} title={page.title} subtitle={page.excerpt || undefined} tone="surface">
+    <Section pageTitle eyebrow={ctx.tenant.config.name} title={page.title} subtitle={page.excerpt || undefined} tone="surface">
       <div className="website-prose max-w-3xl text-base leading-relaxed text-slate-600">
         {page.blocks.map((raw, index) => {
           const block = (raw ?? {}) as Record<string, unknown>;

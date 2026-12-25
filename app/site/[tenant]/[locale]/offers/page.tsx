@@ -26,6 +26,7 @@ export default async function WebsiteOffersPage({ params }: { params: Promise<Pa
 
   return (
     <Section
+      pageTitle
       eyebrow={config.name}
       title={ctx.dict.offers.title}
       subtitle={configText(config.content.offersIntro, ctx.locale, config) || ctx.dict.offers.subtitle}

@@ -27,7 +27,9 @@ vfy:
   r: pass
 - c: "browser, local production build: account flow, desk, cash, invoice, night audit, website booking desktop + phone; contrast of 50 screens in both themes; phone tour TR/EN"
   r: pass
-- c: "live system (app.fures.tech)"
+- c: "live system: PR #189 merged 2026-12-25, 4 migrations applied, public pages and booking search opened on desktop + phone"
+  r: pass
+- c: "live system signed in (desk, cash, invoice, night audit, mails)"
   r: skip
 next:
 - "Owner: docs/go-live.md. The certified RKSV signer (FiscalizationProvider adapter) is the one missing piece of code; it needs the provider account."

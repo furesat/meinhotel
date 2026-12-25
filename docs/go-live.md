@@ -4,8 +4,8 @@ Stand 25.12.2026. Diese Punkte kann nur der Betreiber erledigen; im Code sind si
 
 ## Muss
 
-1. **Zusammenführen und Datenbank**: Nach dem Merge laufen vier Migrationen automatisch
-   (`20261224120000` bis `20261224150000`). Danach im GitHub-Lauf „db-migrate“ prüfen, dass alle grün sind.
+1. **Erledigt am 25.12.2026**: Version ist auf `app.fures.tech` live, die vier Migrationen
+   (`20261224120000` bis `20261224150000`) sind auf der Live-Datenbank angewendet.
 2. **Netlify-Variablen**: `RESEND_API_KEY` und `MAIL_FROM` (Passwort-, Einladungs- und Buchungsmails),
    `SUPABASE_SERVICE_ROLE_KEY` (Preise beim Speichern, Hotel-Websites, Online-Buchung),
    `NEXT_PUBLIC_SITE_URL=https://app.fures.tech`.
@@ -21,6 +21,9 @@ Stand 25.12.2026. Diese Punkte kann nur der Betreiber erledigen; im Code sind si
 
 7. **Bestehende Online-Buchungen**: Buchungen über die Website von vor dieser Version haben im PMS keinen Preis. Einmal je
    Reservierung im Reiter „Preise“ speichern, sonst schließt der Tagesabschluss bei diesen Gästen nicht.
+
+8. **Eigene Adresse je Hotel** (`<hotel>.fures.tech`): Der DNS-Eintrag `*.fures.tech` fehlt noch. Bei der Domainverwaltung
+   anlegen und die Adresse in Netlify hinzufügen. Bis dahin gilt `app.fures.tech/hotel/<hotel>`.
 
 ## Entscheiden
 

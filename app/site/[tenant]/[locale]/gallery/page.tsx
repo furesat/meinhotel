@@ -29,6 +29,7 @@ export default async function WebsiteGalleryPage({ params }: { params: Promise<P
 
   return (
     <Section
+      pageTitle
       eyebrow={config.name}
       title={ctx.dict.gallery.title}
       subtitle={configText(config.content.galleryIntro, ctx.locale, config) || ctx.dict.gallery.subtitle}

@@ -28,7 +28,7 @@ export default async function WebsiteLegalPage({ params }: { params: Promise<Par
   const address = [contact.addressLine, [contact.postalCode, contact.city].filter(Boolean).join(" "), getCountryName(contact.country, ctx.locale)].filter(Boolean);
 
   return (
-    <Section eyebrow={config.name} title={t.title} tone="surface">
+    <Section pageTitle eyebrow={config.name} title={t.title} tone="surface">
       <div className="max-w-3xl space-y-10 text-base leading-relaxed text-slate-700">
         <section>
           <h2 className="website-heading text-2xl text-slate-900">{t.imprint}</h2>
