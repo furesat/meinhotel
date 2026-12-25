@@ -116,7 +116,7 @@ const de = {
   },
   columnsMap: {
     sel: "Auswahl", durum: "Status", giris: "Anreise", cikis: "Abreise", oda: "Zimmer",
-    misafir: "Gast", gece: "Nächte", yet: "Erwachsene", cocuk: "Kinder", kanal: "Kanal",
+    misafir: "Gast", gece: "Nächte", yet: "Erw.", cocuk: "Kinder", kanal: "Kanal",
     bakiye: "Saldo", hk: "Housekeeping", kat: "Etage", odatipi: "Zimmertyp", eposta: "E-Mail",
     telefon: "Telefon", uyruk: "Nationalität", olusturma: "Erstellt", kilit: "Folio-Sperre", islem: "Aktion",
   } as Record<string, string>,

@@ -17,6 +17,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { requireHotelPermission } from "@/lib/auth/require-permission";
 import { appErrorMessage, isAppError } from "@/lib/app-errors";
+import { formatHotelDate } from "@/lib/dates/format";
 import { getAppLanguage } from "@/lib/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { fillText, nightAuditStrings } from "@/lib/night-audit/i18n";
@@ -32,7 +33,8 @@ export async function runNightAudit(formData: FormData) {
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
   if (!hotel) actionError(path, "Create a hotel first.");
-  const t = nightAuditStrings[await getAppLanguage()];
+  const language = await getAppLanguage();
+  const t = nightAuditStrings[language];
   try {
     await requireHotelPermission(hotel.id, "night_audit.run");
   } catch (error) {
@@ -184,7 +186,7 @@ export async function runNightAudit(formData: FormData) {
   actionNotice(
     path,
     fillText(t.notice, {
-      date: plan.businessDate,
+      date: formatHotelDate(plan.businessDate, language),
       posted: `${results.postedNights} (${formatMoneyCents(results.postedCents, hotel.currency)})`,
       noShows: results.noShows,
       cancels: results.cancellations,

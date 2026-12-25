@@ -1,3 +1,4 @@
+import { getAccountStrings } from "@/lib/account/i18n";
 import { headers } from "next/headers";
 import { NoHotelState } from "@/components/no-hotel-state";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
@@ -7,6 +8,7 @@ import { loadMemberDirectory, type MemberDirectoryEntry } from "@/server/members
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { createClient } from "@/lib/supabase/server";
 import { getTurnoverStrings } from "@/lib/vacation-rentals/turnover-i18n";
@@ -54,7 +56,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const notices = (
     <>
       {message ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p> : null}
-      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
     </>
   );
 
@@ -92,7 +94,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams?: 
   const conflicts = doubleBookings(data.occupancy, today);
   const unitNumber = new Map(data.units.map((u) => [u.id, u.number]));
   const tt = getTurnoverStrings(language);
-  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, cleaningEmail: tt.cleaningEmail, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode, autoDays: getCheckinAdminStrings(language).autoDays, ownerAuto: getCheckinAdminStrings(language).ownerAuto };
+  const cleanerLabels = { defaultCleaner: tt.defaultCleaner, cleaningContact: tt.cleaningContact, cleaningEmail: tt.cleaningEmail, none: tt.none, revealHours: getCheckinAdminStrings(language).revealHours, depositAmount: getCheckinAdminStrings(language).depositAmount, depositBeforeCode: getCheckinAdminStrings(language).depositBeforeCode, autoDays: getCheckinAdminStrings(language).autoDays, ownerAuto: getCheckinAdminStrings(language).ownerAuto, roles: getAccountStrings(language).roles as Record<string, string> };
   const unassigned = data.units.filter((u) => !u.propertyId || !data.properties.some((p) => p.id === u.propertyId));
 
   const unitCard = (unit: VrUnit, property: VrProperty | null) => (
@@ -333,7 +335,7 @@ function PropertyForm({
   t: VacationRentalStrings;
   property: VrProperty | null;
   members: MemberDirectoryEntry[];
-  cleanerLabels: { defaultCleaner: string; cleaningContact: string; cleaningEmail: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string; autoDays: string; ownerAuto: string };
+  cleanerLabels: { defaultCleaner: string; cleaningContact: string; cleaningEmail: string; none: string; revealHours: string; depositAmount: string; depositBeforeCode: string; autoDays: string; ownerAuto: string; roles: Record<string, string> };
 }) {
   const f = t.fields;
   const money = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2));
@@ -379,7 +381,7 @@ function PropertyForm({
         <select name="cleaner_user_id" defaultValue={property?.cleaner_user_id ?? ""} className={`${input} text-foreground`}>
           <option value="">{cleanerLabels.none}</option>
           {members.map((m) => (
-            <option key={m.user_id} value={m.user_id}>{m.email || m.user_id} ({m.role})</option>
+            <option key={m.user_id} value={m.user_id}>{m.email || m.user_id} ({cleanerLabels.roles[m.role] ?? m.role})</option>
           ))}
         </select>
       </label>

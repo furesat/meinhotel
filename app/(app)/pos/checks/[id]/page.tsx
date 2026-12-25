@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -15,7 +16,7 @@ function guestName(g: any): string {
   return (g.company_name || [g.first_name, g.last_name].filter(Boolean).join(" ") || "—").trim();
 }
 
-export default async function PosCheckPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PosCheckPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<FeedbackParams> }) {
   const { id } = await params;
   const user = await requireUser();
   const hotel = await getCurrentHotel(user.id);
@@ -76,6 +77,7 @@ export default async function PosCheckPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-4">
+      <ActionFeedback params={await searchParams} />
       <div className="flex items-center justify-between">
         <Link href="/pos" className="text-sm text-blue-700 hover:underline">← {s.back}</Link>
         <span className={`rounded-full px-3 py-1 text-xs font-medium ${check.status === "open" ? "bg-emerald-100 text-emerald-800" : check.status === "settled" ? "bg-slate-200 text-slate-700" : "bg-red-100 text-red-700"}`}>

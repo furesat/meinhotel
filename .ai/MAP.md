@@ -20,3 +20,11 @@ frontdesk: `app/(app)/reception/page.tsx` composes `reception-desk.tsx` (daily q
 - Reception completion: `server/actions/desk-search.ts` + `lib/front-office/use-desk-search.ts`; read models in `202609070001_reception_read_models.sql`; `lib/front-office/account-snapshot.ts`; `components/front-office/desk-invoice-review.tsx` and `invoice-review-guard.tsx` reuse invoice actions.
 
 - Demo hotel photographs: `public/images/alpin-panorama/`; data seed `scripts/sql/alpin-panorama-generated-images.sql`; prompts and slot mapping `docs/alpin-panorama-image-prompts.json`. Uses existing website_media and website_stories; no new routes or schema.
+
+- Account and first setup: `app/(auth)/register`, `app/(auth)/login/forgot`, `app/(auth)/account/password`, `app/(app)/account`; `lib/account/`, `server/account/links.ts`; `lib/onboarding/`, `components/onboarding/setup-checklist.tsx`, `lib/defaults/`.
+
+- Legal and privacy: `app/datenschutz/page.tsx`, `app/site/[tenant]/[locale]/legal/page.tsx`, `app/(app)/guests/[id]/export/route.ts`, `lib/guests/privacy-*.ts`, `docs/legal/`, `docs/go-live.md`.
+
+- Shared output helpers: `lib/dates/format.ts`, `components/i18n/hotel-date.tsx`, `lib/messages/action-messages.ts`, `lib/supabase/fetch-all.ts`, `lib/geo/countries.ts` + `components/geo/country-select.tsx`.
+
+- Reservation price on save: `server/reservation-pricing/price-stay.ts`, `commercial-data.ts`; online bookings: `supabase/migrations/20261224150000_website_booking_price.sql`.

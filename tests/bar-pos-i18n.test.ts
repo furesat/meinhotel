@@ -3,7 +3,7 @@ import test from "node:test";
 import { getBarCatalogEnrichment, getDemoProducts, getDemoStock, getDemoSupplies, getDemoUpsellNames } from "../lib/pos/bar-demo";
 
 test("Bar POS demo and seeded catalog presentation localizes Turkish product names to German", () => {
-  const products = getDemoProducts("de");
+  const products = getDemoProducts("de", "EUR");
   assert.ok(products.some((product) => product.name === "Rotwein im Glas"));
   assert.ok(products.some((product) => product.name === "Türkischer Kaffee"));
   assert.ok(products.some((product) => product.pairing === "Nussmischung"));

@@ -126,6 +126,21 @@ export async function deleteGuestAction(formData: FormData) {
   redirect(path);
 }
 
+/** Erasure request (Art. 17 GDPR). What must stay by law is decided in the database function. */
+export async function eraseGuestDataAction(formData: FormData) {
+  const id = formString(formData, "id");
+  const hotelId = formString(formData, "hotel_id");
+  const parsed = updateGuestSchema.pick({ id: true, hotel_id: true }).safeParse({ id, hotel_id: hotelId });
+  if (!parsed.success) actionError(path, appErrorMessage("permission_denied", await getAppLanguage()));
+  await authorizeGuest(parsed.data.hotel_id, "guest.privacy", path);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("erase_guest_data" as never, { p_guest_id: parsed.data.id } as never);
+  if (error) console.error("erase_guest_data failed", error.code);
+  const notice = error ? (error.message === "guest_has_open_stay" ? "openStay" : "failed") : data === "anonymized" ? "anonymized" : "reduced";
+  revalidatePath(path);
+  revalidatePath("/reservations");
+  redirect(`${path}?selected=${parsed.data.id}&privacy=${notice}`);
+}
 
 export async function createGuestFromReservationAction(formData: FormData) {
   await requireUser();

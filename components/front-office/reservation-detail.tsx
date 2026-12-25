@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import {
@@ -23,6 +24,9 @@ import { fiscalSettings } from "@/lib/fiscalization";
 import { buildFolio } from "@/lib/payments/folio";
 import { FolioCard } from "@/components/payments/folio-card";
 import { formatMoneyCents } from "@/lib/invoices/money";
+import { getInvoiceStrings } from "@/lib/invoices-i18n";
+import { formatHotelDate, formatHotelDateTime, hotelDateOf } from "@/lib/dates/format";
+import { stayLabels } from "@/lib/front-office/stay-labels";
 import { PaymentForm } from "@/components/payments/payment-form";
 import { QuickCollect } from "@/components/payments/quick-collect";
 import type { AppLanguage } from "@/lib/i18n";
@@ -112,6 +116,7 @@ export function ReservationDetail({
   roomStays = [],
   products = [],
   today,
+  timezone,
   pricing = null,
   invoicedFolioEntryIds = [],
   hotelId,
@@ -153,6 +158,8 @@ export function ReservationDetail({
   roomStays?: any[];
   products?: SaleProduct[];
   today?: string;
+  /** The property's clock: stored instants are UTC and never shown raw. */
+  timezone: string;
   /** Folio entries an issued invoice already bills line-for-line. */
   invoicedFolioEntryIds?: string[];
   pricing?: any;
@@ -176,6 +183,8 @@ export function ReservationDetail({
     folioEntries,
     currency: hotelCurrency,
     invoicedFolioEntryIds: new Set(invoicedFolioEntryIds),
+    timezone,
+    language,
   });
   const source =
     definitionName(agencies, (reservation as any).agency_id) !== "—"
@@ -216,11 +225,11 @@ export function ReservationDetail({
             />
             <Info
               label={t.workspace.fields.arrival}
-              value={reservation.check_in}
+              value={formatHotelDate(reservation.check_in, language)}
             />
             <Info
               label={t.workspace.fields.departure}
-              value={reservation.check_out}
+              value={formatHotelDate(reservation.check_out, language)}
             />
             <Info
               label={t.reservations.headers.nights}
@@ -362,6 +371,8 @@ export function ReservationDetail({
           <ReservationWorkspaceTabs
             ui={ui}
             activeTab={tab}
+            language={language}
+            timezone={timezone}
             reservation={reservation}
             rooms={rooms}
             guests={guests}
@@ -447,6 +458,8 @@ function ReservationWorkspaceTabs({
   guestReq,
   editOccupants,
   editOccupantsPricing,
+  language,
+  timezone,
 }: {
   ui: (typeof reservationDetailStrings)["de"];
   activeTab: ReservationWorkspaceTab;
@@ -486,6 +499,8 @@ function ReservationWorkspaceTabs({
   guestReq: GuestRequirements;
   editOccupants: EditOccupantsInitial | null;
   editOccupantsPricing: EditPricingSeed | null;
+  language: AppLanguage;
+  timezone: string;
 }) {
   const tabLabels = t.workspace.detailTabs;
   return (
@@ -509,7 +524,7 @@ function ReservationWorkspaceTabs({
             resRequirements={resRequirements}
           />
         ),
-        guest: <GuestInfoTab reservation={reservation} guests={guests} t={t} roomStays={roomStays} hotelId={hotelId} guestReq={guestReq} editOccupants={editOccupants} editOccupantsPricing={editOccupantsPricing} />,
+        guest: <GuestInfoTab language={language} reservation={reservation} guests={guests} t={t} roomStays={roomStays} hotelId={hotelId} guestReq={guestReq} editOccupants={editOccupants} editOccupantsPricing={editOccupantsPricing} />,
         folio: <FolioTab reservation={reservation} folio={folio} ps={ps} products={products} today={today} methods={methods} />,
         pricing: <PricingTab reservation={reservation} folio={folio} ps={ps} pricing={pricing} ratePlans={ratePlans} ui={ui} />,
         invoices: (
@@ -519,6 +534,8 @@ function ReservationWorkspaceTabs({
             ps={ps}
             currency={folio.currency}
             t={t}
+            language={language}
+            timezone={timezone}
           />
         ),
         payments: (
@@ -530,6 +547,8 @@ function ReservationWorkspaceTabs({
               currency={folio.currency}
               methods={methods}
               openBalanceCents={folio.openBalanceCents}
+              language={language}
+              timezone={timezone}
             />
             {fiscalWarning ? (
               <details className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -590,12 +609,12 @@ function ReservationInfoTab({
           <ListRow
             icon={<Icon name="calendar" />}
             label={t.workspace.fields.arrival}
-            value={reservation.check_in}
+            value={<HotelDate value={reservation.check_in} />}
           />
           <ListRow
             icon={<Icon name="calendar" />}
             label={t.workspace.fields.departure}
-            value={reservation.check_out}
+            value={<HotelDate value={reservation.check_out} />}
           />
           <ListRow
             icon={<Icon name="bed" />}
@@ -657,8 +676,8 @@ function ReservationInfoTab({
               scrollTo="add-charge"
             />
             <ActionCard
-              icon={<Icon name="mail" />}
-              label={t.calendarMenu.sendConfirmation}
+              icon={<Icon name="note" />}
+              label={d.printRegistration}
               href={`/reservations/${reservation.id}/registration`}
             />
             <ActionCard
@@ -678,13 +697,13 @@ function ReservationInfoTab({
               icon={<Icon name="planeArrival" />}
               tone="blue"
               label={t.workspace.fields.arrival}
-              value={reservation.check_in}
+              value={<HotelDate value={reservation.check_in} />}
             />
             <StatCell
               icon={<Icon name="planeDeparture" />}
               tone="indigo"
               label={t.workspace.fields.departure}
-              value={reservation.check_out}
+              value={<HotelDate value={reservation.check_out} />}
             />
             <StatCell
               icon={<Icon name="moon" />}
@@ -749,14 +768,13 @@ function ReservationInfoTab({
         <section>
           <SectionHeading icon="bolt" title={d.quickActions} />
           <div className="grid grid-cols-4 gap-3">
+{reservation.status === "confirmed" ? (
             <form action={changeReservationStatus} className="contents">
               <input type="hidden" name="id" value={reservation.id} />
               <input type="hidden" name="status" value="checked_in" />
               <button
                 type="submit"
-                disabled={
-                  reservation.status !== "confirmed" || !reservation.room_id
-                }
+                disabled={!reservation.room_id}
                 className="text-left disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <ActionTile
@@ -766,6 +784,7 @@ function ReservationInfoTab({
                 />
               </button>
             </form>
+            ) : null}
             <ActionCard
               icon={<Icon name="bed" />}
               tone="blue"
@@ -773,9 +792,9 @@ function ReservationInfoTab({
               href={`#reservation-form-${reservation.id}`}
             />
             <ActionCard
-              icon={<Icon name="mail" />}
+              icon={<Icon name="note" />}
               tone="blue"
-              label={t.calendarMenu.sendConfirmation}
+              label={d.printRegistration}
               href={`/reservations/${reservation.id}/registration`}
             />
             <ActionCard
@@ -822,6 +841,7 @@ function GuestInfoTab({
   guestReq,
   editOccupants,
   editOccupantsPricing,
+  language,
 }: {
   reservation: FrontOfficeReservation;
   guests: FrontOfficeGuest[];
@@ -831,6 +851,7 @@ function GuestInfoTab({
   guestReq: GuestRequirements;
   editOccupants: EditOccupantsInitial | null;
   editOccupantsPricing: EditPricingSeed | null;
+  language: AppLanguage;
 }) {
   const d = t.workspace.detail;
   return (
@@ -884,7 +905,7 @@ function GuestInfoTab({
           </Button>
         </div>
       </div>
-      <RoomStayGuests roomStays={roomStays} t={t} />
+      <RoomStayGuests roomStays={roomStays} t={t} language={language} />
       <AdditionalGuests reservation={reservation} guests={guests} t={t} />
     </div>
   );
@@ -1020,7 +1041,7 @@ function FolioMetric({
       <p className="text-xs font-semibold uppercase text-muted-foreground">{label}</p>
       <p
         className={`text-lg font-semibold tabular-nums ${
-          tone === "open" ? "text-rose-600" : tone === "settled" ? "text-emerald-600" : ""
+          tone === "open" ? "text-rose-700" : tone === "settled" ? "text-emerald-700" : ""
         }`}
       >
         {value}
@@ -1064,7 +1085,7 @@ function PricingTab({
         <div>
           <h3 className="font-semibold">{ps.charges}</h3>
           <p className="text-sm text-muted-foreground">
-            {stayNights} {ps.nights} · {reservation.check_in} → {reservation.check_out}
+            {stayNights} {ps.nights} · <HotelDate value={reservation.check_in} to={reservation.check_out} />
           </p>
         </div>
         <form action={postReservationFullStay}>
@@ -1115,7 +1136,7 @@ function PricingTab({
           <tbody>
             {priceNights.length ? priceNights.map((night) => (
               <tr key={night.id} className="border-t">
-                <td className="p-2 tabular-nums">{night.stay_date}</td>
+                <td className="p-2 tabular-nums"><HotelDate value={night.stay_date} /></td>
                 <td className="p-2 text-right tabular-nums">{fmt(Number(night.original_base_cents ?? 0))}</td>
                 <td className="p-2 text-right tabular-nums">{night.manual_base_cents == null ? "—" : fmt(Number(night.manual_base_cents))}</td>
                 <td className="p-2 text-right tabular-nums">{fmt(Number(night.discount_cents ?? 0))}</td>
@@ -1153,6 +1174,8 @@ function InvoicesTab({
   ps,
   currency,
   t,
+  language,
+  timezone,
 }: {
   reservation: FrontOfficeReservation;
   invoices: Pick<
@@ -1169,7 +1192,10 @@ function InvoicesTab({
   ps: ReturnType<typeof getPaymentStrings>;
   currency: string;
   t: Dictionary;
+  language: AppLanguage;
+  timezone: string;
 }) {
+  const is = getInvoiceStrings(language);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -1197,8 +1223,8 @@ function InvoicesTab({
                 {invoice.invoice_number ?? invoice.id.slice(0, 8)}
               </p>
               <p className="text-xs text-muted-foreground">
-                {invoice.type} · {invoice.status} ·{" "}
-                {invoice.issued_at ?? invoice.created_at}
+                {is.type[invoice.type as keyof typeof is.type] ?? invoice.type} · {is.status[invoice.status as keyof typeof is.status] ?? invoice.status} ·{" "}
+                {formatHotelDate(hotelDateOf(invoice.issued_at ?? invoice.created_at, timezone), language)}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1236,6 +1262,8 @@ function PaymentsTab({
   currency,
   methods,
   openBalanceCents,
+  language,
+  timezone,
 }: {
   reservation: FrontOfficeReservation;
   payments: Payment[];
@@ -1243,6 +1271,8 @@ function PaymentsTab({
   currency: string;
   methods: ("cash" | "card" | "bank_transfer" | "online")[];
   openBalanceCents: number;
+  language: AppLanguage;
+  timezone: string;
 }) {
   const paid = payments.filter((p) => p.type !== "refund").reduce((sum, payment) => sum + payment.amount_cents, 0);
   const refunded = payments.filter((p) => p.type === "refund").reduce((sum, payment) => sum + payment.amount_cents, 0);
@@ -1292,7 +1322,7 @@ function PaymentsTab({
                 </span>
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {String(payment.paid_at).slice(0, 16).replace("T", " ")}
+                {formatHotelDateTime(payment.paid_at, timezone, language)}
                 {payment.reference ? ` · ${payment.reference}` : ""}
               </p>
             </div>
@@ -1380,8 +1410,8 @@ function ReservationLines({
             </td>
             <td className="p-2">{t.status[reservation.status]}</td>
             <td className="p-2">{reservation.adults + reservation.children}</td>
-            <td className="p-2 tabular-nums">{reservation.check_in}</td>
-            <td className="p-2 tabular-nums">{reservation.check_out}</td>
+            <td className="p-2 tabular-nums"><HotelDate value={reservation.check_in} /></td>
+            <td className="p-2 tabular-nums"><HotelDate value={reservation.check_out} /></td>
             <td className="p-2 text-right tabular-nums">{nights(reservation.check_in, reservation.check_out)}</td>
           </tr>
         </tbody>
@@ -1431,10 +1461,10 @@ function MobileWorkspaceSummary({
         <StatusBadge status={reservation.status} />
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
-        <SummaryCell label={t.workspace.fields.arrival} value={reservation.check_in} />
+        <SummaryCell label={t.workspace.fields.arrival} value={<HotelDate value={reservation.check_in} />} />
         <SummaryCell
           label={t.workspace.fields.departure}
-          value={reservation.check_out}
+          value={<HotelDate value={reservation.check_out} />}
         />
         <SummaryCell
           label={t.reservations.headers.nights}
@@ -1455,7 +1485,7 @@ function MobileWorkspaceSummary({
         </span>
         <span
           className={`font-semibold tabular-nums ${
-            folio.openBalanceCents > 0 ? "text-rose-600" : "text-emerald-600"
+            folio.openBalanceCents > 0 ? "text-rose-700" : "text-emerald-700"
           }`}
         >
           {formatMoneyCents(folio.openBalanceCents, folio.currency)}
@@ -1476,7 +1506,7 @@ function MobileWorkspaceSummary({
   );
 }
 
-function SummaryCell({ label, value }: { label: string; value: string }) {
+function SummaryCell({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-slate-50 px-2 py-2 text-center">
       <p className="text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1530,9 +1560,9 @@ type Tone = "blue" | "green" | "amber" | "rose" | "indigo" | "slate";
 
 const toneClasses: Record<Tone, string> = {
   blue: "bg-blue-50 text-blue-600",
-  green: "bg-emerald-50 text-emerald-600",
+  green: "bg-emerald-50 text-emerald-700",
   amber: "bg-amber-50 text-amber-600",
-  rose: "bg-rose-50 text-rose-600",
+  rose: "bg-rose-50 text-rose-700",
   indigo: "bg-indigo-50 text-indigo-600",
   slate: "bg-slate-100 text-slate-600",
 };
@@ -1785,6 +1815,7 @@ export function CreateDrawer({
         defaults={{ primary_guest_id: defaultGuestId }}
         submitLabel={t.reservations.create}
         redirectTo="/reservations"
+        errorTo="/reservations?selected=new"
         t={t}
         boardTypes={boardTypes}
         rateTypes={rateTypes}
@@ -2078,7 +2109,8 @@ function FolioActions({
   );
 }
 
-function RoomStayGuests({ roomStays, t }: { roomStays: any[]; t: Dictionary }) {
+function RoomStayGuests({ roomStays, t, language }: { roomStays: any[]; t: Dictionary; language: AppLanguage }) {
+  const labels = stayLabels[language];
   const d = t.workspace.detail;
   if (!roomStays.length) {
     return (
@@ -2099,17 +2131,17 @@ function RoomStayGuests({ roomStays, t }: { roomStays: any[]; t: Dictionary }) {
             <div key={stay.id} className="rounded-xl border bg-slate-50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold uppercase text-muted-foreground">Room {stay.rooms?.number ?? "—"}</p>
-                  <p className="text-sm text-muted-foreground">{stay.check_in} → {stay.check_out} · {stay.status}</p>
+                  <p className="text-xs font-semibold uppercase text-muted-foreground">{labels.room} {stay.rooms?.number ?? "—"}</p>
+                  <p className="text-sm text-muted-foreground"><HotelDate value={stay.check_in} to={stay.check_out} /> · {labels.stay[stay.status] ?? stay.status}</p>
                 </div>
-                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">Guest cards {completed}/{occupants.length}</span>
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-slate-700">{labels.guestCards} {completed}/{occupants.length}</span>
               </div>
               <div className="mt-2 grid gap-2 md:grid-cols-2">
                 {occupants.map((occupant: any) => (
                   <div key={occupant.id} className="rounded-lg bg-white p-2 text-sm">
                     <div className="font-medium">{formatGuestName(occupant.guests)}</div>
-                    <div className="text-xs text-muted-foreground">{occupant.role} · {occupant.occupant_status}{occupant.age_at_checkin != null ? ` · Age ${occupant.age_at_checkin}` : ""}</div>
-                    <div className="text-xs text-muted-foreground">Guest Card: {occupant.guest_cards?.[0]?.completion_status ?? "DRAFT"} · Folio: {occupant.folio_window === "main" ? "Main Folio" : occupant.folio_window}</div>
+                    <div className="text-xs text-muted-foreground">{labels.role[occupant.role] ?? occupant.role} · {labels.occupant[occupant.occupant_status] ?? occupant.occupant_status}{occupant.age_at_checkin != null ? ` · ${labels.age} ${occupant.age_at_checkin}` : ""}</div>
+                    <div className="text-xs text-muted-foreground">{labels.guestCard}: {labels.card[occupant.guest_cards?.[0]?.completion_status ?? "DRAFT"]} · {labels.folio}: {occupant.folio_window === "main" ? labels.mainFolio : occupant.folio_window}</div>
                   </div>
                 ))}
               </div>

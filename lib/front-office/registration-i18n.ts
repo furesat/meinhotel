@@ -9,7 +9,7 @@ const de = {
   noCards: "Noch keine Gästekarten. Erstellen Sie die Karten aus der Zimmerbelegung.",
   policeStatus: "Meldestatus", privacyConsent: "Datenschutzeinwilligung",
   marketingConsent: "Marketingeinwilligung", signature: "Unterschrift",
-  missingFields: "Fehlende Pflichtfelder", saveCard: "Karte speichern",
+  missingFields: "Fehlende Pflichtfelder", fromProfile: "Leere Felder sind aus dem Gästeprofil ausgefüllt. Bitte prüfen und speichern.", saveCard: "Karte speichern",
   completeCard: "Gästekarte abschließen", verifyCard: "Gästekarte prüfen",
   fields: {
     legal_first_name: "Vorname (amtlich)", legal_last_name: "Nachname (amtlich)",
@@ -39,7 +39,7 @@ const en: RegistrationStrings = {
   noCards: "No guest cards yet. Create them from the room occupants list.",
   policeStatus: "Police status", privacyConsent: "Privacy consent",
   marketingConsent: "Marketing consent", signature: "Signature",
-  missingFields: "Missing required fields", saveCard: "Save card",
+  missingFields: "Missing required fields", fromProfile: "Empty fields are filled in from the guest profile. Please check and save.", saveCard: "Save card",
   completeCard: "Complete guest card", verifyCard: "Verify guest card",
   fields: {
     legal_first_name: "Legal first name", legal_last_name: "Legal last name",
@@ -68,7 +68,7 @@ const tr: RegistrationStrings = {
   noCards: "Henüz misafir kartı yok. Oda misafirleri listesinden kart oluşturun.",
   policeStatus: "Kimlik bildirim durumu", privacyConsent: "Gizlilik onayı",
   marketingConsent: "Pazarlama onayı", signature: "İmza",
-  missingFields: "Eksik zorunlu alanlar", saveCard: "Kartı kaydet",
+  missingFields: "Eksik zorunlu alanlar", fromProfile: "Boş alanlar misafir profilinden dolduruldu. Lütfen kontrol edip kaydedin.", saveCard: "Kartı kaydet",
   completeCard: "Misafir kartını tamamla", verifyCard: "Misafir kartını doğrula",
   fields: {
     legal_first_name: "Resmî ad", legal_last_name: "Resmî soyad",

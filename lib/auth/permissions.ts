@@ -42,6 +42,7 @@ export type HotelPermission =
   | "reservation.undo_check_in"
   | "reservation.undo_check_out"
   | "reservation.hard_delete"
+  | "guest.privacy"
   | "reservation.pricing_edit"
   | "reservation.pricing_override"
   | "reservation.discount_apply"
@@ -115,6 +116,7 @@ export const PERMISSION_MATRIX: Record<HotelPermission, readonly HotelMemberRole
   "reservation.undo_check_in": ["owner", "manager", "front_office"],
   "reservation.undo_check_out": ["owner", "manager"],
   "reservation.hard_delete": ["owner", "manager"],
+  "guest.privacy": ["owner", "manager"],
   "reservation.pricing_edit": ["owner", "manager", "front_office"],
   "reservation.pricing_override": ["owner", "manager"],
   "reservation.discount_apply": ["owner", "manager", "front_office"],

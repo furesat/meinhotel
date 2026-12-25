@@ -13,6 +13,7 @@
 //     a retry or a back-button re-post can never create a second booking
 //   * a sold-out answer sends the guest back to a fresh availability search
 
+import { formatHotelDateRange } from "@/lib/dates/format";
 import { localizeHotelTerm } from "@/lib/website/marketing-terms";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -89,6 +90,7 @@ export function BookingWizard({
   heroImageUrl,
   roomPreviews,
   initialStay,
+  legalHref,
   fallbackStay,
   limits,
   confirmationBase,
@@ -109,6 +111,8 @@ export function BookingWizard({
   heroImageUrl: string | null;
   roomPreviews: BookingRoomPreview[];
   initialStay: WebsiteStay | null;
+  /** Legal notice and privacy page, linked next to the booking button. */
+  legalHref?: string;
   fallbackStay: WebsiteStay;
   limits: BookingBarLimits;
   confirmationBase: string;
@@ -347,7 +351,7 @@ export function BookingWizard({
         nights: quote.nights,
       });
       completed.current = true;
-      router.push(`${confirmationBase}/${result.token}`);
+      router.push(`${confirmationBase}/${result.token}${result.mailSent ? "?mail=sent" : ""}`);
     } catch {
       setError(dict.errors.generic);
     } finally {
@@ -695,7 +699,7 @@ export function BookingWizard({
                     {selectedOption.boardLabel ? ` · ${localizeHotelTerm(selectedOption.boardLabel, locale)}` : ""}
                   </p>
                   <p className="mt-2 text-sm text-slate-600">
-                    {stay.checkIn} → {stay.checkOut} · {summaryStay.nights}{" "}
+                    {formatHotelDateRange(stay.checkIn, stay.checkOut, locale)} · {summaryStay.nights}{" "}
                     {summaryStay.nights === 1 ? dict.common.night : dict.common.nights} · {stay.rooms} {dict.common.rooms}
                   </p>
                 </div>
@@ -715,7 +719,15 @@ export function BookingWizard({
                   {dict.booking.change}
                 </button>
               </div>
-              <p className="text-xs leading-relaxed text-slate-500">{dict.booking.agree}</p>
+              <p className="text-xs leading-relaxed text-slate-600">
+                {dict.booking.agree}
+                {legalHref ? (
+                  <>
+                    {" "}
+                    <a href={legalHref} target="_blank" rel="noopener" className="font-medium text-[var(--w-primary)] underline underline-offset-4">{dict.footer.legal}</a>
+                  </>
+                ) : null}
+              </p>
               <button
                 type="button"
                 onClick={() => void confirm()}

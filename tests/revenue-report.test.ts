@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateRevenue, REVENUE_UNASSIGNED_KEY, type RevenueInputRow } from "../lib/reports/revenue";
+import { aggregateRevenue, REVENUE_UNASSIGNED_KEY, revenueRows, type RevenueEntry, type RevenueInputRow } from "../lib/reports/revenue";
 
 const rows: RevenueInputRow[] = [
   { amount_cents: 11000, tax_rate_percent: 10, source: "front_desk", department: "Bar", revenue_code: "BAR · Drinks" },
@@ -49,4 +49,16 @@ test("aggregateRevenue handles an empty input", () => {
   assert.equal(report.totalGrossCents, 0);
   assert.equal(report.lines.length, 0);
   assert.equal(report.bySource.length, 0);
+});
+
+test("cancellations and discounts reduce the department they correct", () => {
+  const beer: RevenueEntry = { id: "beer", entry_type: "charge", amount_cents: 1200, tax_rate_percent: 20, source: "pos", department: "Bar", revenue_code: "BAR" };
+  const night: RevenueEntry = { id: "night", entry_type: "charge", amount_cents: 11000, tax_rate_percent: 0, source: "accommodation", department: null, revenue_code: null };
+  const storno: RevenueEntry = { id: "storno", entry_type: "refund", amount_cents: -1200, tax_rate_percent: null, source: "front_desk", source_entry_id: "beer", department: null, revenue_code: null };
+  const report = aggregateRevenue(revenueRows([beer, night, storno], new Map([["beer", beer]]), { taxRatePercent: 10, department: "Logis" }));
+  const line = (department: string) => report.lines.find((row) => row.department === department);
+  assert.deepEqual([line("Bar")?.grossCents, line("Bar")?.taxCents], [0, 0]);
+  assert.deepEqual([line("Logis")?.grossCents, line("Logis")?.netCents, line("Logis")?.taxCents], [11000, 10000, 1000]);
+  assert.equal(report.totalGrossCents, 11000);
+  assert.equal(line(REVENUE_UNASSIGNED_KEY), undefined);
 });

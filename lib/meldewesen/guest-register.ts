@@ -6,6 +6,7 @@
 // sleeping one night; only guests who actually stayed count (checked in or
 // checked out), never cancelled / no-show bookings or removed occupants.
 
+import { countryLabel } from "@/lib/geo/countries";
 import { computeCityTax, type CityTaxPolicy } from "@/lib/city-tax/city-tax";
 import { missingAustrianGuestSheetFields, type GuestCardRequirementInput } from "@/lib/guest-cards/status";
 
@@ -165,11 +166,12 @@ export function guestRegisterCsvRows(rows: RegisterRow[]): unknown[][] {
     r.legal_last_name ?? "",
     r.legal_first_name ?? "",
     r.birth_date ?? "",
-    r.nationality ?? "",
+    // Read by Austrian authorities, whatever language the user works in.
+    countryLabel(r.nationality, "de"),
     r.address_line ?? "",
     r.zip ?? "",
     r.city ?? "",
-    r.country ?? "",
+    countryLabel(r.country, "de"),
     r.document_type ?? "",
     r.document_number ?? "",
     r.document_issue_date ?? "",

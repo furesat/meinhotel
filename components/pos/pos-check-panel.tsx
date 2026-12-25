@@ -1,5 +1,7 @@
 "use client";
 
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useMemo, useRef, useState } from "react";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { posCheckTotals, posLineGross } from "@/lib/pos/totals";
@@ -50,6 +52,7 @@ export function PosCheckPanel({
   linkedReservationId: string | null;
   strings: PosStrings;
 }) {
+  const language = useAppLanguage();
   const [items, setItems] = useState<PosQuickItem[]>(() => normalizeItems(initialItems));
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(0);
@@ -87,7 +90,7 @@ export function PosCheckPanel({
         if (result.ok) {
           serverItemsRef.current = normalizeItems(result.items);
         } else {
-          setError(result.error);
+          setError(translateActionMessage(result.error, language));
         }
       })
       .catch(() => setError(s.syncError))

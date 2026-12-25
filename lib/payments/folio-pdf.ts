@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { A4, sanitizeWinAnsi, wrapText } from "@/lib/pdf/core";
@@ -61,12 +62,17 @@ export type FolioPdfInput = {
   labels: FolioPdfLabels;
   locale?: string;
   documentType?: "folio" | "proforma";
+  /** Document date in the hotel's time zone (YYYY-MM-DD). */
+  generatedOn?: string;
+  /** Turns an ISO date into the document language. */
+  formatDate?: (isoDate: string) => string;
 };
 
 export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> {
   const { folio, hotel, meta, labels } = input;
   const locale = input.locale ?? "de-AT";
   const currency = folio.currency;
+  const date = input.formatDate ?? ((value: string) => value);
   const money = (cents: number) => sanitizeWinAnsi(formatMoneyCents(cents, currency, locale));
 
   const doc = await PDFDocument.create();
@@ -159,7 +165,7 @@ export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> 
   y -= 16;
   const issuerAddress =
     hotel.legal_address ??
-    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), hotel.country]
+    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), getCountryName(hotel.country, locale.slice(0, 2))]
       .filter(Boolean)
       .join(", ");
   for (const segment of (issuerAddress || "").split(/\n|, /).filter(Boolean)) {
@@ -171,7 +177,7 @@ export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> 
     y -= 11;
   }
   // Generated date under the title (right).
-  textRight(`${labels.generatedAt}: ${new Date().toISOString().slice(0, 10)}`, right, {
+  textRight(`${labels.generatedAt}: ${date(input.generatedOn ?? new Date().toISOString().slice(0, 10))}`, right, {
     size: 9,
     color: muted,
   });
@@ -192,7 +198,7 @@ export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> 
   const stayParts: string[] = [];
   if (meta.room) stayParts.push(`${labels.room} ${meta.room}`);
   if (meta.checkIn && meta.checkOut)
-    stayParts.push(`${meta.checkIn} – ${meta.checkOut}`);
+    stayParts.push(`${date(meta.checkIn)} – ${date(meta.checkOut)}`);
   if (meta.nights != null) stayParts.push(`${meta.nights} ${labels.nights}`);
   if (stayParts.length) {
     text(`${labels.stay}: ${stayParts.join("  ·  ")}`, margin, { size: 9, color: muted });
@@ -219,7 +225,7 @@ export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> 
       colDebit - colDesc - 12,
     );
     ensureRow(Math.max(16, descLines.length * 11 + 4));
-    text(row.date, colDate, { size: 9, color: muted });
+    text(date(row.date), colDate, { size: 9, color: muted });
     // Numbers align to the first line of the (possibly wrapped) description.
     const firstLineY = y;
     descLines.forEach((descLine, index) => {

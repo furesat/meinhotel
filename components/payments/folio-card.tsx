@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { FolioRowActions } from "@/components/payments/folio-row-actions";
 import type { FolioRow, FolioSummary } from "@/lib/payments/folio";
@@ -40,6 +41,7 @@ export function FolioCard({
   today?: string;
   returnTo?: string;
 }) {
+  const statusLabel = (status: string | null | undefined) => (status ? strings.rowStatus[status] ?? (strings.fiscal as Record<string, string>)[status] ?? status : "—");
   const fmt = (cents: number) => formatMoneyCents(cents, folio.currency);
   const rowActionsEnabled = Boolean(reservationId && today && returnTo && !locked);
   const rowActionStrings = {
@@ -150,7 +152,7 @@ export function FolioCard({
             <tbody>
               {folio.rows.map((row) => (
                 <tr key={row.id} className="border-b">
-                  <td className="p-2 tabular-nums">{row.date}</td>
+                  <td className="p-2 tabular-nums"><HotelDate value={row.date} /></td>
                   <td className="p-2">
                     <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${typeTone(row.type)}`}>
                       {strings.rowTypes[row.type]}
@@ -160,7 +162,7 @@ export function FolioCard({
                   <td className="p-2 text-right tabular-nums">
                     {row.debit_cents ? fmt(row.debit_cents) : "—"}
                   </td>
-                  <td className="p-2 text-right tabular-nums text-emerald-600">
+                  <td className="p-2 text-right tabular-nums text-emerald-700">
                     {row.credit_cents ? fmt(row.credit_cents) : <span className="text-muted-foreground">—</span>}
                   </td>
                   <td className="p-2 text-right font-medium tabular-nums">
@@ -185,7 +187,7 @@ export function FolioCard({
                       "—"
                     )}
                   </td>
-                  <td className="p-2">{row.status ?? "—"}</td>
+                  <td className="p-2">{statusLabel(row.status)}</td>
                   {rowActionsEnabled ? <td className="p-2">{rowActions(row)}</td> : null}
                 </tr>
               ))}
@@ -211,13 +213,13 @@ export function FolioCard({
                     {strings.rowTypes[row.type]}
                   </span>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {row.date} · {row.description}
+                    <HotelDate value={row.date} /> · {row.description}
                   </p>
                 </div>
                 {/* The row's own amount, not the running balance: credits
                     (payments/deposits) green with a minus, charges plain. */}
                 <div className="shrink-0 text-right">
-                  <p className={`font-semibold tabular-nums ${row.credit_cents ? "text-emerald-600" : ""}`}>
+                  <p className={`font-semibold tabular-nums ${row.credit_cents ? "text-emerald-700" : ""}`}>
                     {row.credit_cents ? `− ${fmt(row.credit_cents)}` : fmt(row.debit_cents)}
                   </p>
                   <p className="text-[11px] text-muted-foreground tabular-nums">
@@ -242,7 +244,7 @@ export function FolioCard({
                     {strings.downloadReceipt}
                   </Link>
                 ) : null}
-                <span>{row.status ?? "—"}</span>
+                <span>{statusLabel(row.status)}</span>
                 <span className="ml-auto">{rowActions(row)}</span>
               </div>
             </div>
@@ -260,7 +262,7 @@ export function FolioCard({
             </span>
             <span className="text-muted-foreground">
               {strings.openBalance}:{" "}
-              <span className={`font-semibold tabular-nums ${folio.openBalanceCents > 0 ? "text-rose-600" : "text-emerald-600"}`}>
+              <span className={`font-semibold tabular-nums ${folio.openBalanceCents > 0 ? "text-rose-700" : "text-emerald-700"}`}>
                 {fmt(folio.openBalanceCents)}
               </span>
             </span>

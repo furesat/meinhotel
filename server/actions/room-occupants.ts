@@ -2,17 +2,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { addExistingStayGuestSchema, assignFolioWindowSchema, createAndAddStayGuestSchema, occupantStatusSchema, setPrimaryStayGuestSchema, stayGuestIdSchema } from "@/lib/validations/room-occupants";
-import { actionError, formString, safeRedirectPath } from "@/server/actions/helpers";
+import { actionError, formString, requireFormPermission, safeRedirectPath } from "@/server/actions/helpers";
 import { createGuestCardForStayGuest } from "@/server/actions/guest-cards";
 
 async function currentHotelId(errorPath = "/room-rack") {
-  const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
-  if (!hotel) actionError(errorPath, "Create a hotel first.");
-  return hotel.id;
+  return (await requireFormPermission("reservation.edit", errorPath)).hotel.id;
 }
 
 function revalidate(roomId?: string | null, _reservationId?: string | null) {

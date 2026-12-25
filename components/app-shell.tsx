@@ -17,6 +17,7 @@ import {
   ShoppingCart,
   Sparkles,
   Users,
+  UserRound,
   WalletCards,
 } from "@/components/ui/icons";
 import { logoutAction } from "@/server/actions/auth";
@@ -37,7 +38,7 @@ type NavItem = {
   count?: string;
 };
 
-function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean } = {}): NavItem[] {
+function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean; kbs?: boolean } = {}): NavItem[] {
   const items: NavItem[] = [
     {
       href: "/dashboard",
@@ -219,7 +220,7 @@ function buildNav(nav: NavStrings, modules: { vacationRentals?: boolean } = {}):
     const at = items.findIndex((item) => item.href === "/guest-register");
     items.splice(at + 1, 0, { href: "/apartments", label: nav.apartments, icon: Home, section: nav.sections.frontOffice });
   }
-  return items;
+  return modules.kbs ? items : items.filter((item) => item.href !== "/police-list");
 }
 
 const THEME_KEY = "meinhotel_design_theme";
@@ -235,6 +236,7 @@ export function AppShell({
   nav,
   shell,
   modules,
+  accountLabel,
 }: {
   children: React.ReactNode;
   userEmail: string;
@@ -243,7 +245,8 @@ export function AppShell({
   language: AppLanguage;
   nav: NavStrings;
   shell: ShellStrings;
-  modules?: { vacationRentals?: boolean };
+  modules?: { vacationRentals?: boolean; kbs?: boolean };
+  accountLabel: string;
 }) {
   const pathname = usePathname();
   const { openWindow } = useWindows();
@@ -264,7 +267,8 @@ export function AppShell({
   // chrome so only the page content shows inside the window.
   const [embedded, setEmbedded] = useState(false);
   const vacationRentals = modules?.vacationRentals === true;
-  const navItems = useMemo(() => buildNav(nav, { vacationRentals }), [nav, vacationRentals]);
+  const kbs = modules?.kbs === true;
+  const navItems = useMemo(() => buildNav(nav, { vacationRentals, kbs }), [nav, vacationRentals, kbs]);
 
   useEffect(() => {
     try {
@@ -325,9 +329,11 @@ export function AppShell({
   }, [preferencesLoaded, sidebarState]);
 
   useEffect(() => {
+    // Until the stored choice is read, the inline script in the layout has
+    // already set the right theme; writing the default here would flash.
+    if (!preferencesLoaded) return;
     document.documentElement.dataset.pmsTheme = theme;
     document.documentElement.dataset.pmsDensity = density;
-    if (!preferencesLoaded) return;
     try {
       window.localStorage.setItem(THEME_KEY, theme);
       window.localStorage.setItem(DENSITY_KEY, density);
@@ -432,7 +438,7 @@ export function AppShell({
           </Link>
 
           <form
-            className="mx-auto hidden w-full max-w-xl md:block"
+            className="mx-auto hidden w-full min-w-0 max-w-xl md:block"
             onSubmit={(event) => {
               event.preventDefault();
             }}
@@ -451,7 +457,7 @@ export function AppShell({
             </div>
           </form>
 
-          <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2 lg:shrink-0">
             <div className="pms-touch-scroll min-w-0 overflow-x-auto overscroll-x-contain">
               <div className="flex min-w-max items-center gap-1.5 sm:gap-2">
                 <button
@@ -475,7 +481,7 @@ export function AppShell({
                       height: 620,
                     });
                   }}
-                  className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
+                  className="hidden h-9 shrink-0 items-center whitespace-nowrap rounded-[10px] bg-[var(--pms-accent-fill)] px-4 text-sm font-semibold leading-none text-white sm:inline-flex"
                 >
                   ＋ {shell.newReservation}
                 </button>
@@ -515,6 +521,14 @@ export function AppShell({
               </div>
             </div>
             <WindowLauncher language={language} />
+            <Link
+              href="/account"
+              title={accountLabel}
+              aria-label={accountLabel}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] text-[var(--pms-text)]"
+            >
+              <UserRound className="h-4 w-4" />
+            </Link>
             <form action={logoutAction} className="shrink-0">
               <button
                 type="submit"
@@ -600,7 +614,7 @@ export function AppShell({
                       {active ? (
                         <span
                           className={cn(
-                            "h-1.5 w-1.5 rounded-sm bg-[var(--pms-accent)]",
+                            "h-1.5 w-1.5 rounded-sm bg-[var(--pms-accent-fill)]",
                             !sidebarExpanded && "lg:absolute lg:right-1.5",
                           )}
                         />

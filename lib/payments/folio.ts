@@ -1,3 +1,7 @@
+import type { AppLanguage } from "@/lib/i18n";
+import { hotelDateOf } from "@/lib/dates/format";
+import { folioEntryNote, folioEntryText } from "@/lib/payments/folio-text";
+import { getPaymentStrings } from "@/lib/payments/i18n";
 import { invoiceBalance, netPaidCents, paymentStatus, type PaymentStatus } from "@/lib/payments/balances";
 import { accommodationIsInvoiced, isAccommodationTwin } from "@/lib/payments/accommodation-twin";
 import type { Invoice, InvoiceItem, Payment } from "@/types/domain";
@@ -32,8 +36,10 @@ export type FolioSummary = {
   currency: string;
 };
 
-export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries = [], currency, invoicedFolioEntryIds }: { invoices: FolioInvoice[]; invoiceItems?: FolioInvoiceItem[]; payments: FolioPayment[]; folioEntries?: FolioEntry[]; currency: string; invoicedFolioEntryIds?: ReadonlySet<string> }): FolioSummary {
+export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries = [], currency, invoicedFolioEntryIds, timezone = "Europe/Vienna", language = "de" }: { invoices: FolioInvoice[]; invoiceItems?: FolioInvoiceItem[]; payments: FolioPayment[]; folioEntries?: FolioEntry[]; currency: string; invoicedFolioEntryIds?: ReadonlySet<string>; timezone?: string; language?: AppLanguage }): FolioSummary {
   const rows: Omit<FolioRow, "balance_cents">[] = [];
+  const words = getPaymentStrings(language);
+  const numberOr = (invoice: FolioInvoice, fallback: string) => (invoice.invoice_number ? `#${invoice.invoice_number}` : fallback);
 
   // Once an issued invoice bills the accommodation, its unlinked folio twin is
   // the same money — printing both charges the guest twice for the room.
@@ -50,7 +56,7 @@ export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries
       id: `folio-${entry.id}`,
       date: entry.posting_date,
       type: entry.entry_type === "charge" ? "folio_charge" : entry.entry_type,
-      description: [entry.description, entry.target_window ? `Window ${entry.target_window}` : null, entry.notes].filter(Boolean).join(" · "),
+      description: [folioEntryText(entry.description, language), entry.target_window && entry.target_window !== "main" ? `${words.folioForm.window} ${entry.target_window}` : null, folioEntryNote(entry.notes)].filter(Boolean).join(" · "),
       debit_cents: credit ? 0 : Math.abs(entry.amount_cents),
       credit_cents: credit ? Math.abs(entry.amount_cents) : 0,
       invoice_id: entry.invoice_id,
@@ -64,16 +70,16 @@ export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries
 
   for (const invoice of invoices) {
     const invoiceCurrency = invoice.currency || currency;
-    const date = (invoice.issued_at ?? invoice.created_at).slice(0, 10);
+    const date = hotelDateOf(invoice.issued_at ?? invoice.created_at, timezone);
     const invoiceItemsForInvoice = itemsByInvoice.get(invoice.id) ?? [];
     if (invoice.type === "credit_note") {
-      rows.push({ id: `invoice-${invoice.id}`, date, type: "credit_note", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Credit note", debit_cents: 0, credit_cents: invoiceItemsForInvoice.length ? 0 : Math.abs(invoice.total_gross_cents), invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+      rows.push({ id: `invoice-${invoice.id}`, date, type: "credit_note", description: numberOr(invoice, words.rowTypes.credit_note), debit_cents: 0, credit_cents: invoiceItemsForInvoice.length ? 0 : Math.abs(invoice.total_gross_cents), invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
       for (const item of invoiceItemsForInvoice) {
         rows.push({ id: `item-${item.id}`, date, type: "invoice_item", description: item.description, debit_cents: Math.max(0, item.line_gross_cents), credit_cents: item.line_gross_cents < 0 ? Math.abs(item.line_gross_cents) : 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
       }
       continue;
     }
-    rows.push({ id: `invoice-${invoice.id}`, date, type: "invoice_charge", description: invoice.invoice_number ? `#${invoice.invoice_number}` : "Draft invoice", debit_cents: invoiceItemsForInvoice.length ? 0 : Math.max(0, invoice.total_gross_cents), credit_cents: 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
+    rows.push({ id: `invoice-${invoice.id}`, date, type: "invoice_charge", description: numberOr(invoice, words.rowStatus.draft), debit_cents: invoiceItemsForInvoice.length ? 0 : Math.max(0, invoice.total_gross_cents), credit_cents: 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
     for (const item of invoiceItemsForInvoice) {
       rows.push({ id: `item-${item.id}`, date, type: "invoice_item", description: item.description, debit_cents: Math.max(0, item.line_gross_cents), credit_cents: item.line_gross_cents < 0 ? Math.abs(item.line_gross_cents) : 0, invoice_id: invoice.id, status: invoice.status, currency: invoiceCurrency });
     }
@@ -84,9 +90,9 @@ export function buildFolio({ invoices, invoiceItems = [], payments, folioEntries
     const isDeposit = payment.type === "charge" && !payment.invoice_id;
     rows.push({
       id: `payment-${payment.id}`,
-      date: String(payment.paid_at).slice(0, 10),
+      date: hotelDateOf(payment.paid_at, timezone),
       type: isRefund ? "refund" : isDeposit ? "deposit" : "payment",
-      description: [payment.reference, payment.notes].filter(Boolean).join(" · ") || payment.method,
+      description: [payment.reference, payment.notes].filter(Boolean).join(" · ") || words.methods[payment.method],
       debit_cents: isRefund ? payment.amount_cents : 0,
       credit_cents: isRefund ? 0 : payment.amount_cents,
       invoice_id: payment.invoice_id,

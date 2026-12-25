@@ -79,11 +79,17 @@ export function formatInvoiceNumber(year: number, counter: number): string {
   return `${year}-${String(counter).padStart(4, "0")}`;
 }
 
+/**
+ * Configured VAT rate for an invoice line kind. The rows arrive in whatever
+ * order the database returns them (an edited row moves), so with several active
+ * rates of one kind the highest wins: "other" holds 20 % and 0 %, and an extra
+ * must never silently be invoiced without VAT.
+ */
 export function resolveTaxRatePercent(
   kind: InvoiceItemKind,
   taxRates: { kind: string; rate_percent: number; is_active: boolean }[],
 ): number | null {
   const targetKind = kind === "extra" ? "other" : kind;
-  const match = taxRates.find((rate) => rate.is_active && rate.kind === targetKind);
-  return match ? Number(match.rate_percent) : null;
+  const matches = taxRates.filter((rate) => rate.is_active && rate.kind === targetKind).map((rate) => Number(rate.rate_percent));
+  return matches.length ? Math.max(...matches) : null;
 }

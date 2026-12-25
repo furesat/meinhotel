@@ -20,6 +20,7 @@ export type WebsiteNav = {
   secondary: WebsiteNavItem[];
   bookHref: string;
   contactHref: string;
+  legalHref: string;
   homeHref: string;
   localeLinks: { locale: WebsiteLocale; href: string; active: boolean }[];
 };
@@ -79,6 +80,7 @@ export function buildNav({
     secondary,
     bookHref: websiteHref(routing, locale, WEBSITE_ROUTES.book),
     contactHref: websiteHref(routing, locale, WEBSITE_ROUTES.contact),
+    legalHref: websiteHref(routing, locale, WEBSITE_ROUTES.legal),
     homeHref: websiteHref(routing, locale, WEBSITE_ROUTES.home),
     localeLinks: locales.map((candidate) => ({
       locale: candidate,

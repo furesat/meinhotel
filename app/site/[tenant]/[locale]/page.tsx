@@ -26,6 +26,7 @@ import {
   TestimonialsSection,
 } from "@/components/website/sections";
 import { JsonLd } from "@/components/website/ui";
+import { getCountryName } from "@/lib/countries";
 import { configText, sectionText } from "@/lib/website/config";
 import { buildHotelJsonLd } from "@/lib/website/seo";
 import { averageRating, storiesOfKind } from "@/lib/website/stories";
@@ -89,7 +90,7 @@ export default async function WebsiteHomePage({ params }: { params: Promise<Para
   const intro = configText(config.content.intro, ctx.locale, config);
   const tagline = configText(config.content.tagline, ctx.locale, config);
   const heroCopy = copy("hero", { headline: config.name, body: tagline });
-  const place = [config.contact.city, config.contact.country].filter(Boolean).join(" · ");
+  const place = [config.contact.city, getCountryName(config.contact.country, ctx.locale)].filter(Boolean).join(" · ");
 
   const stats = config.content.stats
     .map((stat) => ({
@@ -260,7 +261,7 @@ export default async function WebsiteHomePage({ params }: { params: Promise<Para
         address={[
           config.contact.addressLine,
           [config.contact.postalCode, config.contact.city].filter(Boolean).join(" "),
-          config.contact.country,
+          getCountryName(config.contact.country, ctx.locale),
         ].filter((line): line is string => Boolean(line && line.trim()))}
         coordinates={
           config.contact.latitude != null && config.contact.longitude != null
@@ -302,7 +303,7 @@ export default async function WebsiteHomePage({ params }: { params: Promise<Para
       />
 
       {/* 12 — atmosphere */}
-      {gallery.length || !config.brand.heroImages.length ? (
+      {gallery.length ? (
         <MomentsGallery
           eyebrow={copy("moments", { eyebrow: dict.editorial.momentsEyebrow }).eyebrow}
           headline={copy("moments", { headline: dict.editorial.momentsTitle }).headline}

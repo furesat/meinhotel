@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { KeepValuesForm } from "@/components/front-office/keep-values-form";
 import { createReservation, updateReservation } from "@/server/actions/reservations";
 import { reservationStatuses } from "@/types/domain";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function ReservationForm({
   submitLabel,
   compact = false,
   redirectTo,
+  errorTo,
   t,
   boardTypes = [],
   rateTypes = [],
@@ -55,6 +57,8 @@ export function ReservationForm({
   submitLabel: string;
   compact?: boolean;
   redirectTo?: string;
+  /** Where a refused save returns to, so the open form stays open. */
+  errorTo?: string;
   t: Dictionary;
   boardTypes?: DefinitionOption[];
   rateTypes?: DefinitionOption[];
@@ -76,9 +80,10 @@ export function ReservationForm({
   const checkIn = normalizeDateInput(reservation?.check_in ?? defaults?.check_in);
   const checkOut = normalizeDateInput(reservation?.check_out ?? defaults?.check_out, nextDate(checkIn));
   const f = t.reservationForm;
-  return <form id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
+  return <KeepValuesForm id={id} action={action} className={compact ? "grid gap-3" : "grid gap-4 md:grid-cols-4"}>
     {reservation?.id ? <input type="hidden" name="id" value={reservation.id} /> : null}
     {redirectTo ? <input type="hidden" name="redirect_to" value={redirectTo} /> : null}
+    {errorTo ? <input type="hidden" name="error_to" value={errorTo} /> : null}
     <Select name="room_id" label={f.room} defaultValue={reservation?.room_id ?? defaults?.room_id ?? ""}>
       <option value="">{f.selectRoom}</option>
       {rooms.map((room) => <option key={room.id} value={room.id}>{room.number}{room.housekeeping_status === "out_of_order" ? f.outOfOrder : ""}</option>)}
@@ -91,15 +96,15 @@ export function ReservationForm({
     {reservation ? null : <div className={compact ? "" : "md:col-span-4"}><NewGuestRequiredFields req={guestReq} /></div>}
     <Field name="check_in" label={f.arrival} type="date" required defaultValue={checkIn} />
     <Field name="check_out" label={f.departure} type="date" required defaultValue={checkOut} min={nextDate(checkIn)} />
-    <ManagedReferenceField name="board_type_id" entityKey="board_type" label="Board / Pansiyon" options={toRefOptions(boardTypes)} defaultValue={(reservation as any)?.board_type_id ?? (reservation ? "" : resDefaults.boardTypeId ?? "")} />
-    <ManagedReferenceField name="rate_type_id" entityKey="rate_type" label="Rate / Fiyat" options={toRefOptions(rateTypes)} defaultValue={(reservation as any)?.rate_type_id ?? (reservation ? "" : resDefaults.rateTypeId ?? "")} />
+    <ManagedReferenceField name="board_type_id" entityKey="board_type" label={f.board} options={toRefOptions(boardTypes)} defaultValue={(reservation as any)?.board_type_id ?? (reservation ? "" : resDefaults.boardTypeId ?? "")} />
+    <ManagedReferenceField name="rate_type_id" entityKey="rate_type" label={f.rateType} options={toRefOptions(rateTypes)} defaultValue={(reservation as any)?.rate_type_id ?? (reservation ? "" : resDefaults.rateTypeId ?? "")} />
     <Select name="rate_plan_id" label={f.ratePlan} defaultValue={(reservation as any)?.rate_plan_id ?? ""}><option value="">—</option>{ratePlans.map((x) => <option key={x.id} value={x.id}>{[x.code, x.name].filter(Boolean).join(" · ")}</option>)}</Select>
-    <ManagedReferenceField name="agency_id" entityKey="agency" label="Agency / Acente" options={toRefOptions(agencies)} defaultValue={(reservation as any)?.agency_id ?? (reservation ? "" : resDefaults.agencyId ?? "")} />
+    <ManagedReferenceField name="agency_id" entityKey="agency" label={f.agency} options={toRefOptions(agencies)} defaultValue={(reservation as any)?.agency_id ?? (reservation ? "" : resDefaults.agencyId ?? "")} />
     {/* Always rendered — even with zero options — so an authorized user can
         create the FIRST market/segment/source inline (empty-list state, #6). */}
-    <ManagedReferenceField name="market_id" entityKey="market" label="Market / Pazar" required={resRequirements.market && !reservation} options={toRefOptions(markets)} defaultValue={(reservation as any)?.market_id ?? (reservation ? "" : resDefaults.marketId ?? "")} />
-    <ManagedReferenceField name="segment_id" entityKey="segment" label="Segment" required={resRequirements.segment && !reservation} options={toRefOptions(segments)} referenceOptions={{ segment_group: toRefOptions(segmentGroups) }} defaultValue={(reservation as any)?.segment_id ?? (reservation ? "" : resDefaults.segmentId ?? "")} />
-    <ManagedReferenceField name="source_id" entityKey="source_code" label="Source / Kaynak" required={resRequirements.source && !reservation} options={toRefOptions(sources)} defaultValue={(reservation as any)?.source_id ?? (reservation ? "" : resDefaults.sourceId ?? "")} />
+    <ManagedReferenceField name="market_id" entityKey="market" label={f.market} required={resRequirements.market && !reservation} options={toRefOptions(markets)} defaultValue={(reservation as any)?.market_id ?? (reservation ? "" : resDefaults.marketId ?? "")} />
+    <ManagedReferenceField name="segment_id" entityKey="segment" label={f.segment} required={resRequirements.segment && !reservation} options={toRefOptions(segments)} referenceOptions={{ segment_group: toRefOptions(segmentGroups) }} defaultValue={(reservation as any)?.segment_id ?? (reservation ? "" : resDefaults.segmentId ?? "")} />
+    <ManagedReferenceField name="source_id" entityKey="source_code" label={f.source} required={resRequirements.source && !reservation} options={toRefOptions(sources)} defaultValue={(reservation as any)?.source_id ?? (reservation ? "" : resDefaults.sourceId ?? "")} />
 
     <Field name="adults" label={f.adults} type="number" required defaultValue={reservation?.adults ?? defaults?.adults ?? (reservation ? 1 : resDefaults.adults ?? 1)} min={1} step={1} inputMode="numeric" />
     <Field name="children" label={f.children} type="number" required defaultValue={reservation?.children ?? defaults?.children ?? 0} min={0} step={1} inputMode="numeric" />
@@ -108,7 +113,7 @@ export function ReservationForm({
     </Select>
     <div className={compact ? "" : "md:col-span-2"}><Label htmlFor={id ? `${id}-notes` : "res-notes"}>{f.notes}</Label><Input id={id ? `${id}-notes` : "res-notes"} name="notes" defaultValue={reservation?.notes ?? ""} placeholder={f.notesPlaceholder} /></div>
     <div className="flex flex-wrap items-center gap-2"><Button type="submit" className="md:w-fit" disabled={disabled}>{submitLabel}</Button><Button asChild variant="secondary" href="/guests#new-guest">{t.reservationForm.quickCreateGuest}</Button></div>
-  </form>;
+  </KeepValuesForm>;
 }
 
 function Field({ name, label, type = "text", required, defaultValue, min, step, inputMode, placeholder }: { name: string; label: string; type?: string; required?: boolean; defaultValue?: string | number; min?: string | number; step?: string | number; inputMode?: "numeric" | "decimal" | "text"; placeholder?: string }) {

@@ -257,7 +257,7 @@ function previewStub() {
     adultAmountCents: 20000, childAmountCents: 0, boardAmountCents: 0, discountCents: 0,
     taxCents: 0, commissionCents: 0, subtotalCents: 20000, totalForeignCents: 20000,
     totalLocalCents: 20000, childLines: [],
-    candidate: { reason: "agency_linked_contract" as const, agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1" },
+    candidate: { reason: "agency_linked_contract" as const, agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1", code: "SOMMER" },
     warnings: [],
   };
 }

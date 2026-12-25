@@ -1,48 +1,59 @@
-// ISO 3166-1 alpha-2 country codes. Names are not hardcoded: they come from
-// Intl.DisplayNames in the active app language, so the full list stays small
-// and localized automatically. Server-side use only (server components /
-// actions) — client-side Intl output can differ per browser and would break
-// hydration.
+// ISO 3166-1 alpha-2 country codes and their display names. The names are
+// CLDR names frozen into the source, already sorted per language: Node and the
+// browser ship different ICU versions ("Hongkong" vs "Sonderverwaltungsregion
+// Hongkong"), so building the list with Intl.DisplayNames in a client component
+// made the server HTML differ from the client and React threw the page away.
 
 export const ISO_COUNTRY_CODES = [
-  "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AR", "AT", "AU", "AW", "AZ",
-  "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BM", "BN", "BO", "BR",
-  "BS", "BT", "BW", "BY", "BZ", "CA", "CD", "CF", "CG", "CH", "CI", "CL", "CM",
-  "CN", "CO", "CR", "CU", "CV", "CY", "CZ", "DE", "DJ", "DK", "DM", "DO", "DZ",
-  "EC", "EE", "EG", "ER", "ES", "ET", "FI", "FJ", "FM", "FR", "GA", "GB", "GD",
-  "GE", "GH", "GI", "GM", "GN", "GQ", "GR", "GT", "GW", "GY", "HK", "HN", "HR",
-  "HT", "HU", "ID", "IE", "IL", "IN", "IQ", "IR", "IS", "IT", "JM", "JO", "JP",
-  "KE", "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA", "LB",
-  "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY", "MA", "MC", "MD", "ME",
-  "MG", "MH", "MK", "ML", "MM", "MN", "MO", "MR", "MT", "MU", "MV", "MW", "MX",
-  "MY", "MZ", "NA", "NE", "NG", "NI", "NL", "NO", "NP", "NR", "NZ", "OM", "PA",
-  "PE", "PG", "PH", "PK", "PL", "PR", "PT", "PW", "PY", "QA", "RO", "RS", "RU",
-  "RW", "SA", "SB", "SC", "SD", "SE", "SG", "SI", "SK", "SL", "SM", "SN", "SO",
-  "SR", "SS", "ST", "SV", "SY", "SZ", "TD", "TG", "TH", "TJ", "TL", "TM", "TN",
-  "TO", "TR", "TT", "TV", "TW", "TZ", "UA", "UG", "US", "UY", "UZ", "VA", "VC",
-  "VE", "VN", "VU", "WS", "XK", "YE", "ZA", "ZM", "ZW",
+  "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AR", "AS", "AT", "AU", "AW",
+  "AX", "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM",
+  "BN", "BO", "BQ", "BR", "BS", "BT", "BW", "BY", "BZ", "CA", "CC", "CD", "CF",
+  "CG", "CH", "CI", "CK", "CL", "CM", "CN", "CO", "CR", "CU", "CV", "CW", "CX",
+  "CY", "CZ", "DE", "DJ", "DK", "DM", "DO", "DZ", "EC", "EE", "EG", "EH", "ER",
+  "ES", "ET", "FI", "FJ", "FK", "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF",
+  "GG", "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GT", "GU", "GW", "GY",
+  "HK", "HN", "HR", "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IQ", "IR", "IS",
+  "IT", "JE", "JM", "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN", "KP", "KR",
+  "KW", "KY", "KZ", "LA", "LB", "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV",
+  "LY", "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK", "ML", "MM", "MN", "MO",
+  "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX", "MY", "MZ", "NA", "NC",
+  "NE", "NF", "NG", "NI", "NL", "NO", "NP", "NR", "NU", "NZ", "OM", "PA", "PE",
+  "PF", "PG", "PH", "PK", "PL", "PM", "PN", "PR", "PS", "PT", "PW", "PY", "QA",
+  "RE", "RO", "RS", "RU", "RW", "SA", "SB", "SC", "SD", "SE", "SG", "SH", "SI",
+  "SJ", "SK", "SL", "SM", "SN", "SO", "SR", "SS", "ST", "SV", "SX", "SY", "SZ",
+  "TC", "TD", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV",
+  "TW", "TZ", "UA", "UG", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI", "VN",
+  "VU", "WF", "WS", "XK", "YE", "YT", "ZA", "ZM", "ZW",
 ] as const;
 
 export type CountryCode = (typeof ISO_COUNTRY_CODES)[number];
 
-const INTL_LOCALE: Record<string, string> = { de: "de", en: "en", tr: "tr" };
+// Each entry is the two-letter code directly followed by its name.
+const SORTED_NAMES: Record<string, string> = {
+  de: "AFAfghanistan|EGÄgypten|AXÅlandinseln|ALAlbanien|DZAlgerien|ASAmerikanisch-Samoa|VIAmerikanische Jungferninseln|ADAndorra|AOAngola|AIAnguilla|AGAntigua und Barbuda|GQÄquatorialguinea|ARArgentinien|AMArmenien|AWAruba|AZAserbaidschan|ETÄthiopien|AUAustralien|BSBahamas|BHBahrain|BDBangladesch|BBBarbados|BYBelarus|BEBelgien|BZBelize|BJBenin|BMBermuda|BTBhutan|BOBolivien|BABosnien und Herzegowina|BWBotsuana|BRBrasilien|VGBritische Jungferninseln|BNBrunei Darussalam|BGBulgarien|BFBurkina Faso|BIBurundi|CVCabo Verde|CLChile|CNChina|CKCookinseln|CRCosta Rica|CICôte d’Ivoire|CWCuraçao|DKDänemark|DEDeutschland|DMDominica|DODominikanische Republik|DJDschibuti|ECEcuador|SVEl Salvador|EREritrea|EEEstland|SZEswatini|FKFalklandinseln|FOFäröer|FJFidschi|FIFinnland|FRFrankreich|GFFranzösisch-Guayana|PFFranzösisch-Polynesien|GAGabun|GMGambia|GEGeorgien|GHGhana|GIGibraltar|GDGrenada|GRGriechenland|GLGrönland|GPGuadeloupe|GUGuam|GTGuatemala|GGGuernsey|GNGuinea|GWGuinea-Bissau|GYGuyana|HTHaiti|HNHonduras|INIndien|IDIndonesien|IQIrak|IRIran|IEIrland|ISIsland|IMIsle of Man|ILIsrael|ITItalien|JMJamaika|JPJapan|YEJemen|JEJersey|JOJordanien|KYKaimaninseln|KHKambodscha|CMKamerun|CAKanada|BQKaribische Niederlande|KZKasachstan|QAKatar|KEKenia|KGKirgisistan|KIKiribati|CCKokosinseln|COKolumbien|KMKomoren|CGKongo-Brazzaville|CDKongo-Kinshasa|XKKosovo|HRKroatien|CUKuba|KWKuwait|LALaos|LSLesotho|LVLettland|LBLibanon|LRLiberia|LYLibyen|LILiechtenstein|LTLitauen|LULuxemburg|MGMadagaskar|MWMalawi|MYMalaysia|MVMalediven|MLMali|MTMalta|MAMarokko|MHMarshallinseln|MQMartinique|MRMauretanien|MUMauritius|YTMayotte|MXMexiko|FMMikronesien|MCMonaco|MNMongolei|MEMontenegro|MSMontserrat|MZMosambik|MMMyanmar|NANamibia|NRNauru|NPNepal|NCNeukaledonien|NZNeuseeland|NINicaragua|NLNiederlande|NENiger|NGNigeria|NUNiue|KPNordkorea|MPNördliche Marianen|MKNordmazedonien|NFNorfolkinsel|NONorwegen|OMOman|ATÖsterreich|PKPakistan|PSPalästinensische Autonomiegebiete|PWPalau|PAPanama|PGPapua-Neuguinea|PYParaguay|PEPeru|PHPhilippinen|PNPitcairninseln|PLPolen|PTPortugal|PRPuerto Rico|MDRepublik Moldau|RERéunion|RWRuanda|RORumänien|RURussland|SBSalomonen|ZMSambia|WSSamoa|SMSan Marino|STSão Tomé und Príncipe|SASaudi-Arabien|SESchweden|CHSchweiz|SNSenegal|RSSerbien|SCSeychellen|SLSierra Leone|ZWSimbabwe|SGSingapur|SXSint Maarten|SKSlowakei|SISlowenien|SOSomalia|HKSonderverwaltungsregion Hongkong|MOSonderverwaltungsregion Macau|ESSpanien|SJSpitzbergen und Jan Mayen|LKSri Lanka|BLSt. Barthélemy|SHSt. Helena|KNSt. Kitts und Nevis|LCSt. Lucia|MFSt. Martin|PMSt. Pierre und Miquelon|VCSt. Vincent und die Grenadinen|ZASüdafrika|SDSudan|KRSüdkorea|SSSüdsudan|SRSuriname|SYSyrien|TJTadschikistan|TWTaiwan|TZTansania|THThailand|TLTimor-Leste|TGTogo|TKTokelau|TOTonga|TTTrinidad und Tobago|TDTschad|CZTschechien|TNTunesien|TRTürkei|TMTurkmenistan|TCTurks- und Caicosinseln|TVTuvalu|UGUganda|UAUkraine|HUUngarn|UYUruguay|UZUsbekistan|VUVanuatu|VAVatikanstadt|VEVenezuela|AEVereinigte Arabische Emirate|USVereinigte Staaten|GBVereinigtes Königreich|VNVietnam|WFWallis und Futuna|CXWeihnachtsinsel|EHWestsahara|CFZentralafrikanische Republik|CYZypern",
+  en: "AFAfghanistan|AXÅland Islands|ALAlbania|DZAlgeria|ASAmerican Samoa|ADAndorra|AOAngola|AIAnguilla|AGAntigua & Barbuda|ARArgentina|AMArmenia|AWAruba|AUAustralia|ATAustria|AZAzerbaijan|BSBahamas|BHBahrain|BDBangladesh|BBBarbados|BYBelarus|BEBelgium|BZBelize|BJBenin|BMBermuda|BTBhutan|BOBolivia|BABosnia & Herzegovina|BWBotswana|BRBrazil|VGBritish Virgin Islands|BNBrunei|BGBulgaria|BFBurkina Faso|BIBurundi|KHCambodia|CMCameroon|CACanada|CVCape Verde|BQCaribbean Netherlands|KYCayman Islands|CFCentral African Republic|TDChad|CLChile|CNChina|CXChristmas Island|CCCocos (Keeling) Islands|COColombia|KMComoros|CGCongo - Brazzaville|CDCongo - Kinshasa|CKCook Islands|CRCosta Rica|CICôte d’Ivoire|HRCroatia|CUCuba|CWCuraçao|CYCyprus|CZCzechia|DKDenmark|DJDjibouti|DMDominica|DODominican Republic|ECEcuador|EGEgypt|SVEl Salvador|GQEquatorial Guinea|EREritrea|EEEstonia|SZEswatini|ETEthiopia|FKFalkland Islands|FOFaroe Islands|FJFiji|FIFinland|FRFrance|GFFrench Guiana|PFFrench Polynesia|GAGabon|GMGambia|GEGeorgia|DEGermany|GHGhana|GIGibraltar|GRGreece|GLGreenland|GDGrenada|GPGuadeloupe|GUGuam|GTGuatemala|GGGuernsey|GNGuinea|GWGuinea-Bissau|GYGuyana|HTHaiti|HNHonduras|HKHong Kong SAR China|HUHungary|ISIceland|INIndia|IDIndonesia|IRIran|IQIraq|IEIreland|IMIsle of Man|ILIsrael|ITItaly|JMJamaica|JPJapan|JEJersey|JOJordan|KZKazakhstan|KEKenya|KIKiribati|XKKosovo|KWKuwait|KGKyrgyzstan|LALaos|LVLatvia|LBLebanon|LSLesotho|LRLiberia|LYLibya|LILiechtenstein|LTLithuania|LULuxembourg|MOMacao SAR China|MGMadagascar|MWMalawi|MYMalaysia|MVMaldives|MLMali|MTMalta|MHMarshall Islands|MQMartinique|MRMauritania|MUMauritius|YTMayotte|MXMexico|FMMicronesia|MDMoldova|MCMonaco|MNMongolia|MEMontenegro|MSMontserrat|MAMorocco|MZMozambique|MMMyanmar (Burma)|NANamibia|NRNauru|NPNepal|NLNetherlands|NCNew Caledonia|NZNew Zealand|NINicaragua|NENiger|NGNigeria|NUNiue|NFNorfolk Island|KPNorth Korea|MKNorth Macedonia|MPNorthern Mariana Islands|NONorway|OMOman|PKPakistan|PWPalau|PSPalestinian Territories|PAPanama|PGPapua New Guinea|PYParaguay|PEPeru|PHPhilippines|PNPitcairn Islands|PLPoland|PTPortugal|PRPuerto Rico|QAQatar|RERéunion|RORomania|RURussia|RWRwanda|WSSamoa|SMSan Marino|STSão Tomé & Príncipe|SASaudi Arabia|SNSenegal|RSSerbia|SCSeychelles|SLSierra Leone|SGSingapore|SXSint Maarten|SKSlovakia|SISlovenia|SBSolomon Islands|SOSomalia|ZASouth Africa|KRSouth Korea|SSSouth Sudan|ESSpain|LKSri Lanka|BLSt. Barthélemy|SHSt. Helena|KNSt. Kitts & Nevis|LCSt. Lucia|MFSt. Martin|PMSt. Pierre & Miquelon|VCSt. Vincent & Grenadines|SDSudan|SRSuriname|SJSvalbard & Jan Mayen|SESweden|CHSwitzerland|SYSyria|TWTaiwan|TJTajikistan|TZTanzania|THThailand|TLTimor-Leste|TGTogo|TKTokelau|TOTonga|TTTrinidad & Tobago|TNTunisia|TRTürkiye|TMTurkmenistan|TCTurks & Caicos Islands|TVTuvalu|VIU.S. Virgin Islands|UGUganda|UAUkraine|AEUnited Arab Emirates|GBUnited Kingdom|USUnited States|UYUruguay|UZUzbekistan|VUVanuatu|VAVatican City|VEVenezuela|VNVietnam|WFWallis & Futuna|EHWestern Sahara|YEYemen|ZMZambia|ZWZimbabwe",
+  tr: "VIABD Virjin Adaları|AFAfganistan|AXÅland Adaları|DEAlmanya|USAmerika Birleşik Devletleri|ASAmerikan Samoası|ADAndorra|AOAngola|AIAnguilla|AGAntigua ve Barbuda|ARArjantin|ALArnavutluk|AWAruba|AUAvustralya|ATAvusturya|AZAzerbaycan|BSBahamalar|BHBahreyn|BDBangladeş|BBBarbados|EHBatı Sahra|BYBelarus|BEBelçika|BZBelize|BJBenin|BMBermuda|AEBirleşik Arap Emirlikleri|GBBirleşik Krallık|BOBolivya|BABosna-Hersek|BWBotsvana|BRBrezilya|VGBritanya Virjin Adaları|BNBrunei|BGBulgaristan|BFBurkina Faso|BIBurundi|BTButan|CVCabo Verde|KYCayman Adaları|GICebelitarık|DZCezayir|CXChristmas Adası|DJCibuti|CCCocos (Keeling) Adaları|CKCook Adaları|CICôte d’Ivoire|CWCuraçao|TDÇad|CZÇekya|CNÇin|HKÇin Hong Kong ÖİB|MOÇin Makao ÖİB|DKDanimarka|DODominik Cumhuriyeti|DMDominika|ECEkvador|GQEkvator Ginesi|SVEl Salvador|IDEndonezya|EREritre|AMErmenistan|EEEstonya|SZEsvatini|ETEtiyopya|FKFalkland Adaları|FOFaroe Adaları|MAFas|FJFiji|PHFilipinler|PSFilistin Bölgeleri|FIFinlandiya|FRFransa|GFFransız Guyanası|PFFransız Polinezyası|GAGabon|GMGambiya|GHGana|GNGine|GWGine-Bissau|GDGrenada|GLGrönland|GPGuadeloupe|GUGuam|GTGuatemala|GGGuernsey|GYGuyana|ZAGüney Afrika|KRGüney Kore|SSGüney Sudan|GEGürcistan|HTHaiti|HRHırvatistan|INHindistan|NLHollanda|HNHonduras|IQIrak|IRİran|IEİrlanda|ESİspanya|ILİsrail|SEİsveç|CHİsviçre|ITİtalya|ISİzlanda|JMJamaika|JPJaponya|JEJersey|KHKamboçya|CMKamerun|CAKanada|MEKaradağ|BQKarayip Hollandası|QAKatar|KZKazakistan|KEKenya|CYKıbrıs|KGKırgızistan|KIKiribati|COKolombiya|KMKomorlar|CGKongo - Brazavil|CDKongo - Kinşasa|XKKosova|CRKosta Rika|KWKuveyt|KPKuzey Kore|MKKuzey Makedonya|MPKuzey Mariana Adaları|CUKüba|LALaos|LSLesotho|LVLetonya|LRLiberya|LYLibya|LILiechtenstein|LTLitvanya|LBLübnan|LULüksemburg|HUMacaristan|MGMadagaskar|MWMalavi|MVMaldivler|MYMalezya|MLMali|MTMalta|IMMan Adası|MHMarshall Adaları|MQMartinik|MUMauritius|YTMayotte|MXMeksika|EGMısır|FMMikronezya|MNMoğolistan|MDMoldova|MCMonako|MSMontserrat|MRMoritanya|MZMozambik|MMMyanmar (Burma)|NANamibya|NRNauru|NPNepal|NENijer|NGNijerya|NINikaragua|NUNiue|NFNorfolk Adası|NONorveç|CFOrta Afrika Cumhuriyeti|UZÖzbekistan|PKPakistan|PWPalau|PAPanama|PGPapua Yeni Gine|PYParaguay|PEPeru|PNPitcairn Adaları|PLPolonya|PTPortekiz|PRPorto Riko|REReunion|RORomanya|RWRuanda|RURusya|BLSaint Barthelemy|SHSaint Helena|KNSaint Kitts ve Nevis|LCSaint Lucia|MFSaint Martin|PMSaint Pierre ve Miquelon|VCSaint Vincent ve Grenadinler|WSSamoa|SMSan Marino|STSao Tome ve Principe|SNSenegal|SCSeyşeller|RSSırbistan|SLSierra Leone|SGSingapur|SXSint Maarten|SKSlovakya|SISlovenya|SBSolomon Adaları|SOSomali|LKSri Lanka|SDSudan|SRSurinam|SYSuriye|SASuudi Arabistan|SJSvalbard ve Jan Mayen|CLŞili|TJTacikistan|TZTanzanya|THTayland|TWTayvan|TLTimor-Leste|TGTogo|TKTokelau|TOTonga|TTTrinidad ve Tobago|TNTunus|TCTurks ve Caicos Adaları|TVTuvalu|TRTürkiye|TMTürkmenistan|UGUganda|UAUkrayna|OMUmman|UYUruguay|JOÜrdün|VUVanuatu|VAVatikan|VEVenezuela|VNVietnam|WFWallis ve Futuna|YEYemen|NCYeni Kaledonya|NZYeni Zelanda|GRYunanistan|ZMZambiya|ZWZimbabve",
+};
 
-/** Localized [code, name] pairs sorted by display name for <select> options. */
+const cache = new Map<string, [string, string][]>();
+
+/** Localized [code, "Name (CODE)"] pairs sorted by display name for <select> options. */
 export function getCountryOptions(language: string): [string, string][] {
-  const locale = INTL_LOCALE[language] ?? "de";
-  let names: Intl.DisplayNames | null = null;
-  try {
-    names = new Intl.DisplayNames([locale], { type: "region" });
-  } catch {
-    names = null;
+  const key = SORTED_NAMES[language] ? language : "de";
+  let options = cache.get(key);
+  if (!options) {
+    options = SORTED_NAMES[key].split("|").map((entry): [string, string] => {
+      const code = entry.slice(0, 2);
+      return [code, `${entry.slice(2)} (${code})`];
+    });
+    cache.set(key, options);
   }
-  return ISO_COUNTRY_CODES.map((code): [string, string] => {
-    let label: string = code;
-    try {
-      label = names?.of(code) ?? code;
-    } catch {
-      label = code;
-    }
-    return [code, label === code ? code : `${label} (${code})`];
-  }).sort((a, b) => a[1].localeCompare(b[1], locale));
+  return options;
+}
+
+/** Plain localized country name ("Österreich"); unknown codes are returned as they are. */
+export function getCountryName(code: string | null | undefined, language: string): string {
+  if (!code) return "";
+  const match = getCountryOptions(language).find(([candidate]) => candidate === code.trim().toUpperCase());
+  return match ? match[1].slice(0, -5) : code;
 }

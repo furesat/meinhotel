@@ -108,6 +108,21 @@ function uniqueSlug(candidate: string, taken: Set<string>, fallback: string): st
   return slug;
 }
 
+/**
+ * Room types the hotel really has rooms of. New hotels start with a full list of
+ * room types; a guest must not be shown a suite that does not exist. While no
+ * room is linked at all, the list stays as it is.
+ */
+export function roomTypesWithRooms<T extends Record<string, unknown>>(
+  roomTypes: T[],
+  categories: Record<string, unknown>[],
+  rooms: Record<string, unknown>[],
+): T[] {
+  const typeOfCategory = new Map(categories.map((category) => [category.id, category.room_type_id]));
+  const withRooms = new Set(rooms.map((room) => typeOfCategory.get(room.category_id)).filter(Boolean));
+  return withRooms.size ? roomTypes.filter((type) => withRooms.has(type.id)) : roomTypes;
+}
+
 export function buildWebsiteRooms({
   roomTypes,
   content = [],

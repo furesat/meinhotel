@@ -1,9 +1,11 @@
+import { getCountryName } from "@/lib/countries";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { getPaymentStrings } from "@/lib/payments/i18n";
+import { formatHotelDateRange, formatHotelDateTime } from "@/lib/dates/format";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { PrintButton } from "@/components/payments/print-button";
 import { retryPaymentFiscalization } from "@/server/actions/payments";
@@ -31,7 +33,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
   const { data: pData } = await supabase
     .from("payments")
     .select(
-      "*, reservations(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices(id, invoice_number, bill_to_name)",
+      "*, reservations!payments_reservation_id_fkey(id, check_in, check_out, rooms(number), guests(first_name, last_name, company_name)), invoices!payments_invoice_id_fkey(id, invoice_number, bill_to_name)",
     )
     .eq("id", id)
     .eq("hotel_id", hotel.id)
@@ -45,7 +47,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
     : p.invoices?.bill_to_name ?? "—";
   const issuerAddress =
     hotel.legal_address ??
-    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), hotel.country]
+    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), getCountryName(hotel.country, lang)]
       .filter(Boolean)
       .join("\n");
   const signed = p.type === "refund" ? "−" : "";
@@ -74,9 +76,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
           </div>
         </header>
 
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {s.notOfficial}
-        </div>
+        {(p.method === "cash" || p.method === "card") && p.fiscal_status !== "signed" ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            {s.notOfficial}
+          </div>
+        ) : null}
 
         {(p.method === "cash" || p.method === "card") && (p.fiscal_status === "pending" || p.fiscal_status === "failed") ? (
           <form action={retryPaymentFiscalization} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -101,13 +105,13 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         </div>
 
         <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-          <Row label={s.time} value={String(p.paid_at).slice(0, 16).replace("T", " ")} />
+          <Row label={s.time} value={formatHotelDateTime(p.paid_at, hotel.timezone, lang)} />
           <Row label={s.guest} value={guestName} />
           <Row
             label={s.reservation}
             value={
               p.reservations
-                ? `${p.reservations.rooms?.number ? `${s.room} ${p.reservations.rooms.number} · ` : ""}${p.reservations.check_in} – ${p.reservations.check_out}`
+                ? `${p.reservations.rooms?.number ? `${s.room} ${p.reservations.rooms.number} · ` : ""}${formatHotelDateRange(p.reservations.check_in, p.reservations.check_out, lang)}`
                 : "—"
             }
           />

@@ -7,8 +7,8 @@ import type { HkRoom } from "@/lib/housekeeping/room-state";
 import type { HousekeepingStatus } from "@/types/domain";
 
 const buttonTone: Record<HousekeepingStatus, string> = {
-  clean: "data-[active=true]:bg-emerald-600 data-[active=true]:text-white",
-  dirty: "data-[active=true]:bg-orange-600 data-[active=true]:text-white",
+  clean: "data-[active=true]:bg-emerald-700 data-[active=true]:text-white",
+  dirty: "data-[active=true]:bg-orange-700 data-[active=true]:text-white",
   inspected: "data-[active=true]:bg-sky-600 data-[active=true]:text-white",
   out_of_order: "data-[active=true]:bg-rose-600 data-[active=true]:text-white",
 };

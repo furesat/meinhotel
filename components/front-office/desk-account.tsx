@@ -1,4 +1,6 @@
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { DeskProductCharge } from './desk-product-charge';
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { randomUUID } from 'node:crypto';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
@@ -6,6 +8,7 @@ import { requireHotelPermission } from '@/lib/auth/require-permission';
 import { hasPermission } from '@/lib/auth/permissions';
 import { getAppLanguage } from '@/lib/i18n';
 import { fiscalSettings } from '@/lib/fiscalization';
+import { folioEntryText } from '@/lib/payments/folio-text';
 import { deskStrings } from '@/lib/front-office/desk-i18n';
 import { canCompleteDeskCheckout } from '@/lib/front-office/desk';
 import { readAccountSnapshot } from '@/lib/front-office/account-snapshot';
@@ -53,9 +56,9 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
   const needsBillingReview = (account?.unbilled_count ?? 1) > 0 || draft;
   const fmt = (v:number) => formatMoneyCents(v,currency,language);
   return <DeskDialog title={`${r.rooms?.number ?? s.noRoom} · ${guestDisplayName(r.guests)}`} returnTo={returnTo} reservationId={r.id} reviewId={invoiceId} sections={balance ? [...(canCharge ? ['charge' as const] : []), ...(!r.folio_locked && hasPermission(role,'payment.create') && !fiscalPending ? ['payment' as const] : []), 'invoices'] : []}>
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{s.states[r.status]}</span><span className="tabular-nums">{r.check_in} → {r.check_out}</span><span>{r.guests?.phone}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{s.states[r.status]}</span><span className="tabular-nums"><HotelDate value={r.check_in} to={r.check_out} /></span><span>{r.guests?.phone}</span></div>
     {(r.guests?.internal_warning || r.guests?.blacklist || r.notes) && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{s.warning}: {r.guests?.internal_warning || r.notes || s.review}</p>}
-    {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{errorMessage}</p>}
+    {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{translateActionMessage(errorMessage, language)}</p>}
     {r.status === 'confirmed' && hasPermission(role,'reservation.check_in') && <form action={changeReservationStatus}><input type="hidden" name="id" value={r.id}/><input type="hidden" name="status" value="checked_in"/><input type="hidden" name="return_to" value={accountUrl}/><SubmitButton disabled={!r.room_id}>{s.checkIn}</SubmitButton>{!r.room_id && <span className="ml-2 text-sm">{s.noRoom}</span>}</form>}
     {!allowed ? <p>{s.noAccess}</p> : !balance ? <p role="alert" className="bg-red-50 p-3 text-red-900">{s.loadError}</p> : <>
       <section className="rounded-lg border p-3 text-sm" aria-label={s.settlement}>
@@ -94,7 +97,7 @@ export async function DeskAccount({ hotelId, currency, settings, timezone, selec
       {invoiceId && <DeskInvoiceReview hotelId={hotelId} reservationId={r.id} invoiceId={invoiceId} returnTo={accountUrl} role={role}/>}
       <section className="space-y-2 rounded-xl border p-3"><h3 className="font-semibold">{s.folio}</h3>
         {needsBillingReview && <p className="rounded bg-amber-50 p-2 text-xs text-amber-900">{s.billingReview}</p>}
-        {unbilled.slice(0,5).map(e => <div key={e.id} className="flex justify-between gap-2 text-sm"><span>{e.description}</span><span className="whitespace-nowrap tabular-nums">{fmt(e.amount_cents)}</span></div>)}
+        {unbilled.slice(0,5).map(e => <div key={e.id} className="flex justify-between gap-2 text-sm"><span>{folioEntryText(e.description, language)}</span><span className="whitespace-nowrap tabular-nums">{fmt(e.amount_cents)}</span></div>)}
         <div className="flex flex-wrap gap-2"><Link className={link} href={`/reservations?selected=${r.id}&tab=folio`}>{s.folio}</Link>{hasPermission(role,'payment.refund') && <Link className={link + ' text-amber-800'} href={`/reservations?selected=${r.id}&tab=payments#payment-form`}>{s.refund}</Link>}</div>
       </section>
       {r.status === 'checked_in' && hasPermission(role,'reservation.check_out') && <form action={changeReservationStatus} className="space-y-2 rounded-xl border p-3"><p className="text-sm">{balance.open_cents < 0 ? s.credit : balance.open_cents === 0 && !needsBillingReview ? s.ready : s.review}</p><input type="hidden" name="id" value={r.id}/><input type="hidden" name="status" value="checked_out"/><input type="hidden" name="return_to" value={accountUrl}/><SubmitButton disabled={!canCompleteDeskCheckout({status:r.status,balance,billingReview:needsBillingReview,fiscalPending:Boolean(fiscalPending)})}>{s.checkOut}</SubmitButton></form>}

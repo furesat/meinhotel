@@ -1,4 +1,5 @@
 'use client';
+import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from 'next/link';
 import { searchDeskStays } from '@/server/actions/desk-search';
 import { useDeskSearch } from '@/lib/front-office/use-desk-search';
@@ -44,7 +45,7 @@ export function ReceptionDesk({ reservations, today, hotelId, children }: { rese
   }, []);
   return <section className="min-w-0 rounded-xl border border-[var(--pms-border)] bg-[var(--pms-panel)] text-[var(--pms-text)]">
     <header className="flex flex-wrap items-center gap-2 border-b border-[var(--pms-border)] p-3">
-      <h1 className="mr-auto text-lg font-bold">{s.title} <span className="ml-2 text-xs font-normal tabular-nums">{today}</span></h1>
+      <h1 className="mr-auto text-lg font-bold">{s.title} <span className="ml-2 text-xs font-normal tabular-nums"><HotelDate value={today} /></span></h1>
       {hasPermission(role, 'reservation.create') && <Link className={button + ' bg-blue-600 text-white'} href="/reservations?selected=new">+ {s.newReservation}</Link>}
       {hasPermission(role, 'payment.read') && <Link className={button} href="/front-cash">{s.cash} · F7</Link>}
       <button className={button} aria-pressed={planner} onClick={() => setPlanner(!planner)}>{planner ? s.title : s.planner}</button>
@@ -76,7 +77,7 @@ export function ReceptionDesk({ reservations, today, hotelId, children }: { rese
           <tbody>{rows.map(r => <tr key={r.id} className="border-t border-[var(--pms-border)] hover:bg-[var(--pms-card2)]">
             <td className="px-3 py-2 text-base font-bold tabular-nums">{r.rooms?.number ?? s.noRoom}</td>
             <td className="px-3 py-2"><Link data-desk-reservation={r.id} className="font-semibold underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500" href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false}>{guestDisplayName(r.guests)}</Link><span className="ml-2 text-xs text-[var(--pms-text-dim)]">{r.id.slice(0,8)}</span>{(r.guests?.internal_warning || r.guests?.blacklist || r.notes) && <p className="max-w-md truncate text-xs text-amber-700">{s.warning}: {r.guests?.internal_warning || r.notes || s.review}</p>}</td>
-            <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums">{r.check_in}<br/>{r.check_out}</td>
+            <td className="whitespace-nowrap px-3 py-2 text-xs tabular-nums"><HotelDate value={r.check_in} /><br/><HotelDate value={r.check_out} /></td>
             <td className="px-3 py-2"><span className={'rounded px-2 py-1 text-xs font-semibold ' + (r.status === 'checked_in' ? r.check_out <= today ? 'bg-amber-100 text-amber-900' : 'bg-blue-100 text-blue-900' : 'bg-slate-100 text-slate-700')}>{s.states[r.status]}</span></td>
             <td className="px-3 py-2"><Link className={button + ' inline-block whitespace-nowrap'} href={`/reception?filter=${filter}&selected=${r.id}`} scroll={false}>{s.open}</Link></td>
           </tr>)}</tbody>

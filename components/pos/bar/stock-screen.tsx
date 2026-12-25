@@ -16,7 +16,7 @@ export function StockScreen({ ctrl }: { ctrl: BarPosController }) {
   const stock = useMemo(() => getDemoStock(data.language), [data.language]);
   const supplies = useMemo(() => getDemoSupplies(data.language), [data.language]);
   const spritz = data.products.find((product) => product.name === "Aperol Spritz") ?? data.products[0];
-  const salePriceCents = spritz?.priceCents ?? 38000;
+  const salePriceCents = spritz?.priceCents ?? 0;
   const costCents = Math.round(salePriceCents * 0.2854);
   const profitCents = salePriceCents - costCents;
   const margin = salePriceCents > 0 ? ((profitCents / salePriceCents) * 100).toFixed(2) : "0";

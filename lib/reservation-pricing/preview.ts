@@ -36,6 +36,8 @@ export type PreviewCandidate = {
   agencyId: string | null;
   contractId: string | null;
   ratePlanId: string | null;
+  /** Code of the contract or rate plan the price comes from. */
+  code: string | null;
 };
 
 export type PricingPreview = {
@@ -128,6 +130,8 @@ export function summarizePricingPreview(result: CommercialQuoteResult): PricingP
       agencyId: result.trace.agencyId,
       contractId: result.trace.contractId,
       ratePlanId: result.trace.ratePlanId,
+      code: result.candidate.kind === "contract" ? result.candidate.contract.contractCode
+        : result.candidate.kind === "rate_plan" ? result.candidate.ratePlan.code : null,
     },
     warnings: result.restrictions.map((r) => ({ code: r.code, message: r.message, date: r.date })),
   };

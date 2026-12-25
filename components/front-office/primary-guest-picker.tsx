@@ -121,7 +121,6 @@ export const PrimaryGuestPicker = forwardRef<
         onCommitted={onCommitted}
         handleRef={ref}
         fullCardHref={fullCardHref}
-        placeholder="Misafir ara: ad, soyad, e-posta, telefon…"
         testId="primary"
       />
       {error ? <p className="text-xs text-[var(--pms-red)]">{error}</p> : null}

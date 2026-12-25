@@ -1,5 +1,9 @@
 import { NoHotelState } from "@/components/no-hotel-state";
-import { getCurrentHotel } from "@/lib/auth";
+import { getCurrentHotel, getCurrentMembership } from "@/lib/auth";
+import { hasPermission } from "@/lib/auth/permissions";
+import { formatHotelDate } from "@/lib/dates/format";
+import { setupProgress, setupSteps } from "@/lib/onboarding/checklist";
+import { SetupChecklist } from "@/components/onboarding/setup-checklist";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/calendar/date-range";
 import { formatGuestName } from "@/components/front-office-utils";
@@ -26,6 +30,28 @@ function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "—";
   return ((parts[0][0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
+}
+
+/** Open setup steps for owners and managers; null once done, hidden or not allowed. */
+async function loadSetupSteps(hotel: NonNullable<Awaited<ReturnType<typeof getCurrentHotel>>>, roomCount: number, today: string) {
+  const membership = await getCurrentMembership();
+  if (!hasPermission(membership?.role, "view_profile.hotel_manage")) return null;
+  const settings = (hotel.settings ?? {}) as Record<string, unknown>;
+  if (settings.setupListHidden === true) return null;
+  const supabase = await createClient();
+  const [rates, foodTaxes] = await Promise.all([
+    supabase.from("rate_calendar" as never).select("id", { count: "exact", head: true }).eq("hotel_id", hotel.id).gte("date", today),
+    supabase.from("tax_rates").select("rate_percent").eq("hotel_id", hotel.id).eq("kind", "food").eq("is_active", true),
+  ]);
+  // A failed read must not claim that something is missing.
+  if (rates.error) return null;
+  const steps = setupSteps({
+    hotel,
+    roomCount,
+    futureRateCount: rates.count ?? 0,
+    foodTaxPercents: foodTaxes.error ? null : (foodTaxes.data ?? []).map((row) => Number(row.rate_percent)),
+  });
+  return setupProgress(steps).complete ? null : steps;
 }
 
 export default async function DashboardPage() {
@@ -139,7 +165,7 @@ export default async function DashboardPage() {
       initials: initials(guest),
       guest,
       detail: `${r.rooms?.number ? `${t.room} ${r.rooms.number}` : t.roomUnassigned} · ${nights} ${t.nightUnit}`,
-      tag: r.check_in === today ? t.today : r.check_in.slice(5),
+      tag: r.check_in === today ? t.today : formatHotelDate(r.check_in, language),
       tone: r.guests?.vip ? "purple" : "blue",
       vip: Boolean(r.guests?.vip),
       href: `/reservations?selected=${r.id}`,
@@ -272,8 +298,11 @@ export default async function DashboardPage() {
     alerts,
   };
 
+  const steps = await loadSetupSteps(hotel, rooms.length, today);
+
   return (
     <div className="space-y-3">
+      {steps ? <SetupChecklist language={language} steps={steps} /> : null}
       <DashboardScreen
         data={data}
         language={language}

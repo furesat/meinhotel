@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { getCurrentMembership, requireUser } from "@/lib/auth";
+import { hasPermission, type HotelPermission } from "@/lib/auth/permissions";
 import { buildErrorRedirect, buildNoticeRedirect } from "@/lib/url/error-redirect";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,6 +33,20 @@ export function describeDbError(error: { code?: string; message: string }, fallb
     return "A record with these values already exists.";
   }
   return fallback ?? error.message;
+}
+
+/**
+ * Stops a form action before it writes when the role may not do this or the
+ * posted hotel is not the user's. The database refuses such writes too, but an
+ * update it filters out reports no error and would look like a success.
+ */
+export async function requireFormPermission(permission: HotelPermission, errorPath: string, postedHotelId?: string) {
+  const user = await requireUser();
+  const membership = await getCurrentMembership(user.id);
+  if (!membership || (postedHotelId !== undefined && postedHotelId !== membership.hotel.id) || !hasPermission(membership.role, permission)) {
+    actionError(errorPath, "Permission denied.");
+  }
+  return membership;
 }
 
 /**

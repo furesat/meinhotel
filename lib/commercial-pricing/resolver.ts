@@ -181,7 +181,14 @@ function resolvePublicPlan(input: CommercialResolverInput, data: CommercialResol
     const explicitHit = publicPlans.find((p) => p.id === input.explicitRatePlanId);
     if (explicitHit) return explicitHit;
   }
-  return [...publicPlans].sort((a, b) => a.code.localeCompare(b.code))[0] ?? null;
+  // A plan without daily rates for the stay cannot price it, so a plan that has
+  // them goes first. Without loaded rates the order stays by code.
+  const nights = listStayNights(input.checkIn, input.checkOut);
+  const priced = (plan: CommercialRatePlan) => {
+    const dates = new Set((data.rateEngineByPlanId?.[plan.id]?.rateCalendar ?? []).map((row) => row.date));
+    return nights.every((night) => dates.has(night));
+  };
+  return [...publicPlans].sort((a, b) => Number(priced(b)) - Number(priced(a)) || a.code.localeCompare(b.code))[0] ?? null;
 }
 
 /** Validate an explicitly chosen price code: it must exist, be active, and be

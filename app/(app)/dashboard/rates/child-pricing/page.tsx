@@ -4,10 +4,12 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { rateManagementStrings } from "@/lib/rates/management-i18n";
+import { RatesHeader, type RateSearchParams } from "@/components/rates/rates-header";
 
 const pricingTypes = ["FREE", "FIXED", "PERCENTAGE_OF_ADULT_EXTRA", "PERCENTAGE_OF_BASE_RATE", "MEAL_ONLY"] as const;
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: RateSearchParams }) {
+  const params = await searchParams;
   const language = await getAppLanguage();
   const t = rateManagementStrings[language].children;
   const user = await requireUser();
@@ -23,7 +25,7 @@ export default async function Page() {
     : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">{t.title}</h1>
+      <RatesHeader language={language} title={t.title} params={params} />
       <form action={createChildPricingRule} className="grid gap-3 rounded-xl border bg-white p-4 md:grid-cols-4">
         <select name="rate_plan_id" className="input">
           {(plans.data ?? []).map((p: any) => <option key={p.id} value={p.id}>{p.code}</option>)}

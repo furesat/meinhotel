@@ -94,10 +94,11 @@ test("the selected agency/contract/price-code trace and warnings are surfaced", 
   const preview = summarizePricingPreview(result({
     available: false,
     trace: { agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1", reason: "agency_linked_contract" },
+    candidate: { kind: "contract", tier: 3, reason: "agency_linked_contract", contract: { contractCode: "SOMMER" } as never },
     restrictions: [{ code: "NO_CONTRACT_RATE", message: "No approved contract rate for 2026-06-02.", date: "2026-06-02" }],
   }));
   assert.equal(preview.available, false);
-  assert.deepEqual(preview.candidate, { reason: "agency_linked_contract", agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1" });
+  assert.deepEqual(preview.candidate, { reason: "agency_linked_contract", agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1", code: "SOMMER" });
   assert.equal(preview.warnings.length, 1);
   assert.equal(preview.warnings[0].code, "NO_CONTRACT_RATE");
   assert.equal(preview.warnings[0].date, "2026-06-02");

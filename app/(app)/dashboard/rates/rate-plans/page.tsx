@@ -4,6 +4,7 @@ import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage } from "@/lib/i18n";
 import { rateManagementStrings } from "@/lib/rates/management-i18n";
+import { RatesHeader, type RateSearchParams } from "@/components/rates/rates-header";
 
 export async function generateMetadata() {
   const language = await getAppLanguage();
@@ -13,7 +14,8 @@ export async function generateMetadata() {
 const FIELD = "h-10 w-full rounded-xl border bg-white px-3 text-sm";
 const MEALS = ["RO", "BB", "HB", "FB", "AI"] as const;
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: RateSearchParams }) {
+  const params = await searchParams;
   const language = await getAppLanguage();
   const t = rateManagementStrings[language].plans;
   const user = await requireUser();
@@ -35,19 +37,13 @@ export default async function Page() {
   };
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{t.title}</h1>
-          <p className="text-sm text-gray-600">
-            {t.subtitle}
-          </p>
-        </div>
+      <RatesHeader language={language} title={t.title} subtitle={t.subtitle} params={params}>
         <form action={syncRoomTypesFromCategories}>
           <button className="rounded-xl border bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50">
             {t.sync(unlinkedCategories.length)}
           </button>
         </form>
-      </div>
+      </RatesHeader>
 
       <form action={createRatePlan} className="grid gap-3 rounded-xl border bg-white p-4 md:grid-cols-3 lg:grid-cols-4">
         <label className="text-sm">{t.name}<input name="name" required placeholder="Best Available Rate" className={FIELD} /></label>

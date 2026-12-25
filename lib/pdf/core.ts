@@ -2,29 +2,56 @@ import { type PDFFont } from "pdf-lib";
 
 // Shared low-level helpers for server-side PDF rendering with pdf-lib.
 //
-// StandardFonts use WinAnsi (CP1252) encoding, which covers German diacritics
-// and the euro sign but not Turkish-specific letters; sanitizeWinAnsi keeps the
-// renderer from throwing on those by transliterating / replacing.
+// StandardFonts use WinAnsi (CP1252) encoding: Latin-1 plus the 27 characters
+// below (euro sign, dashes, typographic quotes, Š/Ž/Œ …). Guests from the
+// neighbouring countries carry letters outside of it (Dvořák, Łukasz, Szűcs,
+// Đorđević, Yıldız); those keep their base letter instead of turning into "?".
 
-const TURKISH_MAP: Record<string, string> = {
-  ş: "s",
-  Ş: "S",
-  ğ: "g",
-  Ğ: "G",
+const CP1252_EXTRA = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ");
+
+const LETTER_MAP: Record<string, string> = {
   ı: "i",
   İ: "I",
+  ł: "l",
+  Ł: "L",
+  đ: "d",
+  Đ: "D",
+  ħ: "h",
+  Ħ: "H",
+  ŧ: "t",
+  Ŧ: "T",
+  ŋ: "n",
+  Ŋ: "N",
+  ẞ: "SS",
+  "\u2212": "-", // minus sign
+  "\u2011": "-", // non-breaking hyphen
+  "\u202f": " ", // narrow no-break space (Intl money output)
+  "\u2009": " ",
+  "→": "->",
+  "≤": "<=",
+  "≥": ">=",
+};
+
+const isWinAnsi = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0;
+  return (code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || ch === "\n" || CP1252_EXTRA.has(ch);
 };
 
 export function sanitizeWinAnsi(text: string): string {
   let out = "";
-  for (const ch of text) {
-    if (TURKISH_MAP[ch]) {
-      out += TURKISH_MAP[ch];
+  for (const ch of text.normalize("NFC")) {
+    if (isWinAnsi(ch)) {
+      out += ch;
       continue;
     }
-    const code = ch.codePointAt(0) ?? 0;
-    if (code <= 0xff || ch === "€") out += ch;
-    else out += "?";
+    const mapped = LETTER_MAP[ch];
+    if (mapped !== undefined) {
+      out += mapped;
+      continue;
+    }
+    // ř → r + combining caron → r
+    const base = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    out += base && [...base].every(isWinAnsi) ? base : ch === "\t" || ch === "\r" ? " " : "?";
   }
   return out;
 }

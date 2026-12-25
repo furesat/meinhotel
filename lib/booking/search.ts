@@ -6,6 +6,8 @@
 //     child pricing, promotions, taxes)
 // and returns the sellable options, honoring the hotel's live online settings.
 
+import { rateEngineNightToAutomaticInput, type AutomaticNightInput } from "@/lib/reservation-pricing/calculate";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { buildAriSnapshot } from "@/lib/google-hotels/ari";
 import { fetchInventoryReservations } from "@/lib/booking/reservation-inventory";
 import { outOfOrderRangesByRoom, type RoomBlock } from "@/lib/housekeeping/room-blocks";
@@ -46,6 +48,8 @@ export type BookingOption = {
   totalCents: number;
   currency: string;
   taxCents: number;
+  /** The same total night by night; it becomes the price of the PMS reservation. */
+  nightly: AutomaticNightInput[];
   refundable: boolean;
   /** Free-text policy of the rate plan, shown before the guest pays. */
   cancellationPolicy: string | null;
@@ -64,12 +68,14 @@ export async function searchBookingOptions(
       db.from("rooms").select("id, category_id, housekeeping_status").eq("hotel_id", hotel.id),
       fetchInventoryReservations(db, hotel.id, input.checkIn, input.checkOut),
       db.from("rate_plans").select("*").eq("hotel_id", hotel.id).eq("active", true),
-      db
+      fetchAllRows<any>((from, to) => db
         .from("rate_calendar")
         .select("*")
         .eq("hotel_id", hotel.id)
         .gte("date", input.checkIn)
-        .lt("date", input.checkOut),
+        .lt("date", input.checkOut)
+        .order("id")
+        .range(from, to)),
       db.from("age_bands").select("*").eq("hotel_id", hotel.id).order("sort_order"),
       db.from("child_pricing_rules").select("*").eq("hotel_id", hotel.id).eq("active", true),
       db.from("promotion_rules").select("*").eq("hotel_id", hotel.id).eq("active", true),
@@ -174,6 +180,7 @@ export async function searchBookingOptions(
         totalCents: quote.totalCents,
         currency: quote.currency || hotel.currency,
         taxCents: quote.taxCents,
+        nightly: quote.nights.map(rateEngineNightToAutomaticInput),
         refundable: Boolean(plan.is_refundable),
         cancellationPolicy: (plan.cancellation_policy as string | null) ?? null,
       });

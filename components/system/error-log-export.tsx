@@ -1,5 +1,9 @@
 "use client";
 
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { formatHotelDateTime } from "@/lib/dates/format";
+import { systemHealthStrings } from "@/lib/system-health-i18n";
+
 type ErrorLogRow = {
   id: string;
   user_id: string | null;
@@ -16,13 +20,20 @@ type ErrorLogRow = {
 
 type Props = {
   rows: ErrorLogRow[];
+  timezone: string;
 };
 
+const PREVIEW = 8;
+
 function csvCell(value: string | null) {
-  return `"${String(value ?? "").replaceAll('"', '""')}"`;
+  // A leading = + - @ would run as a formula when the file is opened in Excel.
+  const text = String(value ?? "").replace(/^(?=[=+\-@\t\r])/, "'");
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function ErrorLogExport({ rows }: Props) {
+export function ErrorLogExport({ rows, timezone }: Props) {
+  const language = useAppLanguage();
+  const t = systemHealthStrings[language];
   function exportCsv() {
     const headers = ["created_at", "error_type", "menu_context", "route_path", "page_url", "component_context", "user_id", "message", "stack_trace", "user_agent"];
     const lines = [
@@ -44,41 +55,37 @@ export function ErrorLogExport({ rows }: Props) {
     <div className="rounded-3xl border border-neutral-800 bg-neutral-900 p-6 text-neutral-100 shadow-2xl shadow-black/20">
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.35em] text-neutral-500">System Health</p>
-          <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">System Health &amp; Error Logs</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-400">
-            Export and inspect the latest 1000 captured UI, API, authentication, server-action, validation, and state errors for incident analysis. Swipe horizontally on mobile to see every detail.
-          </p>
+          <h2 className="text-2xl font-semibold tracking-tight text-white">{t.title}</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-neutral-400">{t.intro}</p>
         </div>
         <button
           type="button"
           onClick={exportCsv}
-          className="h-11 rounded-xl bg-white px-5 text-sm font-semibold text-neutral-950 transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-11 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={!rows.length}
-        >
-          Export Error Logs (.XLSX/.CSV)
-        </button>
+        >{t.export}</button>
       </div>
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-neutral-800 [-webkit-overflow-scrolling:touch]" aria-label="Scrollable system error log table">
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-neutral-800 [-webkit-overflow-scrolling:touch]" aria-label={t.table}>
         <table className="w-full min-w-[1280px] text-left text-sm">
-          <thead className="bg-neutral-950 text-xs uppercase tracking-[0.2em] text-neutral-500">
-            <tr><th className="p-3">Time</th><th className="p-3">Type</th><th className="p-3">Menu</th><th className="p-3">Link</th><th className="p-3">Context</th><th className="p-3">Message</th><th className="p-3">Stack / details</th></tr>
+          <thead className="bg-neutral-950 text-xs uppercase tracking-[0.2em] text-neutral-400">
+            <tr>{Object.values(t.columns).map((label) => <th key={label} className="p-3">{label}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-neutral-800 bg-neutral-900">
-            {rows.slice(0, 8).map((row) => (
+            {rows.slice(0, PREVIEW).map((row) => (
               <tr key={row.id} className="text-neutral-300">
-                <td className="p-3 text-xs text-neutral-500">{new Date(row.created_at).toLocaleString()}</td>
+                <td className="p-3 text-xs text-neutral-400">{formatHotelDateTime(row.created_at, timezone, language)}</td>
                 <td className="p-3"><span className="rounded-full border border-neutral-700 px-2 py-1 text-xs text-neutral-200">{row.error_type}</span></td>
                 <td className="max-w-[180px] p-3 font-medium text-neutral-300">{row.menu_context ?? "—"}</td>
                 <td className="max-w-[260px] break-words p-3 text-xs text-neutral-400">{row.route_path ?? row.page_url ?? "—"}</td>
                 <td className="max-w-[220px] p-3 text-neutral-400">{row.component_context ?? "—"}</td>
                 <td className="max-w-sm whitespace-normal p-3 leading-5">{row.message}</td>
-                <td className="max-w-md whitespace-pre-wrap p-3 text-xs leading-5 text-neutral-500">{row.stack_trace ?? "—"}</td>
+                <td className="max-w-md whitespace-pre-wrap p-3 text-xs leading-5 text-neutral-400">{row.stack_trace ?? "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!rows.length ? <p className="p-4 text-sm text-neutral-500">No system errors have been logged yet.</p> : null}
+        {!rows.length ? <p className="p-4 text-sm text-neutral-400">{t.empty}</p> : null}
+        {rows.length > PREVIEW ? <p className="p-4 text-sm text-neutral-400">{t.latest.replace("{{count}}", String(PREVIEW))}</p> : null}
       </div>
     </div>
   );

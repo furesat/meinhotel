@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
+import { CountrySelect } from "@/components/geo/country-select";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -18,7 +20,7 @@ import { completeGuestCard, createGuestCardForStayGuestAction, verifyGuestCard }
 
 type PageProps = { params: Promise<{ id: string }> };
 
-export default async function RoomDetailPage({ params }: PageProps) {
+export default async function RoomDetailPage({ params, searchParams }: PageProps & { searchParams: Promise<FeedbackParams> }) {
   const { id } = await params;
   const language = await getAppLanguage();
   const ui = roomDetailStrings[language];
@@ -48,6 +50,7 @@ export default async function RoomDetailPage({ params }: PageProps) {
 
   return (
     <div className="space-y-5">
+      <ActionFeedback params={await searchParams} />
       <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{ui.eyebrow}</p>
@@ -185,7 +188,7 @@ function AddGuestPanel({
             <input name="phone" placeholder={ui.phone} className="h-10 rounded-xl border px-3 text-sm" />
             <input name="email" type="email" placeholder={ui.email} className="h-10 rounded-xl border px-3 text-sm" />
             <input name="date_of_birth" type="date" className="h-10 rounded-xl border px-3 text-sm" />
-            <input name="nationality" placeholder={ui.nationality} className="h-10 rounded-xl border px-3 text-sm" />
+            <CountrySelect name="nationality" label={ui.nationality} placeholder={ui.nationality} className="h-10 rounded-xl border bg-white px-3 text-sm" />
           </div>
           <OccupantFields roomStay={roomStay} ui={ui} />
           <Button type="submit">{ui.createAndAdd}</Button>

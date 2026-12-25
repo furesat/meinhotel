@@ -1,8 +1,11 @@
+import { countryLabel } from "@/lib/geo/countries";
 import { NextResponse } from "next/server";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { getAppLanguage } from "@/lib/i18n";
+import { documentLocale, resolveDocumentLanguage } from "@/lib/invoices/document";
+import { formatHotelDate } from "@/lib/dates/format";
 import { getPaymentStrings } from "@/lib/payments/i18n";
+import { hotelToday } from "@/lib/front-office/metrics";
 import { nightsBetween } from "@/lib/dates";
 import { buildFolio, type FolioEntry, type FolioInvoice, type FolioInvoiceItem, type FolioPayment } from "@/lib/payments/folio";
 import { renderFolioPdf, type FolioPdfLabels } from "@/lib/payments/folio-pdf";
@@ -75,11 +78,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const folioEntries = (entriesData ?? []) as FolioEntry[];
   const invoicedFolioEntryIds = await loadInvoicedFolioEntryIds(supabase, hotel.id, invoices);
-  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency, invoicedFolioEntryIds });
 
-  const language = await getAppLanguage();
+  const language = resolveDocumentLanguage(new URL(request.url).searchParams.get("lang"), hotel.default_language);
+  const folio = buildFolio({ invoices, invoiceItems, payments, folioEntries, currency: hotel.currency, invoicedFolioEntryIds, timezone: hotel.timezone, language });
   const s = getPaymentStrings(language);
-  const locale = language === "tr" ? "tr-TR" : language === "en" ? "en-GB" : "de-AT";
+  const locale = documentLocale(language);
 
   const guest = (reservation.guests ?? null) as Record<string, string | null> | null;
   const guestName = guest
@@ -87,7 +90,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     : "—";
   const guestAddress = guest
     ? guest.billing_address ||
-      [guest.address_line, [guest.zip, guest.city].filter(Boolean).join(" "), guest.country]
+      [guest.address_line, [guest.zip, guest.city].filter(Boolean).join(" "), countryLabel(guest.country, language)]
         .filter(Boolean)
         .join("\n")
     : null;
@@ -95,7 +98,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const labels: FolioPdfLabels = {
     title: s.accountStatement,
-    internalNote: `${s.notOfficial} ${s.fiscalDetails}`,
+    internalNote: s.folioNote,
     guest: s.guest,
     reservation: s.reservation,
     room: s.room,
@@ -146,6 +149,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     labels,
     locale,
     documentType,
+    generatedOn: hotelToday(hotel.timezone),
+    formatDate: (value) => formatHotelDate(value, language),
   });
 
   const filename = `${documentType}-${room?.number ? `${room.number}-` : ""}${id.slice(0, 8)}.pdf`;

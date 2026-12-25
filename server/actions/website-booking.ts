@@ -27,6 +27,7 @@ import { readReservationDefaults } from "@/lib/front-office/reservation-defaults
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { sendMail } from "@/lib/mail/send";
 import {
+  bookingMailLocale,
   buildGuestConfirmation,
   buildHotelNotification,
   resolveHotelRecipient,
@@ -104,7 +105,7 @@ export type WebsiteQuoteResult =
   | { ok: false; error: BookingActionError; issue?: BookingWindowIssue };
 
 export type WebsiteBookingResult =
-  | { ok: true; reference: string; token: string; duplicate: boolean }
+  | { ok: true; reference: string; token: string; duplicate: boolean; mailSent: boolean }
   | { ok: false; error: BookingActionError; issue?: BookingWindowIssue };
 
 type PreparedSearch = {
@@ -319,7 +320,7 @@ export async function confirmWebsiteBooking(raw: unknown): Promise<WebsiteBookin
 
   const quoted = quoteFor({ prepared: prepared.prepared, input, extraLines: lines, paymentMode: mode.mode });
   if (!quoted.ok) return quoted;
-  const { quote } = quoted;
+  const { quote, option } = quoted;
 
   // Defense in depth: the rate plan must belong to THIS hotel and be sellable in
   // the online agency's context (the search gate already enforces both).
@@ -347,6 +348,14 @@ export async function confirmWebsiteBooking(raw: unknown): Promise<WebsiteBookin
     child_ages: input.child_ages,
     total_cents: quote.room.unitTotalCents,
     tax_cents: Math.round(quote.room.taxCents / Math.max(1, input.rooms)),
+    // The accepted price per night, stored with the reservation by the RPC.
+    nights: option.nightly.map((night) => ({
+      stay_date: night.date,
+      original_base_cents: night.baseCents,
+      discount_cents: night.discountCents ?? 0,
+      tax_cents: night.taxCents ?? 0,
+      final_cents: night.finalCents,
+    })),
   }));
 
   const { data, error } = await db.rpc("create_website_booking", {
@@ -405,6 +414,7 @@ export async function confirmWebsiteBooking(raw: unknown): Promise<WebsiteBookin
   const reference = String(data.reference);
   const token = String(data.token);
   const duplicate = data.duplicate === true;
+  let mailSent = false;
 
   if (!duplicate) {
     // Confirmation to the guest + notification to the hotel's reservation inbox.
@@ -441,14 +451,15 @@ export async function confirmWebsiteBooking(raw: unknown): Promise<WebsiteBookin
         bookingUrl: origin ? `${origin}/hotel/${tenant.config.slug}/${input.locale}/booking/${token}` : null,
       };
       const hotelRecipient = resolveHotelRecipient(tenant.hotel.settings, tenant.hotel.contact_email ?? null);
-      await sendMail({ to: input.email, ...buildGuestConfirmation(emailData), replyTo: hotelRecipient });
+      const guestMail = await sendMail({ to: input.email, ...buildGuestConfirmation(emailData, bookingMailLocale(input.locale)), replyTo: hotelRecipient });
+      mailSent = guestMail.sent;
       if (hotelRecipient) {
-        await sendMail({ to: hotelRecipient, ...buildHotelNotification(emailData), replyTo: input.email });
+        await sendMail({ to: hotelRecipient, ...buildHotelNotification(emailData, bookingMailLocale(tenant.config.defaultLocale)), replyTo: input.email });
       }
     } catch {
       // Intentionally swallowed: see above.
     }
   }
 
-  return { ok: true, reference, token, duplicate };
+  return { ok: true, reference, token, duplicate, mailSent };
 }

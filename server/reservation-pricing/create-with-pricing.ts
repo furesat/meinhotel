@@ -13,7 +13,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { buildReservationPricingInput, type PricingOccupant } from "@/lib/reservation-pricing/pricing-input";
 import { loadCommercialResolverData } from "@/server/reservation-pricing/commercial-data";
-import { calculateCommercialQuote } from "@/lib/commercial-pricing/night-calc";
+import { calculateCommercialQuote, onlyLacksPrice } from "@/lib/commercial-pricing/night-calc";
 import { buildCommercialPricingSave, type CommercialSavePayload } from "@/lib/reservation-pricing/commercial-save";
 import { summarizePricingPreview, type PricingPreview } from "@/lib/reservation-pricing/preview";
 import { resolvePrimaryStayNationality } from "@/lib/front-office/pricing-policy";
@@ -99,10 +99,10 @@ export async function resolveQuoteForNewReservation(
   });
   if (!built.ok) throw new CommercialPricingError(built.code, built.detail);
 
-  const data = await loadCommercialResolverData(supabase, hotel.id, intent.agencyId);
+  const data = await loadCommercialResolverData(supabase, hotel.id, intent.agencyId, built.built.input);
   const quote = calculateCommercialQuote(built.built.input, data);
   // No commercial price configured → the caller falls back to the plain create.
-  if (quote.trace.reason === "no_price") return null;
+  if (quote.trace.reason === "no_price" || onlyLacksPrice(quote)) return null;
   if (!quote.available) {
     throw new CommercialPricingError("quote_unavailable", { restrictions: quote.restrictions.map((r) => r.code) });
   }

@@ -133,10 +133,25 @@ const groups: Record<AppLanguage, Record<ReservationCommandGroup, string>> = {
 };
 
 const misc = {
-  de: { noActions: "Keine passende Aktion." },
-  en: { noActions: "No available action." },
-  tr: { noActions: "Uygun işlem yok." },
-} satisfies Record<AppLanguage, { noActions: string }>;
+  de: {
+    noActions: "Keine passende Aktion.",
+    deletePrompt: "Zum endgültigen Löschen bitte diesen Text genau so eingeben:",
+    csvFile: "reservierungen.csv",
+    csvColumns: ["ID", "Gast", "Zimmer", "Anreise", "Abreise", "Nächte", "Status", "Kanal", "Saldo (Cent)"],
+  },
+  en: {
+    noActions: "No available action.",
+    deletePrompt: "To delete permanently, type this text exactly:",
+    csvFile: "reservations.csv",
+    csvColumns: ["ID", "Guest", "Room", "Arrival", "Departure", "Nights", "Status", "Channel", "Balance (cents)"],
+  },
+  tr: {
+    noActions: "Uygun işlem yok.",
+    deletePrompt: "Bu rezervasyonu kalıcı olarak silmek için onay metnini birebir yazın:",
+    csvFile: "rezervasyonlar.csv",
+    csvColumns: ["ID", "Misafir", "Oda", "Giriş", "Çıkış", "Gece", "Durum", "Kanal", "Bakiye (cent)"],
+  },
+} satisfies Record<AppLanguage, { noActions: string; deletePrompt: string; csvFile: string; csvColumns: string[] }>;
 
 export function reservationCommandText(language: AppLanguage, id: string, fallback: CommandText): CommandText {
   return commands[language][id] ?? fallback;
@@ -150,6 +165,8 @@ const reasons: Record<AppLanguage, Record<string, string>> = {
   de: {
     "Check-in yalnızca onaylı rezervasyonlar için yapılabilir.": "Check-in ist nur für bestätigte Reservierungen möglich.",
     "Check-in için önce oda atayın.": "Vor dem Check-in zuerst ein Zimmer zuweisen.",
+    "Check-in en erken giriş gününde yapılabilir. Erken gelişte önce giriş tarihini değiştirin.": "Check-in ist frühestens am Anreisetag möglich. Bei früherer Ankunft zuerst das Anreisedatum ändern.",
+    "No-show en erken giriş gününde işaretlenebilir.": "No-Show ist frühestens am Anreisetag möglich.",
     "Check-out yalnızca konaklayan rezervasyon için yapılabilir.": "Check-out ist nur für eingecheckte Reservierungen möglich.",
     "Folyo kilitli — önce kilidi açın.": "Das Folio ist gesperrt. Bitte zuerst entsperren.",
     "Bu rezervasyon kalıcı olarak silinemez. İptal işlemini kullanın.": "Diese Reservierung kann nicht endgültig gelöscht werden. Bitte stornieren.",
@@ -157,6 +174,8 @@ const reasons: Record<AppLanguage, Record<string, string>> = {
   en: {
     "Check-in yalnızca onaylı rezervasyonlar için yapılabilir.": "Check-in is only available for confirmed reservations.",
     "Check-in için önce oda atayın.": "Assign a room before check-in.",
+    "Check-in en erken giriş gününde yapılabilir. Erken gelişte önce giriş tarihini değiştirin.": "Check-in is possible from the arrival date. For an early arrival, change the arrival date first.",
+    "No-show en erken giriş gününde işaretlenebilir.": "A no-show can be marked from the arrival date.",
     "Check-out yalnızca konaklayan rezervasyon için yapılabilir.": "Check-out is only available for in-house reservations.",
     "Folyo kilitli — önce kilidi açın.": "The folio is locked. Unlock it first.",
     "Bu rezervasyon kalıcı olarak silinemez. İptal işlemini kullanın.": "This reservation cannot be permanently deleted. Use cancellation instead.",

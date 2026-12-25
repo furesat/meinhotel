@@ -33,6 +33,7 @@ export const WEBSITE_ROUTES = {
   journey: "/journey",
   faq: "/faq",
   book: "/book",
+  legal: "/legal",
   booking: (token: string) => `/booking/${encodeURIComponent(token)}`,
   page: (slug: string) => `/p/${encodeURIComponent(slug)}`,
 } as const;

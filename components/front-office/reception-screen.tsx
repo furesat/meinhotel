@@ -1,5 +1,8 @@
 "use client";
 
+import { formatHotelDate, formatHotelDateRange } from "@/lib/dates/format";
+import { HotelDate } from "@/components/i18n/hotel-date";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
@@ -438,7 +441,7 @@ export function ReceptionScreen({
     >
       <div className="flex h-full flex-col">
         {offline ? (
-          <div className="shrink-0 bg-[var(--pms-red)] px-4 py-2 text-sm font-semibold text-white">
+          <div className="shrink-0 bg-rose-700 px-4 py-2 text-sm font-semibold text-white">
             {ui.offline}
           </div>
         ) : null}
@@ -497,7 +500,7 @@ export function ReceptionScreen({
                     : "text-[var(--pms-text)]",
                 )}
               >
-                <span className="h-2 w-2 rounded-sm bg-[var(--pms-accent)]" />
+                <span className="h-2 w-2 rounded-sm bg-[var(--pms-accent-fill)]" />
                 <span className="flex-1">{label}</span>
                 <span className="text-[11px] text-[var(--pms-text-dim)]">
                   {count}
@@ -589,7 +592,7 @@ export function ReceptionScreen({
                     period === 7 && "sm:hidden",
                     (period === 30 || period === 45 || period === 50) && "hidden sm:inline-block",
                     daysInView === period
-                      ? "bg-[var(--pms-accent)] text-white"
+                      ? "bg-[var(--pms-accent-fill)] text-white"
                       : "border border-[var(--pms-border)] text-[var(--pms-text-dim)]",
                   )}
                 >
@@ -1035,7 +1038,7 @@ function Timeline({
         }));
         onPlacementMessage(ui.reservationUpdated);
       } else {
-        onPlacementMessage(result.error ?? ui.updateFailed);
+        onPlacementMessage(translateActionMessage(result.error, language) ?? ui.updateFailed);
       }
       scheduleClearMsg();
       return result.ok;
@@ -1186,10 +1189,10 @@ function Timeline({
                   onDragEnd={() => setAssigningReservationId(null)}
                   onClick={() => onSelect(reservation.id)}
                   className="box-border flex min-w-[190px] max-w-[240px] items-center justify-between gap-2 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] px-3 py-2 text-left text-xs shadow-sm hover:brightness-110"
-                  title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
+                  title={`${formatGuestName(reservation.guests)} · ${formatHotelDateRange(reservation.check_in, reservation.check_out, language)}`}
                 >
                   <span className="min-w-0 truncate font-semibold">{formatGuestName(reservation.guests)}</span>
-                  <span className="shrink-0 text-[var(--pms-text-dim)]">{reservation.check_in}</span>
+                  <span className="shrink-0 text-[var(--pms-text-dim)]"><HotelDate value={reservation.check_in} /></span>
                 </button>
               ))
             ) : (
@@ -1603,7 +1606,8 @@ function ReservationBar({
   laneGeometry: (element: HTMLElement) => TimelineGeometry;
   highlighted?: boolean;
 }) {
-  const ui = receptionStrings[useAppLanguage()];
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   const visibleStart = dates[0];
   const visibleEnd = addDays(dates[dates.length - 1], 1);
   const metrics = reservationTimelineMetrics(reservation, dates, laneWidth);
@@ -1641,7 +1645,7 @@ function ReservationBar({
           element.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
       }}
-      title={`${guestName} · ${ui.people}: ${occupantSummary} · ${reservation.check_in} → ${reservation.check_out} · ${ui.balance}: ${balanceLabel(reservation, balance, currency, ui)}${warningText ? ` · ${ui.warning}: ${warningText}` : ""}`}
+      title={`${guestName} · ${ui.people}: ${occupantSummary} · ${formatHotelDateRange(reservation.check_in, reservation.check_out, language)} · ${ui.balance}: ${balanceLabel(reservation, balance, currency, ui)}${warningText ? ` · ${ui.warning}: ${warningText}` : ""}`}
       onMouseEnter={(event) => {
         // No hover on touch — a tap would arm the peek popup and never get the
         // mouseleave that dismisses it.
@@ -2119,7 +2123,8 @@ function ContextMenu({
   onNew: (draft?: Partial<NonNullable<NewReservationDraft>>) => void;
   onShowDay: (kind: "arrivals" | "departures", date: string) => void;
 }) {
-  const ui = receptionStrings[useAppLanguage()];
+  const language = useAppLanguage();
+  const ui = receptionStrings[language];
   const left = Math.min(ctx.x, window.innerWidth - 276);
   const top = Math.max(8, Math.min(ctx.y, window.innerHeight - 460));
   return (
@@ -2138,7 +2143,7 @@ function ContextMenu({
         <div className="px-3 py-2 text-xs font-semibold text-[var(--pms-text-dim)]">
           {reservation
             ? `${reservation.rooms?.number ?? "—"} · ${formatGuestName(reservation.guests)}`
-            : `${ui.roomActions}${ctx.date ? ` · ${ctx.date}` : ""}`}
+            : `${ui.roomActions}${ctx.date ? ` · ${formatHotelDate(ctx.date, language)}` : ""}`}
         </div>
         {reservation ? (
           // Reservation bar → the SHARED command registry (same list as the
@@ -2352,7 +2357,7 @@ function PmsDatePicker({
                 if (/^\d{4}-\d{2}-\d{2}$/.test(draft)) onChange(draft);
                 setOpen(false);
               }}
-              className="rounded-lg bg-[var(--pms-accent)] px-3 py-1 text-sm font-semibold text-white"
+              className="rounded-lg bg-[var(--pms-accent-fill)] px-3 py-1 text-sm font-semibold text-white"
             >
               {ui.apply}
             </button>
@@ -2400,6 +2405,7 @@ function NewReservationWorkspace({
     primaryGuestId?: string;
     finalStatus?: string;
     checkInWarning?: string;
+    priceWarning?: string;
   });
   // ONE controlled draft object — every field stays mounted for the whole
   // dialog lifetime, so no value can silently revert (the old tab layout
@@ -2552,7 +2558,7 @@ function NewReservationWorkspace({
   }
 
   function errorFor(field: DraftError["field"]) {
-    return fieldErrors.find((entry) => entry.field === field)?.message ?? null;
+    return translateActionMessage(fieldErrors.find((entry) => entry.field === field)?.message, language) ?? null;
   }
 
   function focusField(field: DraftError["field"]) {
@@ -2629,7 +2635,7 @@ function NewReservationWorkspace({
     };
     const message = state.checkInWarning
       ? ui.checkInFailed(guest.displayName, state.checkInWarning)
-      : ui.createdReservation(guest.displayName);
+      : state.priceWarning ?? ui.createdReservation(guest.displayName);
     onCreated(optimistic, message);
   }, [state, guest, form, adultsCount, childrenCount, selectedRoom, onCreated, ui]);
 
@@ -2665,7 +2671,7 @@ function NewReservationWorkspace({
             <h2 className="text-xl font-bold">
               {selectedRoom ? `${ui.room} ${selectedRoom.number}` : ui.newReservation}
               <span className="ml-2 text-sm font-normal text-[var(--pms-text-dim)]">
-                {form.checkIn} → {form.checkOut} · {nights > 0 ? `${nights} ${ui.nights.toLocaleLowerCase(ui.locale)}` : "—"}
+                {formatHotelDateRange(form.checkIn, form.checkOut, language)}{nights > 0 ? ` · ${nights} ${nights === 1 ? ui.night : ui.nights}` : ""}
               </span>
             </h2>
           </div>
@@ -2903,7 +2909,7 @@ function NewReservationWorkspace({
                 </div>
               ) : state.error && !state.ok ? (
                 <p className="rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-3 text-sm text-[var(--pms-red)]">
-                  {state.error}
+                  {translateActionMessage(state.error, language)}
                 </p>
               ) : null}
             </div>
@@ -2912,7 +2918,7 @@ function NewReservationWorkspace({
             {summaryErrors.length ? (
               <ul className="mb-2 rounded-xl border border-[var(--pms-red)] bg-[var(--pms-red-soft)] p-2 text-xs text-[var(--pms-red)]">
                 {summaryErrors.map((entry) => (
-                  <li key={entry.field}>• {entry.message}</li>
+                  <li key={entry.field}>• {translateActionMessage(entry.message, language)}</li>
                 ))}
               </ul>
             ) : null}
@@ -2941,7 +2947,7 @@ function NewReservationWorkspace({
               <button
                 type="submit"
                 disabled={offline || pending}
-                className="rounded-lg bg-[var(--pms-accent)] px-5 py-2 font-semibold text-white disabled:opacity-50"
+                className="rounded-lg bg-[var(--pms-accent-fill)] px-5 py-2 font-semibold text-white disabled:opacity-50"
               >
                 {pending ? ui.saving : ui.saveReservation}
               </button>
@@ -3002,7 +3008,7 @@ function Segment<T extends string>({
           className={cn(
             "rounded-lg px-3 py-1.5 text-xs font-semibold",
             value === key
-              ? "bg-[var(--pms-accent)] text-white"
+              ? "bg-[var(--pms-accent-fill)] text-white"
               : "text-[var(--pms-text-dim)]",
           )}
         >

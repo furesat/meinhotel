@@ -17,6 +17,10 @@ import {
 } from "@/server/reservation-pricing/create-with-pricing";
 import { commercialPricingMessage, isCommercialPricingError, safeCommercialMessage } from "@/lib/commercial-pricing/errors";
 import { getAppLanguage } from "@/lib/i18n";
+import { requireHotelPermission } from "@/lib/auth/require-permission";
+import { stayPriceNotice } from "@/lib/reservation-pricing/new-stay-notice";
+import { displayToCents } from "@/lib/validations/folio";
+import { priceSavedStay, saveManualStayPrice } from "@/server/reservation-pricing/price-stay";
 import {
   createPmsReservation,
   pmsErrorMessage,
@@ -59,6 +63,8 @@ type ReceptionReservationState = {
   finalStatus?: string;
   /** Set when the reservation was created but the follow-up check-in failed. */
   checkInWarning?: string;
+  /** Set when the stay was saved without a price. */
+  priceWarning?: string;
 };
 
 function str(formData: FormData, key: string) {
@@ -181,7 +187,7 @@ export async function createReceptionReservation(
       notes: [
         str(formData, "notes"),
         str(formData, "manual_daily_price")
-          ? `Manual daily price: ${str(formData, "manual_daily_price")}`
+          ? `${{ de: "Gewünschter Preis pro Nacht", en: "Requested price per night", tr: "İstenen gecelik fiyat" }[await getAppLanguage()]}: ${str(formData, "manual_daily_price")}`
           : "",
       ]
         .filter(Boolean)
@@ -355,6 +361,20 @@ export async function createReceptionReservation(
       return { ok: false, code: outcome.code, error: message };
     }
 
+    // A guest typed in on the spot, or a price typed by the desk, takes this
+    // path: the stay still needs its price. Overriding a price stays a manager
+    // right, so without it the typed amount remains a note and the desk is told.
+    let priceWarning: string | undefined;
+    if (!manualPrice) {
+      priceWarning = (await priceSavedStay(supabase, user.id, hotel, outcome.data.reservationId, lang)) ?? undefined;
+    } else {
+      const nightlyCents = displayToCents(manualPrice);
+      const mayOverride = await requireHotelPermission(hotel.id, "reservation.pricing_override").then(() => true, () => false);
+      priceWarning = (nightlyCents && mayOverride
+        ? await saveManualStayPrice(supabase, hotel, { reservationId: outcome.data.reservationId, checkIn: p.check_in, checkOut: p.check_out, nightlyCents }, lang)
+        : stayPriceNotice("unpriced", lang)) ?? undefined;
+    }
+
     // Optional follow-up check-in. The reservation is already committed; a
     // failing transition is reported as a warning, never as a failed save.
     let finalStatus = p.status;
@@ -381,6 +401,7 @@ export async function createReceptionReservation(
       primaryGuestId: outcome.data.primaryGuestId,
       finalStatus,
       checkInWarning,
+      priceWarning,
     };
   } catch (error) {
     // Never surface raw driver/Postgres text to the receptionist.

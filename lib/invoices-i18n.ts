@@ -1,7 +1,7 @@
 import type { AppLanguage } from "@/lib/i18n";
 
-// Feature strings for invoicing. German is the source of truth; Turkish has full
-// parity. English falls back to German (matching the settings-hub pattern).
+// Feature strings for invoicing. German is the source of truth; English and
+// Turkish have full parity.
 const de = {
   title: "Rechnungen",
   subtitle: "Rechnungen und Gutschriften aus Aufenthalten erstellen, ausstellen und als PDF herunterladen.",
@@ -30,13 +30,16 @@ const de = {
   issuer: { title: "Aussteller", taxId: "UID" },
   serviceDate: "Leistungszeitraum",
   invoiceDate: "Rechnungsdatum",
+  page: "Seite",
+  documentLanguage: "Gastsprache",
+  gaps: { title: "Vor dem Ausstellen ergänzen (§ 11 UStG):", seller_address: "Adresse des Hotels", seller_tax_id: "UID-Nummer des Hotels", recipient_name: "Name des Empfängers", recipient_address: "Adresse des Empfängers (ab 400 € Pflicht)" },
   cancelledNotice: (number: string) => `Diese Rechnung wurde storniert. Siehe Gutschrift ${number}.`,
   creditNoteFor: (number: string) => `Gutschrift zur Rechnung ${number}.`,
   viewCreditNote: "Gutschrift ansehen",
   viewOriginal: "Originalrechnung ansehen",
   missingTaxRate: "Für diese Position ist kein aktiver Steuersatz konfiguriert. Bitte in den Einstellungen hinterlegen.",
   detailHint: "Entwürfe sind frei bearbeitbar. Nach dem Ausstellen ist die Rechnung gesperrt.",
-  bulkCreate: { title: "Fatura Kontrolle & Sammelerstellung", subtitle: "Reservierungen ohne Rechnung prüfen und in einem Arbeitsschritt Entwurfsrechnungen erzeugen.", candidates: "Kandidaten ohne Rechnung", submit: "Ausgewählte fakturieren", empty: "Keine fakturierbaren Reservierungen ohne Rechnung." },
+  bulkCreate: { title: "Rechnungen gesammelt erstellen", subtitle: "Reservierungen ohne Rechnung prüfen und in einem Arbeitsschritt Entwurfsrechnungen erzeugen.", candidates: "Kandidaten ohne Rechnung", submit: "Ausgewählte fakturieren", empty: "Keine fakturierbaren Reservierungen ohne Rechnung." },
   creditControl: { title: "Debitoren", subtitle: "Offene Rechnungen und unbezahlte Salden für die Rezeption nachverfolgen.", openBalance: "Offener Saldo", open: "Öffnen", empty: "Keine offenen Rechnungssalden." },
 };
 
@@ -68,6 +71,9 @@ const tr: typeof de = {
   issuer: { title: "Düzenleyen", taxId: "Vergi No" },
   serviceDate: "Hizmet dönemi",
   invoiceDate: "Fatura tarihi",
+  page: "Sayfa",
+  documentLanguage: "Misafir dili",
+  gaps: { title: "Kesmeden önce tamamlayın (§ 11 UStG):", seller_address: "Otelin adresi", seller_tax_id: "Otelin vergi numarası (UID)", recipient_name: "Alıcının adı", recipient_address: "Alıcının adresi (400 € üzeri zorunlu)" },
   cancelledNotice: (number: string) => `Bu fatura iptal edildi. İade faturası ${number}.`,
   creditNoteFor: (number: string) => `${number} numaralı faturanın iade faturası.`,
   viewCreditNote: "İade faturasını gör",
@@ -78,7 +84,48 @@ const tr: typeof de = {
   creditControl: { title: "Cari Hesaplar", subtitle: "Açık faturaları ve ödenmemiş bakiyeleri resepsiyon için takip edin.", openBalance: "Açık bakiye", open: "Aç", empty: "Açık fatura bakiyesi yok." },
 };
 
+const en: typeof de = {
+  title: "Invoices",
+  subtitle: "Create invoices and credit notes from stays, issue them and download them as PDF.",
+  advisorNote: "Amounts and VAT rates are configured in Settings. Please confirm the legal rules (e.g. mandatory details, small-amount limit) with your tax adviser — this is not tax advice.",
+  new: "New invoice",
+  newStandalone: "Invoice without reservation",
+  createFromReservation: "Create invoice",
+  back: "Back to invoices",
+  empty: "No invoices yet.",
+  noMatch: "No invoices match the filters.",
+  searchPlaceholder: "Search recipient or number",
+  loadError: (msg: string) => `Invoices could not be loaded: ${msg}`,
+  columns: { number: "Number", date: "Date", recipient: "Recipient", total: "Gross", status: "Status", type: "Type" },
+  filters: { all: "All", draft: "Draft", issued: "Issued", cancelled: "Cancelled", credit_note: "Credit note" },
+  status: { draft: "Draft", issued: "Issued", cancelled: "Cancelled" },
+  type: { invoice: "Invoice", credit_note: "Credit note" },
+  draftNumber: "Draft (no number yet)",
+  recipient: { title: "Recipient", name: "Name", address: "Address", taxId: "VAT ID (companies)", save: "Save recipient", notes: "Notes" },
+  items: { title: "Items", description: "Description", kind: "Type", quantity: "Qty", unitGross: "Unit price gross", taxRate: "VAT %", lineGross: "Total gross", add: "Add item", remove: "Remove", none: "No items yet.", save: "Save", addProduct: "Post product", selectProduct: "Choose product…" },
+  kinds: { accommodation: "Accommodation", food: "Food & beverage", extra: "Extra", city_tax: "City tax" },
+  nothingNewToInvoice: "The stay has already been invoiced and there are no new folio postings for another invoice.",
+  promotionDiscount: "Discount (promotion)",
+  breakdown: { title: "VAT breakdown", net: "Net", rate: "Rate", tax: "VAT", gross: "Gross", subtotalNet: "Total net", taxTotal: "Total VAT", totalGross: "Total gross" },
+  actions: { issue: "Issue", storno: "Cancel invoice", downloadPdf: "Download PDF", delete: "Delete draft", search: "Search" },
+  confirms: { issue: "Issue the invoice now? It then receives a consecutive number and can no longer be changed.", storno: "Cancel this invoice? A credit note is created; the original invoice is kept.", delete: "Permanently delete this draft?" },
+  issuer: { title: "Issuer", taxId: "VAT ID" },
+  serviceDate: "Service period",
+  invoiceDate: "Invoice date",
+  page: "Page",
+  documentLanguage: "Guest language",
+  gaps: { title: "Complete before issuing (§ 11 UStG):", seller_address: "Address of the hotel", seller_tax_id: "VAT ID of the hotel", recipient_name: "Name of the recipient", recipient_address: "Address of the recipient (mandatory above €400)" },
+  cancelledNotice: (number: string) => `This invoice was cancelled. See credit note ${number}.`,
+  creditNoteFor: (number: string) => `Credit note for invoice ${number}.`,
+  viewCreditNote: "View credit note",
+  viewOriginal: "View original invoice",
+  missingTaxRate: "No active VAT rate is configured for this item. Please set one in Settings.",
+  detailHint: "Drafts can be edited freely. Once issued, the invoice is locked.",
+  bulkCreate: { title: "Create invoices in bulk", subtitle: "Check reservations without an invoice and create draft invoices in one step.", candidates: "Candidates without an invoice", submit: "Invoice selected", empty: "No billable reservations without an invoice." },
+  creditControl: { title: "Receivables", subtitle: "Follow up open invoices and unpaid balances at the front desk.", openBalance: "Open balance", open: "Open", empty: "No open invoice balances." },
+};
+
 export type InvoiceStrings = typeof de;
 export function getInvoiceStrings(language: AppLanguage): InvoiceStrings {
-  return language === "tr" ? tr : de;
+  return language === "tr" ? tr : language === "en" ? en : de;
 }

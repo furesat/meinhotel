@@ -21,7 +21,7 @@ test("platform chrome shares approved logo; tenant branding remains configurable
   for (const file of ["01-wordmark-primary-navy", "02-wordmark-reverse-white", "14-app-icon-navy"]) {
     assert.ok(component.includes(`/brand/${file}.svg`));
   }
-  for (const file of ["app/(auth)/login/page.tsx", "app/impressum/page.tsx", "app/demo/page.tsx", "components/app-shell.tsx", "components/pos/bar/pos-shell.tsx"]) {
+  for (const file of ["components/system/auth-card.tsx", "app/datenschutz/page.tsx", "app/impressum/page.tsx", "app/demo/page.tsx", "components/app-shell.tsx", "components/pos/bar/pos-shell.tsx"]) {
     const source = read(file);
     assert.match(source, /<BrandLogo\b/);
     assert.doesNotMatch(source, /src="\/(logo|icon)\.png"/);

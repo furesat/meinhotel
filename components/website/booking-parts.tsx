@@ -6,7 +6,7 @@
 // on screen is always the money the server calculated.
 
 import type { WebsiteDictionary } from "@/lib/website/i18n";
-import { formatText } from "@/lib/website/i18n";
+import { capacityText, formatText } from "@/lib/website/i18n";
 import type { WebsiteRoomOption, WebsiteExtraOption } from "@/server/actions/website-booking";
 import { ImagePlaceholder } from "@/components/website/ui";
 
@@ -119,7 +119,7 @@ export function RoomOptionCard({
           </div>
           <ul className="flex flex-wrap gap-2 text-xs text-slate-700">
             <li className="rounded-full bg-[var(--w-surface)] px-3 py-1.5">
-              {formatText(dict.rooms.upToGuests, { count: option.maxTotal })}
+              {capacityText(dict, option.maxTotal)}
             </li>
             <li className={`rounded-full px-3 py-1.5 ${option.refundable ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
               {option.refundable ? dict.booking.refundable : dict.booking.nonRefundable}

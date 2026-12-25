@@ -1,3 +1,12 @@
+// The two fonts of the default theme, served from our own domain: a request to a
+// font CDN would hand every visitor's IP address to a third party.
+import "@fontsource/cormorant-garamond/400.css";
+import "@fontsource/cormorant-garamond/400-italic.css";
+import "@fontsource/cormorant-garamond/500.css";
+import "@fontsource/cormorant-garamond/600.css";
+import "@fontsource/inter/300.css";
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
 import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -80,21 +89,6 @@ export default async function TenantWebsiteLayout({
 
   return (
     <div lang={ctx.locale} className="hotel-site min-h-screen w-full min-w-0 max-w-full" style={brandStyle}>
-      {/* The editorial serif + neutral sans of the default theme. Loaded as a
-          stylesheet rather than through next/font so the build never depends on
-          reaching Google — a tenant that configured its own fonts simply never
-          uses these families, and the CSS fallback chain covers a blocked or
-          slow request. */}
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-      {/* eslint-disable-next-line @next/next/no-page-custom-font --
-          the rule assumes one global font set; these belong to the tenant
-          websites only and must not load in the PMS shell. */}
-      <link
-        rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500&display=swap"
-      />
-
       <SiteHeader
         nav={currentNav}
         brandName={config.name}
@@ -108,7 +102,7 @@ export default async function TenantWebsiteLayout({
       <main id="content" className={onHeroPage && !onBookingFlow ? "pt-16 sm:pt-[72px] xl:pt-0" : "pt-16 sm:pt-[72px]"}>
         {children}
       </main>
-      <SiteFooter config={config} nav={currentNav} dict={ctx.dict} />
+      <SiteFooter config={config} nav={currentNav} dict={ctx.dict} locale={ctx.locale} />
       {onBookingFlow ? null : (
         <StickyBookCta bookHref={ctx.nav.bookHref} label={ctx.dict.common.bookNow} phone={config.contact.phone} />
       )}

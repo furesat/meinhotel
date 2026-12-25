@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { fetchAllByIds } from "@/lib/supabase/fetch-all";
 import "server-only";
 
 import { addDays } from "@/lib/vacation-rentals/portfolio";
@@ -23,21 +24,25 @@ export async function loadOwnerStatement(supabase: any, hotelId: string, propert
   const reservationIds = mine.filter((o) => o.source === "reservation").map((o) => o.id.replace(/^res-/, ""));
   let lines: any[] = [];
   if (reservationIds.length) {
-    const { data: invoices } = await supabase
+    const { data: invoices } = await fetchAllByIds<any>(reservationIds, (ids, from, to) => supabase
       .from("invoices")
       .select("id, reservation_id")
       .eq("hotel_id", hotelId)
       .eq("type", "invoice")
       .eq("status", "issued")
-      .in("reservation_id", reservationIds);
-    const byInvoice = new Map(((invoices ?? []) as any[]).map((i) => [i.id, i.reservation_id]));
+      .in("reservation_id", ids)
+      .order("id")
+      .range(from, to));
+    const byInvoice = new Map(invoices.map((i) => [i.id as string, i.reservation_id]));
     if (byInvoice.size) {
-      const { data: items } = await supabase
+      const { data: items } = await fetchAllByIds<any>([...byInvoice.keys()], (ids, from, to) => supabase
         .from("invoice_items")
         .select("invoice_id, kind, line_gross_cents, tax_rate_percent")
         .eq("hotel_id", hotelId)
-        .in("invoice_id", [...byInvoice.keys()]);
-      lines = ((items ?? []) as any[]).map((i) => ({ ...i, reservation_id: byInvoice.get(i.invoice_id) ?? null }));
+        .in("invoice_id", ids)
+        .order("id")
+        .range(from, to));
+      lines = items.map((i) => ({ ...i, reservation_id: byInvoice.get(i.invoice_id) ?? null }));
     }
   }
   const revenue = accommodationByReservation(lines);

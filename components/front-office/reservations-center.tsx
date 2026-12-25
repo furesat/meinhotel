@@ -8,6 +8,8 @@
 // command availability in lib/front-office/reservation-commands; the filter
 // AST in lib/front-office/reservation-filters. This file is wiring + layout.
 
+import { formatHotelDate, formatHotelDateRange } from "@/lib/dates/format";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/components/i18n/language-context";
@@ -206,7 +208,7 @@ function describeConditionLocalized(
   }
   const money = field?.type === "money";
   const format = (value: unknown) =>
-    money ? String(Number(value ?? 0) / 100) : String(value ?? "");
+    money ? String(Number(value ?? 0) / 100) : field?.type === "date" ? formatHotelDate(String(value ?? ""), language) : String(value ?? "");
   if (RANGE_OPERATORS.has(condition.operator)) {
     return `${fieldLabel} ${opLabel} ${format(condition.value)} – ${format(condition.valueTo)}`;
   }
@@ -342,15 +344,15 @@ export function ReservationsCenter({
   const toastTimer = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string, tok: Tone = "green") => {
-    setToast({ msg, tok });
+    setToast({ msg: translateActionMessage(msg, language), tok });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 2600);
-  }, []);
+  }, [language]);
 
   const money = useMemo(() => {
-    const fmt = new Intl.NumberFormat("tr-TR", { style: "currency", currency, maximumFractionDigits: 0 });
-    return (cents: number) => fmt.format(Math.round(cents / 100));
-  }, [currency]);
+    const fmt = new Intl.NumberFormat(language === "tr" ? "tr-TR" : language === "en" ? "en-GB" : "de-AT", { style: "currency", currency });
+    return (cents: number) => fmt.format(cents / 100);
+  }, [currency, language]);
 
   const open = useCallback(
     (id: string, tabId?: string) => {
@@ -461,7 +463,7 @@ export function ReservationsCenter({
       if (groupBy === "status") { const m = statusMeta(r.status, ui); return { key: r.status, label: m.label, tok: m.tok }; }
       if (groupBy === "floor") { const f = r.floor ?? (r.roomNumber ? Math.floor(Number(r.roomNumber) / 100) : 0); return { key: "f" + f, label: f ? ui.floor(f) : ui.noRoomAssigned, tok: "accent" }; }
       if (groupBy === "channel") return { key: r.channel || "—", label: r.channel || "—", tok: "blue" };
-      return { key: "d" + r.checkIn, label: r.checkIn, tok: "accent" };
+      return { key: "d" + r.checkIn, label: formatHotelDate(r.checkIn, language), tok: "accent" };
     };
     const map = new Map<string, { key: string; label: string; tok: Tone; items: ReservationRow[] }>();
     for (const r of list) {
@@ -470,7 +472,7 @@ export function ReservationsCenter({
       map.get(g.key)!.items.push(r);
     }
     return Array.from(map.values()).map((g) => ({ ...g, showHeader: true }));
-  }, [list, groupBy, ui]);
+  }, [list, groupBy, ui, language]);
 
   const ordered = useMemo(() => {
     const out: ReservationRow[] = [];
@@ -693,7 +695,7 @@ export function ReservationsCenter({
             <span
               onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); setSelection((s) => applyCheckboxToggle(s, r.id)); }}
               className="flex h-[17px] w-[17px] flex-none cursor-pointer items-center justify-center rounded-[5px] border-[1.5px] text-[11px] text-white"
-              style={{ borderColor: sel ? "var(--pms-accent)" : "var(--pms-border-strong)", background: sel ? "var(--pms-accent)" : "transparent" }}
+              style={{ borderColor: sel ? "var(--pms-accent)" : "var(--pms-border-strong)", background: sel ? "var(--pms-accent-fill)" : "transparent" }}
             >{sel ? "✓" : ""}</span>
           </div>
         );
@@ -701,8 +703,8 @@ export function ReservationsCenter({
         const sm = statusMeta(r.status, ui);
         return <div key={colId} className="flex items-center" style={base}><span className="whitespace-nowrap rounded-[20px] px-2.5 py-1 text-[11px] font-semibold" style={{ background: soft(sm.tok), color: v(sm.tok) }}>{sm.label}</span></div>;
       }
-      case "giris": return <div key={colId} className="flex items-center tabular-nums text-[var(--pms-text-dim)]" style={base}>{r.checkIn}</div>;
-      case "cikis": return <div key={colId} className="flex items-center tabular-nums text-[var(--pms-text-dim)]" style={base}>{r.checkOut}</div>;
+      case "giris": return <div key={colId} className="flex items-center tabular-nums text-[var(--pms-text-dim)]" style={base}>{formatHotelDate(r.checkIn, language)}</div>;
+      case "cikis": return <div key={colId} className="flex items-center tabular-nums text-[var(--pms-text-dim)]" style={base}>{formatHotelDate(r.checkOut, language)}</div>;
       case "oda": return <div key={colId} className="flex items-center gap-1.5 font-semibold tabular-nums" style={base}><span className="text-[13px] text-[var(--pms-accent)]">⌂</span>{r.roomNumber ?? "—"}</div>;
       case "misafir": {
         const flags: { t: Tone; title: string }[] = [];
@@ -735,7 +737,7 @@ export function ReservationsCenter({
       case "eposta": return <div key={colId} className="flex items-center truncate text-xs text-[var(--pms-text-dim)]" style={base}>{r.email || "—"}</div>;
       case "telefon": return <div key={colId} className="flex items-center truncate text-xs tabular-nums text-[var(--pms-text-dim)]" style={base}>{r.phone || "—"}</div>;
       case "uyruk": return <div key={colId} className="flex items-center text-xs text-[var(--pms-text-dim)]" style={base}>{r.nationality ?? "—"}</div>;
-      case "olusturma": return <div key={colId} className="flex items-center tabular-nums text-xs text-[var(--pms-text-dim)]" style={base}>{(r.createdAt ?? "").slice(0, 10) || "—"}</div>;
+      case "olusturma": return <div key={colId} className="flex items-center tabular-nums text-xs text-[var(--pms-text-dim)]" style={base}>{formatHotelDate(r.createdAt, language) || "—"}</div>;
       case "kilit": return <div key={colId} className="flex items-center justify-center" style={base}>{r.folioLocked ? "🔒" : "—"}</div>;
       case "islem":
         return (
@@ -827,7 +829,7 @@ export function ReservationsCenter({
       <div className="sticky top-0 z-30 rounded-[14px] border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] p-2 shadow-sm">
         {!selection.selected.length ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <button type="button" onClick={() => open("new")} className="flex h-[34px] items-center gap-1.5 rounded-[9px] bg-[var(--pms-accent)] px-3.5 text-[12.5px] font-bold text-white">＋ {ui.newReservation}</button>
+            <button type="button" onClick={() => open("new")} className="flex h-[34px] items-center gap-1.5 rounded-[9px] bg-[var(--pms-accent-fill)] px-3.5 text-[12.5px] font-bold text-white">＋ {ui.newReservation}</button>
             <div className="relative">
               <button type="button" onClick={() => { setProfilesOpen((o) => !o); setColsOpen(false); setMoreOpen(false); }} className="flex h-[34px] items-center gap-1.5 rounded-[9px] border border-[var(--pms-border-strong)] bg-[var(--pms-card2)] px-3 text-[12.5px] font-semibold">
                 ▧ {sysProfiles.find((p) => p.id === activeProfileId)?.name ?? storedProfiles.find((p) => p.id === activeProfileId)?.name ?? ui.view}
@@ -902,7 +904,7 @@ export function ReservationsCenter({
             <div className="mr-1 min-w-0 max-w-[34ch]">
               <div className="truncate text-[13px] font-bold">{singleSelected.guest}</div>
               <div className="truncate text-[11px] text-[var(--pms-text-dim)]">
-                #{singleSelected.id.slice(0, 8)} · {ui.room} {singleSelected.roomNumber ?? "—"} · {singleSelected.checkIn} → {singleSelected.checkOut} · {statusMeta(singleSelected.status, ui).label}
+                #{singleSelected.id.slice(0, 8)} · {ui.room} {singleSelected.roomNumber ?? "—"} · {formatHotelDateRange(singleSelected.checkIn, singleSelected.checkOut, language)} · {statusMeta(singleSelected.status, ui).label}
               </div>
             </div>
             {selectedCtx
@@ -979,7 +981,7 @@ export function ReservationsCenter({
               type="button"
               onClick={() => applyQuickView(q.id)}
               className="rounded-[20px] border px-3.5 py-1.5 text-[12.5px] font-semibold"
-              style={{ background: on ? "var(--pms-accent)" : "var(--pms-card2)", color: on ? "#fff" : "var(--pms-text-dim)", borderColor: on ? "var(--pms-accent)" : "var(--pms-border)" }}
+              style={{ background: on ? "var(--pms-accent-fill)" : "var(--pms-card2)", color: on ? "#fff" : "var(--pms-text-dim)", borderColor: on ? "var(--pms-accent)" : "var(--pms-border)" }}
             >{ui.quickViews[q.id] ?? q.label}</button>
           );
         })}
@@ -1120,7 +1122,7 @@ export function ReservationsCenter({
                           setCtxMenu({ x: Math.min(e.clientX, window.innerWidth - 280), y: Math.min(e.clientY, window.innerHeight - 380), targetIds });
                         }}
                         className="grid cursor-pointer select-none items-center border-b border-[var(--pms-border)] hover:bg-[var(--pms-card)]"
-                        style={{ gridTemplateColumns: "subgrid", gridColumn: "1 / -1", background: sel ? "var(--pms-accent-soft)" : "var(--pms-card2)", opacity: faded && !sel ? 0.72 : 1, boxShadow: isCursor ? "inset 3px 0 0 var(--pms-accent)" : "none" }}
+                        style={{ gridTemplateColumns: "subgrid", gridColumn: "1 / -1", background: sel ? "var(--pms-accent-soft)" : faded ? "var(--pms-bg)" : "var(--pms-card2)", boxShadow: isCursor ? "inset 3px 0 0 var(--pms-accent)" : "none" }}
                       >
                         {visibleColumns.map((c) => renderCell(c.def.id, r, sel, c, sel ? "var(--pms-accent-soft)" : rowBg))}
                       </div>
@@ -1264,7 +1266,7 @@ function GroupEditor({
             type="button"
             onClick={() => onChange(setCombinator(group, group.id, c))}
             className="rounded-[7px] px-2.5 py-1 text-[11px] font-bold"
-            style={{ background: group.combinator === c ? "var(--pms-accent)" : "var(--pms-card2)", color: group.combinator === c ? "#fff" : "var(--pms-text-dim)" }}
+            style={{ background: group.combinator === c ? "var(--pms-accent-fill)" : "var(--pms-card2)", color: group.combinator === c ? "#fff" : "var(--pms-text-dim)" }}
           >{c === "and" ? ui.and : ui.or}</button>
         ))}
         <button

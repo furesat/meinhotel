@@ -163,7 +163,7 @@ export async function resolveServerQuote(
   });
   if (!built.ok) throw new CommercialPricingError(built.code, built.detail);
 
-  const data = await loadCommercialResolverData(supabase, hotel.id, facts.agencyId);
+  const data = await loadCommercialResolverData(supabase, hotel.id, facts.agencyId, built.built.input);
   const quote = calculateCommercialQuote(built.built.input, data);
   if (!quote.available) {
     throw new CommercialPricingError("quote_unavailable", {

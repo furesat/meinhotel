@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getBookingEngineStrings } from "@/components/settings/booking-engine-i18n";
+import { getAppLanguage } from "@/lib/i18n";
 import { CopyField } from "@/components/settings/copy-field";
 import { createClient } from "@/lib/supabase/server";
 import { readBookingBrand, readOnlineBookingSettings } from "@/lib/booking/settings";
@@ -67,87 +69,58 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
   const ariTokenConfigured = Boolean(process.env.GOOGLE_ARI_TOKEN);
   const unlinkedCount = (unlinkedRes.data ?? []).length;
 
+  const s = getBookingEngineStrings(await getAppLanguage());
+  const recipient = resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null);
+  const roomTypesLinked = Boolean(roomTypesRes.data?.length) && unlinkedCount === 0;
+  const pricesEntered = Boolean(upcomingRatesRes.data?.length);
+  const hasShortAddress = Boolean(siteRes?.data?.slug ?? brand.subdomain);
+  const onlineSettings = "/settings?section=hotel-defaults&open=online";
+
   const checks: { ok: boolean; label: string; fix?: { href: string; label: string }; critical?: boolean }[] = [
+    { ok: serviceKeyConfigured, critical: true, label: serviceKeyConfigured ? s.server[0] : s.server[1] },
+    { ok: online.enabled, critical: true, label: online.enabled ? s.online[0] : s.online[1], fix: { href: onlineSettings, label: s.online[2] } },
     {
-      ok: serviceKeyConfigured,
-      critical: true,
-      label: serviceKeyConfigured
-        ? "Sunucu anahtarı (SUPABASE_SERVICE_ROLE_KEY) yapılandırılmış"
-        : "SUPABASE_SERVICE_ROLE_KEY env değişkeni eksik — public sayfa açılmaz (hosting ayarlarına ekleyin)",
-    },
-    {
-      ok: online.enabled,
-      critical: true,
-      label: online.enabled ? "Online rezervasyon açık" : "Online rezervasyon kapalı (“Portalda gizle” işaretli)",
-      fix: { href: "/settings?section=hotel-defaults&open=online", label: "Online ayarları aç" },
-    },
-    {
-      ok: Boolean(roomTypesRes.data?.length) && unlinkedCount === 0,
-      label:
-        unlinkedCount > 0
-          ? `${unlinkedCount} oda kategorisi fiyat motoruna bağlı değil`
-          : roomTypesRes.data?.length
-            ? "Oda tipleri fiyat motoruna bağlı"
-            : "Hiç oda tipi yok — kategorileri eşitleyin",
-      fix: { href: "/dashboard/rates/rate-plans", label: "Oda kategorilerini eşitle" },
+      ok: roomTypesLinked,
+      label: unlinkedCount > 0 ? s.roomTypes.unlinked(unlinkedCount) : roomTypesLinked ? s.roomTypes.ok : s.roomTypes.none,
+      fix: { href: "/dashboard/rates/rate-plans", label: s.roomTypes.fix },
     },
     {
       ok: sellablePlans.length > 0,
       label:
         sellablePlans.length > 0
           ? online.onlineAgencyId
-            ? `Online kanalda satılabilir ${sellablePlans.length} plan var (acente: ${onlineAgencyName ?? "?"} + genel planlar)`
-            : "Online kanalda satılabilir plan var (genel planlar)"
+            ? s.plans.withAgency(sellablePlans.length, onlineAgencyName ?? s.agency.unknown)
+            : s.plans.general
           : activePlans.length > 0
-            ? "Aktif planların hiçbiri online kanalda satılamıyor — hepsi başka acentelere özel. Genel bir plan ya da online acentenin planını oluşturun"
-            : "Aktif fiyat planı yok (ör. BAR oluşturun)",
-      fix: { href: "/dashboard/rates/rate-plans", label: "Fiyat planları" },
+            ? s.plans.otherAgencies
+            : s.plans.none,
+      fix: { href: "/dashboard/rates/rate-plans", label: s.plans.fix },
     },
     {
-      ok: Boolean(online.onlineAgencyId),
-      label: online.onlineAgencyId
-        ? `Online satış acentesi: ${onlineAgencyName ?? "tanımsız kayıt"} — bu acentenin fiyatları otomatik kullanılır`
-        : "Online satış acentesi seçilmemiş — motor yalnızca genel (acentesiz) planları satar; acente bazlı fiyat için Online ayarlarından acente seçin",
-      fix: { href: "/settings?section=hotel-defaults&open=online", label: "Online ayarları" },
+      // Optional: without a partner of its own, the general rate plans are sold.
+      ok: true,
+      label: online.onlineAgencyId ? s.agency.ok(onlineAgencyName ?? s.agency.unknown) : s.agency.missing,
+      fix: { href: onlineSettings, label: s.agency.fix },
     },
+    { ok: pricesEntered, label: pricesEntered ? s.prices[0] : s.prices[1], fix: { href: "/dashboard/rates/calendar", label: s.prices[2] } },
     {
-      ok: Boolean(upcomingRatesRes.data?.length),
-      label: upcomingRatesRes.data?.length
-        ? "Bugünden ileriye takvim fiyatı girilmiş"
-        : "İleri tarihli takvim fiyatı yok — fiyat girilmeyen günler satışa kapalıdır",
-      fix: { href: "/dashboard/rates/calendar", label: "Fiyat takvimi" },
-    },
-    {
-      ok: Boolean(siteRes?.data?.slug ?? brand.subdomain),
-      label: (siteRes?.data?.slug ?? brand.subdomain)
-        ? `Kısa adres tanımlı: ${websiteBase}`
-        : "Kısa adres (subdomain) tanımlı değil — site otel kimliğiyle çalışır, isterseniz profilde belirleyin",
-      fix: { href: "/settings?section=hotel-profile", label: "Otel profili" },
+      ok: hasShortAddress,
+      label: hasShortAddress ? s.address.ok(websiteBase) : s.address.missing,
+      fix: { href: "/settings?section=hotel-profile", label: s.address.fix },
     },
     {
       ok: websiteConfig.domains.some((domain) => domain.verified),
       label: websiteConfig.domains.length
-        ? `Alan adları: ${websiteConfig.domains.map((domain) => `${domain.hostname}${domain.verified ? "" : " (doğrulanmadı)"}`).join(", ")}`
-        : "Kendi alan adı bağlanmamış — site şimdilik bu adres üzerinden yayında (website_domains kaydı ekleyip DNS yönlendirin)",
+        ? s.domains.list(websiteConfig.domains.map((domain) => `${domain.hostname}${domain.verified ? "" : ` (${s.domains.unverified})`}`).join(", "))
+        : s.domains.missing,
+      fix: { href: "/settings?section=website", label: s.domains.fix },
     },
+    { ok: ariTokenConfigured, label: ariTokenConfigured ? s.google[0] : s.google[1] },
+    { ok: mailConfigured(), label: mailConfigured() ? s.mail[0] : s.mail[1] },
     {
-      ok: ariTokenConfigured,
-      label: ariTokenConfigured
-        ? "Google ARI feed'i etkin (GOOGLE_ARI_TOKEN tanımlı)"
-        : "Google ARI feed'i kapalı — GOOGLE_ARI_TOKEN env değişkeni ekleyin (Google Hotel entegrasyonu için)",
-    },
-    {
-      ok: mailConfigured(),
-      label: mailConfigured()
-        ? "E-posta gönderimi etkin (misafire onay + otele bildirim)"
-        : "E-posta gönderimi kapalı — RESEND_API_KEY ve MAIL_FROM env değişkenlerini ekleyin (rezervasyon yine kaydedilir, e-posta gitmez)",
-    },
-    {
-      ok: Boolean(resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null)),
-      label: resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null)
-        ? `Otel bildirim adresi: ${resolveHotelRecipient(hotel.settings, (hotel.contact_email as string) ?? null)}`
-        : "Otel bildirim adresi yok — Genel ayarlardaki 'Rezervasyon e-postası' alanını doldurun",
-      fix: { href: "/settings?section=hotel-defaults&open=general", label: "Genel ayarlar" },
+      ok: Boolean(recipient),
+      label: recipient ? s.recipient.ok(recipient) : s.recipient.missing,
+      fix: { href: "/settings?section=hotel-defaults&open=general", label: s.recipient.fix },
     },
   ];
   const criticalBlocked = checks.some((c) => c.critical && !c.ok);
@@ -156,10 +129,9 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Booking Engine — Rezervasyon Linkiniz</CardTitle>
+          <CardTitle>{s.title}</CardTitle>
           <CardDescription>
-            Misafirleriniz bu adresten canlı fiyat ve müsaitlikle rezervasyon yapar. Tüm davranış PMS ayarlarından
-            anlık okunur — buradaki bir değişiklik bir sonraki sayfa yüklemesinde yansır.
+            {s.subtitle}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -171,18 +143,18 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
               rel="noopener noreferrer"
               className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
-              Sayfayı aç ↗
+              {s.openPage} ↗
             </a>
             <Link
-              href="/settings?section=hotel-defaults&open=online"
+              href={onlineSettings}
               className="rounded-xl border bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50"
             >
-              Online rezervasyon ayarları
+              {s.settingsLink}
             </Link>
           </div>
           {criticalBlocked ? (
             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-              Sayfa şu anda misafirlere kapalı — aşağıdaki kritik maddeleri tamamlayın.
+              {s.closed}
             </p>
           ) : null}
         </CardContent>
@@ -190,10 +162,9 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
 
       <Card>
         <CardHeader>
-          <CardTitle>Otel Web Sitesi</CardTitle>
+          <CardTitle>{s.siteTitle}</CardTitle>
           <CardDescription>
-            Her otelin kendi web sitesi ve rezervasyon motoru vardır. İçerik, marka ve diller otelin kendi
-            ayarlarından okunur; oda, fiyat ve müsaitlik doğrudan PMS&apos;ten gelir.
+            {s.siteSubtitle}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -205,7 +176,7 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
               rel="noopener noreferrer"
               className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
             >
-              Web sitesini aç ↗
+              {s.openSite} ↗
             </a>
             {websiteConfig.locales.map((locale) => (
               <a
@@ -221,22 +192,22 @@ export async function BookingEngineSection({ hotel }: { hotel: { id: string; tim
           </div>
           <p className="text-xs text-slate-500">
             {siteRes?.data
-              ? `Web sitesi kaydı mevcut · diller: ${websiteConfig.locales.join(", ")} · para birimi: ${websiteConfig.currency}`
-              : "Henüz website_sites kaydı yok — site, otel tanımı ve tema ayarlarından türetilmiş varsayılanlarla yayında."}
+              ? s.siteInfo(websiteConfig.locales.join(", ").toUpperCase(), websiteConfig.currency)
+              : s.siteDefaults}
           </p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Hazırlık Kontrolü</CardTitle>
-          <CardDescription>Booking engine ve Google Hotel yayını için durum.</CardDescription>
+          <CardTitle>{s.checkTitle}</CardTitle>
+          <CardDescription>{s.checkSubtitle}</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="space-y-2">
             {checks.map((check, index) => (
               <li key={index} className="flex flex-wrap items-center gap-2 rounded-xl border p-3 text-sm">
-                <span className={check.ok ? "text-emerald-600" : "text-rose-600"}>{check.ok ? "✓" : "✗"}</span>
+                <span className={check.ok ? "text-emerald-700" : "text-rose-700"}>{check.ok ? "✓" : "✗"}</span>
                 <span className="min-w-0 flex-1">{check.label}</span>
                 {!check.ok && check.fix ? (
                   <Link href={check.fix.href} className="shrink-0 text-xs font-semibold text-blue-600 hover:underline">

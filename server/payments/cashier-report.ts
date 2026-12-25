@@ -37,7 +37,7 @@ export async function loadCashierDay(supabase: any, hotel: { id: string; timezon
       .lt("paid_at", window.end)
       .order("paid_at", { ascending: false })
       .limit(5000);
-  const result = await base("id, type, method, amount_cents, currency, paid_at, created_by, reservations(rooms(number), guests(first_name, last_name))");
+  const result = await base("id, type, method, amount_cents, currency, paid_at, created_by, reservations!payments_reservation_id_fkey(rooms(number), guests(first_name, last_name))");
   const payments = ((result.data ?? []) as any[]).map((p) => ({ ...p, created_by: p.created_by ?? null })) as CashierPaymentRow[];
 
   const closingsResult = await (supabase.from("cash_closings" as never) as any)

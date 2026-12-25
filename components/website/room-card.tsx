@@ -9,7 +9,7 @@ import { Arrow, BookButton, revealDelay, SectionHeader, SiteImage, type SectionT
 import { seedFrom } from "@/components/website/artwork";
 import type { WebsiteRoom } from "@/lib/website/rooms";
 import type { WebsiteDictionary } from "@/lib/website/i18n";
-import { formatText } from "@/lib/website/i18n";
+import { capacityText } from "@/lib/website/i18n";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { websiteIntlTag, type WebsiteLocale } from "@/lib/website/locale";
 
@@ -19,7 +19,7 @@ export type RoomPrice = { cents: number; currency: string };
 function roomFacts(room: WebsiteRoom, dict: WebsiteDictionary): string {
   return [
     room.sizeSqm ? `${room.sizeSqm} m²` : null,
-    formatText(dict.rooms.upToGuests, { count: room.maxTotal }),
+    capacityText(dict, room.maxTotal),
     room.bedSetup,
     room.viewLabel,
   ]

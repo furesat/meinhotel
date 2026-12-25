@@ -10,13 +10,12 @@
 // every candidate page was evaluated; a capped walk is never presented as a
 // complete result. No SQL or PostgREST syntax ever crosses the wire.
 
+import { loadBalanceRows } from "@/server/payments/reservation-balances";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { hotelToday, dateNights } from "@/lib/front-office/metrics";
 import {
   buildReservationFolioBalances,
-  type ReservationBalanceEntry,
-  type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import type { FilterableReservationRow } from "@/lib/front-office/reservation-filters";
 import {
@@ -29,7 +28,6 @@ import {
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 10; // 10k candidates per walk — beyond that the result is labelled inexact
 const RESULT_LIMIT = 500;
-const BALANCE_CHUNK = 400;
 
 /** Search row: the shared filterable shape PLUS everything the grid, toolbar
  *  and command eligibility need — including the REAL room id. */
@@ -89,25 +87,9 @@ export async function searchReservations(
       if (error) throw new Error(error.code ?? "query_failed");
 
       const ids = (data ?? []).map((r: any) => r.id);
-      const payments: ReservationBalancePayment[] = [];
-      const folio: ReservationBalanceEntry[] = [];
-      for (let i = 0; i < ids.length; i += BALANCE_CHUNK) {
-        const slice = ids.slice(i, i + BALANCE_CHUNK);
-        const [payRes, folioRes] = await Promise.all([
-          supabase
-            .from("payments")
-            .select("reservation_id, type, amount_cents")
-            .eq("hotel_id", hotel.id)
-            .in("reservation_id", slice),
-          (supabase.from("folio_entries" as never) as any)
-            .select("reservation_id, entry_type, amount_cents")
-            .eq("hotel_id", hotel.id)
-            .in("reservation_id", slice),
-        ]);
-        payments.push(...((payRes.data ?? []) as ReservationBalancePayment[]));
-        folio.push(...((folioRes.data ?? []) as ReservationBalanceEntry[]));
-      }
-      const balances = buildReservationFolioBalances(payments, folio);
+      const { payments, entries, error: balanceError } = await loadBalanceRows(supabase, hotel.id, ids);
+      if (balanceError) throw new Error(balanceError.code ?? "query_failed");
+      const balances = buildReservationFolioBalances(payments, entries);
 
       return (data ?? []).map((r: any): ReservationSearchRow => {
         const room = Array.isArray(r.rooms) ? r.rooms[0] : r.rooms;

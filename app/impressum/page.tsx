@@ -2,6 +2,7 @@ import { BrandLogo } from "@/components/ui/brand-logo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getAppLanguage } from "@/lib/i18n";
+import { PMS_PRIVACY } from "@/lib/legal/pms-privacy";
 
 export const metadata: Metadata = {
   title: "MeinHotel PMS | Impressum",
@@ -82,6 +83,9 @@ export default async function ImpressumPage() {
 
       <Link href="/login" className="mt-8 inline-block text-sm font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-600 dark:text-indigo-300">
         ← {t.back}
+      </Link>
+      <Link href="/datenschutz" className="mt-3 inline-block text-sm font-medium text-indigo-700 underline underline-offset-4 hover:text-indigo-600 dark:text-indigo-300">
+        {PMS_PRIVACY[language].title}
       </Link>
     </main>
   );

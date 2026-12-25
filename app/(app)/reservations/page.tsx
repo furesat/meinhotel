@@ -1,7 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { countryLabel } from "@/lib/geo/countries";
+import { loadBalanceRows } from "@/server/payments/reservation-balances";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { formatHotelDateRange, hotelDateOf } from "@/lib/dates/format";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage, getTranslations } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import {
   Card,
   CardDescription,
@@ -16,8 +21,6 @@ import { dateNights } from "@/lib/front-office/metrics";
 import { buildAvailableRoomOptions, selectableRoomOptions } from "@/lib/front-office/room-availability";
 import {
   buildReservationFolioBalances,
-  type ReservationBalanceEntry,
-  type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import {
   CreateDrawer,
@@ -64,18 +67,21 @@ async function loadReservations(
   supabase: Awaited<ReturnType<typeof createClient>>,
   hotelId: string,
 ) {
-  const withDefinitions = await (supabase.from("reservations") as any)
-    .select(reservationSelectWithDefinitions)
-    .eq("hotel_id", hotelId)
-    .order("check_in", { ascending: false })
-    .limit(2000);
+  const read = (columns: string) =>
+    fetchAllRows<any>(
+      (from, to) =>
+        (supabase.from("reservations") as any)
+          .select(columns)
+          .eq("hotel_id", hotelId)
+          .order("check_in", { ascending: false })
+          .order("id")
+          .range(from, to),
+      2000,
+    );
+  const withDefinitions = await read(reservationSelectWithDefinitions);
   if (!isMissingDefinitionSchemaError(withDefinitions.error))
     return withDefinitions;
-  return (supabase.from("reservations") as any)
-    .select(reservationSelectBase)
-    .eq("hotel_id", hotelId)
-    .order("check_in", { ascending: false })
-    .limit(2000);
+  return read(reservationSelectBase);
 }
 
 async function loadDefinitionOptions(
@@ -168,8 +174,6 @@ export default async function ReservationsPage({
       segmentsResult,
       sourceCodesResult,
       cancelReasonsResult,
-      centerPaymentsResult,
-      centerFolioResult,
     ],
     detailResults,
   ] = await Promise.all([
@@ -198,13 +202,6 @@ export default async function ReservationsPage({
       loadDefinitionOptions(supabase, "segments", hotel.id),
       loadDefinitionOptions(supabase, "source_codes", hotel.id),
       loadCancelReasons(supabase, hotel.id),
-      supabase
-        .from("payments")
-        .select("reservation_id, type, amount_cents")
-        .eq("hotel_id", hotel.id),
-      (supabase.from("folio_entries" as never) as any)
-        .select("reservation_id, entry_type, amount_cents")
-        .eq("hotel_id", hotel.id),
     ] as const),
     selectedId
       ? Promise.all([
@@ -255,7 +252,9 @@ export default async function ReservationsPage({
         ] as const)
       : Promise.resolve(null),
   ]);
+  const balanceRows = await loadBalanceRows(supabase, hotel.id, (reservationsResult.data ?? []).map((r: { id: string }) => r.id));
   const queryError =
+    balanceRows.error ??
     roomsResult.error ??
     guestsResult.error ??
     reservationsResult.error ??
@@ -271,6 +270,7 @@ export default async function ReservationsPage({
   const reservations = (reservationsResult.data ??
     []) as unknown as FrontOfficeReservation[];
   const today = hotelToday(hotel.timezone);
+  const language = await getAppLanguage();
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
@@ -287,8 +287,8 @@ export default async function ReservationsPage({
 
   // Build the smart Reservation Center rows from real data.
   const folioBalances = buildReservationFolioBalances(
-    (centerPaymentsResult.data ?? []) as ReservationBalancePayment[],
-    (centerFolioResult.data ?? []) as ReservationBalanceEntry[],
+    balanceRows.payments,
+    balanceRows.entries,
   );
   const roomInfo = new Map<
     string,
@@ -341,8 +341,9 @@ export default async function ReservationsPage({
       channel,
       email: g?.email ?? "",
       phone: g?.phone ?? "",
-      createdAt: r.created_at ?? null,
-      nationality: g?.nationality ?? null,
+      // The hotel's calendar day first (the stored instant is UTC), then the instant to keep the order within a day.
+      createdAt: r.created_at ? `${hotelDateOf(r.created_at, hotel.timezone)}T${r.created_at}` : null,
+      nationality: countryLabel(g?.nationality, language) || null,
       folioLocked: Boolean(r.folio_locked),
     };
   });
@@ -475,13 +476,14 @@ export default async function ReservationsPage({
       snapshotVersion: Number(pricingRow?.snapshot_version ?? 0),
     };
   }
-  const language = await getAppLanguage();
 
-  return (
-    <div className="space-y-4">
+  // Inside an open window the answer belongs in that window: on the page behind
+  // it nobody would see why a save or check-out was refused.
+  const feedback = (
+    <>
       {params.error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {params.error}
+          {translateActionMessage(params.error, language)}
         </p>
       ) : null}
       {params.notice ? (
@@ -489,9 +491,15 @@ export default async function ReservationsPage({
           data-testid="reservation-notice"
           className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
         >
-          {params.notice}
+          {translateActionMessage(params.notice, language)}
         </p>
       ) : null}
+    </>
+  );
+
+  return (
+    <div className="space-y-4">
+      {create || selected || moveDatesReservation ? null : feedback}
       {queryError ? (
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {t.reservations.loadError(queryError.message)}
@@ -513,6 +521,7 @@ export default async function ReservationsPage({
           closeLabel={t.common.close}
           size="lg"
         >
+          {feedback}
           <CreateDrawer
             rooms={rooms}
             guests={guests}
@@ -534,11 +543,12 @@ export default async function ReservationsPage({
       ) : selected ? (
         <Modal
           title={formatGuestName(selected.guests)}
-          subtitle={`${t.reservationForm.room} ${selected.rooms?.number ?? "—"} · ${selected.check_in} → ${selected.check_out}`}
+          subtitle={`${t.reservationForm.room} ${selected.rooms?.number ?? "—"} · ${formatHotelDateRange(selected.check_in, selected.check_out, language)}`}
           closeHref="/reservations"
           closeLabel={t.common.close}
           size="workspace"
         >
+          {feedback}
           <ReservationDetail
             reservation={selected}
             rooms={detailRooms}
@@ -565,6 +575,7 @@ export default async function ReservationsPage({
             roomStays={selectedRoomStays}
             products={products}
             today={today}
+            timezone={hotel.timezone}
             pricing={selectedPricing}
             hotelId={hotel.id}
             guestReq={guestReq}
@@ -580,6 +591,7 @@ export default async function ReservationsPage({
           closeLabel={t.common.close}
           size="md"
         >
+          {feedback}
           <MoveDatesForm reservation={moveDatesReservation} t={t} />
         </Modal>
       ) : null}

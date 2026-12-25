@@ -4,6 +4,7 @@ import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/auth/permissions";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/vacation-rentals/portfolio";
 import { vacationRentalTabs } from "@/lib/vacation-rentals/tabs";
@@ -62,7 +63,7 @@ export default async function ApartmentCleaningPage({ searchParams }: { searchPa
       </header>
       <VrTabs tabs={vacationRentalTabs(language)} active="/apartments/cleaning" />
       {message ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p> : null}
-      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p> : null}
+      {error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(error, language)}</p> : null}
       {!data.available ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{tt.unavailable}</p> : null}
 
       {canAssign && data.available ? (

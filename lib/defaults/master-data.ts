@@ -1,18 +1,22 @@
 // Default master data seeded on hotel creation so a new property is operational
 // immediately (Elektra/Protel-style). All values are editable afterwards in
 // Settings — this is the single source, not a parallel system. Codes are stable
-// identifiers (uppercase); names are user-facing and may be renamed.
+// identifiers (uppercase); names are user-facing, stored in the hotel's language
+// (lib/defaults/localize.ts) and may be renamed.
 
 export type TaxKind = "accommodation" | "food" | "other" | "city_tax";
 
 export type DefaultTax = { key: string; name: string; rate_percent: number; kind: TaxKind };
 
-// Order matters: the first active rate per `kind` is the fallback for that kind
-// (resolveTaxRatePercent), so the standard 20% precedes the 0% "other" rate.
+// `kind` is the fallback for invoice lines without their own rate; the highest
+// active rate of a kind wins (resolveTaxRatePercent), so "other" means 20 %.
 export const DEFAULT_TAXES: DefaultTax[] = [
   { key: "vat10", name: "USt 10%", rate_percent: 10, kind: "accommodation" },
-  { key: "vat13", name: "USt 13%", rate_percent: 13, kind: "food" },
+  // Meals served in the house are taxed at 10 % (§ 10 Abs. 2 UStG); the 4.9 %
+  // rate for groceries since 1 July 2026 excludes restaurant services.
+  { key: "vat10food", name: "USt 10% Speisen", rate_percent: 10, kind: "food" },
   { key: "vat20", name: "USt 20%", rate_percent: 20, kind: "other" },
+  { key: "vat13", name: "USt 13%", rate_percent: 13, kind: "other" },
   { key: "vat0", name: "USt 0%", rate_percent: 0, kind: "other" },
   { key: "city", name: "Ortstaxe / City Tax", rate_percent: 0, kind: "city_tax" },
 ];
@@ -49,8 +53,8 @@ export type DefaultRevenueCode = {
 
 export const DEFAULT_REVENUE_CODES: DefaultRevenueCode[] = [
   { code: "ROOM", name: "Room", departmentCode: "ACCOMMODATION", taxKey: "vat10", kind: "accommodation" },
-  { code: "BREAKFAST", name: "Breakfast", departmentCode: "BREAKFAST", taxKey: "vat10", kind: "food" },
-  { code: "RESTAURANT", name: "Restaurant", departmentCode: "RESTAURANT", taxKey: "vat13", kind: "food" },
+  { code: "BREAKFAST", name: "Breakfast", departmentCode: "BREAKFAST", taxKey: "vat10food", kind: "food" },
+  { code: "RESTAURANT", name: "Restaurant", departmentCode: "RESTAURANT", taxKey: "vat10food", kind: "food" },
   { code: "BAR", name: "Bar", departmentCode: "BAR", taxKey: "vat20", kind: "beverage" },
   { code: "SPA", name: "Spa", departmentCode: "SPA", taxKey: "vat20", kind: "extra" },
   { code: "MINIBAR", name: "Mini Bar", departmentCode: "MINIBAR", taxKey: "vat20", kind: "beverage" },
@@ -91,46 +95,46 @@ const CAT = {
 // The pre-loaded bar menu: the bar's best sellers, live in the catalog from
 // day one so the Bar POS terminal is operational without manual data entry.
 const BAR_MENU_PRODUCTS: DefaultProduct[] = [
-  // Kokteyller
-  { code: "BAR_ESPRESSO_MARTINI", name: "Espresso Martini", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 42000 },
-  { code: "BAR_NEGRONI", name: "Negroni", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 39000 },
-  { code: "BAR_MOJITO", name: "Mojito", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 36000 },
-  { code: "BAR_APEROL_SPRITZ", name: "Aperol Spritz", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 38000 },
-  { code: "BAR_MARGARITA", name: "Margarita", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 34000 },
-  { code: "BAR_WHISKEY_SOUR", name: "Whiskey Sour", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 37000 },
-  // Şarap
-  { code: "BAR_WINE_RED", name: "Kadeh Şarap (Kırmızı)", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 29000 },
-  { code: "BAR_WINE_WHITE", name: "Kadeh Şarap (Beyaz)", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 29000 },
-  { code: "BAR_WINE_ROSE", name: "Kadeh Şarap (Roze)", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 30000 },
-  { code: "BAR_PROSECCO", name: "Prosecco Kadeh", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 32000 },
-  // Bira
-  { code: "BAR_BEER_PREMIUM", name: "Premium Bira", category: CAT.beer, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 26000 },
-  { code: "BAR_BEER_LOCAL", name: "Yerli Bira", category: CAT.beer, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 18000 },
-  { code: "BAR_BEER_IPA", name: "El Yapımı IPA", category: CAT.beer, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 28000 },
-  // Kahve
-  { code: "BAR_ESPRESSO", name: "Espresso", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 12000 },
-  { code: "BAR_CAPPUCCINO", name: "Cappuccino", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 16000 },
-  { code: "BAR_LATTE", name: "Caffè Latte", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 17000 },
-  { code: "BAR_TURKISH_COFFEE", name: "Türk Kahvesi", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 13000 },
-  // Tatlı
-  { code: "BAR_CHEESECAKE", name: "Cheesecake (Frambuazlı)", category: CAT.dessert, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 32000 },
-  { code: "BAR_SOUFFLE", name: "Çikolatalı Sufle", category: CAT.dessert, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 34000 },
-  { code: "BAR_TIRAMISU", name: "Tiramisu", category: CAT.dessert, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 31000 },
-  // Atıştırmalık
-  { code: "BAR_CLUB_SANDWICH", name: "Club Sandwich", category: CAT.snack, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 35000 },
-  { code: "BAR_MIXED_NUTS", name: "Karışık Kuruyemiş", category: CAT.snack, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 21000 },
-  { code: "BAR_CHEESE_PLATE", name: "Peynir Tabağı", category: CAT.snack, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 42000 },
-  { code: "BAR_OLIVE_PLATE", name: "Zeytin Tabağı", category: CAT.snack, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 16000 },
+  // Cocktails
+  { code: "BAR_ESPRESSO_MARTINI", name: "Espresso Martini", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 1050 },
+  { code: "BAR_NEGRONI", name: "Negroni", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 980 },
+  { code: "BAR_MOJITO", name: "Mojito", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 900 },
+  { code: "BAR_APEROL_SPRITZ", name: "Aperol Spritz", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 950 },
+  { code: "BAR_MARGARITA", name: "Margarita", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 850 },
+  { code: "BAR_WHISKEY_SOUR", name: "Whiskey Sour", category: CAT.cocktails, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 930 },
+  // Wine
+  { code: "BAR_WINE_RED", name: "Red Wine by the Glass", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 730 },
+  { code: "BAR_WINE_WHITE", name: "White Wine by the Glass", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 730 },
+  { code: "BAR_WINE_ROSE", name: "Rosé Wine by the Glass", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 750 },
+  { code: "BAR_PROSECCO", name: "Prosecco by the Glass", category: CAT.wine, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 800 },
+  // Beer
+  { code: "BAR_BEER_PREMIUM", name: "Premium Beer", category: CAT.beer, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 650 },
+  { code: "BAR_BEER_LOCAL", name: "Local Beer", category: CAT.beer, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 450 },
+  { code: "BAR_BEER_IPA", name: "Craft IPA", category: CAT.beer, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 700 },
+  // Coffee
+  { code: "BAR_ESPRESSO", name: "Espresso", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 300 },
+  { code: "BAR_CAPPUCCINO", name: "Cappuccino", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 400 },
+  { code: "BAR_LATTE", name: "Caffè Latte", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 430 },
+  { code: "BAR_TURKISH_COFFEE", name: "Turkish Coffee", category: CAT.coffee, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 330 },
+  // Dessert
+  { code: "BAR_CHEESECAKE", name: "Raspberry Cheesecake", category: CAT.dessert, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 800 },
+  { code: "BAR_SOUFFLE", name: "Chocolate Soufflé", category: CAT.dessert, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 850 },
+  { code: "BAR_TIRAMISU", name: "Tiramisu", category: CAT.dessert, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 780 },
+  // Snacks
+  { code: "BAR_CLUB_SANDWICH", name: "Club Sandwich", category: CAT.snack, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 880 },
+  { code: "BAR_MIXED_NUTS", name: "Mixed Nuts", category: CAT.snack, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 530 },
+  { code: "BAR_CHEESE_PLATE", name: "Cheese Plate", category: CAT.snack, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 1050 },
+  { code: "BAR_OLIVE_PLATE", name: "Olive Plate", category: CAT.snack, departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 400 },
   // Premium
-  { code: "BAR_SINGLE_MALT", name: "Single Malt Viski", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 55000 },
-  { code: "BAR_GIN_TONIC", name: "Premium Cin Tonik", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 48000 },
-  { code: "BAR_CHAMPAGNE", name: "Şampanya Kadeh", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 62000 },
-  { code: "BAR_COGNAC", name: "Konyak", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 58000 },
+  { code: "BAR_SINGLE_MALT", name: "Single Malt Whisky", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 1380 },
+  { code: "BAR_GIN_TONIC", name: "Premium Gin & Tonic", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 1200 },
+  { code: "BAR_CHAMPAGNE", name: "Champagne by the Glass", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 1550 },
+  { code: "BAR_COGNAC", name: "Cognac", category: CAT.premium, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 1450 },
   // Soft Drink
-  { code: "BAR_MINERAL_WATER", name: "Mineral Su (750 ml)", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 9000 },
-  { code: "BAR_COLA", name: "Kola", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 11000 },
-  { code: "BAR_FRESH_ORANGE", name: "Taze Portakal Suyu", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 15000 },
-  { code: "BAR_LEMONADE", name: "Ev Yapımı Limonata", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 14000 },
+  { code: "BAR_MINERAL_WATER", name: "Mineral Water (750 ml)", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 230 },
+  { code: "BAR_COLA", name: "Cola", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 280 },
+  { code: "BAR_FRESH_ORANGE", name: "Fresh Orange Juice", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 380 },
+  { code: "BAR_LEMONADE", name: "Homemade Lemonade", category: CAT.soft, departmentCode: "BAR", revenueCode: "BAR", taxKey: "vat20", kind: "food", price_gross_cents: 350 },
 ];
 
 export const DEFAULT_PRODUCTS: DefaultProduct[] = [
@@ -145,10 +149,10 @@ export const DEFAULT_PRODUCTS: DefaultProduct[] = [
   // The pre-loaded bar menu (best sellers)
   ...BAR_MENU_PRODUCTS,
   // Restaurant / meals
-  { code: "BREAKFAST", name: "Breakfast", departmentCode: "BREAKFAST", revenueCode: "BREAKFAST", taxKey: "vat10", kind: "food", price_gross_cents: 1500 },
-  { code: "LUNCH", name: "Lunch", departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 2500 },
-  { code: "DINNER", name: "Dinner", departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 3500 },
-  { code: "ROOM_SERVICE", name: "Room Service", departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat13", kind: "food", price_gross_cents: 1800 },
+  { code: "BREAKFAST", name: "Breakfast", departmentCode: "BREAKFAST", revenueCode: "BREAKFAST", taxKey: "vat10food", kind: "food", price_gross_cents: 1500 },
+  { code: "LUNCH", name: "Lunch", departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 2500 },
+  { code: "DINNER", name: "Dinner", departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 3500 },
+  { code: "ROOM_SERVICE", name: "Room Service", departmentCode: "RESTAURANT", revenueCode: "RESTAURANT", taxKey: "vat10food", kind: "food", price_gross_cents: 1800 },
   // Spa
   { code: "MASSAGE", name: "Massage", departmentCode: "SPA", revenueCode: "SPA", taxKey: "vat20", kind: "extra", price_gross_cents: 6000 },
   { code: "SAUNA", name: "Sauna", departmentCode: "SPA", revenueCode: "SPA", taxKey: "vat20", kind: "extra", price_gross_cents: 2500 },
@@ -363,7 +367,7 @@ export const DEFAULT_CANCELLATION_RULES: DefaultCancellationRule[] = [
 // Country default packs. A pack bundles every definition set a new hotel needs
 // plus the operational system defaults for that market. Austria (AT) is the
 // first implemented pack — the tax set above is the Austrian USt structure
-// (10% accommodation, 13% reduced, 20% standard, Ortstaxe). Additional
+// (10% accommodation and food, 13% reduced, 20% standard, Ortstaxe). Additional
 // countries (e.g. TR) get their own pack here later instead of forking the
 // seeding logic.
 // ---------------------------------------------------------------------------

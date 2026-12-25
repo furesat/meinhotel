@@ -17,6 +17,7 @@ const OPTION: BookingOption = {
   totalCents: 45_000,
   currency: "EUR",
   taxCents: 3_000,
+  nightly: [],
   refundable: true,
   cancellationPolicy: "Kostenfrei bis 14 Tage vor Anreise.",
 };

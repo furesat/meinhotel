@@ -402,6 +402,16 @@ function priceRatePlanCandidate(
 }
 
 /**
+ * True when nothing forbids the stay and only the daily price is missing. A
+ * hotel that has not entered prices yet must still be able to take a booking;
+ * a sales stop or a minimum stay keeps blocking it.
+ */
+export function onlyLacksPrice(quote: Pick<CommercialQuoteResult, "available" | "restrictions">): boolean {
+  return !quote.available && quote.restrictions.length > 0 &&
+    quote.restrictions.every((restriction) => restriction.code === "NO_RATE" || restriction.code === "RATE_ENGINE_UNAVAILABLE");
+}
+
+/**
  * End-to-end commercial quote. An invalid explicit selection STOPS pricing with
  * a typed error; a conflict or no-price returns an unavailable result; a
  * rate-plan candidate is priced through the hotel rate engine (or delegated);

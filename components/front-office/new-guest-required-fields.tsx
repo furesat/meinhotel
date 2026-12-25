@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useAppLanguage } from "@/components/i18n/language-context";
 import { GuestRequiredFields } from "@/components/front-office/guest-required-fields";
 import type { GuestRequirements } from "@/lib/front-office/guest-requirements";
 
@@ -11,6 +12,7 @@ import type { GuestRequirements } from "@/lib/front-office/guest-requirements";
 // thin client wrapper watches that select inside the same <form>.
 export function NewGuestRequiredFields({ req }: { req: GuestRequirements }) {
   const ref = useRef<HTMLDivElement>(null);
+  const language = useAppLanguage();
   const [hasExistingGuest, setHasExistingGuest] = useState(false);
   useEffect(() => {
     const select = ref.current
@@ -24,7 +26,7 @@ export function NewGuestRequiredFields({ req }: { req: GuestRequirements }) {
   }, []);
   return (
     <div ref={ref}>
-      <GuestRequiredFields req={req} show={!hasExistingGuest} />
+      <GuestRequiredFields req={req} language={language} show={!hasExistingGuest} />
     </div>
   );
 }

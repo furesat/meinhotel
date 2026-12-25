@@ -3,9 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { actionError, describeDbError, formString, safeRedirectPath } from "@/server/actions/helpers";
+import { actionError, describeDbError, formString, requireFormPermission, safeRedirectPath } from "@/server/actions/helpers";
 
 const groupsPath = "/reservations/groups";
 const uuid = z.string().uuid("Invalid record id.");
@@ -13,10 +12,7 @@ const groupSchema = z.object({ name: z.string().trim().min(1, "Group name is req
 const assignmentSchema = z.object({ reservation_id: uuid, group_id: uuid.optional().or(z.literal("")).transform((v) => v || null) });
 
 async function currentHotel(errorPath = groupsPath) {
-  const user = await requireUser();
-  const hotel = await getCurrentHotel(user.id);
-  if (!hotel) actionError(errorPath, "Create a hotel first.");
-  return hotel;
+  return (await requireFormPermission("reservation.edit", errorPath)).hotel;
 }
 
 function revalidateGroups() {

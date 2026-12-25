@@ -27,6 +27,7 @@ import {
 } from "@/server/actions/reservations";
 import { createInvoiceFromReservation } from "@/server/actions/invoices";
 import { buildCsvContent } from "@/lib/front-office/csv";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { useStatusTransitionDialog } from "@/components/front-office/status-transition-dialog";
 import {
   commandsForContext,
@@ -82,6 +83,7 @@ export function useReservationCommandRuntime(options: {
 }): ReservationCommandRuntime {
   const router = useRouter();
   const { openStatusDialog } = useStatusTransitionDialog();
+  const language = useAppLanguage();
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const dialogRef = useRef(openStatusDialog);
@@ -145,7 +147,7 @@ export function useReservationCommandRuntime(options: {
         // reservation-specific phrase — no default is ever sent to the server.
         const expected = `SIL ${reservationId.slice(0, 8).toUpperCase()}`;
         const typed = window.prompt(
-          `Bu rezervasyonu kalıcı olarak silmek için onay metnini birebir yazın:\n\n${expected}`,
+          `${reservationCommandMisc(language).deletePrompt}\n\n${expected}`,
         );
         if (typed !== expected) {
           return { ok: false, message: "Silme onayı hatalı. İşlem iptal edildi." };
@@ -159,7 +161,7 @@ export function useReservationCommandRuntime(options: {
         // Every cell goes through the shared sanitizer: formula-leading values
         // (=,+,-,@) are neutralized and delimiters/quotes/newlines escaped.
         const content = buildCsvContent(
-          ["ID", "Misafir", "Oda", "Giris", "Cikis", "Gece", "Durum", "Kanal", "BakiyeCent"],
+          reservationCommandMisc(language).csvColumns,
           rows.map((row) => [
             row.id,
             row.guest,
@@ -177,7 +179,7 @@ export function useReservationCommandRuntime(options: {
           const url = URL.createObjectURL(blob);
           const anchor = document.createElement("a");
           anchor.href = url;
-          anchor.download = "rezervasyonlar.csv";
+          anchor.download = reservationCommandMisc(language).csvFile;
           document.body.appendChild(anchor);
           anchor.click();
           anchor.remove();
@@ -187,7 +189,7 @@ export function useReservationCommandRuntime(options: {
         }
       },
     };
-  }, [router]);
+  }, [router, language]);
 }
 
 /** Confirmation + execution wrapper shared by menus, toolbar and shortcuts. */
@@ -205,11 +207,11 @@ export async function runReservationCommand(
   }
   try {
     const result = await command.execute(ctx, runtime);
-    onResult?.(result);
+    onResult?.(result.message ? { ...result, message: translateActionMessage(result.message, language) } : result);
   } catch (error) {
     if (isNextRedirect(error)) throw error;
     console.error("pms:reservation-command-crashed", { command: command.id, error });
-    onResult?.({ ok: false, message: "İşlem tamamlanamadı. Tekrar deneyin." });
+    onResult?.({ ok: false, message: translateActionMessage("İşlem tamamlanamadı. Tekrar deneyin.", language) });
   }
 }
 

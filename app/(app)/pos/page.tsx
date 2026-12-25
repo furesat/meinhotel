@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { loadBalanceRows } from "@/server/payments/reservation-balances";
+import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
 import Link from "next/link";
 import { getCurrentMembership, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -7,8 +9,6 @@ import { getQuickPostingStrings } from "@/lib/quick-posting-i18n";
 import { canPostManualAmount } from "@/lib/pos/quick-posting";
 import {
   buildReservationFolioBalances,
-  type ReservationBalanceEntry,
-  type ReservationBalancePayment,
 } from "@/lib/payments/folio";
 import {
   QuickPosting,
@@ -17,7 +17,6 @@ import {
   type QuickPostingRevenueOption,
 } from "@/components/pos/quick-posting";
 
-const BALANCE_CHUNK = 400;
 const localeFor = (language: string) => (language === "en" ? "en-US" : language === "tr" ? "tr-TR" : "de-AT");
 
 function guestName(g: any): string {
@@ -25,7 +24,7 @@ function guestName(g: any): string {
   return (g.company_name || [g.first_name, g.last_name].filter(Boolean).join(" ") || "—").trim();
 }
 
-export default async function QuickPostingPage() {
+export default async function QuickPostingPage({ searchParams }: { searchParams: Promise<FeedbackParams> }) {
   const user = await requireUser();
   const membership = await getCurrentMembership(user.id);
   if (!membership) return null;
@@ -64,17 +63,7 @@ export default async function QuickPostingPage() {
 
   // Folio balances for the in-house reservations (best-effort; "when available").
   const ids = rawReservations.map((r) => r.id);
-  const payments: ReservationBalancePayment[] = [];
-  const entries: ReservationBalanceEntry[] = [];
-  for (let i = 0; i < ids.length; i += BALANCE_CHUNK) {
-    const slice = ids.slice(i, i + BALANCE_CHUNK);
-    const [payRes, folioRes] = await Promise.all([
-      supabase.from("payments").select("reservation_id, type, amount_cents").eq("hotel_id", hotel.id).in("reservation_id", slice),
-      (supabase.from("folio_entries" as never) as any).select("reservation_id, entry_type, amount_cents").eq("hotel_id", hotel.id).in("reservation_id", slice),
-    ]);
-    payments.push(...((payRes.data ?? []) as ReservationBalancePayment[]));
-    entries.push(...((folioRes.data ?? []) as ReservationBalanceEntry[]));
-  }
+  const { payments, entries } = await loadBalanceRows(supabase, hotel.id, ids);
   const balances = buildReservationFolioBalances(payments, entries);
 
   const fmtDate = (value: unknown) => {
@@ -132,6 +121,7 @@ export default async function QuickPostingPage() {
 
   return (
     <div className="space-y-4">
+      <ActionFeedback params={await searchParams} />
       <header className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border bg-card p-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">{s.eyebrow}</p>

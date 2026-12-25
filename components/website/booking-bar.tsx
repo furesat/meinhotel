@@ -195,7 +195,7 @@ export function BookingBar({
         </div>
       ) : null}
       {variant === "hero" ? (
-        <p className="mt-5 text-[0.6875rem] uppercase tracking-[0.16em] text-[var(--w-faint)]">{dict.bookingBar.bestPrice}</p>
+        <p className="mt-5 text-[0.6875rem] uppercase tracking-[0.16em] text-[var(--w-faint)]">{dict.bookingBar.directNote}</p>
       ) : null}
     </form>
   );

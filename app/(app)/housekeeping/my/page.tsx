@@ -5,6 +5,7 @@ import { hotelToday } from "@/lib/front-office/metrics";
 import { canMoveTask, isHkTaskType } from "@/lib/housekeeping/assignments";
 import { hkTaskStrings } from "@/lib/housekeeping/assignments-i18n";
 import { getAppLanguage } from "@/lib/i18n";
+import { translateActionMessage } from "@/lib/messages/action-messages";
 import { createClient } from "@/lib/supabase/server";
 import { updateHousekeepingTask } from "@/server/actions/housekeeping-tasks";
 import { loadHkAssignments, loadHkRooms } from "@/server/housekeeping/tasks";
@@ -53,8 +54,8 @@ export default async function MyHousekeepingRoomsPage({ searchParams }: { search
           </p>
         ) : null}
       </header>
-      {params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{params.error}</p> : null}
-      {params.notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{params.notice}</p> : null}
+      {params.error ? <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{translateActionMessage(params.error, language)}</p> : null}
+      {params.notice ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{translateActionMessage(params.notice, language)}</p> : null}
       {!assignments.available ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{t.errors.unavailable}</p> : null}
       {assignments.available && !mine.length ? <p className="rounded-xl border bg-white p-4 text-sm text-muted-foreground">{t.myEmpty}</p> : null}
 

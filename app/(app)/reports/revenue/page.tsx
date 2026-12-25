@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { folioOperationsStrings } from "@/lib/reports/folio-operations-i18n";
+import { fetchAllByIds, fetchAllRows } from "@/lib/supabase/fetch-all";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatMoneyCents } from "@/lib/invoices/money";
+import { formatMoneyCents, resolveTaxRatePercent } from "@/lib/invoices/money";
 import { hotelToday } from "@/lib/front-office/metrics";
 import { getAppLanguage } from "@/lib/i18n";
 import { getReportStrings } from "@/lib/reports-i18n";
-import { aggregateRevenue, REVENUE_UNASSIGNED_KEY, type RevenueInputRow } from "@/lib/reports/revenue";
+import { aggregateRevenue, REVENUE_ENTRY_TYPES, REVENUE_UNASSIGNED_KEY, revenueRows, type RevenueEntry } from "@/lib/reports/revenue";
 
 export default async function RevenueReportPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
@@ -19,19 +21,42 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
   const end = typeof params.end === "string" ? params.end : today;
 
   const supabase = await createClient();
-  const { data } = await (supabase.from("folio_entries" as never) as any)
-    .select("amount_cents, tax_rate_percent, source, departments(name), revenue_codes(code, name)")
+  const columns = "id, entry_type, amount_cents, tax_rate_percent, source, source_entry_id, departments(name), revenue_codes(code, name)";
+  const [entries, taxRates, accommodation] = await Promise.all([
+    fetchAllRows<any>((from, to) => (supabase.from("folio_entries" as never) as any)
+      .select(columns)
+      .eq("hotel_id", hotel.id)
+      .in("entry_type", [...REVENUE_ENTRY_TYPES])
+      .gte("posting_date", start)
+      .lte("posting_date", end)
+      .order("id")
+      .range(from, to)),
+    supabase.from("tax_rates").select("kind, rate_percent, is_active").eq("hotel_id", hotel.id),
+    supabase.from("departments").select("name").eq("hotel_id", hotel.id).eq("code", "ACCOMMODATION").maybeSingle(),
+  ]);
+  // A correction may cancel a charge from before the selected period.
+  const correctedIds = [...new Set(entries.data.map((row) => row.source_entry_id).filter(Boolean))] as string[];
+  const corrected = await fetchAllByIds<any>(correctedIds, (ids, from, to) => (supabase.from("folio_entries" as never) as any)
+    .select(columns)
     .eq("hotel_id", hotel.id)
-    .eq("entry_type", "charge")
-    .gte("posting_date", start)
-    .lte("posting_date", end);
-  const rows: RevenueInputRow[] = ((data ?? []) as any[]).map((row) => ({
+    .in("id", ids)
+    .order("id")
+    .range(from, to));
+  if (entries.error || corrected.error || taxRates.error) return <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{folioOperationsStrings[language].loadError}</p>;
+  const toEntry = (row: any): RevenueEntry => ({
+    id: row.id,
+    entry_type: row.entry_type,
+    source_entry_id: row.source_entry_id,
     amount_cents: row.amount_cents,
     tax_rate_percent: row.tax_rate_percent,
     source: row.source,
     department: row.departments?.name ?? null,
     revenue_code: [row.revenue_codes?.code, row.revenue_codes?.name].filter(Boolean).join(" · ") || null,
-  }));
+  });
+  const rows = revenueRows(entries.data.map(toEntry), new Map(corrected.data.map((row) => [row.id as string, toEntry(row)])), {
+    taxRatePercent: resolveTaxRatePercent("accommodation", taxRates.data ?? []),
+    department: (accommodation.data as { name: string } | null)?.name ?? null,
+  });
   const report = aggregateRevenue(rows);
   const money = (cents: number) => formatMoneyCents(cents, hotel.currency);
   const sourceLabel = (s: string) => (r.source as Record<string, string>)[s] ?? s;
@@ -110,8 +135,6 @@ export default async function RevenueReportPage({ searchParams }: { searchParams
           </tbody>
         </table>
       </section>
-
-      <p className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">{r.posHint}</p>
     </div>
   );
 }
