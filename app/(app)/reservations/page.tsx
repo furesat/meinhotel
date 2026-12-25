@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { countryLabel } from "@/lib/geo/countries";
 import { loadBalanceRows } from "@/server/payments/reservation-balances";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
-import { formatHotelDateRange } from "@/lib/dates/format";
+import { formatHotelDateRange, hotelDateOf } from "@/lib/dates/format";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getAppLanguage, getTranslations } from "@/lib/i18n";
@@ -269,6 +270,7 @@ export default async function ReservationsPage({
   const reservations = (reservationsResult.data ??
     []) as unknown as FrontOfficeReservation[];
   const today = hotelToday(hotel.timezone);
+  const language = await getAppLanguage();
   const boardTypes = boardTypesResult.data ?? [];
   const rateTypes = rateTypesResult.data ?? [];
   const agencies = agenciesResult.data ?? [];
@@ -339,8 +341,9 @@ export default async function ReservationsPage({
       channel,
       email: g?.email ?? "",
       phone: g?.phone ?? "",
-      createdAt: r.created_at ?? null,
-      nationality: g?.nationality ?? null,
+      // The hotel's calendar day first (the stored instant is UTC), then the instant to keep the order within a day.
+      createdAt: r.created_at ? `${hotelDateOf(r.created_at, hotel.timezone)}T${r.created_at}` : null,
+      nationality: countryLabel(g?.nationality, language) || null,
       folioLocked: Boolean(r.folio_locked),
     };
   });
@@ -473,7 +476,6 @@ export default async function ReservationsPage({
       snapshotVersion: Number(pricingRow?.snapshot_version ?? 0),
     };
   }
-  const language = await getAppLanguage();
 
   // Inside an open window the answer belongs in that window: on the page behind
   // it nobody would see why a save or check-out was refused.

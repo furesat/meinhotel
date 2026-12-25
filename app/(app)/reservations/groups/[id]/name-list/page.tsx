@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { countryLabel } from "@/lib/geo/countries";
 import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -119,7 +120,7 @@ export default async function GroupNameListPage({ params }: PageProps) {
                       t.common.none}
                   </td>
                   <td className="border-b p-3">
-                    {guest.nationality || t.common.none}
+                    {countryLabel(guest.nationality, language) || t.common.none}
                   </td>
                   <td className="border-b p-3">
                     {guest.document_number || t.common.none}

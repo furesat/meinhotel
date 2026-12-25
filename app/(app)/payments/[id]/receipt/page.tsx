@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
@@ -46,7 +47,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
     : p.invoices?.bill_to_name ?? "—";
   const issuerAddress =
     hotel.legal_address ??
-    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), hotel.country]
+    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), getCountryName(hotel.country, lang)]
       .filter(Boolean)
       .join("\n");
   const signed = p.type === "refund" ? "−" : "";

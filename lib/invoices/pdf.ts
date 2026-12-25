@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont } from "pdf-lib";
 import { computeInvoiceTotals, formatMoneyCents, type TaxGroup } from "@/lib/invoices/money";
 import { A4, sanitizeWinAnsi, wrapText } from "@/lib/pdf/core";
@@ -92,7 +93,7 @@ export async function renderInvoicePdf(input: InvoicePdfInput): Promise<Uint8Arr
   // Issuer (left)
   text(hotel.legal_name ?? hotel.name, margin, { size: 13, font: bold });
   textRight(title, right, { size: 16, font: bold });
-  const issuerAddress = hotel.legal_address ?? [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), hotel.country].filter(Boolean).join(", ");
+  const issuerAddress = hotel.legal_address ?? [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), getCountryName(hotel.country, locale.slice(0, 2))].filter(Boolean).join(", ");
   y -= 16;
   if (hotel.legal_name && hotel.legal_name !== hotel.name) { text(hotel.name, margin, { size: 9, color: muted }); y -= 12; }
   for (const line of (issuerAddress || "").split(/\n|, /).filter(Boolean)) { text(line, margin, { size: 9, color: muted }); y -= 12; }

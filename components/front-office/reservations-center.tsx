@@ -208,7 +208,7 @@ function describeConditionLocalized(
   }
   const money = field?.type === "money";
   const format = (value: unknown) =>
-    money ? String(Number(value ?? 0) / 100) : String(value ?? "");
+    money ? String(Number(value ?? 0) / 100) : field?.type === "date" ? formatHotelDate(String(value ?? ""), language) : String(value ?? "");
   if (RANGE_OPERATORS.has(condition.operator)) {
     return `${fieldLabel} ${opLabel} ${format(condition.value)} – ${format(condition.valueTo)}`;
   }

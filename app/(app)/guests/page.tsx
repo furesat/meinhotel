@@ -1,3 +1,4 @@
+import { countryLabel } from "@/lib/geo/countries";
 import { LIST_LIMIT, ListLimitNote } from "@/components/system/list-limit";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import Link from "next/link";
@@ -232,7 +233,7 @@ export default async function GuestsPage({
                       <td className="px-3 py-3">
                         {formatHotelDate(guest.date_of_birth, lang) || "—"}
                       </td>
-                      <td className="px-3 py-3">{guest.nationality ?? "—"}</td>
+                      <td className="px-3 py-3">{countryLabel(guest.nationality, lang) || "—"}</td>
                       <td className="px-3 py-3">{guest.email ?? "—"}</td>
                       <td className="px-3 py-3">{guest.phone ?? "—"}</td>
                       <td className="px-3 py-3">{formatHotelDate(summary.currentStay, lang) || "—"}</td>
@@ -348,11 +349,11 @@ function GuestProfilePanel({
         <section className="grid gap-2 rounded-xl border bg-slate-50 p-3 text-sm sm:grid-cols-2">
           <ProfileInfo label={t.guests.email} value={guest.email} />
           <ProfileInfo label={t.guests.phone} value={guest.phone} />
-          <ProfileInfo label={t.guests.nationality} value={guest.nationality} />
+          <ProfileInfo label={t.guests.nationality} value={countryLabel(guest.nationality, lang)} />
           <ProfileInfo label={t.guests.dateOfBirth} value={formatHotelDate(guest.date_of_birth, lang)} />
           <ProfileInfo
             label={t.guests.address}
-            value={[guest.address_line, guest.zip, guest.city, guest.country]
+            value={[guest.address_line, guest.zip, guest.city, countryLabel(guest.country, lang)]
               .filter(Boolean)
               .join(", ")}
           />

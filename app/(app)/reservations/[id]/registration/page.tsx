@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { CountrySelect } from "@/components/geo/country-select";
+import { formatHotelDateRange } from "@/lib/dates/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatGuestName } from "@/components/front-office-utils";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
+import { proposeFromProfile } from "@/lib/guest-cards/payload";
 import { getAppLanguage } from "@/lib/i18n";
 import { registrationStrings, type RegistrationStrings } from "@/lib/front-office/registration-i18n";
 import { createClient } from "@/lib/supabase/server";
@@ -14,9 +17,9 @@ type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ card?: s
 const policeStates = ["NOT_READY", "READY", "SENT", "ACCEPTED", "REJECTED"] as const;
 const guestCardFields = [
   ["legal_first_name", "text"], ["legal_last_name", "text"], ["birth_date", "date"],
-  ["nationality", "text"], ["document_type", "text"], ["document_number", "text"],
+  ["nationality", "country"], ["document_type", "text"], ["document_number", "text"],
   ["document_issue_date", "date"], ["document_issued_by", "text"],
-  ["address_line", "text"], ["city", "text"], ["zip", "text"], ["country", "text"],
+  ["address_line", "text"], ["city", "text"], ["zip", "text"], ["country", "country"],
   ["arrival_date", "date"], ["departure_date", "date"],
 ] as const;
 
@@ -35,7 +38,7 @@ export default async function RegistrationPage({ params, searchParams }: Props) 
     .eq("hotel_id", hotel.id).eq("id", id).maybeSingle();
   if (!reservationResult.data) notFound();
   const cardsResult = await supabase.from("guest_cards")
-    .select("*, stay_guests(id, role, age_at_checkin, occupant_status, folio_window, guests(id, first_name, last_name, email))")
+    .select("*, stay_guests(id, role, age_at_checkin, occupant_status, folio_window, guests(*))")
     .eq("hotel_id", hotel.id).eq("reservation_id", id).order("created_at");
   const cards = cardsResult.data ?? [];
   const selected = cards.find((card: any) => card.id === selectedCardId) ?? cards[0];
@@ -49,7 +52,7 @@ export default async function RegistrationPage({ params, searchParams }: Props) 
           <h1 className="text-2xl font-bold">{t.title}</h1>
           <p className="text-muted-foreground">
             {t.reservation} {id.slice(0, 8)} · {t.room} {reservationResult.data.rooms?.number ?? "—"} ·
-            {" "}{reservationResult.data.check_in} → {reservationResult.data.check_out}
+            {" "}{formatHotelDateRange(reservationResult.data.check_in, reservationResult.data.check_out, language)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -102,7 +105,8 @@ export default async function RegistrationPage({ params, searchParams }: Props) 
   );
 }
 
-function GuestCardEditor({ card, t }: { card: any; t: RegistrationStrings }) {
+function GuestCardEditor({ card: stored, t }: { card: any; t: RegistrationStrings }) {
+  const { card, proposed } = proposeFromProfile<any>(stored, stored.stay_guests?.guests);
   const missing: string[] = Array.isArray(card.missing_required_fields) ? card.missing_required_fields : [];
   return (
     <Card>
@@ -112,8 +116,14 @@ function GuestCardEditor({ card, t }: { card: any; t: RegistrationStrings }) {
       <CardContent>
         <form action={updateGuestCard} className="grid gap-3 md:grid-cols-2">
           <input type="hidden" name="id" value={card.id} />
+          {proposed.length ? <p className="rounded-xl border bg-muted p-3 text-sm md:col-span-2">{t.fromProfile}</p> : null}
           {guestCardFields.map(([name, type]) => (
-            <Field key={name} name={name} label={t.fields[name]} value={card[name]} type={type} />
+            type === "country" ? (
+              <label key={name} className="text-sm">
+                <span className="mb-1 block font-medium">{t.fields[name]}</span>
+                <CountrySelect name={name} defaultValue={card[name]} placeholder={t.fields[name]} className="h-10 w-full rounded-xl border bg-white px-3" />
+              </label>
+            ) : <Field key={name} name={name} label={t.fields[name]} value={card[name]} type={type} />
           ))}
           <label className="text-sm">
             <span className="mb-1 block font-medium">{t.policeStatus}</span>

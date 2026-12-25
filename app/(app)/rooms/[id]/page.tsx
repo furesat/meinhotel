@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ActionFeedback, type FeedbackParams } from "@/components/system/action-feedback";
+import { CountrySelect } from "@/components/geo/country-select";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -187,7 +188,7 @@ function AddGuestPanel({
             <input name="phone" placeholder={ui.phone} className="h-10 rounded-xl border px-3 text-sm" />
             <input name="email" type="email" placeholder={ui.email} className="h-10 rounded-xl border px-3 text-sm" />
             <input name="date_of_birth" type="date" className="h-10 rounded-xl border px-3 text-sm" />
-            <input name="nationality" placeholder={ui.nationality} className="h-10 rounded-xl border px-3 text-sm" />
+            <CountrySelect name="nationality" label={ui.nationality} placeholder={ui.nationality} className="h-10 rounded-xl border bg-white px-3 text-sm" />
           </div>
           <OccupantFields roomStay={roomStay} ui={ui} />
           <Button type="submit">{ui.createAndAdd}</Button>

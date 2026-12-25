@@ -351,7 +351,7 @@ export function BookingWizard({
         nights: quote.nights,
       });
       completed.current = true;
-      router.push(`${confirmationBase}/${result.token}`);
+      router.push(`${confirmationBase}/${result.token}${result.mailSent ? "?mail=sent" : ""}`);
     } catch {
       setError(dict.errors.generic);
     } finally {

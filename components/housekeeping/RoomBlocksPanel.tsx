@@ -1,3 +1,4 @@
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import type { RoomBlock } from "@/lib/housekeeping/room-blocks";
 import type { roomBlockStrings } from "@/lib/housekeeping/room-blocks-i18n";
@@ -42,7 +43,7 @@ export function RoomBlocksPanel({
                 </span>
                 <span className="text-xs text-muted-foreground">{t.kinds[block.kind as keyof Strings["kinds"]] ?? block.kind}</span>
                 <span className="tabular-nums">
-                  {block.start_date} → {block.end_date}
+                  <HotelDate value={block.start_date} to={block.end_date} />
                 </span>
                 <span className="min-w-0 flex-1 break-words text-muted-foreground">{block.reason}</span>
                 {canEdit ? (

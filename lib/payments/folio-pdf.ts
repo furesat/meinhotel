@@ -1,3 +1,4 @@
+import { getCountryName } from "@/lib/countries";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { A4, sanitizeWinAnsi, wrapText } from "@/lib/pdf/core";
@@ -164,7 +165,7 @@ export async function renderFolioPdf(input: FolioPdfInput): Promise<Uint8Array> 
   y -= 16;
   const issuerAddress =
     hotel.legal_address ??
-    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), hotel.country]
+    [hotel.address_street, [hotel.address_zip, hotel.address_city].filter(Boolean).join(" "), getCountryName(hotel.country, locale.slice(0, 2))]
       .filter(Boolean)
       .join(", ");
   for (const segment of (issuerAddress || "").split(/\n|, /).filter(Boolean)) {

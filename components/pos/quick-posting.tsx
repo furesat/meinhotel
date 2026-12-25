@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { formatMoneyCents } from "@/lib/invoices/money";
 import { ProductSearchPicker, type PickerProduct } from "@/components/pos/product-search-picker";
 import { matchesReservationQuery, taxPortionCents } from "@/lib/pos/quick-posting";
@@ -246,7 +247,7 @@ export function QuickPosting({
                           {r.folioLocked ? <LockBadge label={s.locked} /> : null}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {[r.checkIn, r.checkOut].filter(Boolean).join(" → ")}
+                          <HotelDate value={r.checkIn} to={r.checkOut} empty="" />
                         </span>
                       </span>
                       {r.balanceCents != null ? (
@@ -438,7 +439,7 @@ function SelectedReservation({
       <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         {reservation.checkIn || reservation.checkOut ? (
           <span>
-            {s.checkInOut}: {[reservation.checkIn, reservation.checkOut].filter(Boolean).join(" → ")}
+            {s.checkInOut}: <HotelDate value={reservation.checkIn} to={reservation.checkOut} empty="" />
           </span>
         ) : null}
         {reservation.balanceCents != null ? (

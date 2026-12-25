@@ -1189,7 +1189,7 @@ function Timeline({
                   onDragEnd={() => setAssigningReservationId(null)}
                   onClick={() => onSelect(reservation.id)}
                   className="box-border flex min-w-[190px] max-w-[240px] items-center justify-between gap-2 rounded-xl border border-[var(--pms-border-strong)] bg-[var(--pms-panel)] px-3 py-2 text-left text-xs shadow-sm hover:brightness-110"
-                  title={`${formatGuestName(reservation.guests)} · ${reservation.check_in} → ${reservation.check_out}`}
+                  title={`${formatGuestName(reservation.guests)} · ${formatHotelDateRange(reservation.check_in, reservation.check_out, language)}`}
                 >
                   <span className="min-w-0 truncate font-semibold">{formatGuestName(reservation.guests)}</span>
                   <span className="shrink-0 text-[var(--pms-text-dim)]"><HotelDate value={reservation.check_in} /></span>

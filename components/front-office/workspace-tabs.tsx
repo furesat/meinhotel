@@ -2,8 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useAppLanguage } from "@/components/i18n/language-context";
 
 export type WorkspaceTabDef = { id: string; label: string };
+
+const TABS_LABEL = { de: "Bereiche der Reservierung", en: "Reservation sections", tr: "Rezervasyon bölümleri" };
 
 type TabsContextValue = {
   setTab: (id: string, scrollTo?: string) => void;
@@ -69,7 +72,7 @@ export function WorkspaceTabs({
         <nav
           className="-mx-px flex gap-1 overflow-x-auto border-b px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="tablist"
-          aria-label="Reservation workspace tabs"
+          aria-label={TABS_LABEL[useAppLanguage()]}
         >
           {tabs.map((tab) => {
             const isActive = active === tab.id;

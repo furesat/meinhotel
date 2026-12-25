@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { HotelDate } from "@/components/i18n/hotel-date";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { getTranslations } from "@/lib/i18n";
@@ -273,9 +274,9 @@ export default async function AvailableRoomsPage({
           <strong className="text-foreground">{availableCount}</strong>{" "}
           {t.availableRooms.available.toLowerCase()} / {filtered.length}
         </span>
-        <span className="mx-1 text-slate-300">·</span>
+        <span className="mx-1 text-muted-foreground" aria-hidden="true">·</span>
         <span>
-          {from} → {to}
+          <HotelDate value={from} to={to} />
         </span>
       </div>
 

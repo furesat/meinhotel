@@ -6,6 +6,7 @@
 //     child pricing, promotions, taxes)
 // and returns the sellable options, honoring the hotel's live online settings.
 
+import { rateEngineNightToAutomaticInput, type AutomaticNightInput } from "@/lib/reservation-pricing/calculate";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { buildAriSnapshot } from "@/lib/google-hotels/ari";
 import { fetchInventoryReservations } from "@/lib/booking/reservation-inventory";
@@ -47,6 +48,8 @@ export type BookingOption = {
   totalCents: number;
   currency: string;
   taxCents: number;
+  /** The same total night by night; it becomes the price of the PMS reservation. */
+  nightly: AutomaticNightInput[];
   refundable: boolean;
   /** Free-text policy of the rate plan, shown before the guest pays. */
   cancellationPolicy: string | null;
@@ -177,6 +180,7 @@ export async function searchBookingOptions(
         totalCents: quote.totalCents,
         currency: quote.currency || hotel.currency,
         taxCents: quote.taxCents,
+        nightly: quote.nights.map(rateEngineNightToAutomaticInput),
         refundable: Boolean(plan.is_refundable),
         cancellationPolicy: (plan.cancellation_policy as string | null) ?? null,
       });

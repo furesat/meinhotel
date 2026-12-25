@@ -61,6 +61,39 @@ export function guestCardPayload(hotelId: string, hotelCountry: string | null | 
   };
 }
 
+// Card field → the profile field that answers it.
+const PROFILE_FIELDS = {
+  legal_first_name: "first_name",
+  legal_last_name: "last_name",
+  birth_date: "date_of_birth",
+  nationality: "nationality",
+  document_type: "document_type",
+  document_number: "document_number",
+  document_issue_date: "document_issue_date",
+  document_issued_by: "document_issued_by",
+  address_line: "address_line",
+  city: "city",
+  zip: "zip",
+  country: "country",
+} as const;
+
+/**
+ * A card is a copy of the profile from the day it was created. While it is still
+ * a draft, its empty fields are proposed from the profile, so nobody types the
+ * same details twice. Nothing is stored until the desk saves the card.
+ */
+export function proposeFromProfile<T extends Record<string, any>>(card: T, profile: Record<string, any> | null | undefined): { card: T; proposed: string[] } {
+  if (!profile || ["COMPLETED", "VERIFIED"].includes(card.completion_status)) return { card, proposed: [] };
+  const filled: Record<string, any> = { ...card };
+  const proposed: string[] = [];
+  for (const [field, source] of Object.entries(PROFILE_FIELDS)) {
+    if (filled[field] || !profile[source]) continue;
+    filled[field] = profile[source];
+    proposed.push(field);
+  }
+  return { card: filled as T, proposed };
+}
+
 // Columns added by 20260926120000_guest_card_austria.sql; writes retry without
 // them while the migration is not applied yet.
 export const AUSTRIAN_CARD_COLUMNS = ["document_issue_date", "document_issued_by"] as const;

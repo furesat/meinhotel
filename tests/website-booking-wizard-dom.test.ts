@@ -298,6 +298,21 @@ test("a confirmed booking carries the full selection and lands on the confirmati
   ctx.unmount();
 });
 
+test("the confirmation page hears about the e-mail only when it really went out", async () => {
+  for (const mailSent of [true, false]) {
+    const { harness, ctx } = setup({ extras: [], confirm: async () => ({ ok: true, reference: "0CC37EEC", token: "tok-123", duplicate: false, mailSent }) });
+    await flush();
+    await selectRoom(ctx);
+    fillGuest(ctx);
+    click(buttons(ctx, dict.common.continue)[0]);
+    await flush();
+    click(buttons(ctx, dict.booking.confirm)[0]);
+    await flush();
+    assert.deepEqual(harness.pushes, [`/hotel/alpin-panorama/de/booking/tok-123${mailSent ? "?mail=sent" : ""}`]);
+    ctx.unmount();
+  }
+});
+
 test("a double click can never create two bookings", async () => {
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {

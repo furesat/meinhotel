@@ -3,11 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  COUNTRIES,
-  countryCodeFromValue,
-  isPostalCountry,
-} from "@/lib/geo/countries";
+import { CountrySelect } from "@/components/geo/country-select";
+import { useAppLanguage } from "@/components/i18n/language-context";
+import { getCountryOptions } from "@/lib/countries";
+import { countryCodeFromValue, isPostalCountry } from "@/lib/geo/countries";
 
 export type AddressLabels = {
   country: string;
@@ -27,7 +26,7 @@ const selectClass =
   "flex h-10 w-full rounded-xl border bg-white px-3 py-2 text-sm outline-none transition focus:border-slate-400 focus:ring-4 focus:ring-slate-200";
 
 /**
- * Standardized address block: ISO country + nationality dropdowns and an
+ * Standardized address block: country + nationality dropdowns and an
  * offline city ↔ postal-code autocomplete for Germany/Austria plus
  * province/district (il/ilçe) selectors with automatic PLZ for Türkiye.
  * All values submit through the surrounding <form> via named inputs.
@@ -44,13 +43,9 @@ export function AddressFields({
     zip?: string;
   };
 }) {
-  const initialCode = countryCodeFromValue(defaults?.country);
-  const [country, setCountry] = useState(
-    defaults?.country
-      ? COUNTRIES.find((c) => c.code === initialCode)?.name ?? defaults.country
-      : "",
-  );
-  const [nationality, setNationality] = useState(defaults?.nationality ?? "");
+  // Saved as ISO codes; an older "Austria" / "Austrian" is recognised, any other text is kept.
+  const countries = getCountryOptions(useAppLanguage());
+  const [country, setCountry] = useState(countryCodeFromValue(defaults?.country) || (defaults?.country ?? ""));
   const [city, setCity] = useState(defaults?.city ?? "");
   const [zip, setZip] = useState(defaults?.zip ?? "");
 
@@ -69,36 +64,17 @@ export function AddressFields({
             onChange={(event) => setCountry(event.target.value)}
           >
             <option value="">{labels.select}</option>
-            {country && !COUNTRIES.some((c) => c.name === country) ? (
+            {country && !countries.some(([value]) => value === country) ? (
               <option value={country}>{country}</option>
             ) : null}
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.name}>
-                {c.name}
-              </option>
+            {countries.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
             ))}
           </select>
         </div>
         <div>
           <Label htmlFor="nationality">{labels.nationality}</Label>
-          <select
-            id="nationality"
-            name="nationality"
-            className={selectClass}
-            value={nationality}
-            onChange={(event) => setNationality(event.target.value)}
-          >
-            <option value="">{labels.select}</option>
-            {nationality &&
-            !COUNTRIES.some((c) => c.nationality === nationality) ? (
-              <option value={nationality}>{nationality}</option>
-            ) : null}
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.nationality}>
-                {c.nationality}
-              </option>
-            ))}
-          </select>
+          <CountrySelect id="nationality" name="nationality" defaultValue={defaults?.nationality} placeholder={labels.select} className={selectClass} />
         </div>
 
         {code === "TR" ? (

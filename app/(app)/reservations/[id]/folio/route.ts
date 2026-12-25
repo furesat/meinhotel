@@ -1,3 +1,4 @@
+import { countryLabel } from "@/lib/geo/countries";
 import { NextResponse } from "next/server";
 import { getCurrentHotel, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -89,7 +90,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     : "—";
   const guestAddress = guest
     ? guest.billing_address ||
-      [guest.address_line, [guest.zip, guest.city].filter(Boolean).join(" "), guest.country]
+      [guest.address_line, [guest.zip, guest.city].filter(Boolean).join(" "), countryLabel(guest.country, language)]
         .filter(Boolean)
         .join("\n")
     : null;

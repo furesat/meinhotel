@@ -187,7 +187,7 @@ export async function createReceptionReservation(
       notes: [
         str(formData, "notes"),
         str(formData, "manual_daily_price")
-          ? `Manual daily price: ${str(formData, "manual_daily_price")}`
+          ? `${{ de: "Gewünschter Preis pro Nacht", en: "Requested price per night", tr: "İstenen gecelik fiyat" }[await getAppLanguage()]}: ${str(formData, "manual_daily_price")}`
           : "",
       ]
         .filter(Boolean)

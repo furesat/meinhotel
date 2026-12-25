@@ -1,3 +1,4 @@
+import { countryLabel } from "@/lib/geo/countries";
 import { HotelDate } from "@/components/i18n/hotel-date";
 import Link from "next/link";
 import { NoHotelState } from "@/components/no-hotel-state";
@@ -236,8 +237,8 @@ export default async function GuestRegisterPage({ searchParams }: { searchParams
                       </Link>
                     </td>
                     <td className="py-2 pr-3 tabular-nums">{row.birth_date ?? (row.age_at_checkin != null ? `${row.age_at_checkin} J.` : "—")}</td>
-                    <td className="py-2 pr-3">{row.nationality ?? "—"}</td>
-                    <td className="py-2 pr-3">{[row.address_line, [row.zip, row.city].filter(Boolean).join(" "), row.country].filter(Boolean).join(", ") || "—"}</td>
+                    <td className="py-2 pr-3">{countryLabel(row.nationality, language) || "—"}</td>
+                    <td className="py-2 pr-3">{[row.address_line, [row.zip, row.city].filter(Boolean).join(" "), countryLabel(row.country, language)].filter(Boolean).join(", ") || "—"}</td>
                     <td className="py-2 pr-3">
                       {[row.document_type, row.document_number, row.document_issue_date, row.document_issued_by].filter(Boolean).join(" · ") || "—"}
                     </td>

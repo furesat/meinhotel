@@ -44,3 +44,17 @@ test("the rule set follows the hotel's country", () => {
   assert.equal(isAustrianNationality("austrian"), true);
   assert.equal(isAustrianNationality("German"), false);
 });
+
+test("a draft card proposes its empty fields from the profile and never overwrites the card", async () => {
+  const { proposeFromProfile } = await import("../lib/guest-cards/payload");
+  const profile = { first_name: "Anna", last_name: "Huber-Neu", date_of_birth: "1990-05-01", nationality: "AT", country: "AT", city: null };
+  const draft = { completion_status: "DRAFT", legal_first_name: "Anna", legal_last_name: "Huber", birth_date: null, nationality: "", country: null, city: null };
+  const { card, proposed } = proposeFromProfile(draft, profile);
+  assert.deepEqual(proposed, ["birth_date", "nationality", "country"]);
+  assert.equal(card.legal_last_name, "Huber", "what stands on the card stays");
+  assert.equal(card.birth_date, "1990-05-01");
+  assert.equal(draft.birth_date, null, "the stored card is not changed");
+  for (const completion_status of ["COMPLETED", "VERIFIED"])
+    assert.deepEqual(proposeFromProfile({ ...draft, completion_status }, profile).proposed, [], completion_status);
+  assert.deepEqual(proposeFromProfile(draft, null).proposed, []);
+});

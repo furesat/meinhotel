@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { getCountryOptions, ISO_COUNTRY_CODES } from "../lib/countries";
+import { countryCodeFromValue, countryLabel } from "../lib/geo/countries";
 
 test("country codes are unique two-letter codes and include core markets", () => {
   assert.equal(new Set(ISO_COUNTRY_CODES).size, ISO_COUNTRY_CODES.length);
@@ -19,6 +20,18 @@ test("country options are complete and localized for every app language", () => 
     assert.ok(at, "AT option missing");
     assert.ok(at![1].includes("(AT)"), "AT option should show localized name with code");
   }
+});
+
+test("every stored spelling of a country or nationality reads the same", () => {
+  for (const stored of ["AT", "at", "Austria", "Austrian", "Österreich", "Avusturya"]) {
+    assert.equal(countryLabel(stored, "de"), "Österreich", stored);
+    assert.equal(countryLabel(stored, "en"), "Austria", stored);
+    assert.equal(countryLabel(stored, "tr"), "Avusturya", stored);
+  }
+  assert.equal(countryCodeFromValue("Italien"), "IT");
+  assert.equal(countryLabel("Greenlandic", "de"), "Grönland");
+  assert.equal(countryLabel("staatenlos", "de"), "staatenlos", "unknown text is never changed");
+  assert.equal(countryLabel(null, "de"), "");
 });
 
 test("member-add migration stays owner-gated, security definer, without service role", () => {

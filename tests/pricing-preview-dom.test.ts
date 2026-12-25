@@ -30,7 +30,7 @@ function previewData(over: Partial<PricingPreviewData> = {}): PricingPreviewData
     totalForeignCents: 20000,
     totalLocalCents: 20000,
     childLines: [],
-    candidate: { reason: "agency_linked_contract", agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1" },
+    candidate: { reason: "agency_linked_contract", agencyId: "ag-1", contractId: "ct-1", ratePlanId: "rp-1", code: "SOMMER" },
     warnings: [],
     ...over,
   };
